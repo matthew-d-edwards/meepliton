@@ -138,7 +138,7 @@ export function TryControls({ t, seats, view, follow, onFollow, onSeat, players,
       </select>
     </label>
   )
-  const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> Edit</button>
+  const editBtn = <button type="button" className="dz-quiet try-btn" aria-pressed={edit} onClick={() => onEditMode(!edit)}><Glyph name="pencil" /> {edit ? 'Editing \u2014 click a thing to change it' : 'Edit'}</button>
   const startOver = <><button type="button" className="dz-quiet try-btn" onClick={onStartOver}>Same cards again</button><button type="button" className="dz-quiet try-btn" onClick={t.newShuffle}>New shuffle</button></>
   const playOut = <button type="button" className="dz-quiet try-btn" onClick={onPlayOut} disabled={!!view?.result}>{playingOut ? 'Stop' : 'Play it out'}</button>
   const stepBack = <button type="button" className="dz-quiet try-btn" disabled={t.moves.length === 0} title={t.moves.length === 0 ? 'No moves yet' : undefined} onClick={t.stepBack}>Step back</button>
@@ -270,6 +270,7 @@ interface TableProps {
   zoom: TableZoom
   /** Edit is on: a press on a place, piece or button opens it instead of playing. */
   edit: boolean
+  onEditOff: () => void
   /** `facedown`: the press landed on a count of cards this seat does not see. */
   onEdit: (t: Thing, facedown: boolean) => void
   /** A piece was dragged from one place to another (Edit is on), or a press landed on a place when not editing. */
@@ -286,7 +287,7 @@ interface TableProps {
 /** Whole table visible by default, down to this scale; below it the frame scrolls. */
 const TRY_MIN_FIT = 0.4
 
-export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEdit, onFree, onPlace, onWhoSees, ask, top }: TableProps) {
+export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProblems, zoom, edit, onEditOff, onEdit, onFree, onPlace, onWhoSees, ask, top }: TableProps) {
   const phone = useMediaQuery('(max-width: 699px)')
   const ws = useWorkshop()
   const host = useMemo<EditHost>(() => ({ ...(edit ? TRY_HOST_EDIT : TRY_HOST), whoSees: onWhoSees ? id => <button type="button" className="dz-quiet try-whosees" aria-label={`who sees? ${def.zones.find(z => z.id === id)?.label || id}`} onClick={e => { e.stopPropagation(); onWhoSees(id) }}>who sees?</button> : undefined }), [edit, onWhoSees, def])
@@ -395,6 +396,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
           </p>
         </div>
       )}
+      {edit && <div className="try-msg try-editing" role="status"><span>Editing the table</span> <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={onEditOff}>Done</button></div>}
       {view?.result && (
         <div className="try-msg try-msg-over">
           <p><strong>Game over.</strong> {winners.length > 0 ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>

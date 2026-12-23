@@ -5,7 +5,7 @@ import { ValueList } from '../../tabs/ValueList'
 import { withZoneWho } from '../../../../engine/values'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
-import { DEFAULT_LIMIT, findTotal, hasAlternatives, preferredNumber, readTotal, withLimit } from '../total'
+import { findTotal, hasAlternatives, preferredNumber, readTotal, withLimit } from '../total'
 import { numberColumns } from '../makeModel'
 import { nameOf } from '../model'
 import { Group, Seg, Stepper, Switch, Text } from './controls'
@@ -38,7 +38,7 @@ export function PlaceDetails({ def, index: i, update }: { def: GameDefinition; i
               onChange={on => (total.v ? edit.set(on ? 'Show the total' : 'Hide the total', d => ({ ...d, vars: d.vars.map(x => (x.id === total.v?.id ? { ...x, show: on } : x)) }))
                 : edit.run('Add a total', d => C.addTotal(d, z.id, total.prop)))} />
             {total.v && total.v.show !== false && hasAlternatives(def, total.prop) && (
-              <Stepper label="Best total not over" value={readTotal(def, total.v)?.limit ?? DEFAULT_LIMIT} min={2} max={999} disabled={ro}
+              <Stepper label="Best total not over" value={readTotal(def, total.v)?.limit ?? null} min={2} max={999} disabled={ro}
                 onChange={n => edit.set('Change the best total', d => withLimit(d, total.v?.id ?? '', n))} />
             )}
           </>

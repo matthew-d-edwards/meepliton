@@ -9,7 +9,7 @@ import { CheckField, NumberField, SelectField, TextField, uniqueId } from '../fi
 import { ExprSlot } from '../slots/RuleSlot'
 import { DiagnosticList } from '../ui'
 import { DECLARED_KINDS, addDeclaredValue, slug } from '../workshop/commands'
-import { DEFAULT_LIMIT, hasAlternatives, numberProps, readTotal, totalCompute } from '../workshop/total'
+import { hasAlternatives, numberProps, presetOf, readTotal, totalCompute } from '../workshop/total'
 import type { Total } from '../workshop/total'
 import { usesOf } from '../workshop/model'
 import { useRuleText } from '../workshop/advanced'
@@ -96,7 +96,7 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds, colum
               children: total && (
                 <>
                   <SelectField path={`${path}.compute`} label="Total of" value={total.prop} options={[{ value: '', label: 'How many pieces' }, ...numberProps(def).map(p => ({ value: p, label: p }))]}
-                    onChange={p => onChange(asTotal({ place: total.place, prop: p, ...(p !== '' && hasAlternatives(def, p) ? { limit: total.limit ?? DEFAULT_LIMIT } : {}) }))} />
+                    onChange={p => onChange(asTotal({ place: total.place, prop: p, ...(p !== '' && hasAlternatives(def, p) ? { limit: total.limit ?? presetOf(def, p)?.limit } : {}) }))} />
                   {(total.limit !== undefined || (total.prop !== '' && hasAlternatives(def, total.prop))) && <NumberField path={`${path}.limit`} label="Best total not over" required hint={total.limit === undefined ? 'Required' : undefined} min={-1000000} max={1000000} value={total.limit} onChange={n => onChange(asTotal({ ...total, limit: n }))} />}
                   <SelectField path={`${path}.place`} label="In" value={total.place} options={def.zones.map(z => ({ value: z.id, label: z.label || z.id }))} onChange={z => onChange(asTotal({ ...total, place: z }))} />
                 </>

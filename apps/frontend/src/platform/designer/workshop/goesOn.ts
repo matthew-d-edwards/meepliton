@@ -7,7 +7,7 @@ import { FINISHED, doneAdded, doneStep, endsTurn, ensureDone } from './blocks/tu
 import { withTotals } from './makeModel'
 import { ref } from './sentence/ast'
 import { OVER } from './blocks/mech/over'
-import { DEFAULT_LIMIT, readTotal, withLimit } from './total'
+import { readTotal, withLimit } from './total'
 
 export interface GoesOn {
   /** The button that ends their go. */
@@ -32,7 +32,7 @@ export function goesOnInfo(def: GameDefinition, moveId: string | undefined, to: 
   const enders = def.actions.filter(a => a.id !== moveId && endsTurn(a.effect))
   const plain = (a: ActionDef): boolean => (a.params ?? []).length === 0
   const name = (a: ActionDef | undefined): string | null => (a ? a.label || a.id : null)
-  return { button: name(enders.find(plain)), other: name(enders[0]), total: v ? { id: v.id, label: v.label || v.id, limit: readTotal(sim, v)?.limit ?? DEFAULT_LIMIT } : null }
+  return { button: name(enders.find(plain)), other: name(enders[0]), total: v ? { id: v.id, label: v.label || v.id, limit: readTotal(sim, v)?.limit as number } : null }
 }
 
 const overRule = (def: GameDefinition, id: string): boolean => (def.rules ?? []).some(r => r.on === 'changed' && r.of === `player.${id}`)

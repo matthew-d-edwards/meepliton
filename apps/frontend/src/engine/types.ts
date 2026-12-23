@@ -55,6 +55,8 @@ export interface BuilderMeta {
   facing?: Record<string, string[]>
   /** What each input of a calculation stands for, so the editor offers the right menus: `{ jumps: { piece: 'piece' } }`. */
   inputs?: Record<string, Record<string, 'piece' | 'player' | 'space'>>
+  /** By number column: the best total the designer gave with the cards ("not over"), and where a place that draws by itself stops. */
+  totals?: Record<string, { limit: number; stop: number }>
   blocks: BuilderBlock[]
 }
 

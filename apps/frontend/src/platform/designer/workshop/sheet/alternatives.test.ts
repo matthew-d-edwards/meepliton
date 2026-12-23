@@ -25,7 +25,9 @@ describe('many decks, and a piece worth one of several numbers', () => {
   })
   it('makes a total with "Best total not over" only for a column of alternatives', () => {
     const d = { zones: [{ id: 'hand', label: 'Hand', scope: 'player', visibility: 'public', layout: 'row' }], components: [cards()], vars: [] } as unknown as GameDefinition
-    const r = addTotal(d, 'hand', 'points')!
+    // No limit was given: none is made up.
+    expect(addTotal(d, 'hand', 'points')!.def.vars[0].compute).toBe('sum(player.hand, c => c.points)')
+    const r = addTotal({ ...d, builder: { v: 1, blocks: [], totals: { points: { limit: 21, stop: 17 } } } }, 'hand', 'points')!
     expect(r.def.vars[0].compute).toBe('sum(player.hand, c => c.points, 21)')
     expect(readTotal(r.def, r.def.vars[0])).toEqual({ place: 'hand', prop: 'points', limit: 21 })
     expect(addTotal(r.def, 'hand', 'points')!.def.vars).toHaveLength(1)

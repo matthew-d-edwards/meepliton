@@ -6,7 +6,7 @@ export type Settings = Record<string, Json>
 
 export type Question =
   | { id: string; label: string; kind: 'choice'; options: { value: string; label: string }[]; default: string; hint?: string }
-  | { id: string; label: string; kind: 'number'; min: number; max: number; default: number; hint?: string }
+  | { id: string; label: string; kind: 'number'; min: number; max: number; /** null: blank until typed. */ default: number | null; hint?: string }
   | { id: string; label: string; kind: 'multi'; options: { value: string; label: string }[]; default: string[]; hint?: string }
   | { id: string; label: string; kind: 'yesno'; default: boolean; hint?: string }
 

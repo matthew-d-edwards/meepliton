@@ -22,10 +22,10 @@ interface Props {
   extra?: ReactNode
 }
 
-function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { kind: 'number' }>; value: number; disabled: boolean; onCommit: (n: number, typing?: boolean) => void }) {
+function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { kind: 'number' }>; value: number | null; disabled: boolean; onCommit: (n: number, typing?: boolean) => void }) {
   const id = useId()
-  const [draft, setDraft] = useState(String(value))
-  useEffect(() => setDraft(String(value)), [value])
+  const [draft, setDraft] = useState(String(value ?? ''))
+  useEffect(() => setDraft(String(value ?? '')), [value])
   // A number that is valid as typed is saved as typed, so leaving the page can never lose it.
   const typed = (text: string): void => {
     setDraft(text)
@@ -34,7 +34,7 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
   }
   const done = (): void => {
     const n = Math.trunc(Number(draft))
-    if (draft.trim() === '' || !Number.isFinite(n)) { setDraft(String(value)); return }
+    if (draft.trim() === '' || !Number.isFinite(n)) { setDraft(String(value ?? '')); return }
     const c = Math.min(q.max, Math.max(q.min, n))
     setDraft(String(c))
     if (c !== value) onCommit(c)
@@ -72,7 +72,7 @@ export function Questions({ questions, values, disabled, onSet }: { questions: Q
   return (
     <div className="dz-bk-set">
       {questions.map(q => {
-        if (q.kind === 'number') return <NumberField key={q.id} q={q} value={Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet(q.id, n, typing)} />
+        if (q.kind === 'number') return <NumberField key={q.id} q={q} value={(values[q.id] ?? q.default) === null ? null : Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet(q.id, n, typing)} />
         if (q.kind === 'yesno') {
           return (
             <label key={q.id} className="dz-bk-field dz-bk-check">

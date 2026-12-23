@@ -36,7 +36,7 @@ export const PALETTE_ITEMS: readonly PaletteItem[] = [
   { id: 'log', group: 'Table', label: 'Log', hint: 'What has happened.', icon: 'M5 5h14M5 10h14M5 15h9M5 20h12' },
   { id: 'actions', group: 'Table', label: 'Actions', hint: 'What the player can do now, questions and results.', icon: 'M3 6h18v5H3zM3 14h8v4H3z' },
   { id: 'clock', group: 'Table', label: 'Clock', hint: 'Timers.', icon: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2' },
-  { id: 'values', group: 'Table', label: 'Values', hint: 'Every shared value.', icon: 'M4 8h6v8H4zM14 8h6v8h-6z' },
+  { id: 'values', group: 'Table', label: 'Scoreboard', hint: 'Every shared value.', icon: 'M4 8h6v8H4zM14 8h6v8h-6z' },
   { id: 'button', group: 'Table', label: 'Button', hint: 'One action as a button.', icon: 'M3 8h18v8H3zM9 12h6' },
   { id: 'text', group: 'Table', label: 'Text', hint: 'A note on the table.', icon: 'M6 19l6-14 6 14M8.5 14h7' },
   { id: 'picture', group: 'Table', label: 'Picture', hint: 'A picture on the table.', icon: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M16 9h.01' },

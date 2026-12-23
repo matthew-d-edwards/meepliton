@@ -9,13 +9,14 @@ export interface Total { place: string; prop: string; /** "Best total not over":
 /** The number column of a card order ("2 low … Ace high"): it ranks cards against each other, so nothing adds it up. */
 export const ORDER = 'strength'
 
-/** What a total passes when it first meets a column of alternatives ("A = 1 or 11"); one number on the total changes it. */
-export const DEFAULT_LIMIT = 21
+/** What the designer gave for a column with the cards, if anything. */
+export const presetOf = (d: GameDefinition, prop: string): { limit: number; stop: number } | undefined => d.builder?.totals?.[prop]
 
 /** Does any piece carry more than one number to count as in this column? */
 export function hasAlternatives(d: GameDefinition, prop: string): boolean {
   const alt = (v: unknown): boolean => Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'number')
-  return d.components.some(c => alt(c.props?.[prop]) || alt((c.product as Record<string, unknown> | undefined)?.[prop]) || (c.items ?? []).some(it => alt((it.props as Record<string, unknown> | undefined)?.[prop])))
+  // A `product` list is one piece for each value; only a list inside it is one piece counting as several.
+  return d.components.some(c => alt(c.props?.[prop]) || (c.product?.[prop] as unknown[] | undefined)?.some(alt) || (c.items ?? []).some(it => alt((it.props as Record<string, unknown> | undefined)?.[prop])))
 }
 
 /** Piece properties with a number in them, across every piece type: the one an existing total already adds up first, then columns, then values that change in play. */
@@ -84,7 +85,7 @@ export function totalLabel(d: GameDefinition, t: Total): string {
 
 /** A new total value, shown on the table. */
 export function totalVar(d: GameDefinition, id: string, given: Total): VarDef {
-  const t: Total = given.limit === undefined && given.prop !== '' && hasAlternatives(d, given.prop) ? { ...given, limit: DEFAULT_LIMIT } : given
+  const t: Total = { ...given, limit: given.limit ?? presetOf(d, given.prop)?.limit }
   const z = d.zones.find(x => x.id === t.place)
   const scope = z?.scope ?? 'shared'
   // A total of what some players cannot see is not shown to them either: it is seen by whoever sees the pieces (the owner of a player's own place).

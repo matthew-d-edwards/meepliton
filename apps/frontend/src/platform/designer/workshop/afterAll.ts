@@ -17,7 +17,6 @@ import { numberColumns } from './makeModel'
 import { FINISHED, withAlso } from './blocks/turn'
 
 export { FINISHED, selfPlayers }
-export const DEFAULT_STOP = 17
 
 /** The place that was just given pieces at the start of the game (and could play by itself), if any: the moment to ask. */
 export const askedAfter = (prev: GameDefinition, next: GameDefinition): string | null =>
@@ -65,7 +64,7 @@ export interface EndAnswer {
   hands?: string
   /** The place that plays by itself first (turns its cards up, then keeps drawing), or null: the game ends when everyone is finished. */
   place: string | null
-  /** Draws until its total is at least this. */
+  /** Draws until its total is at least this (only with a `place`). */
   n: number
   /** How the game ends: false only when the end is already there and the question is who wins. */
   end: boolean

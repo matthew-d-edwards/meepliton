@@ -13,7 +13,7 @@ const base = (): GameDefinition => ({
     { id: 'hand', label: 'Cards', scope: 'player', visibility: 'public', layout: 'row' },
   ],
   vars: [{ id: 'total', label: 'Total of points', scope: 'player', compute: 'sum(player.hand, c => c.points, 21)', show: true }],
-  functions: [], procedures: [], phases: [], actions: [], rules: [], setup: '', prompts: [],
+  functions: [], procedures: [], phases: [], actions: [], rules: [], setup: '', prompts: [], builder: { v: 1, blocks: [], totals: { points: { limit: 21, stop: 17 } } },
 } as unknown as GameDefinition)
 
 describe('keep drawing until a total, and a game that ends when it stops', () => {

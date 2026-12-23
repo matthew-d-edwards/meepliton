@@ -44,13 +44,13 @@ import { AddEndPicker } from './rules/addEnd'
 import { AfterAll } from './AfterAll'
 import { OfferHost } from './OfferPrompt'
 import { MakeHost, makeThing } from './MakePrompt'
-import { openButtonAsk, openOffer } from './ask'
+import { openAfterAll, openButtonAsk, openOffer } from './ask'
 import { ButtonAsk } from './ButtonAsk'
 import { capChoices } from './capChoices'
 import { editKey, useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
-import { settle } from './blocks/blockModel'
+import { settle, winnerUnset } from './blocks/blockModel'
 import { hashText, useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
@@ -271,6 +271,8 @@ export default function WorkshopPage() {
     if (res.select) select(res.select, res.focus)
     else if (res.focus) requestFocus(res.focus)
     if (res.flash) flashLine(res.flash)
+    // "Who wins?" is asked only while nobody does.
+    if (res.ask && (res.ask.mode !== 'wins' || winnerUnset(res.def))) openAfterAll(res.ask.mode, res.ask.place)
     // The screen-reader announcement carries the text (the toast is not a live region, so it is not read twice);
     // the undo hint is said the first time only, so it does not repeat after every change.
     if (coalesce !== undefined) return true

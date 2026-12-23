@@ -13,12 +13,16 @@ import { findTotal, totalVar } from './total'
 import { passStep } from './blocks/turn'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf } from './model'
 
+import type { AfterAllMode } from './ask'
+
 export interface CmdResult {
   def: GameDefinition
   /** The thing to select afterwards. */
   select?: Thing
   /** A definition path whose first blank field should take focus. */
   focus?: string
+  /** A question to open where the designer is. */
+  ask?: { mode: AfterAllMode; place?: string }
   /** What the live region says and the history list shows. */
   message: string
   /** The `data-dz-focus` keys of the lines this edit changed: they flash. */

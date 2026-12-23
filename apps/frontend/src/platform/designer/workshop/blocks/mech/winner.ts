@@ -3,7 +3,7 @@
 import type { GameDefinition, VarDef } from '../../../../../engine/types'
 import type { Question } from '../types'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
-import { DEFAULT_LIMIT, findTotal, numberProps, pieces, preferredNumber, readTotal, totalVar, type Total } from '../../total'
+import { findTotal, numberProps, pieces, preferredNumber, readTotal, totalVar, type Total } from '../../total'
 import { optionsOf, playerPlaces, playerValues } from './end'
 
 const str = (s: Settings, k: string): string => String(s[k] ?? '')
@@ -128,7 +128,7 @@ const sharedNumbers = (d: GameDefinition): { id: string; label?: string }[] => (
 /** "Best total not over" of a player's value, when it is a total that has one. */
 export const totalLimit = (d: GameDefinition, id: string): number | undefined => { const v = d.vars.find(x => x.id === id); return v ? readTotal(d, v)?.limit : undefined }
 /** Not over this: the total's own limit, else what the block was given. */
-export const capOf = (d: GameDefinition, s: Settings): number => totalLimit(d, str(s, 'value')) ?? Math.trunc(Number(s.cap ?? DEFAULT_LIMIT))
+export const capOf = (d: GameDefinition, s: Settings): number | undefined => totalLimit(d, str(s, 'value')) ?? (s.cap === undefined ? undefined : Math.trunc(Number(s.cap)))
 
 /** Everyone whose value is higher than one for the whole game wins; not those over a limit. One player's win never costs another's. */
 export const winBeats: BlockKind = {
@@ -143,8 +143,8 @@ export const winBeats: BlockKind = {
   controls: (d, s): Question[] => [
     valueQ(d, s, 'Everyone whose'),
     { id: 'against', label: 'is more than', kind: 'choice', options: optionsOf(sharedNumbers(d)), default: str(s, 'against') },
-    ...(totalLimit(d, str(s, 'value')) === undefined ? [{ id: 'cap', label: 'Not over', kind: 'number' as const, min: -1000000, max: 1000000, default: capOf(d, s) }] : []),
-    { id: 'over', label: 'Everyone not over wins if it goes over', kind: 'yesno', default: s.over !== false },
+    ...(totalLimit(d, str(s, 'value')) === undefined ? [{ id: 'cap', label: 'Not over', kind: 'number' as const, min: -1000000, max: 1000000, default: capOf(d, s) ?? null }] : []),
+    ...(capOf(d, s) === undefined ? [] : [{ id: 'over', label: 'Everyone not over wins if it goes over', kind: 'yesno' as const, default: s.over !== false }]),
   ],
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const a = str(s, 'against'); const cap = capOf(ctx.def, s)
@@ -152,7 +152,7 @@ export const winBeats: BlockKind = {
     if (!sharedNumbers(ctx.def).some(x => x.id === a)) return { error: 'Pick a game value that exists.' }
     const who = ctx.id('functions', 'gameWinners')
     const beats = `p.${v} > ${a}`
-    return { functions: [{ id: who, params: [], body: `filter(players, p => p.${v} <= ${cap} and (${s.over !== false ? `${a} > ${cap} or ` : ''}${beats}))` }] }
+    return { functions: [{ id: who, params: [], body: `filter(players, p => ${cap === undefined ? beats : `p.${v} <= ${cap} and (${s.over !== false ? `${a} > ${cap} or ` : ''}${beats})`})` }] }
   },
 }
 

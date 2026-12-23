@@ -203,7 +203,7 @@ export function TrySection({
           : controls(false)}
       </SectionHeader>
       <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
-        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
+        <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEditOff={() => setEdit(false)} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
           top={pile && !edit ? (
             <div className="try-msg"><p><button type="button" className="dz-quiet" onClick={() => { select({ kind: 'place', id: pile.id }); setPileAt(null) }}>{pile.label || pile.id}: At start{'\u2026'}</button></p></div>
           ) : moved && !zone ? (

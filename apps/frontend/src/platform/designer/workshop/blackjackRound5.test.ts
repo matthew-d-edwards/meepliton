@@ -7,12 +7,13 @@ import { applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
 import { touching } from './blocks/movesOf'
 import { applyFix, lastOneUnhandled, problemsOf } from './problemWords'
 import { dealtFaceDown, eventsOf } from './sentence/objectMenu'
-import { numberProps, unlimitedTotals } from './total'
+import { numberProps, unlimitedTotals, withLimit } from './total'
 import raw from './fixtures/twentyOneNewcomer.json'
 
 const mine = raw as unknown as GameDefinition
 /** The game before its dealer was finished: players can be done, and the dealer has nothing to do yet. */
-const early = (): GameDefinition => ({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'verb.draw') }, vars: mine.vars.filter(v => v.id !== 'total2') })
+const early = (): GameDefinition => ({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, ...given, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'verb.draw') }, vars: mine.vars.filter(v => v.id !== 'total2') })
+const given = { totals: { cost: { limit: 21, stop: 17 } } }
 
 describe('everyone is finished for this round', () => {
   it('is handled in the game as the newcomer left it, and listed as a to-do before the dealer rules exist', () => {
@@ -81,25 +82,25 @@ describe('the winner', () => {
     expect(applyFix(mine, p)).toBeNull()
   })
   it('is chosen in the question: everyone who beats the dealer\u2019s total, not over the total\u2019s own limit', () => {
-    const ch = winChoices(mine)
+    const own = withLimit(mine, 'total', 21)
+    const ch = winChoices(own)
     expect(ch[0]).toMatchObject({ kind: 'win.beats', cap: 21 })
     expect(ch[0].label).toMatch(/^Everyone who beats Dealer.s total$/)
-    const r = applyEnd(mine, { place: null, n: 17, end: false, win: 'win.beats', cap: 19 })
+    const r = applyEnd(own, { place: null, n: 17, end: false, win: 'win.beats', cap: 19 })
     if ('error' in r) throw new Error(r.error)
     expect(winnerUnset(r.def)).toBe(false)
-    expect(blocksOf(r.def).find(x => x.kind === 'win.beats')?.set).toMatchObject({ cap: 19, over: true })
+    expect(r.def.vars.find(v => v.id === 'total')?.compute).toBe('sum(player.hand, c => c.cost, 19)')
+    expect(blocksOf(r.def).find(x => x.kind === 'win.beats')?.set).toMatchObject({ over: true })
     expect(r.message).toMatch(/^Winner: Everyone who beats Dealer.s total\.$/)
   })
 })
 
 describe('an Ace worth 1 or 11', () => {
-  it('lists a total over it that has no best total yet, with its fix', () => {
+  it('lists a total over it that has no best total yet; no number is offered for it', () => {
     const d: GameDefinition = { ...mine, components: mine.components.map(c => ({ ...c, items: c.items?.map(i => (i.props?.rank === 'A' ? { ...i, props: { ...i.props, cost: [1, 11] } } : i)) })) }
     expect(unlimitedTotals(d).map(u => u.id)).toEqual(['total', 'total2'])
     const p = problemsOf(d, []).find(x => x.code === 'total-limit')!
-    const r = applyFix(d, p)!
-    expect(unlimitedTotals(r.def).map(u => u.id)).toEqual(['total2'])
-    expect(r.def.vars.find(v => v.id === 'total')?.compute).toBe('sum(player.hand, c => c.cost, 21)')
+    expect(p.fix).toBeNull()
   })
   it('lists no to-do for a column of plain numbers', () => { expect(unlimitedTotals(mine)).toEqual([]) })
 })

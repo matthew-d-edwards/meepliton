@@ -115,7 +115,7 @@ export const endKeep: BlockKind = {
     if (!k || k.set.when !== 'done') return { error: 'Pick a place that keeps drawing.' }
     const total = findTotal(ctx.def, { place: z, prop: String(k.set.prop ?? '') })
     if (!total) return { error: 'The total it keeps is gone.' }
-    const more = wantsMore(String(k.set.from), num(k.set, 'n', 17), total.id)
+    const more = wantsMore(String(k.set.from), num(k.set, 'n', 1), total.id)
     return { rules: [{ id: ctx.id('rules', 'stopsDrawing'), on: 'always', if: andJoin([nobodyActs(), not(more)]), do: ending(ctx, `log(${text(`${labelOf(ctx.def.zones ?? [], z)} has finished drawing.`)});\n`, '[]') }] }
   },
 }

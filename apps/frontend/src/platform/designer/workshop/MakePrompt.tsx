@@ -8,7 +8,7 @@ import { useWorkshop, type WorkshopCtx } from './ctx'
 import type { LayoutName } from './grid/gridModel'
 import { addCmd, buildItem, itemById } from './palette/items'
 import { stay } from './rules/addMove'
-import { ASKING, DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
+import { ASKING, DEFAULT_DECK, ORDER_WORTH, STANDARD } from './makeModel'
 import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
 import { DeckStart, type DeckCards } from './sheet/DeckStart'
@@ -59,16 +59,16 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   const standard = cards.id === 'deck52'
   const [decks, setDecks] = useState('1')
   const [mode, setMode] = useState<Number3>('none')
-  const [faces, setFaces] = useState(DEFAULT_WORTH.J)
-  const [ace, setAce] = useState(DEFAULT_WORTH.A)
+  const [faces, setFaces] = useState(STANDARD.worth.J)
+  const [ace, setAce] = useState(STANDARD.worth.A)
   const [high, setHigh] = useState(ORDER_WORTH.A)
   const order = mode === 'order'
   const worth: Record<string, string> = order ? { ...ORDER_WORTH, A: high } : { A: ace, J: faces, Q: faces, K: faces }
-  const [limit, setLimit] = useState('21')
+  const [limit, setLimit] = useState(String(STANDARD.limit))
   const empty = cards.id === 'list' && listValues(cards.input.list ?? '').length === 0
   const bad = standard && (mode === 'face' ? parseWorth(faces) === null || parseWorth(ace) === null : order && parseWorth(high) === null)
   const alt = Array.isArray(parseWorth(ace))
-  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face' || order, order, worth, limit: Math.trunc(Number(limit)) || 21, ...(standard ? {} : { cards }) } }
+  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face' || order, order, worth, limit: Math.trunc(Number(limit)) || undefined, ...(standard ? {} : { cards }) } }
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (bad || empty) return

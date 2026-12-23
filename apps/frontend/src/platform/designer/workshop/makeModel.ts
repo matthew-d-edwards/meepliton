@@ -11,7 +11,7 @@ import { readLabel, writeLabel } from './sheet/faceModel'
 import type { DeckCards } from './sheet/DeckStart'
 import { buildPreset } from './sheet/presets'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
-import { DEFAULT_LIMIT, ORDER, findTotal, hasAlternatives, withLimit } from './total'
+import { ORDER, findTotal, hasAlternatives } from './total'
 
 /** The tiles that ask something when they are made. */
 export const ASKING: readonly string[] = ['deck', 'hand', 'area', 'track', 'piece', 'dice', 'value']
@@ -24,15 +24,16 @@ export interface DeckAnswer {
   order?: boolean
   /** What each word rank is worth ("10", "1 or 11"). */
   worth: Record<string, string>
-  /** "Best total not over", used when a card can count as one of several numbers. */
-  limit: number
+  /** "Best total not over", used when a card can count as one of several numbers; blank for none. */
+  limit?: number
   /** What the cards are, when not the standard 52. */
   cards?: DeckCards
 }
 
-export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q: '10', K: '10' }
+/** The named preset "Standard 52, number cards count their number": what its words count, the best total, and where a dealer stops. */
+export const STANDARD = { worth: { A: '1 or 11', J: '10', Q: '10', K: '10' } as Record<string, string>, limit: 21, stop: 17 }
 export const ORDER_WORTH: Record<string, string> = { A: '14', J: '11', Q: '12', K: '13' }
-export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: DEFAULT_WORTH, limit: DEFAULT_LIMIT }
+export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: STANDARD.worth, limit: STANDARD.limit }
 
 export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer } | { kind: 'track'; a: TrackAnswer } | { kind: 'thing'; a: ThingAnswer }
 
@@ -130,9 +131,10 @@ export function deckMade(d: GameDefinition, pieceId: string, a: DeckAnswer): { d
   set = writeSheet(set, model, namingColumns(model, (() => { const l = readLabel(d, set.id); return l.kind === 'cols' ? l.cols : undefined })()))
   let out: GameDefinition = { ...d, components: d.components.map((c, j) => (j === i ? set : c)) }
   if (a.number) {
+    // Kept with the game, so a total made later (the hand does not exist yet) has it too.
+    if (a.limit !== undefined && hasAlternatives(out, column)) out = { ...out, builder: { ...(out.builder ?? { v: 1, blocks: [] }), totals: { ...out.builder?.totals, [column]: { limit: a.limit, stop: STANDARD.stop } } } }
     const t = withTotals(out)
     out = t.def
-    if (hasAlternatives(out, 'points') && a.limit !== DEFAULT_LIMIT) for (const v of out.vars) if (typeof v.compute === 'string' && /c\.points/.test(v.compute)) out = withLimit(out, v.id, a.limit)
     added.push(...t.added)
   }
   return { def: out, added }

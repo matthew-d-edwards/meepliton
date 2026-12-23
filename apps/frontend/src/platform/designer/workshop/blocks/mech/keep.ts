@@ -4,7 +4,7 @@
 import type { GameDefinition, RuleDef } from '../../../../../engine/types'
 import { andJoin, ref } from '../../sentence/ast'
 import { dealFromTop, faceUpStep } from '../../sentence/patterns'
-import { findTotal, numberProps, preferredNumber, totalVar } from '../../total'
+import { findTotal, numberProps, preferredNumber, presetOf, totalVar } from '../../total'
 import { KEEP, wantsMore } from './keepRule'
 import { nobodyActs } from '../turn'
 import type { BlockKind, Output } from '../types'
@@ -25,18 +25,18 @@ export const keep: BlockKind = {
   start: d => {
     if (shared(d).length < 2) return { reason: 'Add a pile and a place first' }
     const from = pickZone(shared(d), /deck|draw|pile|stock/i)
-    return { set: { from, to: pickZone(shared(d), /dealer|bank|market|table|row/i, from), prop: preferredNumber(d), n: 17, when: 'done' } }
+    return { set: { from, to: pickZone(shared(d), /dealer|bank|market|table|row/i, from), prop: preferredNumber(d), n: presetOf(d, preferredNumber(d))?.stop ?? 1, when: 'done' } }
   },
   controls: (d, s) => [
     choice('from', 'Keep drawing from', opts(shared(d)), str(s, 'from')),
     choice('to', 'to', opts(shared(d)), str(s, 'to')),
     choice('prop', 'until the total of', [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], str(s, 'prop')),
-    number('n', 'is at least', -1000000, 1000000, int(s, 'n', 17)),
+    number('n', 'is at least', -1000000, 1000000, int(s, 'n', 1)),
     choice('when', 'Starts when', WHEN, str(s, 'when', 'done')),
     yesno('reveal', 'Turn its cards face up first', bool(s, 'reveal', false)),
   ],
   generate(ctx, s): Output | { error: string } {
-    const from = str(s, 'from'); const to = str(s, 'to'); const prop = str(s, 'prop'); const when = str(s, 'when', 'done'); const n = int(s, 'n', 17)
+    const from = str(s, 'from'); const to = str(s, 'to'); const prop = str(s, 'prop'); const when = str(s, 'when', 'done'); const n = int(s, 'n', 1)
     if (!hasZone(ctx.def, from, 'shared') || !hasZone(ctx.def, to, 'shared')) return { error: 'Pick places that exist.' }
     if (from === to) return { error: 'Pick two different places.' }
     if (prop !== '' && !numberProps(ctx.def).includes(prop)) return { error: 'Pick a number that exists.' }

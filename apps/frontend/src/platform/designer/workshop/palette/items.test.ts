@@ -14,7 +14,7 @@ describe('palette items', () => {
       expect(i.label, i.id).toMatch(/^\S+$/)
       expect(i.hint.length, i.id).toBeGreaterThan(5)
     }
-    for (const w of ['Title', 'Turn', 'Players', 'You', 'Log', 'Actions', 'Clock', 'Values', 'Button', 'Text', 'Picture', 'Tabs', 'Board', 'Track', 'Deck', 'Hand', 'Pile', 'Row', 'Pieces', 'Dice', 'Value']) {
+    for (const w of ['Title', 'Turn', 'Players', 'You', 'Log', 'Actions', 'Clock', 'Scoreboard', 'Button', 'Text', 'Picture', 'Tabs', 'Board', 'Track', 'Deck', 'Hand', 'Pile', 'Row', 'Pieces', 'Dice', 'Value']) {
       expect(PALETTE_ITEMS.map(i => i.label), w).toContain(w)
     }
   })

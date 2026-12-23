@@ -2,7 +2,7 @@
 // each time the block is made, so changing it there changes this rule.
 import { ruleIdFor } from '../../rules/events'
 import { bin, cmd, get, lit, ref } from '../../sentence/ast'
-import { DEFAULT_LIMIT, readTotal } from '../../total'
+import { readTotal } from '../../total'
 import { doneStep } from '../turn'
 import type { BlockKind, Output } from '../types'
 import { choice, opts, str } from './kit'
@@ -16,7 +16,8 @@ export const over: BlockKind = {
   generate(ctx, s): Output | { error: string } {
     const v = ctx.def.vars.find(x => x.id === str(s, 'value'))
     if (!v) return { error: 'The total is gone.' }
-    const limit = readTotal(ctx.def, v)?.limit ?? DEFAULT_LIMIT
+    const limit = readTotal(ctx.def, v)?.limit
+    if (limit === undefined) return { error: 'Give the total a best total first.' }
     return { rules: [{ id: ctx.id('rules', ruleIdFor(ctx.def, { id: 'changes', of: `player.${v.id}` }, `${v.label || v.id} goes over`)), on: 'changed', of: `player.${v.id}`, if: bin('>', ref('new'), limit), do: [doneStep(ref('player')), cmd('log', bin('+', get(ref('player'), 'name'), lit(` goes over ${limit}.`)))] }] }
   },
 }

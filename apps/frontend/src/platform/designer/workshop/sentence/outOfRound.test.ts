@@ -11,7 +11,7 @@ import { sayStep } from './words'
 const game = (): GameDefinition => {
   const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)
   const withPoints = { ...d, components: d.components.map((c, i) => (i === 0 ? { ...c, props: { ...(c.props ?? {}), points: 1 } } : c)) }
-  return addTotal(withPoints, 'hand', 'points')!.def
+  return addTotal({ ...withPoints, builder: { v: 1, blocks: [], totals: { points: { limit: 21, stop: 17 } } } }, 'hand', 'points')!.def
 }
 const flat = <T extends { children?: T[] }>(l: T[]): T[] => l.flatMap(s => [s, ...flat(s.children ?? [])])
 

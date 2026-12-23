@@ -28,19 +28,19 @@ export function Switch({ label, on, onChange, disabled, title, why }: { label: s
   )
 }
 
-export function Stepper({ label, value, min = 0, max = 999, format, onChange, disabled }: { label: string; value: number; min?: number; max?: number; format?: (n: number) => string; onChange: (n: number) => void; disabled?: boolean }) {
+export function Stepper({ label, value, min = 0, max = 999, format, onChange, disabled }: { label: string; value: number | null; min?: number; max?: number; format?: (n: number) => string; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <div className="dz-dr-row" role="group" aria-label={label}>
       <span className="dz-dr-label" aria-hidden="true">{label}</span>
       <span className="dz-dr-step">
-        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`Less ${label.toLowerCase()}`} title={!disabled && value <= min ? 'At the least' : undefined} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>{'\u2212'}</button>
-        {format
+        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`Less ${label.toLowerCase()}`} title={!disabled && value !== null && value <= min ? 'At the least' : undefined} disabled={disabled || value === null || value <= min} onClick={() => onChange((value ?? 0) - 1)}>{'\u2212'}</button>
+        {format && value !== null
           ? <output className="dz-dr-stepval" aria-label={`${label}: ${format(value)}`}>{format(value)}</output>
           // A number can be typed: it is taken when the box is left or Enter is pressed.
-          : <input type="number" className="dz-dr-stepval dz-dr-stepin" aria-label={label} key={value} defaultValue={value} min={min} max={max} disabled={disabled}
+          : <input type="number" className="dz-dr-stepval dz-dr-stepin" aria-label={label} key={value ?? 'none'} defaultValue={value ?? ''} min={min} max={max} disabled={disabled}
             onBlur={e => { const n = Math.round(Number(e.currentTarget.value)); if (Number.isFinite(n) && e.currentTarget.value !== '' && n !== value) onChange(Math.max(min, Math.min(max, n))) }}
             onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />}
-        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`More ${label.toLowerCase()}`} title={!disabled && value >= max ? 'At the most' : undefined} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
+        <button type="button" className="dz-quiet dz-dr-stepbtn" aria-label={`More ${label.toLowerCase()}`} title={!disabled && value !== null && value >= max ? 'At the most' : undefined} disabled={disabled || value === null || value >= max} onClick={() => onChange((value ?? 0) + 1)}>+</button>
       </span>
     </div>
   )

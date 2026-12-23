@@ -30,7 +30,7 @@ export function widgetName(def: GameDefinition, w: WidgetDef): string {
 }
 
 const TYPE_WORD: Record<string, string> = {
-  title: 'Title', turn: 'Turn', players: 'Players', me: 'You', log: 'Log', actions: 'Actions', clock: 'Clock', values: 'Values',
+  title: 'Title', turn: 'Turn', players: 'Players', me: 'You', log: 'Log', actions: 'Actions', clock: 'Clock', values: 'Scoreboard',
   text: 'Text', picture: 'Picture', tabs: 'Tabs', button: 'Button', board: 'Board', zone: 'Place', value: 'Value',
 }
 
