@@ -4,8 +4,7 @@ import { ReactNode, useMemo } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import type { ActionDef, GameDefinition, RuleDef, Script, Stmt } from '../../../../engine/types'
 import { VerbBlock } from '../blocks/VerbBlock'
-import { blockById } from '../blocks/blockModel'
-import { ownerOf } from '../blocks/movesOf'
+import { ownerOf } from '../blocks/blockModel'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
 import { ProblemBadge, useThingProblems } from '../LeftRail'
@@ -96,8 +95,8 @@ type Open = { open: boolean; onToggle: () => void; update: Update; onJump?: () =
 export function MoveEditor({ id, update }: { id: string; update: Update }) {
   const ws = useWorkshop()
   const { def, readOnly } = ws
-  const o = ownerOf(def, id)
-  const b = o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined
+  const o = ownerOf(def, 'actions', id)
+  const b = o?.kind.startsWith('verb.') ? o : undefined
   // A move's card is on its own line, not on its roll's.
   const block = b && (b.owns.actions?.length ?? 0) > 1 && !def.actions.find(x => x.id === id)?.input ? undefined : b
   // Switching "Ends turn" off answers "goes on": what ends the go is asked right here, by the same question.
@@ -110,8 +109,7 @@ export function MoveLine({ a, open, onToggle, update, onJump, chips, stage }: Op
   const { def } = useWorkshop()
   const said = useActionSummary(def, a).line
   // A move made by the Move question says itself in the question's words, not its steps.
-  const o = ownerOf(def, a.id)
-  const block = o ? blockById(def, o.blockId) : undefined
+  const block = ownerOf(def, 'actions', a.id)
   const summary = (block && a.input && kindOf(block.kind)?.line?.(def, block.set)) || said
   return (
     <Line text={`${a.label || a.id} \u2014 ${summary}`} open={open} onToggle={onToggle} onJump={onJump} thing={{ kind: 'action', id: a.id }} chipsOf={chips ? a : undefined} stage={stage}>

@@ -24,6 +24,9 @@ export const blocksOf = (def: GameDefinition): BuilderBlock[] => validBlocks(def
 export const blockById = (def: GameDefinition, id: string): BuilderBlock | undefined => blocksOf(def).find(b => b.id === id)
 /** The block that made a rule, function, value or action, so the Rules page shows the block\u2019s card for it. */
 export const ownerOf = (def: GameDefinition, list: ListKey, id: string): BuilderBlock | undefined => blocksOf(def).find(b => ((b.owns ?? {})[list] ?? []).includes(id))
+/** A block's main move is the first one a player does something with: a "Roll" that comes before it is not. */
+export const mainAction = <T extends { input?: unknown }>(list: T[]): T | undefined => list.find(a => a.input !== undefined) ?? list[0]
+export const moveOfBlock = (def: GameDefinition, b: BuilderBlock): ActionDef | undefined => mainAction(def.actions.filter(a => b.owns.actions?.includes(a.id)))
 const tag = (blockId: string): string => `bld:${blockId}:`
 
 // ── Hash ──────────────────────────────────────────────────────────────────────
@@ -193,10 +196,9 @@ function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at:
   const name = typeof set.name === 'string' ? set.name.trim() : ''
   // So are its "Only if" tests (`only`): kept beside the ones the block writes, whatever it is made again with.
   const only = Array.isArray(set.only) ? (set.only as unknown as NonNullable<ActionDef['require']>) : []
-  // The move itself is the first one a player does something with: a "Roll" that comes before it is not.
-  const main = Math.max(0, (made.actions ?? []).findIndex(a => a.input !== undefined))
+  const main = mainAction(made.actions ?? [])
   const out: Output = made.actions?.length && (name || only.length > 0)
-    ? { ...made, actions: made.actions.map((a, i) => (i === main ? { ...a, ...(name ? { label: name } : {}), ...(only.length > 0 ? { require: [...(a.require ?? []), ...only] } : {}) } : a)) } : made
+    ? { ...made, actions: made.actions.map(a => (a === main ? { ...a, ...(name ? { label: name } : {}), ...(only.length > 0 ? { require: [...(a.require ?? []), ...only] } : {}) } : a)) } : made
   const w = writeOutput(def, out, id, at, hadResult, typeof set.stage === 'string' ? set.stage : undefined, stages)
   if ('error' in w) return w
   const block: BuilderBlock = { id, kind: k.kind, set, owns: w.owns, sig: '' }

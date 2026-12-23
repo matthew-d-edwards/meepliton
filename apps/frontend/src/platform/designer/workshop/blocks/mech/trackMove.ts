@@ -8,6 +8,7 @@ import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import type { GenCtx, Output, Settings } from '../types'
 import { PASS_TURN, passStep } from '../turn'
+import { tellingProp } from './kit'
 
 export interface TrackSet { piece: string; board: string; which: 'choose' | 'only'; how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; n: number; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; endsTurn: boolean; safeLast: boolean; rollAlso: Stmt[] }
 
@@ -83,7 +84,7 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   const start = startSpace(def, comp.id, board.id)
   const home = (owner: string): string => (start !== undefined ? `space(${board.id}, ${JSON.stringify(start)})` : inHand ? `${owner}.${comp.zone}` : comp.zone)
   // With another kind of piece on the same board, a fixed value tells this one apart.
-  const kind = Object.entries(comp.props ?? {}).find(([k, v]) => def.components.every(o => o === comp || o.props?.[k] !== v))
+  const kind = tellingProp(def, comp)
   const isKind = def.components.filter(c => !dieSets(def).some(d => d.id === c.id)).length > 1 && kind ? ` and x.${kind[0]} == ${JSON.stringify(kind[1])}` : ''
   const b = board.id
   const word = pieceName(comp.id)

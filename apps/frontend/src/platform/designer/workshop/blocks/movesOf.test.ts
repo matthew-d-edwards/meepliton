@@ -3,8 +3,8 @@ import { loadExamples } from '../../../../../scripts/exampleGames'
 import type { ActionDef, GameDefinition } from '../../../../engine/types'
 import { addEventRule } from '../rules/addWhen'
 import type { EventChoice } from '../rules/events'
-import { movesTouching, namesIn, ownerOf, thingsIn, touching } from './movesOf'
-import { addBlock, blocksOf } from './blockModel'
+import { movesTouching, namesIn, thingsIn, touching } from './movesOf'
+import { addBlock, blocksOf, ownerOf } from './blockModel'
 import { readMove } from './mech/verbs'
 import astFixtures from '../sentence/fixtures/example-asts.json'
 
@@ -167,7 +167,7 @@ describe('a malformed builder', () => {
     const d = clone(get('crazy-eights'))
     d.builder = { v: 1, blocks: [{ id: 'b1', kind: 'verb.draw', set: {} }, null, 'x', { id: 'b2' }] } as unknown as GameDefinition['builder']
     expect(blocksOf(d)).toEqual([])
-    expect(ownerOf(d, 'draw')).toBeNull()
+    expect(ownerOf(d, 'actions', 'draw')).toBeUndefined()
     d.builder = { v: 1, blocks: 'nope' } as unknown as GameDefinition['builder']
     expect(blocksOf(d)).toEqual([])
   })

@@ -3,14 +3,15 @@
 // preview. The saved game never holds it, and the table never lists it as something players can do.
 import type { GameDefinition, Stmt } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
-import { addBlock } from '../blocks/blockModel'
+import { addBlock, mainAction } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
 import * as C from '../commands'
 import type { WorkshopCtx } from '../ctx'
 import { GoesOnInfo, applyGoesOn, goesOnInfo } from '../goesOn'
 import { withTotals } from '../makeModel'
 import { addCmd, buildItem } from '../palette/items'
-import { propsOf, valuesOf } from '../blocks/mech/verbs'
+import { propsOf } from '../blocks/mech/kit'
+import { valuesOf } from '../blocks/mech/verbs'
 import { ORDER } from '../total'
 import type { Offer } from '../ask'
 import { passStep } from '../blocks/turn'
@@ -186,7 +187,7 @@ function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: stri
   const r = addBlock(cur, 'verb.move', set)
   if ('error' in r) return r
   const added = r.def.actions.filter(x => !d.actions.some(y => y.id === x.id))
-  const moveId = (added.find(x => x.input) ?? added[0])?.id ?? ''
+  const moveId = mainAction(added)?.id ?? ''
   const word = pieceName(t.piece)
   also.push(trackLine(r.def, set))
   if (added.length > 1) also.push('Roll: a button to press before moving', ...(a.endsTurn ? [`If no ${word} can move, the turn passes`] : []))

@@ -5,19 +5,11 @@ import { isToggleValue } from '../../../../../engine/values'
 import type { Question } from '../types'
 import { tokensIn } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
-import { readSheet } from '../../sheet/sheetModel'
 import { validBlocks } from '../blockRead'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 import { PASS_TURN } from '../turn'
+import { bool, int, mine, opts, propsOf, shared, str, strs, tellingProp, text, yesno } from './kit'
 import { generateTrack, trackControls, trackLine, trackOf } from './trackMove'
-
-const text = (s: string): string => JSON.stringify(s)
-const num = (s: Settings, k: string, d: number): number => { const v = Number(s[k]); return Number.isFinite(v) ? Math.trunc(v) : d }
-const str = (s: Settings, k: string, d = ''): string => (typeof s[k] === 'string' ? (s[k] as string) : d)
-const bool = (s: Settings, k: string, d: boolean): boolean => (typeof s[k] === 'boolean' ? (s[k] as boolean) : d)
-const strs = (s: Settings, k: string): string[] => (Array.isArray(s[k]) ? (s[k] as Json[]).filter((x): x is string => typeof x === 'string') : [])
-const opts = (list: { id: string; label?: string }[]): { value: string; label: string }[] => list.map(x => ({ value: x.id, label: x.label || x.id }))
-const yesno = (id: string, label: string, s: Settings, d: boolean): Question => ({ id, label, kind: 'yesno', default: bool(s, id, d) })
 
 // ── What the definition has ──────────────────────────────────────────────────
 
@@ -27,22 +19,12 @@ export const HEX_DIRS = ['nw', 'ne', 'w', 'e', 'sw', 'se']
 
 export const boardKindOf = (b: BoardDef): BoardKind | null => (b.generate?.kind === 'grid' || b.generate?.kind === 'hex' ? b.generate.kind : null)
 export const stepBoards = (d: GameDefinition): BoardDef[] => (d.boards ?? []).filter(b => boardKindOf(b) !== null)
-const shared = (d: GameDefinition): ZoneDef[] => (d.zones ?? []).filter(z => z.scope === 'shared')
 /** The first shared place that is not the built-in table and not `not`, so a default lands on something the designer made. */
 const pickShared = (d: GameDefinition, not: string): ZoneDef | undefined => shared(d).find(z => z.id !== not && z.id !== 'table') ?? shared(d).find(z => z.id !== not)
-const mine = (d: GameDefinition): ZoneDef[] => (d.zones ?? []).filter(z => z.scope === 'player')
 
 /** Yes/no values a piece type carries (`state`): what Promote sets and Move can key a second pattern on. */
 export function togglesOf(set: ComponentSet | undefined): string[] {
   return (set?.vars ?? []).filter(isToggleValue).map(v => v.id)
-}
-
-/** The value columns of a piece type (suit, rank...). */
-export function propsOf(set: ComponentSet | undefined): string[] {
-  if (!set) return []
-  const m = readSheet(set)
-  const cols = m ? m.columns : Object.keys(set.product ?? {})
-  return [...new Set([...cols, ...Object.keys(set.props ?? {})])]
 }
 
 export function valuesOf(set: ComponentSet | undefined, prop: string): string[] {
@@ -55,13 +37,10 @@ export function valuesOf(set: ComponentSet | undefined, prop: string): string[] 
   return out
 }
 
-/** A test that picks this piece type out from the others on a board, when a fixed value tells them apart. */
+/** The test for this kind among what is on a board, when there are others. */
 function kindTest(def: GameDefinition, comp: ComponentSet, v: string): string {
-  if ((def.components ?? []).length < 2) return ''
-  for (const [k, val] of Object.entries(comp.props ?? {})) {
-    if ((def.components ?? []).every(o => o === comp || o.props?.[k] === undefined || o.props[k] !== val)) return ` and ${v}.${k} == ${JSON.stringify(val)}`
-  }
-  return ''
+  const k = (def.components ?? []).length < 2 ? undefined : tellingProp(def, comp)
+  return k ? ` and ${v}.${k[0]} == ${JSON.stringify(k[1])}` : ''
 }
 
 const compOf = (d: GameDefinition, id: string): ComponentSet | undefined => (d.components ?? []).find(c => c.id === id)
@@ -195,7 +174,7 @@ export const moveKind: BlockKind = {
     return { set: { piece: comp.id, board: board.id, offs: hex ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: pickShared(d, comp.zone)?.id ?? '', endsTurn: true, mirror: comp.scope === 'player' } }
   },
   controls(d, s) {
-    if (trackOf(d, str(s, 'board'))) return [...trackControls(d, s), yesno('endsTurn', 'Ends turn', s, true)]
+    if (trackOf(d, str(s, 'board'))) return [...trackControls(d, s), yesno('endsTurn', 'Ends turn', bool(s, 'endsTurn', true))]
     const m = readMove(s)
     const comp = compOf(d, m.piece)
     const owned = comp?.scope === 'player'
@@ -208,14 +187,14 @@ export const moveKind: BlockKind = {
       if (!m.slide) q.push({ id: 'capture', label: 'Capture', kind: 'choice', options: [{ value: 'none', label: 'None' }, { value: 'jump', label: 'Jump over' }], default: m.capture })
       if (m.onto === 'foe' || (m.capture === 'jump' && !m.slide)) q.push({ id: 'taken', label: 'Taken go to', kind: 'choice', options: opts(shared(d)), default: m.taken })
       if (m.capture === 'jump' && !m.slide) {
-        q.push(yesno('must', 'Must', s, true))
-        if (m.endsTurn) q.push(yesno('chain', 'Keep going', s, true))
+        q.push(yesno('must', 'Must', bool(s, 'must', true)))
+        if (m.endsTurn) q.push(yesno('chain', 'Keep going', bool(s, 'chain', true)))
       }
-      q.push(yesno('mirror', 'Flip for seat 2', s, true))
+      q.push(yesno('mirror', 'Flip for seat 2', bool(s, 'mirror', true)))
     }
     const tg = togglesOf(comp)
     if (tg.length > 0) q.push({ id: 'flag', label: 'Second pattern when', kind: 'choice', options: [{ value: '', label: 'Never' }, ...tg.map(t => ({ value: t, label: t }))], default: m.flag })
-    q.push(yesno('endsTurn', 'Ends turn', s, true))
+    q.push(yesno('endsTurn', 'Ends turn', bool(s, 'endsTurn', true)))
     return q
   },
   generate: generateMove,
@@ -315,7 +294,7 @@ export const playKind: BlockKind = {
     ]
     if (props.length > 0) {
       q.push({ id: 'match', label: 'Must match', kind: 'multi', options: props.map(k => ({ value: k, label: k })), default: p.match })
-      if (p.match.length > 0) q.push({ id: 'at', label: 'of', kind: 'choice', options: [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], default: p.at }, yesno('ifCan', 'Only if they can', s, false))
+      if (p.match.length > 0) q.push({ id: 'at', label: 'of', kind: 'choice', options: [{ value: 'first', label: 'The first card there' }, { value: 'last', label: 'The last card there' }], default: p.at }, yesno('ifCan', 'Only if they can', bool(s, 'ifCan', false)))
       if (p.match.length > 1) q.push({ id: 'any', label: 'Match', kind: 'choice', options: [{ value: 'any', label: 'Any one' }, { value: 'all', label: 'All' }], default: p.any ? 'any' : 'all' })
       q.push({ id: 'wildProp', label: 'Always allowed', kind: 'choice', options: [{ value: '', label: 'No wild card' }, ...props.map(k => ({ value: k, label: k }))], default: p.wildProp })
       if (p.wildProp !== '') {
@@ -323,7 +302,7 @@ export const playKind: BlockKind = {
         q.push({ id: 'names', label: 'Player then names a', kind: 'choice', options: [{ value: '', label: 'Nothing' }, ...props.map(k => ({ value: k, label: k }))], default: p.names })
       }
     }
-    q.push(yesno('endsTurn', 'Ends turn', s, true))
+    q.push(yesno('endsTurn', 'Ends turn', bool(s, 'endsTurn', true)))
     return q
   },
   generate(ctx, s) {
@@ -396,10 +375,10 @@ export const drawKind: BlockKind = {
       { id: 'to', label: 'Into', kind: 'choice', options: opts(mine(d)), default: to },
     ]
     q.push({ id: 'which', label: 'Which', kind: 'choice', options: WHICH, default: str(s, 'which', 'top') })
-    if (str(s, 'which', 'top') === 'top') q.push({ id: 'most', label: 'Up to', kind: 'number', min: 1, max: 99, default: num(s, 'most', 1) })
-    if (playFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', s, true))
+    if (str(s, 'which', 'top') === 'top') q.push({ id: 'most', label: 'Up to', kind: 'number', min: 1, max: 99, default: int(s, 'most', 1) })
+    if (playFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', bool(s, 'onlyStuck', true)))
     q.push({ id: 'refill', label: 'When empty', kind: 'choice', options: [{ value: '', label: 'Pass' }, { value: NO_MORE, label: 'They can no longer draw' }, ...shared(d).filter(z => z.id !== str(s, 'from')).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], default: str(s, 'refill') })
-    q.push(yesno('endsTurn', 'Ends turn', s, true))
+    q.push(yesno('endsTurn', 'Ends turn', bool(s, 'endsTurn', true)))
     return q
   },
   generate(ctx, s): Output | { error: string } {
@@ -420,7 +399,7 @@ export const drawKind: BlockKind = {
     const tokens = tokensIn(def, from.id)
     const one = plural.replace(/s$/, '')
     const which = str(s, 'which', 'top')
-    const most = which === 'top' ? Math.max(1, num(s, 'most', 1)) : 1
+    const most = which === 'top' ? Math.max(1, int(s, 'most', 1)) : 1
     const what = which === 'pick' ? 'card' : which === 'all' ? from.id : null
     const amount = most > 1 ? 'howMany' : '1'
     // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.

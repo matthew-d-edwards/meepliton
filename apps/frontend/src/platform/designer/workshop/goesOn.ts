@@ -1,7 +1,7 @@
 // What ends a go that carries on: a button they press, or a total going over its limit. One answer, written the same way whether the move is
 // being made or its "Ends turn" was switched off later; and the moves that still need it asked.
 import type { ActionDef, GameDefinition } from '../../../engine/types'
-import { addBlock, blockById, blocksOf, changeSettings } from './blocks/blockModel'
+import { addBlock, blockById, blocksOf, changeSettings, moveOfBlock } from './blocks/blockModel'
 import * as C from './commands'
 import { FINISHED, doneAdded, doneStep, endsTurn, ensureDone } from './blocks/turn'
 import { withTotals } from './makeModel'
@@ -66,9 +66,9 @@ export function applyGoesOn(def: GameDefinition, moveId: string, blockId: string
 /** Draws that keep the turn and still have nothing (or not yet everything) that ends it: each is asked again from the to-do list and on its panel. */
 export function neverStops(def: GameDefinition): { moveId: string; from: string; to: string }[] {
   return blocksOf(def).flatMap(b => {
-    const moveId = b.owns.actions?.[0]
+    const moveId = moveOfBlock(def, b)?.id
     const { from, to } = b.set
-    if (b.kind !== 'verb.draw' || b.set.endsTurn !== false || b.set.onlyStuck === true || typeof from !== 'string' || typeof to !== 'string' || !moveId || !def.actions.some(a => a.id === moveId)) return []
+    if (b.kind !== 'verb.draw' || b.set.endsTurn !== false || b.set.onlyStuck === true || typeof from !== 'string' || typeof to !== 'string' || !moveId) return []
     const info = goesOnInfo(def, moveId, to)
     const stopped = info.total !== null && overRule(def, info.total.id)
     const open = (info.total !== null && !stopped && b.set.overAsked !== info.total.id) || (!info.other && !stopped)

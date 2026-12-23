@@ -3,7 +3,6 @@
 // so both forms are read. A move touches a thing when its picks, its "allowed if" tests, its effect or its drag mapping name the thing,
 // directly or through a calculation or routine it calls.
 import type { ActionDef, GameDefinition, RuleDef } from '../../../../engine/types'
-import { validBlocks } from './blockRead'
 import { blocksOf } from './blockModel'
 import { readPlace } from './mech/place'
 import type { Thing } from '../model'
@@ -130,12 +129,6 @@ function eventTouches(def: GameDefinition, ev: EventRead, t: Thing): boolean {
 /** The rules that react to this thing, and the moves that use it: what the thing's two lists show. Read-only. */
 export function touching(def: GameDefinition, t: Thing): { moves: ActionDef[]; rules: RuleDef[] } {
   return { moves: movesTouching(def, t), rules: (def.rules ?? []).filter(r => eventTouches(def, readEvent(def, r), t) || (t.kind === 'place' && r.on === 'turn' && namesIn(r.do).has(t.id))) }
-}
-
-/** The moves a builder block wrote, by block id (any kind of block). */
-export function ownerOf(def: GameDefinition, actionId: string): { blockId: string; kind: string } | null {
-  const b = validBlocks(def).find(x => (x.owns.actions ?? []).includes(actionId))
-  return b ? { blockId: b.id, kind: b.kind } : null
 }
 
 /** The things (places, piece kinds, boards, values) a move or rule works with: the inverse of `touching`. A rule also names the thing its event is about. */

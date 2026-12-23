@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { loadExampleFiles } from '../../../../../../scripts/exampleGames'
 import type { GameDefinition } from '../../../../../engine/types'
 import { addBlock, changeSettings } from '../blockModel'
-import { propsOf } from './verbs'
+import { propsOf } from './kit'
 
 function table(rename?: Record<string, string>): GameDefinition {
   const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)

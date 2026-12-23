@@ -4,9 +4,8 @@ import type { GameDefinition, VarDef } from '../../../../../engine/types'
 import type { Question } from '../types'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 import { findTotal, numberProps, pieces, preferredNumber, readTotal, totalVar, type Total } from '../../total'
-import { optionsOf, playerPlaces, playerValues } from './end'
-
-const str = (s: Settings, k: string): string => String(s[k] ?? '')
+import { playerValues } from './end'
+import { mine, opts, str } from './kit'
 
 /** Winners are those whose score is the highest (or lowest). A tie is shared, ends in a draw (nobody wins), or goes to whoever has the most of another value. */
 function winnersBody(score: string, best: 'max' | 'min', tie: string): string {
@@ -35,11 +34,11 @@ const DRAW = 'draw'
 /** What happens when players tie, said on the card: they share the win, nobody wins, or the higher of another value does. */
 const tieQ = (d: GameDefinition, s: Settings): Question => ({
   id: 'tie', label: 'If tied', kind: 'choice', default: str(s, 'tie'),
-  options: [{ value: '', label: 'Share the win' }, { value: DRAW, label: 'Draw: nobody wins' }, ...optionsOf(playerValues(d)).map(o => ({ value: o.value, label: `Most ${o.label} wins` }))],
+  options: [{ value: '', label: 'Share the win' }, { value: DRAW, label: 'Draw: nobody wins' }, ...opts(playerValues(d)).map(o => ({ value: o.value, label: `Most ${o.label} wins` }))],
 })
 const tieOk = (d: GameDefinition, t: string): boolean => t === '' || t === DRAW || hasValue(d, t)
 
-const valueQ = (d: GameDefinition, s: Settings, label: string): Question => ({ id: 'value', label, kind: 'choice', options: optionsOf(playerValues(d)), default: str(s, 'value') })
+const valueQ = (d: GameDefinition, s: Settings, label: string): Question => ({ id: 'value', label, kind: 'choice', options: opts(playerValues(d)), default: str(s, 'value') })
 
 /** "Most" and "Fewest" can also count what is in a player's place, without a value made by hand: `count:hand`. */
 const COUNT = 'count:'
@@ -51,12 +50,12 @@ const placeOfCount = (d: GameDefinition, value: string): string | null => {
 /** "cards in Hand", or the value's own name. */
 export const countedWords = (d: GameDefinition, value: string): string => {
   const place = placeOfCount(d, value)
-  return place === null ? optionsOf(playerValues(d)).find(v => v.value === value)?.label ?? value : `${pieces(d, place)} in ${optionsOf(playerPlaces(d)).find(z => z.value === place)?.label ?? place}`
+  return place === null ? opts(playerValues(d)).find(v => v.value === value)?.label ?? value : `${pieces(d, place)} in ${opts(mine(d)).find(z => z.value === place)?.label ?? place}`
 }
 /** The value that adds up `t`: the one there is, else one made (and shown on the table). */
 function totalOf(ctx: GenCtx, t: Total): { id: string; vars?: VarDef[] } {
-  const mine = findTotal(ctx.def, t)
-  if (mine) return { id: mine.id }
+  const found = findTotal(ctx.def, t)
+  if (found) return { id: found.id }
   const id = ctx.id('vars', 'total')
   return { id, vars: [totalVar(ctx.def, id, t)] }
 }
@@ -66,15 +65,15 @@ const hasValue = (d: GameDefinition, id: string): boolean => d.vars.some(v => v.
 const byValue = (kind: string, title: string, icon: string, tip: string, of: string, best: 'max' | 'min'): BlockKind => ({
   kind, group: 'winner', title, icon, tip,
   start: d => {
-    const v = playerValues(d); const places = playerPlaces(d)
+    const v = playerValues(d); const places = mine(d)
     const hand = places.find(z => /hand/i.test(z.id)) ?? places[0]
     const value = v.find(x => /score|point/i.test(x.id))?.id ?? (hand ? COUNT + hand.id : v[0]?.id)
     return value ? { set: { value, tie: '' } } : { reason: 'Add a value for each player first' }
   },
   controls: (d, s): Question[] => {
     const now = placeOfCount(d, str(s, 'value'))
-    const counts = playerPlaces(d).map(z => ({ value: COUNT + z.id, label: countedWords(d, COUNT + z.id) }))
-    const values = optionsOf(playerValues(d).filter(v => placeOfCount(d, v.id) === null))
+    const counts = mine(d).map(z => ({ value: COUNT + z.id, label: countedWords(d, COUNT + z.id) }))
+    const values = opts(playerValues(d).filter(v => placeOfCount(d, v.id) === null))
     return [{ id: 'value', label: `${of} of`, kind: 'choice', options: [...values, ...counts], default: now === null ? str(s, 'value') : COUNT + now }, tieQ(d, s)]
   },
   generate(ctx, s): Output | { error: string } {
@@ -92,13 +91,13 @@ export const winFewest = byValue('win.fewest', 'Fewest', '\u25BC', 'The player w
 export const winPoints: BlockKind = {
   kind: 'win.points', group: 'winner', title: 'Highest total', icon: '\u03A3', tip: 'Add up a number on the pieces each player keeps in a place; the highest total wins, and each total shows on the table',
   start: d => {
-    const places = playerPlaces(d)
+    const places = mine(d)
     if (places.length === 0) return { reason: 'Add a place for each player first' }
     return { set: { place: places.find(z => /kept|won|taken|score|hand/i.test(z.id))?.id ?? places[0].id, prop: preferredNumber(d), tie: '' } }
   },
   controls: (d, s): Question[] => [
     { id: 'prop', label: 'Total of', kind: 'choice', options: [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], default: str(s, 'prop') },
-    { id: 'place', label: 'In', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') },
+    { id: 'place', label: 'In', kind: 'choice', options: opts(mine(d)), default: str(s, 'place') },
     tieQ(d, s),
   ],
   generate(ctx, s): Output | { error: string } {
@@ -134,15 +133,15 @@ export const capOf = (d: GameDefinition, s: Settings): number | undefined => tot
 export const winBeats: BlockKind = {
   kind: 'win.beats', group: 'winner', title: 'Beats a total', derived: true, icon: '\u2265', tip: 'Everyone whose number is higher than the game\u2019s own number wins, if not over a limit; several can win',
   start: d => {
-    const mine = playerValues(d); const against = sharedNumbers(d)
-    if (mine.length === 0) return { reason: 'Add a value for each player first' }
+    const theirs = playerValues(d); const against = sharedNumbers(d)
+    if (theirs.length === 0) return { reason: 'Add a value for each player first' }
     if (against.length === 0) return { reason: 'Add a total for a shared place first' }
-    const value = mine.find(x => /total|score|point/i.test(x.id)) ?? mine[0]
+    const value = theirs.find(x => /total|score|point/i.test(x.id)) ?? theirs[0]
     return { set: { value: value.id, against: against[0].id, over: true } }
   },
   controls: (d, s): Question[] => [
     valueQ(d, s, 'Everyone whose'),
-    { id: 'against', label: 'is more than', kind: 'choice', options: optionsOf(sharedNumbers(d)), default: str(s, 'against') },
+    { id: 'against', label: 'is more than', kind: 'choice', options: opts(sharedNumbers(d)), default: str(s, 'against') },
     ...(totalLimit(d, str(s, 'value')) === undefined ? [{ id: 'cap', label: 'Not over', kind: 'number' as const, min: -1000000, max: 1000000, default: capOf(d, s) ?? null }] : []),
     ...(capOf(d, s) === undefined ? [] : [{ id: 'over', label: 'Everyone not over wins if it goes over', kind: 'yesno' as const, default: s.over !== false }]),
   ],

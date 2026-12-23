@@ -1,6 +1,7 @@
 // The settings a verb block (Draw, Play, Move, Promote) starts with when it is made from a thing: the thing fills its own slot.
 import type { GameDefinition } from '../../../../engine/types'
-import { propsOf, togglesOf } from './mech/verbs'
+import { propsOf } from './mech/kit'
+import { togglesOf } from './mech/verbs'
 import { kindOf } from './registry'
 import { placementsOf } from '../boardEdit/placing'
 import type { Settings } from './types'
