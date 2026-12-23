@@ -10,20 +10,17 @@ import { validBlocks } from '../blockRead'
 import { PASS_TURN } from '../turn'
 import type { BlockKind, GenCtx, Option, Output, Question, Settings } from '../types'
 import { ORDER } from '../../total'
+import { Fx, numbersOf } from './fx'
 import { bool, int, mine, opts, propsOf, shared, str, strs, text, yesno } from './kit'
 import { reachPainted, reachPlace, reachTrack } from './reach'
 
+export type { Fx }
+export { numbersOf }
 export const MOVE = 'move'
 /** "When empty": taking from the place stops being a move. */
 export const NO_MORE = 'stop'
 /** Which of the place's pieces a move takes. */
 export const WHICH = [{ value: 'top', label: 'the top one' }, { value: 'choose', label: 'one they choose' }, { value: 'all', label: 'all' }]
-
-/** When the piece arrives at `to`, its player's (or the game's) `value` changes by `n`; `need` false: even below its smallest. */
-export interface Fx { to: string; value: string; n: number; need?: boolean }
-/** The numbers a move can change, with the smallest each may be. */
-export const numbersOf = (d: GameDefinition): { value: string; label: string; min: number; mine: boolean }[] =>
-  (d.vars ?? []).filter(v => !v.compute && v.show !== false && (v.type === undefined || v.type === 'number')).map(v => ({ value: v.id, label: v.label || v.id, min: v.min === undefined ? 0 : Number(v.min), mine: v.scope === 'player' }))
 
 export interface MoveSet {
   /** The kind of piece moved. */ piece: string; from: string; to: string
@@ -255,7 +252,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const others = places.filter(p => p.value !== m.from && p.value !== m.to)
   const more: Question[] = !d.zones.some(z => z.id === m.to) ? [] : [
     ...(others.length > 0 && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
-    ...(numbersOf(d).length > 0 ? [{ id: 'fx', label: 'When it arrives', kind: 'effects' as const, places: places.filter(p => p.value === m.to || m.also.includes(p.value)), values: numbersOf(d), default: m.fx }] : []),
+    ...(numbersOf(d).length > 0 ? [{ id: 'fx', label: 'When it arrives', kind: 'effects' as const, places: places.filter(p => p.value === m.to || m.also.includes(p.value)), values: numbersOf(d), amounts: numbersOf(d).map(v => ({ value: v.value, label: `add ${v.label}` })), default: m.fx }] : []),
   ]
   if (track) return [...(card ? [to] : []), ...trackQuestions(d, m), ...last]
   if (card && stepBoards(d).some(b => b.id === m.to)) {

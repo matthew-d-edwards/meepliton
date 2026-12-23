@@ -5,14 +5,13 @@ import type { LayoutName } from './grid/gridModel'
 import type { MadeAnswer } from './makeModel'
 
 /** A move to ask about. `to` left out is the player's hand; `pick` lets the question choose from and to; `moveId` is a move already there, asked only what ends a go. */
-export interface Offer { from: string; to?: string; pick?: boolean; stage?: string; moveId?: string; /** The kind of piece being moved. */ piece?: string }
+export interface Offer { from: string; to?: string; pick?: boolean; stage?: string; moveId?: string; /** The kind of piece being moved. */ piece?: string; /** A button rather than a move; with a place, it is put on the table. */ button?: ButtonAt | true }
 export interface ButtonAt { layout: LayoutName; at?: { x: number; y: number } }
 export type AfterAllMode = 'deal' | 'todo' | 'wins' | 'fill' | 'hands' | 'runsOut'
 export interface Point { x: number; y: number }
 
 export interface Asks {
   offer: Offer
-  button: ButtonAt
   afterAll: { mode: AfterAllMode; place?: string; why?: string }
   addMove: { stage?: string; at: Point }
   addEnd: Point
@@ -35,7 +34,6 @@ export function useAsked<K extends keyof Asks>(name: K): [Asks[K] | null, (v: As
 }
 
 export const openOffer = (o: Offer): void => ask('offer', o)
-export const openButtonAsk = (w: ButtonAt): void => ask('button', w)
 export const openAfterAll = (mode: AfterAllMode, place?: string, why?: string): void => ask('afterAll', { mode, place, why })
 
 /** Where a list opened from a control goes: under it, or at the point given. */

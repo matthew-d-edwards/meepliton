@@ -9,7 +9,7 @@ import type { LayoutName } from '../grid/gridModel'
 import type { BoxChip } from '../grid/box'
 import { GAME } from '../model'
 import { Palette, PaletteIcon } from '../palette/Palette'
-import { openButtonAsk } from '../ask'
+import { openOffer } from '../ask'
 import { SINGLE, buildItem, ghostSize, itemById } from '../palette/items'
 import { makeThing } from '../MakePrompt'
 import { ASKING, type MadeAnswer } from '../makeModel'
@@ -65,7 +65,7 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
   }), [commit, announce])
 
   const add = (itemId: string, label: string, at?: { x: number; y: number }, answer?: MadeAnswer): void => {
-    if (itemId === 'button' && !readOnly) { openButtonAsk({ layout, ...(at ? { at } : {}) }); return }
+    if (itemId === 'button' && !readOnly) { openOffer({ from: '', button: { layout, ...(at ? { at } : {}) } }); return }
     if (!answer && ASKING.includes(itemId) && !readOnly) { makeThing(ws, itemId, { layout, make: a => add(itemId, label, at, a) }); return }
     let made: AddOk | null = null
     const ok = commit(`Add ${label}`, d => {

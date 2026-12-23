@@ -46,19 +46,15 @@ describe('a total is found where a designer looks', () => {
     const d = base()
     return { ...d, components: d.components.map((c, i) => (i === 0 ? { ...c, props: { ...(c.props ?? {}), points: 1 } } : c)) }
   }
-  it('is a condition row, named by the column and the place, that makes the total when picked', async () => {
+  it('is a condition row, named by the column and the place, that makes no value', async () => {
     const { conditionStarters } = await import('./sentence/objectMenu')
-    const { baseEnv, envForAction } = await import('./sentence/env')
-    void baseEnv
+    const { envForAction } = await import('./sentence/env')
     const d = withPoints()
     const flat = (l: ReturnType<typeof conditionStarters>): ReturnType<typeof conditionStarters> => l.flatMap(s => [s, ...flat(s.children ?? [])])
-    const rows = flat(conditionStarters(envForAction(d, { id: 'x' }))).filter(s => s.total)
-    const hit = rows.find(s => s.total?.place === 'won')
-    expect(hit?.total).toEqual({ place: 'won', prop: 'points' })
+    const row = flat(conditionStarters(envForAction(d, { id: 'x' }))).find(s => s.id === 'total-won-points')!
+    expect(JSON.stringify(row.make!())).toContain('"sum"')
     const made = addTotal(d, 'won', 'points')!.def
-    const after = flat(conditionStarters(envForAction(made, { id: 'x' })))
-    expect(after.some(s => s.total?.place === 'won' && s.total.prop === 'points')).toBe(false)
-    expect(after.some(s => s.label.startsWith('Your total of points') || s.label.startsWith('My total of points') || /^\w+ total of points is at least/i.test(s.label))).toBe(true)
+    expect(flat(conditionStarters(envForAction(made, { id: 'x' }))).some(s => s.id === 'total-won-points')).toBe(false)
   })
   it('is a number row of the same name', async () => {
     const { totalEntries } = await import('./sentence/slotTypes')

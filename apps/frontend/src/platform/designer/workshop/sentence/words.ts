@@ -976,7 +976,7 @@ function assignStep(s: Extract<Stmt, { op: 'assign' }>, cx: Cx): string {
     if (isNode(v) && v.op === 'call' && v.fn === 'without' && v.args.length === 2) return `${sentenceCase(x(v.args[1]))} ${x(v.args[1]) === 'you' ? 'leave' : 'leaves'} the turn order`
     if (isNode(v) && v.op === 'ref' && v.name === 'players') return 'Everyone is back in the turn order'
   }
-  if (isNode(t) && t.op === 'ref' && t.name === 'current') { const who = x(v); return isHand(who) ? `Pass the turn to a player ${HAND}` : `Pass the turn to ${who}` }
+  if (isNode(t) && t.op === 'ref' && t.name === 'current') { const who = x(v); return isHand(who) ? `Pass the turn to a player ${HAND}` : isNode(v) && v.op === 'call' && v.fn === 'next' && isRef(v.args[0], 'me') ? 'End their turn' : `Pass the turn to ${who}` }
   if (isNode(v) && v.op === 'binary' && (v.operator === '+' || v.operator === '-') && keyOf(v.left) === keyOf(t)) {
     return v.operator === '+' ? `Add ${x(v.right)} to ${x(t)}` : `Take ${x(v.right)} away from ${x(t)}`
   }

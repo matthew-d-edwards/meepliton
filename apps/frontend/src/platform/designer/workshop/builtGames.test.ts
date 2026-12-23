@@ -21,7 +21,7 @@ import { endMenu, startOf } from './sentence/objectMenu'
 import * as W from './sentence/words'
 import { withLimit } from './total'
 import * as C from './commands'
-import { doneStep, ensureDone, thenStep } from './blocks/turn'
+import { ensureDone, thenStep } from './blocks/turn'
 import { DEFAULT_ANSWER, offered, type OfferAnswer } from './blocks/moveAsk'
 import type { Offer } from './ask'
 import { ref } from './sentence/ast'
@@ -98,13 +98,13 @@ function summaries(game: string, def: GameDefinition): string[] {
 /** A turn in two steps ("The next thing they do"): the first moves keep the turn, an "Ends your turn" button passes it. */
 function twoSteps(d: GameDefinition): GameDefinition {
   const two = thenStep(d, 'play')!
-  return commit(two.def, C.addMoveWith(two.def, C.END_TURN_STEP, two.stageId)!.def)
+  return move(two.def, { from: '', button: true, stage: two.stageId }, {})
 }
 /** The pawn race in two steps, with a button that finishes a player for good; the game ends when everyone has. */
 function finishing(): GameDefinition {
   const d = twoSteps(pawns())
   const base = ensureDone(d)
-  return end(commit(d, C.addMoveWith(base, { label: 'Finish', make: () => doneStep(ref('me')) }, 'play')!.def), 'Everyone is finished for this round')
+  return end(move(base, { from: '', button: true, stage: 'play' }, { set: { name: 'Finish', turn: 'done' } }), 'Everyone is finished for this round')
 }
 
 /** "Best total not over" changed on the place afterwards. */
@@ -180,7 +180,21 @@ function fields(): GameDefinition {
   return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winAnswers(d).find(c => c.label === 'Most Score')! })).def)
 }
 
+/** Push your luck: roll while you dare, a 1 loses the turn total, Bank keeps it; first to 30. */
+function dice(): GameDefinition {
+  const die = make(blank(2, 4), 'dice', { kind: 'thing', a: { name: '', whose: 'shared', n: 1, sides: 6, start: '' } })
+  let d = die.def
+  const value = (name: string, whose: 'shared' | 'player'): string => { const v = make(d, 'value', { kind: 'thing', a: { name, whose, n: 0, sides: 6, start: '' } }); d = v.def; return v.id }
+  const [total, score] = [value('Turn total', 'shared'), value('Score', 'player')]
+  const lies = d.components[0].zone
+  d = move(d, { from: lies }, { set: { fx: [{ to: '', value: total, n: 1, of: '$roll' }, { to: 'if', value: total, n: 0, set: true }], stop: true } })
+  d = move(d, { from: '', button: { layout: 'wide' } }, { set: { name: 'Bank', fx: [{ to: '', value: score, n: 1, of: total }, { to: '', value: total, n: 0, set: true }] } })
+  d = end(d, 'Score reaches 10')
+  return commit(d, ok(changeSettings(d, blocksOf(d).at(-1)!.id, { ...blocksOf(d).at(-1)!.set, n: 30 })).def)
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  dice,
   fields,
   market,
   shedding,
@@ -259,6 +273,6 @@ describe('"Ends your turn" answers "a player can get stuck"', () => {
     const played = move(d, { from: d.zones.find(z => z.scope === 'player')!.id }, {})
     const stuck = (x: GameDefinition): boolean => ownProblems(x).some(p => p.code === 'can-get-stuck')
     expect(stuck(played)).toBe(true)
-    expect(stuck(commit(played, C.addMoveWith(played, C.END_TURN_STEP)!.def))).toBe(false)
+    expect(stuck(move(played, { from: '', button: true }, {}))).toBe(false)
   })
 })

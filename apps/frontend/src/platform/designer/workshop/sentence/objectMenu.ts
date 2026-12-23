@@ -59,8 +59,6 @@ export interface Starter<T> {
   follow?: Stmt[]
   /** What the game must also have for the step to work (a value, a rule): made when the step is picked. */
   ensure?: (d: GameDefinition) => GameDefinition
-  /** The test adds up a number column in a place: the total is made when it is picked, unless the game has it already. */
-  total?: { place: string; prop: string }
   /** A change to the game instead of a step (a standing rule): picking it runs this. */
   run?: (d: GameDefinition) => { def: GameDefinition; message: string } | null
   /** A verb the game cannot do yet: it is listed greyed, with what it needs; picking it adds that (a palette item) and the menu opens again. */
@@ -280,7 +278,7 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
 
 function playerActions(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
-  if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(passStep) })
+  if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'End their turn', make: mk(passStep) })
   // Finished for this round (stand, bust, fold, pass, out): the player is marked done, and the game's one rule takes them out of the turn order, so the turn skips them.
   const who: Expr = env.playerVars.includes('player') ? ref('player') : ref(noPlayerHere(env) ? 'current' : 'me')
   out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} finished for this round`, make: mk(() => doneStep(who)), ensure: ensureDone })
@@ -563,17 +561,14 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
     }
     case 'place': {
       const z = env.def.zones.find(x => x.id === obj.id)
-      if (!z || (z.scope === 'player' && !hasMe)) break
+      if (!z || (z.scope === 'player' && !hasMe) || diceOnly(env, obj.id)) break
       const place: Expr = z.scope === 'shared' ? ref(z.id) : get(self(), z.id)
       const cols = tellingColumns(env.def)
       out.push({ id: `empty-${z.id}`, label: `${sentenceCase(said(place))} is empty`, make: () => isNothing(place) }, { id: `notEmpty-${z.id}`, label: `${sentenceCase(said(place))} is not empty`, make: () => isSomething(place) }, { id: `count-${z.id}`, label: `The number of ${generalNoun(env.def)}s in ${said(place)} is at least\u2026`, opensValue: true, make: () => bin('>=', call('count', place), 2) })
-      // A number column added up in this place: "Total of points in Hand is at least…". Made when picked, unless it is there already (then it is listed with the values).
+      // A number column added up here, worked out where it is asked: no value is made by choosing a test. (One that is there is listed with the values.)
       for (const prop of numberProps(env.def)) {
-        const t = { place: z.id, prop }
-        if (findTotal(env.def, t) || z.vars?.some(x => x.id === prop)) continue
-        const id = C.nextTotalId(env.def)
-        const sv: Expr = z.scope === 'shared' ? ref(id) : get(self(), id)
-        out.push({ id: `total-${z.id}-${prop}`, label: `Total of ${prop.replace(/_/g, ' ')} in ${said(place)} is at least\u2026`, opensValue: true, total: t, make: () => bin('>=', sv, 1) })
+        if (findTotal(env.def, { place: z.id, prop }) || z.vars?.some(x => x.id === prop)) continue
+        out.push({ id: `total-${z.id}-${prop}`, label: `Total of ${prop.replace(/_/g, ' ')} in ${said(place)} is at least\u2026`, opensValue: true, make: () => bin('>=', call('sum', place, lambda('c', get(ref('c'), prop))), 1) })
       }
       // The top (last) card there, and the first (the card that was led).
       const ends = [{ fn: 'last', id: '', words: `top ${generalNoun(env.def)} of` }, { fn: 'first', id: 'First', words: `first ${generalNoun(env.def)} in` }]
@@ -584,6 +579,11 @@ export function testsOf(env: Env, obj: ObjectRow): Starter<Expr>[] {
       break
     }
     case 'board': out.push(...boardStarters(env, obj.id)); break
+    case 'die': {
+      const die = dieSets(env.def).find(d => d.id === obj.id)
+      if (die) for (const [op, words] of [['==', 'shows'], ['>=', 'is at least'], ['<=', 'is at most']] as const) out.push({ id: `face${op}-${die.id}`, label: `${sentenceCase(spaced(die.id))} ${words}\u2026`, opensValue: true, make: () => bin(op, rollOf(die), 1) })
+      break
+    }
     case 'value': {
       const v = env.def.vars.find(x => x.id === obj.id)
       if (!v || (v.compute !== undefined && !readTotal(env.def, v)) || (v.scope !== 'shared' && !hasMe)) break
@@ -1009,7 +1009,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       steps(x => x.canDo === true)
       break
     }
-    case 'die': steps(() => true); break
+    case 'die': { const d = dieSets(def).find(x => x.id === obj.id); if (d) out.push({ id: `roll-${d.id}`, label: `Roll ${sentenceCase(spaced(d.id))}`, offer: { from: d.zone }, same: `roll:${d.id}` }); break }
     case 'value': steps(() => true); break
     default: break
   }

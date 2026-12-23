@@ -7,15 +7,42 @@ import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
 import { moveQuestions, seedMove } from './blocks/mech/move'
-import { DEFAULT_ANSWER, type OfferAnswer, makeOffered, offerInfo, offerText, offered, trackOffer } from './blocks/moveAsk'
-import type { Settings } from './blocks/types'
+import { pressQuestions, rollAsk } from './blocks/mech/press'
+import { DEFAULT_ANSWER, type OfferAnswer, dieAsked, makeOffered, offerInfo, offerText, offered, trackOffer } from './blocks/moveAsk'
+import type { Question, Settings } from './blocks/types'
 import { refillFor } from './drawer/startWith'
 import './makePrompt.css'
 import './offer.css'
 
 export interface Ask { offer: Offer; text?: string; yes: (o: Offer, a: OfferAnswer) => void; no?: () => void }
 
-export function OfferPrompt({ offer, text, yes, no }: Ask) {
+export function OfferPrompt(ask: Ask) {
+  const { def } = useWorkshop()
+  return ask.offer.button || dieAsked(def, ask.offer) ? <PressPrompt {...ask} /> : <MovePrompt {...ask} />
+}
+
+/** A button or a die roll: its name, what it does, then whose turn it is. A button on the table may instead take a move that is there. */
+function PressPrompt({ offer, text, yes, no }: Ask) {
+  const { def, readOnly } = useWorkshop()
+  const [answers, setAnswers] = useState<Settings>({})
+  const die = dieAsked(def, offer)
+  const set: Settings = { ...(die ? { die: die.id } : {}), ...answers }
+  const a: OfferAnswer = { ...DEFAULT_ANSWER, set: answers }
+  const will = offered(offer, a)(def)
+  const of = String(answers.of ?? '')
+  const there: Question[] = typeof offer.button !== 'object' ? [] : [{ id: 'of', label: 'Pressing it', kind: 'choice', default: '', options: [{ value: '', label: 'Something new' }, { value: '$undo', label: 'Take back' }, ...def.actions.map(x => ({ value: x.id, label: x.label || x.id }))] }]
+  return (
+    <form className="try-msg try-offer" role="group" aria-label={die ? 'Add this roll' : 'Add this button'} onSubmit={e => { e.preventDefault(); yes(offer, a) }}
+      onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
+      {die && <p>{text ?? rollAsk(die)}</p>}
+      <Questions questions={[...there, ...(of ? [] : pressQuestions(def, set, 'ask'))]} values={set} disabled={readOnly} onSet={c => setAnswers(x => ({ ...x, ...c }))} />
+      <Also lines={'error' in will ? [] : will.also} />
+      <p className="try-offer-go"><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>{die ? 'Add this roll' : 'Add this button'}</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
+    </form>
+  )
+}
+
+function MovePrompt({ offer, text, yes, no }: Ask) {
   const { def, readOnly } = useWorkshop()
   // What has been answered of the move's own settings; the rest is as a new move starts.
   const [answers, setAnswers] = useState<Settings>({})
@@ -75,7 +102,7 @@ export function OfferHost(): ReactNode {
   const move = ws.def.actions.find(x => x.id === offer.moveId)
   const close = (): void => setOffer(null)
   return (
-    <Dialog title={move ? move.label || move.id : 'Add a move'} onClose={close}>
+    <Dialog title={move ? move.label || move.id : offer.button ? 'Button' : 'Add a move'} onClose={close}>
       <OfferPrompt offer={offer} no={close} yes={(o, a) => { close(); makeOffered(ws, o, a) }} />
     </Dialog>
   )

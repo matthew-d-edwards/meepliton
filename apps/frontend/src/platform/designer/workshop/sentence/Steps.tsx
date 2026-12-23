@@ -10,7 +10,6 @@ import {
 } from './ast'
 import { Starter, conditionStarters, defaultCondition, freshName, stepStarters } from './objectMenu'
 import * as C from '../commands'
-import { findTotal } from '../total'
 import { Env, choicesFor, describe, inputKindsOf, playerish, userCall, valueNameOf, withNumber, withPiece, withPlayer, withRemembered } from './env'
 import { plainWords } from './plainText'
 import { FoldItem } from './fold'
@@ -59,7 +58,6 @@ export function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, smal
   const [at, setAt] = useState<Anchor | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => fromStarters(starters), [starters])
-  const ws = useContext(WorkshopContext)
   if (ro) return null
   return (
     <>
@@ -74,7 +72,6 @@ export function AddMenu<T>({ label, title, starters, onPick, onSpecial, ro, smal
             // A verb the game lacks the thing for: the thing is added, and the list opens again on that verb.
             if (s.adds && onSpecial?.(s)) { setStart(s.label.split(' \u2014 ')[0]); return }
             setAt(null); if (onSpecial?.(s)) return
-            if (s.total && ws && !findTotal(ws.def, s.total)) ws.commit('Add a total', d => C.addTotal(d, s.total!.place, s.total!.prop))
             if (s.opensValue) openNextValueMenu(); if (s.make) onPick(s.make()) }} />
       )}
     </>
@@ -474,7 +471,7 @@ function dealSentence(deal: Deal, env: Env, set: Set<Stmt>, ro: boolean): ReactN
 const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
 
 /** One step as a sentence, or null when it has none yet. */
-export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>) => ReactNode, /** The board the sentence's "each of" already names ("your pieces on Board"). */ saidBoard?: Expr): ReactNode | null {
+export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, nested: (steps: Stmt[], env: Env, onChange: Set<Stmt[]>, /** Where its add button adds. */ label?: string) => ReactNode, /** The board the sentence's "each of" already names ("your pieces on Board"). */ saidBoard?: Expr): ReactNode | null {
   if (s.op === 'do') {
     const a = s
     const arg = (i: number): Expr => a.args[i]
@@ -588,8 +585,8 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
     if (isRef(t, 'order') && isRef(s.value, 'players')) return <>Everyone is back in the turn order</>
     if (isRef(t, 'current')) {
       return describe(s.value, env) !== null && playerish(s.value, env)
-        ? <>Pass the turn to <PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
-        : isFormula(s.value, env, 'any') ? <>Pass the turn to <FormulaSlot label="Who plays next" node={s.value} env={env} mode="any" ro={ro} onChange={n => set({ ...s, value: n })} /></>
+        ? <>{isCall(s.value, 'next') ? 'End their turn \u00B7 next: ' : 'Pass the turn to '}<PickSlot label="Who plays next" node={s.value} env={env} expect="player" ro={ro} onChange={n => set({ ...s, value: n })} /></>
+        : isFormula(s.value, env, 'any') ? <>{isCall(s.value, 'next') ? 'End their turn \u00B7 next: ' : 'Pass the turn to '}<FormulaSlot label="Who plays next" node={s.value} env={env} mode="any" ro={ro} onChange={n => set({ ...s, value: n })} /></>
           : <>Pass the turn to <Chip e={s.value} env={env} /></>
     }
     const T = (x: Expr, onC: (n: Expr) => void): ReactNode => (describe(x, env) !== null
@@ -651,11 +648,11 @@ export function renderStep(s: Stmt, env: Env, set: Set<Stmt>, ro: boolean, neste
         <span className="dz-if">Only if</span>
         <CondLines expr={s.cond} env={env} ro={ro} optional={false} onChange={c => set({ ...s, cond: c ?? '' })} />
         <span className="dz-if">then:</span>
-        {nested(s.then, env, steps => set({ ...s, then: steps }))}
+        {nested(s.then, env, steps => set({ ...s, then: steps }), 'Step if so')}
         {s.else !== undefined ? (
           <>
             <span className="dz-if">Otherwise:</span>
-            {nested(s.else, env, steps => { const n: Stmt = { ...s, else: steps }; if (steps.length === 0) delete (n as { else?: Stmt[] }).else; set(n) })}
+            {nested(s.else, env, steps => { const n: Stmt = { ...s, else: steps }; if (steps.length === 0) delete (n as { else?: Stmt[] }).else; set(n) }, 'Step otherwise')}
           </>
         ) : !ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => set({ ...s, else: [] })}>Add {'\u201C'}otherwise{'\u201D'}</button>}
       </>
@@ -689,14 +686,14 @@ function WordsStep({ s, env, set, ro }: { s: Stmt; env: Env; set: Set<Stmt>; ro:
     return (
       <>
         <WordsLine text={sayStep(s, env)} />:
-        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Step" />
+        <StepList steps={s.do} env={inner} ro={ro} onChange={steps => set({ ...s, do: steps })} addLabel="Step for each" />
       </>
     )
   }
   return <WordsLine text={sayStep(s, env)} />
 }
 
-export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = true }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string; /** False: no way to add a step after these (a list of one line of a thing's panel). */ add?: boolean }) {
+export function StepList({ steps, env, onChange, ro, addLabel, add = true }: { steps: Stmt[]; env: Env; onChange: Set<Stmt[]>; ro: boolean; addLabel?: string; /** False: no way to add a step after these (a list of one line of a thing's panel). */ add?: boolean }) {
   const ws = useContext(WorkshopContext)
   const items: ReactNode[] = []
   let cur = env
@@ -708,7 +705,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = tr
       if (s.op === 'var' && n.op === 'var' && n.name !== s.name) onChange(next.map((x, j) => (j > i ? renameInStmt(x, s.name, n.name) : x)))
       else onChange(next)
     }
-    const body = renderStep(s, here, set, ro, (inner, e2, oc) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel="Step" />)
+    const body = renderStep(s, here, set, ro, (inner, e2, oc, label) => <StepList steps={inner} env={{ ...e2, canHold: false }} onChange={oc} ro={ro} addLabel={label ?? 'Step for each'} />)
     if (s.op === 'var') cur = isCall(s.value, 'random') ? withNumber(cur, s.name) : withRemembered(cur, rememberOf(s.name, s.value, here))
     items.push(
       <li key={i} className="dz-step">
@@ -746,7 +743,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = tr
     <div className="dz-steps">
       {steps.length === 0 && <p className="dz-hint">No steps.</p>}
       {steps.length > 0 && <ol className="dz-steplist">{items}</ol>}
-      {add && <AddMenu label={addLabel} name="Add a step" title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />}
+      {add && <AddMenu label={addLabel ?? (steps.some(s => s.op === 'if' || s.op === 'foreach') ? 'Step after' : 'Step')} name={`Add a ${(addLabel ?? 'step').toLowerCase()}`} title="Add a step" starters={stepStarters(cur)} ro={ro} onSpecial={special} onPick={n => onChange(n.op === 'do' && n.fn === 'hold' ? [n, ...steps] : [...steps, n])} />}
     </div>
   )
 }

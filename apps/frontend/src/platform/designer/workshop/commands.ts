@@ -9,7 +9,6 @@ import { dieSets } from './sentence/dice'
 import { dropWidgetsOf } from './grid/gridModel'
 import { withSeatColour } from './sheet/faceModel'
 import { findTotal, totalVar } from './total'
-import { passStep } from './blocks/turn'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf } from './model'
 
 import type { AfterAllMode } from './ask'
@@ -52,7 +51,6 @@ function putActionInStage(def: GameDefinition, action: ActionDef, stageId?: stri
 }
 
 /** The one step that hands the turn on: a move made of only this is a button ("Stand", "Pass", "End turn"). */
-export const END_TURN_STEP = { id: 'endTurn', label: 'End turn', make: passStep }
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 

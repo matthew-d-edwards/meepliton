@@ -79,7 +79,7 @@ function Entry({ path, def, v, home, canOwn, onChange, onRemove, otherIds, colum
         }} />}
       {home === 'game' && !total && (
         <Seg<'shared' | 'player'> label="Whose" name={v.id} value={scope === 'player' ? 'player' : 'shared'} disabled={readOnly}
-          options={[{ value: 'shared', label: 'Game' }, { value: 'player', label: 'Each player' }]}
+          options={[{ value: 'shared', label: 'Nobody \u2014 shared' }, { value: 'player', label: 'Each player' }]}
           onChange={x => set({ scope: x, visibility: x === 'shared' && visibility === 'owner' ? undefined : visibility })} />
       )}
       {home === 'game' && !total && (ruleText || calc) && (
@@ -125,8 +125,8 @@ function DiagnosticFor({ path }: { path: string }) {
  * The values of one piece type, zone, board, or the game itself (`owner.kind === 'game'`, whose `id` says shared or player values).
  * `whose` is the container's own scope: "owner" is offered only where there is one (a piece always has one; a zone or board that is shared has none).
  */
-export function ValueList({ path, def, owner, whose, update, startOpen = false, title = 'Values' }: {
-  path: string; def: GameDefinition; owner: ValueOwner; whose?: 'shared' | 'player'; update: Update; startOpen?: boolean; title?: string
+export function ValueList({ path, def, owner, whose, update, startOpen = false, title = 'Values', only }: {
+  path: string; def: GameDefinition; owner: ValueOwner; whose?: 'shared' | 'player'; update: Update; startOpen?: boolean; title?: string; /** One value's own line: that value, not the list. */ only?: string
 }) {
   const { readOnly } = useDesigner()
   const [open, setOpen] = useState(startOpen)
@@ -158,9 +158,9 @@ export function ValueList({ path, def, owner, whose, update, startOpen = false, 
         </div>
       )}
       {vars.length > 0 && (
-        <Fold title="Edit" count={vars.length} defaultOpen={false} open={open || undefined} onToggle={setOpen}>
+        <Fold title="Edit" count={only ? undefined : vars.length} defaultOpen={false} open={open || undefined} onToggle={setOpen}>
           <ul className="dz-sublist" id={fieldId(path)} tabIndex={-1}>
-            {vars.map((v, k) => (
+            {vars.map((v, k) => (only === undefined || v.id === only) && (
               <Entry key={k} path={game ? `vars[${at[k]}]` : `${path}[${k}]`} def={def} v={v} home={owner.kind} canOwn={canOwn}
                 otherIds={taken.filter(x => x !== v.id)} columns={owner.kind === 'piece' ? columnNamesOf(def.components.find(c => c.id === owner.id)) : []}
                 onChange={n => write(vars.map((x, j) => (j === k ? n : x)))} onRemove={() => write(vars.filter((_, j) => j !== k))} />

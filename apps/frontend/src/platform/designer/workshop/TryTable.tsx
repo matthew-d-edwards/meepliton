@@ -6,7 +6,7 @@ import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/typ
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
 import { explain as explainProblem, problemsOf } from './problemWords'
 import { useWorkshop } from './ctx'
-import { runFix } from './FirstProblem'
+import { FirstProblem, runFix } from './FirstProblem'
 import { seatPlayerId, type ExplainEntry, type TraceEntry } from './previewApi'
 import type { TryState } from './useTry'
 import type { JumpToSource } from './TryInsight'
@@ -382,6 +382,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
       )}
       {t.dropped && <div className="try-msg" role="status"><p>The game changed, so the hand starts again. Replayed {t.dropped.kept} of {t.dropped.total} moves{t.dropped.why ? `; refused: ${t.dropped.why}` : ''}.</p></div>}
       {refusal && nothingDue && <div className="try-msg"><p><span aria-hidden="true">{'\u25B2'} </span><strong>Nothing due yet.</strong> Try a longer wait.</p></div>}
+      {!stuck && !refusal && !t.error && !view?.result && !ask && <FirstProblem def={def} diags={[]} commit={ws.commit} readOnly={ws.readOnly} onOpen={onShowProblems} className="try-msg" />}
       {stuck && (
         <div className="try-msg try-msg-bad" role="alert">
           <p>

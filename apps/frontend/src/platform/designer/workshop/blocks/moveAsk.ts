@@ -2,20 +2,23 @@
 // block's settings (seedMove, then the answers) and the block is added, with what goes beside it (a row, a die, a refill, what ends a go).
 import type { GameDefinition, Stmt } from '../../../../engine/types'
 import type { Offer } from '../ask'
+import { ensureDone } from './turn'
 import type { WorkshopCtx } from '../ctx'
 import { setSeen } from '../drawer/placeModel'
 import { addRefill, refillFor } from '../drawer/startWith'
 import { GoesOnInfo, applyGoesOn, goesOnInfo } from '../goesOn'
 import { withTotals } from '../makeModel'
-import { addCmd, buildItem } from '../palette/items'
+import { addCmd, addItem, buildItem } from '../palette/items'
 import { isRef } from '../sentence/ast'
 import { dieSets, rolledBy, type DieSet } from '../sentence/dice'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
-import { addBlock, mainAction } from './blockModel'
+import { addBlock, mainAction, ownerOf } from './blockModel'
 import { commitBlock } from './commitBlock'
+import { costs, fxOf } from './mech/fx'
 import { propsOf } from './mech/kit'
-import { MOVE, type Fx, isPlayer, numbersOf, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
+import { PRESS, pressLines, rollAsk } from './mech/press'
+import { MOVE, type Fx, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
 import type { Settings } from './types'
 
 /** What the person said when the move is made. `set` is what they answered of the move's own settings (and the name of a new row). */
@@ -63,7 +66,9 @@ function besideRoll(def: GameDefinition, a: GameDefinition['actions'][number], d
   if ((a.params ?? []).length > 0 || (a.require ?? []).length > 0) return null
   if (typeof a.effect === 'string') return new RegExp(`^last\\(${die.zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim()) ? [] : null
   const [s, ...more] = a.effect
-  return s && rolledBy(def, s)?.id === die.id ? more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current'))) : null
+  // A roll the Workshop made writes its own log line, which the move's Roll writes too.
+  const made = ownerOf(def, 'actions', a.id)?.kind === PRESS
+  return s && rolledBy(def, s)?.id === die.id ? more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current')) && !(made && x.op === 'do' && x.fn === 'log')) : null
 }
 const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ...out, actions: out.actions.filter(a => !ids.has(a.id)), phases: out.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: p.actions.filter(x => !ids.has(x)) } : p)) })
 
@@ -71,16 +76,33 @@ const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ..
 export type Offered = { error: string } | { def: GameDefinition; message: string; blockId: string; also: string[]; moveId: string }
 /** What arriving does, one line a place: "On Market: Wood -2, Score +3 \u00B7 only with at least 2 Wood". */
 export function fxLines(d: GameDefinition, fx: Fx[]): string[] {
-  const numbers = numbersOf(d)
-  return [...new Set(fx.map(f => f.to))].flatMap(to => {
-    const here = fx.flatMap(f => { const v = numbers.find(x => x.value === f.value); return f.to === to && v && f.n !== 0 ? [{ ...f, v }] : [] })
-    const needs = here.filter(f => f.n < 0 && f.need !== false).map(f => `${f.v.min - f.n} ${f.v.label}`)
-    return here.length === 0 ? [] : [`On ${zoneName(d, to)}: ${here.map(f => `${f.v.label} ${f.n > 0 ? '+' : ''}${f.n}`).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`]
+  const rows = fxOf(d, fx)
+  return [...new Set(rows.map(f => f.to))].map(to => {
+    const here = rows.filter(f => f.to === to)
+    const needs = costs(here).map(f => `${f.v.min - f.n} ${f.v.label}`)
+    return `On ${zoneName(d, to)}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
   })
+}
+
+/** The die a roll is asked about: the question came from the place it lies in. */
+export const dieAsked = (d: GameDefinition, o: Offer): DieSet | undefined => (o.to === undefined && !o.button ? dieSets(d).find(x => x.zone === o.from) : undefined)
+
+/** A button or a roll: its block, and the button on the table it was asked from. `set.of` puts a move that is there already (or take back) on the button. */
+function pressed(d: GameDefinition, o: Offer, set: Settings): Offered {
+  const die = dieAsked(d, o)
+  const of = String(set.of ?? '')
+  const r = of ? { def: d, blockId: '' } : addBlock(set.turn === 'done' ? ensureDone(d) : d, PRESS, { ...set, ...(die ? { die: die.id } : {}), ...(o.stage ? { stage: o.stage } : {}) })
+  if ('error' in r) return r
+  const made = r.def.actions.find(x => !d.actions.some(y => y.id === x.id))
+  const where = typeof o.button === 'object' ? o.button : null
+  const item = where ? addItem(r.def, 'button', { ...where, of: of || made?.id }) : null
+  if (item && !item.ok) return { error: item.message }
+  return { def: item?.def ?? r.def, message: made ? `Added ${made.label}.` : 'Added a button.', blockId: r.blockId ?? '', also: of ? [] : pressLines(r.def, set.die || !die ? set : { ...set, die: die.id }), moveId: made?.id ?? of }
 }
 
 export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offered {
   return d => {
+    if (o.button || dieAsked(d, o)) return pressed(d, o, a.set ?? {})
     const also: string[] = []
     const said = (out: GameDefinition, message: string, moveId: string, blockId: string | undefined): Offered =>
       ({ def: out, message: also.length > 0 ? `${message} Also: ${also.join(' \u00B7 ')}.` : message, blockId: blockId ?? '', also, moveId })
@@ -171,6 +193,8 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
 
 /** The words Try it asks with after a move on the table, or null when nothing can be made for it or a move like it is there already. */
 export function askFor(def: GameDefinition, o: Offer): string | null {
+  const die = dieAsked(def, o)
+  if (die) return (def.builder?.blocks ?? []).some(x => x.set.die === die.id) ? null : rollAsk(die)
   const t = trackOffer(def, o)
   const has = (def.builder?.blocks ?? []).some(x => (t ? x.set.piece === t.piece && x.set.to === t.board : x.set.from === o.from && (!o.to || x.set.to === o.to || (Array.isArray(x.set.also) && x.set.also.includes(o.to)))))
   if (has) return null

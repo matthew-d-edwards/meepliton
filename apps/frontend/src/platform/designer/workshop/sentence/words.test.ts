@@ -293,7 +293,7 @@ describe('the roll-and-move rule the recipe writes', () => {
   })
   it('keeps the other steps in plain words', () => {
     expect(sayStep(steps[3], baseEnv(RACE, { numberVars: ['steps'] }))).toBe('Write \u201C{your name} rolls {the roll}\u201D in the game log')
-    expect(sayStep(steps[4], env)).toBe('Pass the turn to the next player')
+    expect(sayStep(steps[4], env)).toBe('End their turn')
   })
 })
 

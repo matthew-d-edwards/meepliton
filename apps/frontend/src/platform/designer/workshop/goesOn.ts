@@ -2,12 +2,11 @@
 // being made or its "Ends turn" was switched off later; and the moves that still need it asked.
 import type { ActionDef, GameDefinition } from '../../../engine/types'
 import { addBlock, blockById, blocksOf, changeSettings, moveOfBlock } from './blocks/blockModel'
-import * as C from './commands'
-import { FINISHED, doneAdded, doneStep, endsTurn, ensureDone } from './blocks/turn'
+import { FINISHED, doneAdded, endsTurn, ensureDone } from './blocks/turn'
 import { withTotals } from './makeModel'
-import { ref } from './sentence/ast'
 import { MOVE, isPlayer } from './blocks/mech/move'
 import { OVER } from './blocks/mech/over'
+import { PRESS } from './blocks/mech/press'
 import { readTotal, withLimit } from './total'
 
 export interface GoesOn {
@@ -46,8 +45,8 @@ export function applyGoesOn(def: GameDefinition, moveId: string, blockId: string
   const finish = a.finish.trim() || (info.other ? '' : 'Done')
   if (!info.button && finish) {
     const base = ensureDone(out)
-    const b = C.addMoveWith(base, { label: finish, make: () => doneStep(ref('me')) }, def.phases.find(p => p.actions?.includes(moveId))?.id)
-    if (b) { also.push(`${finish} button (finished for this round)`, ...doneAdded(out, base)); out = b.def }
+    const b = addBlock(base, PRESS, { name: finish, turn: 'done', stage: def.phases.find(p => p.actions?.includes(moveId))?.id ?? '' })
+    if (!('error' in b)) { also.push(`${finish} button (finished for this round)`, ...doneAdded(out, base)); out = b.def }
   }
   const t = withTotals(out)
   out = t.def

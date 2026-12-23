@@ -1,3 +1,6 @@
+import { actionsOf, type ObjectRow } from '../sentence/objectMenu'
+import { baseEnv } from '../sentence/env'
+import { DEFAULT_ANSWER, offered } from '../blocks/moveAsk'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../engine/types'
 import * as C from '../commands'
@@ -5,8 +8,8 @@ import { addItem } from '../palette/items'
 import { setPerPlayer } from '../sheet/pieceFlags'
 import { envForAction } from '../sentence/env'
 import { stepStarters } from '../sentence/objectMenu'
-import { addMoveNodes, buttonEntry, buttonMove } from './addMove'
-import { findRows, fromEntries } from '../pickerModel'
+import { addMoveNodes } from './addMove'
+import { findRows } from '../pickerModel'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): GameDefinition => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return r.def }
@@ -52,8 +55,8 @@ describe('Add move starts from the Picker', () => {
   })
   it('after a roll the track is offered first in the move, so "then move forward by the roll" is the obvious next step', () => {
     let d = race()
-    const die = addMoveNodes(d).find(n => n.label === 'Die')!.children![0].value!
-    const moved = C.addMoveWith(d, die.step!, 'play')!
+    const roll = actionsOf(baseEnv(d), { kind: 'die', id: 'die' } as ObjectRow)[0]
+    const moved = C.addMoveWith(d, roll, 'play')!
     d = moved.def
     const a = d.actions[0]
     const top = stepStarters(envForAction(d, a))
@@ -75,31 +78,19 @@ describe('a move that puts a piece on a space', () => {
 })
 
 describe('a move that is only a button', () => {
-  it('is offered at the top with its two ways, and found by what it is called in play', () => {
+  it('is offered at the top, and found by what it is called in play', () => {
     const nodes = addMoveNodes(blank)
     expect(nodes[0].label).toBe('A button')
-    expect(nodes[0].children?.map(c => c.label)).toEqual(['Ends your turn', 'You are finished for this round'])
-    for (const q of ['pass', 'stand', 'end turn', 'skip', 'fold']) expect(findRows(nodes, q).some(r => r.node?.id.startsWith('button-'))).toBe(true)
+    for (const q of ['pass', 'stand', 'bank', 'skip', 'fold']) expect(findRows(nodes, q).some(r => r.node?.id === 'button')).toBe(true)
   })
-  it('makes a move with no choices and one step that hands the turn on', () => {
-    const e = addMoveNodes(blank)[0].children?.[0].value
-    const r = C.addMoveWith(blank, e!.step!, undefined)!
-    const a = r.def.actions[0]
-    expect(a.params ?? []).toEqual([])
-    expect(a.effect).toHaveLength(1)
-    expect(r.def.phases[0].actions).toEqual([a.id])
-  })
-  it('the same button is in a thing\'s Players can list, with the same words', () => {
-    const e = buttonEntry()
-    expect(e.children?.map(c => c.id)).toEqual(['button-turn', 'button-done'])
-    expect(findRows(fromEntries([e]), 'stand').map(r => r.node?.id)).toEqual(['button-turn', 'button-done'])
-    expect(buttonMove('button-done')?.step?.ensure).toBeDefined()
-  })
-  it('"done for this round" makes the player value and the rule that skips a done player', () => {
-    const step = buttonMove('button-done')!.step!
-    const r = C.addMoveWith(step.ensure!(blank), step, undefined)!
-    expect(r.def.vars.some(v => v.id === 'done' && v.scope === 'player')).toBe(true)
-    expect((r.def.rules ?? []).some(x => x.on === 'changed' && x.of === 'player.done')).toBe(true)
-    expect(JSON.stringify(r.def.actions[0].effect)).toContain('done')
+  it('passes the turn with no choices, or finishes a player and keeps the rule that skips them', () => {
+    const made = (set: Record<string, string>) => { const r = offered({ from: '', button: true }, { ...DEFAULT_ANSWER, set })(blank); if ('error' in r) throw new Error(r.error); return r.def }
+    const d = made({})
+    expect(d.actions[0].params).toEqual([])
+    expect(JSON.stringify(d.actions[0].effect)).toContain('"current"')
+    expect(d.phases[0].actions).toEqual([d.actions[0].id])
+    const done = made({ turn: 'done' })
+    expect(done.vars.some(v => v.id === 'done' && v.scope === 'player')).toBe(true)
+    expect((done.rules ?? []).some(x => x.on === 'changed' && x.of === 'player.done')).toBe(true)
   })
 })

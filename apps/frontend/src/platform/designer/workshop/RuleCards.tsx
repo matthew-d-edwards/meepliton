@@ -82,5 +82,5 @@ export function CalcSentenceView({ def, index: i, update, readOnly }: { def: Gam
 /** A value: its list of values, open. One list serves the game's values, each player's, and a piece's, a place's or a board's. */
 export function ValueSentenceView({ def, index: i, update }: { def: GameDefinition; index: number; update: Update; readOnly?: boolean }) {
   const v = def.vars[i]
-  return <ValueList path="vars" def={def} owner={{ kind: 'game', id: v.scope }} update={update} startOpen title={v.scope === 'player' ? 'Each player' : 'Game'} />
+  return <ValueList path="vars" def={def} owner={{ kind: 'game', id: v.scope }} update={update} startOpen only={v.id} title={v.label || v.id} />
 }

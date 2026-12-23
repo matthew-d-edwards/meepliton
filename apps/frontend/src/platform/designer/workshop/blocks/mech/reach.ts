@@ -8,8 +8,9 @@ import type { GenCtx } from '../types'
 import { limitOf } from '../../drawer/placeModel'
 import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
-import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, moveOut, numbersOf, pieceName, startSpace, togglesOf, trackOf, valuesOf } from './move'
+import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, moveOut, pieceName, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
+import { costs, fxOf, fxText } from './fx'
 
 export interface Reach {
   id: string; label: string
@@ -51,13 +52,12 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const many = m.also.length > 0
   const D = many ? 'to' : T
   const nameOf = (id: string): string => def.zones.find(z => z.id === id)?.label || id
-  const numbers = numbersOf(def)
-  const fx = m.fx.flatMap(f => { const v = numbers.find(x => x.value === f.value); return v && f.n !== 0 ? [{ ...f, v, ref: v.mine ? `me.${f.value}` : f.value }] : [] })
+  const fx = fxOf(def, m.fx)
   const effects = dests.map(d => {
-    const lines = fx.filter(f => f.to === d).map(f => `${f.ref} ${f.n < 0 ? '-' : '+'}= ${Math.abs(f.n)};\n`)
+    const lines = fx.filter(f => f.to === d).map(f => fxText(f))
     return !many || lines.length === 0 ? lines.join('') : `if (to == ${at(def, d)}) {\n  ${lines.join('  ')}}\n`
   }).join('')
-  const afford = fx.filter(f => f.n < 0 && f.need !== false).map(f => ({ when: `${many ? `to != ${at(def, f.to)} or ` : ''}${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` }))
+  const afford = costs(fx).map(f => ({ when: `${many ? `to != ${at(def, f.to)} or ` : ''}${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` }))
   const shown = [...new Set([...match, ...cols])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ')
 
   // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.

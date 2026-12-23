@@ -4,7 +4,6 @@ import { BLANK } from './raceBuilt'
 import { neverStops } from './goesOn'
 
 import { buildItem } from './palette/items'
-import { buttonChoices, buttonCmd } from './rules/addMove'
 import { ownProblems } from './problemWords'
 import { canDoOf } from './sentence/objectMenu'
 import { settle } from './blocks/blockModel'
@@ -47,15 +46,12 @@ describe('a move switched to go on later', () => {
 })
 
 describe('a button asks what it does', () => {
-  it('offers finishing, ending the turn, taking back and each move, and puts the chosen one on the table', () => {
-    expect(buttonChoices(BLANK).map(n => n.label).slice(0, 3)).toEqual(['Ends your turn', 'You are finished for this round', 'Take back'])
-    const r = buttonCmd('button-done', { layout: 'wide' })(BLANK)!
-    const move = r.def.actions[r.def.actions.length - 1]
-    expect(r.def.table?.widgets?.some(w => w.type === 'button' && w.of === move.id)).toBe(true)
+  it('is one question, and may put the button on the table', () => {
+    const r = must(offered({ from: '', button: { layout: 'wide' } }, { ...DEFAULT_ANSWER, set: { name: 'Pass' } })(BLANK))
+    expect(r.also).toEqual(['Pass: their turn ends'])
+    expect(r.def.table?.widgets?.some(w => w.type === 'button' && w.of === r.moveId)).toBe(true)
   })
 })
-
-
 
 describe('moving the top piece on', () => {
   it('to a shared place is one step, with the turn and what ends a go answered the same way', () => {

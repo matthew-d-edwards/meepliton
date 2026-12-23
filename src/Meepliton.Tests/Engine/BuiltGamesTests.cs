@@ -90,6 +90,28 @@ public class BuiltGamesTests
         Assert.Equal((30, 165), (takes, total));
     }
 
+    /// <summary>Push your luck: a roll of 2 to 6 adds to the turn total, a 1 loses it and ends the turn, Bank keeps it; each is in the log.</summary>
+    [Fact]
+    public void A_one_loses_the_turn_total_and_bank_keeps_it()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "dice.json")));
+        var state = TestKit.Start(game, 2, 3);
+        int Total() => state.RootElement.GetProperty("vars").GetProperty("g").GetProperty("Turntotal").GetInt32();
+        var (ones, banks) = (0, 0);
+        for (var i = 0; i < 40 && state.RootElement.GetProperty("result").ValueKind != JsonValueKind.Object; i++)
+        {
+            var player = state.RootElement.GetProperty("current").GetString()!;
+            var type = Total() >= 8 ? "action" : "roll";
+            var before = Total();
+            state = GameEngine.Apply(game, state.RootElement, player, JsonSerializer.SerializeToElement(new { type })).NewState!;
+            var passed = state.RootElement.GetProperty("current").GetString() != player;
+            if (type == "action") { banks++; Assert.True(passed); Assert.Equal(0, Total()); }
+            else if (passed) { ones++; Assert.Equal(0, Total()); }
+            else Assert.InRange(Total() - before, 2, 6);
+        }
+        Assert.True(ones > 0 && banks > 0);
+    }
+
     /// <summary>With "Best total not over" raised to 25, a hit that lands on 22 to 25 does not put the player out.</summary>
     [Fact]
     public void A_raised_best_total_is_the_one_that_puts_a_player_out()

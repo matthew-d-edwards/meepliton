@@ -11,11 +11,8 @@ import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
 import { makeThing } from '../MakePrompt'
 import { ask, below, openOffer, useAsked } from '../ask'
-import { type AddWhere, addItem } from '../palette/items'
 import { dealAtStart } from '../drawer/startWith'
-import { doneAdded, doneStep, ensureDone, thenStep, withAlso } from '../blocks/turn'
-import { ref } from '../sentence/ast'
-import type { MenuEntry } from '../menus'
+import { doneAdded, thenStep, withAlso } from '../blocks/turn'
 
 /** A command that leaves the thing it was started from selected: nothing jumps, the new line opens in the list. */
 export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? { ...r, select: undefined, focus: undefined } : null }
@@ -29,33 +26,8 @@ export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, 
   else if (e.step) { const step = e.step; const make: C.Cmd = d => { const base = step.ensure ? step.ensure(d) : d; const r = C.addMoveWith(base, step, stage); return r ? { ...r, message: withAlso(r.message, doneAdded(d, base)) } : null }; ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
 }
 
-// A move that is only a button: no piece, one step. Found by what it is called in play (pass, stand, skip, fold). The same entry is in every list that adds a move.
-export const BUTTON_LABEL = 'A button'
-const BUTTON_WORDS = 'stand, pass, skip, fold'
-const BUTTONS: CanEntry[] = [
-  { id: 'button-turn', label: 'Ends your turn', step: C.END_TURN_STEP },
-  { id: 'button-done', label: 'You are finished for this round', step: { id: 'done', label: 'Done', make: () => doneStep(ref('me')), ensure: ensureDone } },
-]
-export const buttonEntry = (): MenuEntry => ({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, group: 'add', children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, group: 'add' })) })
-export const buttonMove = (id: string): CanEntry | undefined => BUTTONS.find(b => b.id === id)
-
-/** What a button on the table can do: the "A button" moves, take back, or a move the game has. */
-export const buttonChoices = (def: Parameters<typeof canDoOf>[0]): PickNode<string>[] => [
-  ...BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, value: b.id })),
-  { id: '$undo', label: 'Take back', detail: 'undo', value: '$undo' },
-  ...def.actions.map(a => ({ id: `move:${a.id}`, label: a.label || a.id, value: a.id })),
-]
-
-/** The chosen button, put on the table in one step (its move made first when it is a new one). */
-export const buttonCmd = (choice: string, where: AddWhere): C.Cmd => d => {
-  const step = buttonMove(choice)?.step
-  const base = step?.ensure ? step.ensure(d) : d
-  const made = step ? C.addMoveWith(base, step) : null
-  const of = made ? made.def.actions[made.def.actions.length - 1].id : choice
-  const r = addItem(made?.def ?? d, 'button', { ...where, of })
-  if (!r.ok) return null
-  return { def: r.def, message: made ? withAlso(made.message, doneAdded(d, base)) : r.message }
-}
+// A move that is only a button: no piece. Found by what it is called in play. The same entry is in every list that adds a move.
+export const BUTTON: CanEntry = { id: 'button', label: 'A button', detail: 'bank, stand, pass, skip, fold', offer: { from: '', button: true } }
 
 const THINGS: ObjKind[] = ['piece', 'place', 'board', 'die', 'value']
 
@@ -76,7 +48,7 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
     if (verbs.length > 0) things.push({ id: `${o.kind}:${o.id}`, label: o.label, value: null, children: verbs.map(v => node(o, v)) })
   }
   out.push(...things)
-  out.push({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, value: null, children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, value: b })) })
+  out.push({ id: BUTTON.id, label: BUTTON.label, detail: BUTTON.detail, value: BUTTON })
   // "Deal" looked for among the moves finds the deal at the start, where a deal is.
   if (dealAtStart(def)) out.push({ id: 'deal-start', label: 'Deal at the start', detail: 'deal', value: { id: 'deal-start', label: 'Deal at the start' } })
   // A verb the game has nothing for yet stays findable: greyed, with what it needs; picking it adds that.
