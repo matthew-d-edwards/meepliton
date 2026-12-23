@@ -7,6 +7,7 @@ import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
 import { moveQuestions, seedMove } from './blocks/mech/move'
+import { turnOf } from './blocks/mech/effects'
 import { pressQuestions, rollAsk } from './blocks/mech/press'
 import { DEFAULT_ANSWER, type OfferAnswer, dieAsked, makeOffered, offerInfo, offerText, offered, trackOffer } from './blocks/moveAsk'
 import type { Question, Settings } from './blocks/types'
@@ -58,8 +59,8 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
   const total = info.total
   const limit = typed ?? String(total?.limit ?? '')
   const n = Math.trunc(Number(limit))
-  const endsTurn = answers.endsTurn === undefined ? !offer.moveId : answers.endsTurn === true
-  const a: OfferAnswer = { endsTurn, name: String(answers.name ?? ''), finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, refill, set: answers }
+  const turn = turnOf(answers, offer.moveId ? 'on' : 'ends')
+  const a: OfferAnswer = { turn, name: String(answers.name ?? ''), finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, refill, set: answers }
   const will = offered(offer, a)(def)
   const also = 'error' in will ? [] : will.also
   const held = def.zones.some(z => z.id === from && z.scope === 'player')
@@ -71,9 +72,9 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
     <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(offer, a) }}
       onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
       {!offer.moveId && <p>{text ?? offerText(def, offer)}</p>}
-      {!offer.moveId && <Questions questions={moveQuestions(def, set, offer.pick ? 'pick' : 'ask')} values={{ ...set, endsTurn }} disabled={readOnly} onSet={answer} />}
+      {!offer.moveId && <Questions questions={moveQuestions(def, set, offer.pick ? 'pick' : 'ask')} values={{ ...set, turn }} disabled={readOnly} onSet={answer} />}
       {top && <p className="try-offer-row"><label className="try-offer-over"><input type="checkbox" checked={refill} onChange={e => setRefill(e.target.checked)} /> refill {label(from)} from {label(top.pile)} after each take</label></p>}
-      {!endsTurn && (
+      {turn === 'on' && (
         <p className="try-offer-row">
           {info.button
             ? <span>{'\u2026'}until they press {info.button}</span>

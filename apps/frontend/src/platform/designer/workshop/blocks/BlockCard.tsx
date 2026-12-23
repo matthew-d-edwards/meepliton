@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from './types'
-import { type Fx, ROLL } from './mech/fx'
+import { CMPS, END, type Cmp, type Fx, type When, paid, rowWords, whenKey } from './mech/effects'
 import '../problems.css'
 import type { BlockKind, BlockStatus, Settings } from './types'
 import { Choice } from '../Also'
@@ -50,11 +50,40 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
   )
 }
 
-/** "On Forest: Wood +2": the changes where it arrives, one line each, and for a cost the ticked "only with enough". */
+/**
+ * "On Forest: Wood +2": the rows, one line each, and for a cost the ticked "only with enough". A move has a list for each place it arrives at; a
+ * roll has one that always happens and one for each "If it shows".
+ */
 function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: 'effects' }>; fx: Fx[]; disabled: boolean; onChange: (fx: Fx[], typing?: boolean) => void }) {
   const [open, setOpen] = useState('')
-  const word = (f: Fx): string => (f.set ? `= ${f.n}` : f.of ? q.amounts.find(o => o.value === f.of)?.label ?? f.of : `${f.n > 0 ? '+' : ''}${f.n}`)
-  const short = (place: string): string => fx.flatMap(f => (f.to === place ? [`${q.values.find(v => v.value === f.value)?.label ?? f.value} ${word(f)}`] : [])).join(', ')
+  const label = (id: string): string => q.values.find(v => v.value === id)?.label ?? id
+  const short = (place: string): string => fx.flatMap(f => (f.at === place && f.how ? [rowWords(f, label(f.value), label(f.how))] : [])).join(', ')
+  const blank = (when: When): Fx => ({ ...when, value: (q.values.find(v => !fx.some(f => whenKey(f) === whenKey(when) && f.value === v.value)) ?? q.values[0])?.value ?? '', how: '', n: 0 })
+  const rows = (when: When, name: string, add: string) => (
+    <>
+      {fx.map((f, i) => {
+        if (whenKey(f) !== whenKey(when) || f.how === END) return null
+        const v = q.values.find(x => x.value === f.value)
+        const set = (change: Partial<Fx>, typing?: boolean): void => onChange(fx.map((x, j) => (j === i ? { ...x, ...change } : x)), typing)
+        // What the box says there has to be: all the ticked costs of this value here, or with this one ticked too.
+        const least = v && f.shows === undefined && f.how === 'add' && f.n < 0 ? paid(fx, f) - (f.need === false ? f.n : 0) : null
+        return (
+          <span key={i} className="dz-bk-fx">
+            <select aria-label="Value" value={f.value} onChange={e => set({ value: e.target.value })}>{q.values.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+            <select aria-label="How" value={f.how} onChange={e => set({ how: e.target.value, n: e.target.value === 'add' ? 1 : 0 })}>
+              {f.how === '' && <option value="">choose…</option>}{q.hows.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            {(f.how === 'add' || f.how === 'set') && <NumberField q={{ kind: 'number', id: 'n', label: f.how === 'set' ? 'to' : 'change', min: -999, max: 999, default: null }} value={f.n} disabled={disabled} onCommit={(n, typing) => set({ n }, typing)} />}
+            <button type="button" className="dz-quiet" aria-label="Remove" onClick={() => onChange(fx.filter((_, j) => j !== i))}>{'\u00D7'}</button>
+            {least !== null && v && <label className="dz-bk-check"><input type="checkbox" checked={f.need !== false} onChange={e => set({ need: e.target.checked })} /><span>only with at least {v.min + least} {v.label}</span></label>}
+          </span>
+        )
+      })}
+      {q.values.length > 0 && <button type="button" className="dz-quiet" aria-label={name} onClick={() => { setOpen(when.at ?? ''); onChange([...fx, blank(when)]) }}>{add}</button>}
+    </>
+  )
+  const conds = q.faces ? [...new Map(fx.filter(f => f.shows !== undefined).map(f => [whenKey(f), f])).values()] : []
+  const free = [...Array(q.faces ?? 0).keys()].map(i => i + 1).find(n => !conds.some(c => c.shows === n)) ?? 1
   return (
     <fieldset className="dz-bk-field dz-bk-multi dz-bk-effects" disabled={disabled}>
       <legend>{q.label}</legend>
@@ -63,25 +92,24 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
       ) : (
         <div key={p.value} role="group" aria-label={p.label ? `On ${p.label}` : q.label} className="dz-bk-fxs">
           {p.label && <span>On {p.label}</span>}
-          {fx.map((f, i) => {
-            if (f.to !== p.value) return null
-            const v = q.values.find(x => x.value === f.value)
-            const set = (change: Partial<Fx>, typing?: boolean): void => onChange(fx.map((x, j) => (j === i ? { ...x, ...change } : x)), typing)
-            return (
-              <span key={i} className="dz-bk-fx">
-                <select aria-label="Value" value={f.value} onChange={e => set({ value: e.target.value })}>{q.values.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-                <select aria-label="How" value={f.set ? 'set' : f.of ?? 'add'} onChange={e => { const h = e.target.value; set({ set: h === 'set' || undefined, of: h === 'set' || h === 'add' ? undefined : h, n: h === 'set' ? 0 : 1 }) }}>
-                  <option value="add">add</option><option value="set">set to</option>{q.amounts.filter(o => o.value !== f.value).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                {!f.of && <NumberField q={{ kind: 'number', id: 'n', label: f.set ? 'to' : 'change', min: -999, max: 999, default: null }} value={f.n} disabled={disabled} onCommit={(n, typing) => set({ n }, typing)} />}
-                <button type="button" className="dz-quiet" aria-label="Remove" onClick={() => onChange(fx.filter((_, j) => j !== i))}>{'\u00D7'}</button>
-                {!f.set && !f.of && f.n < 0 && v && <label className="dz-bk-check"><input type="checkbox" checked={f.need !== false} onChange={e => set({ need: e.target.checked })} /><span>only with at least {v.min - f.n} {v.label}</span></label>}
-              </span>
-            )
-          })}
-          <button type="button" className="dz-quiet" aria-label={p.label ? `Add a change on ${p.label}` : 'Add a change'} onClick={() => { setOpen(p.value); onChange([...fx, { to: p.value, value: (q.values.find(x => !fx.some(f => f.to === p.value && f.value === x.value)) ?? q.values[0]).value, n: 1, ...(p.value === '' && q.amounts.some(o => o.value === ROLL) ? { of: ROLL } : {}) }]) }}>+ add</button>
+          {rows(p.value ? { at: p.value } : {}, p.label ? `Add a change on ${p.label}` : 'Add a change', '+ add')}
         </div>
       )))}
+      {conds.map((c, k) => {
+        const mine = (f: Fx): boolean => whenKey(f) === whenKey(c)
+        const move = (change: Partial<When>, typing?: boolean): void => onChange(fx.map(f => (mine(f) ? { ...f, ...change } : f)), typing)
+        const ends = fx.some(f => mine(f) && f.how === END)
+        return (
+          <div key={k} role="group" aria-label={`If it shows ${c.shows}`} className="dz-bk-fxs">
+            <NumberField q={{ kind: 'number', id: 'shows', label: 'If it shows', min: 1, max: q.faces ?? 1, default: null }} value={c.shows ?? 1} disabled={disabled} onCommit={(n, typing) => move({ shows: n }, typing)} />
+            <select aria-label="Or more, or less" value={c.cmp ?? 'is'} onChange={e => move({ cmp: e.target.value as Cmp })}>{CMPS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+            <button type="button" className="dz-quiet" aria-label={`Remove: if it shows ${c.shows}`} onClick={() => onChange(fx.filter(f => !mine(f)))}>{'\u00D7'}</button>
+            {rows({ shows: c.shows, cmp: c.cmp }, `Add a change if it shows ${c.shows}`, '+ add')}
+            <label className="dz-bk-check"><input type="checkbox" checked={ends} onChange={e => onChange(e.target.checked ? [...fx, { shows: c.shows, cmp: c.cmp, value: '', how: END, n: 0 }] : fx.flatMap(f => (!mine(f) || f.how !== END ? [f] : fx.some(x => mine(x) && x.how !== END) ? [] : [blank({ shows: c.shows, cmp: c.cmp })])))} /><span>and their turn ends</span></label>
+          </div>
+        )
+      })}
+      {q.faces !== undefined && <button type="button" className="dz-quiet" onClick={() => onChange([...fx, blank({ shows: free, cmp: 'is' })])}>+ if it shows</button>}
     </fieldset>
   )
 }
@@ -112,7 +140,7 @@ export function Questions({ questions, values, disabled, onSet }: { questions: Q
   return (
     <div className="dz-bk-set">
       {questions.map(q => {
-        if (q.kind === 'effects') return <Effects key={`${q.id}${q.places[0]?.value}`} q={q} fx={(values[q.id] as unknown as Fx[] | undefined) ?? q.default} disabled={disabled} onChange={(fx, typing) => onSet({ [q.id]: fx as unknown as Json }, typing)} />
+        if (q.kind === 'effects') return <Effects key={q.id} q={q} fx={(values[q.id] as unknown as Fx[] | undefined) ?? q.default} disabled={disabled} onChange={(fx, typing) => onSet({ [q.id]: fx as unknown as Json }, typing)} />
         if (q.kind === 'number') return <NumberField key={q.id} q={q} value={(values[q.id] ?? q.default) === null ? null : Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet({ [q.id]: n }, typing)} />
         if (q.kind === 'yesno') {
           return (

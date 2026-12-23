@@ -23,7 +23,7 @@ describe('the prompt\u2019s questions', () => {
     expect(ids(d, pile, undefined, 'ask')).toEqual(['which', 'name', 'turn'])
     expect(ids(d, pile, undefined, 'pick')).toEqual(['from', 'to', 'which', 'name', 'turn'])
     expect(ids(d, hand, undefined, 'ask')).toEqual(['to', 'spot', 'name', 'turn', 'cards'])
-    expect(ids(d, pile, undefined, 'card')).toEqual(['from', 'to', 'which', 'many', 'empty', 'endsTurn'])
+    expect(ids(d, pile, undefined, 'card')).toEqual(['from', 'to', 'which', 'many', 'empty', 'turn'])
   })
   it('along a track asks how far, and nothing about places', () => {
     let d = add(BLANK, 'track', { kind: 'track', a: { count: 10, perRow: 0, loop: false } })

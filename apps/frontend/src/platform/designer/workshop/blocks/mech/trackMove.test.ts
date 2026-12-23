@@ -17,7 +17,7 @@ const track = (): GameDefinition => {
 describe('a piece moved along a track', () => {
   it('is asked like a card being played: a roll, then the piece they click; the die is added', () => {
     const o = { from: 'piece', to: 'track', piece: 'piece' }
-    const made = offered(o, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null })(track())
+    const made = offered(o, { turn: 'ends', name: '', finish: '', seen: 'public', limit: null })(track())
     if ('error' in made) throw new Error(made.error)
     expect(made.also).toContain('Die: one six-sided die')
     const def = made.def
@@ -30,7 +30,7 @@ describe('a piece moved along a track', () => {
     if ('error' in started) throw new Error(started.error)
     const roll = { id: 'action', label: 'Roll Die', params: [], require: [], effect: 'last(dice).face = random(1, 6);' }
     const before = { ...started.def, actions: [roll], phases: [{ ...started.def.phases[0], actions: ['action'] }] } as GameDefinition
-    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null, set: { land: 'send' } })(before)
+    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { turn: 'ends', name: '', finish: '', seen: 'public', limit: null, set: { land: 'send' } })(before)
     if ('error' in made) throw new Error(made.error)
     expect(made.def.phases[0].actions).toEqual(['roll', 'pieceMove'])
     expect(made.def.actions[1].effect).toContain('move(x, space(track, "0"));')
@@ -42,7 +42,7 @@ describe('a piece moved along a track', () => {
     const note = { op: 'do', fn: 'log', args: [{ op: 'lit', value: 'rolled' }] }
     const roll = { id: 'action', label: 'Roll Die', params: [], require: [], effect: [{ op: 'assign', target: face, value: { op: 'call', fn: 'random', args: [1, 6] } }, note] }
     const before = { ...die, actions: [roll], phases: [{ ...die.phases[0], actions: ['action'] }] } as unknown as GameDefinition
-    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null, set: { land: 'send' } })(before)
+    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { turn: 'ends', name: '', finish: '', seen: 'public', limit: null, set: { land: 'send' } })(before)
     if ('error' in made) throw new Error(made.error)
     expect(made.def.actions.map(a => a.id)).toEqual(['roll', 'pieceMove'])
     expect(made.def.actions[0].effect).toContainEqual(note)
@@ -60,7 +60,7 @@ describe('a piece moved along a track', () => {
 
 describe('"To" changed on the card of a move', () => {
   it('from a track to a place and back keeps nothing that does not apply', () => {
-    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null, set: { land: 'send' } })(track())
+    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { turn: 'ends', name: '', finish: '', seen: 'public', limit: null, set: { land: 'send' } })(track())
     if ('error' in made) throw new Error(made.error)
     const spot = add(made.def, 'row')
     const b = spot.builder!.blocks!.find(x => x.id === made.blockId)!

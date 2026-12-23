@@ -12,7 +12,7 @@ import { DEFAULT_ANSWER, type Offered, offered } from './blocks/moveAsk'
 
 const must = (r: Offered): Exclude<Offered, { error: string }> => { if ('error' in r) throw new Error(r.error); return r }
 const deck = (): GameDefinition => { const r = buildItem(BLANK, 'deck', { layout: 'wide' }, { kind: 'deck', a: { decks: 1, number: true, worth: { A: '1 or 11', J: '10', Q: '10', K: '10' }, limit: 21 } }); if (!r.ok) throw new Error(r.message); return r.def }
-const goesOn = { ...DEFAULT_ANSWER, endsTurn: false, name: 'Hit', finish: 'Stand', limit: 21 }
+const goesOn = { ...DEFAULT_ANSWER, turn: 'on' as const, name: 'Hit', finish: 'Stand', limit: 21 }
 const offers = (d: GameDefinition, kind: 'place' | 'piece', id: string): string[] => canDoOf(d, { kind, id }).flatMap(e => (e.offer ? [e.label] : []))
 
 describe('the same question from every door', () => {
@@ -38,7 +38,7 @@ describe('a move switched to go on later', () => {
     const made = must(offered({ from: d.components[0].zone }, { ...DEFAULT_ANSWER, name: 'Hit' })(d))
     const block = made.def.builder!.blocks![0]
     expect(neverStops(made.def)).toEqual([])
-    const off = { ...made.def, builder: { v: 1 as const, blocks: [{ ...block, set: { ...block.set, endsTurn: false } }] }, actions: made.def.actions.map(a => ({ ...a, effect: String(a.effect).replace('current = next(me);', '') })) }
+    const off = { ...made.def, builder: { v: 1 as const, blocks: [{ ...block, set: { ...block.set, turn: 'on' } }] }, actions: made.def.actions.map(a => ({ ...a, effect: String(a.effect).replace('current = next(me);', '') })) }
     const open = neverStops(off)
     expect(open).toHaveLength(1)
     expect(ownProblems(off).find(p => p.code === 'never-stops')).toMatchObject({ sentence: 'Hit never stops', fix: { kind: 'goesOn', label: 'Ask' } })
@@ -59,7 +59,7 @@ describe('moving the top piece on', () => {
     if (!d.ok) throw new Error(d.message)
     const from = d.def.components[0].zone
     const to = d.def.zones.find(z => z.id !== from)!.id
-    const r = must(offered({ from, to, pick: true }, { ...DEFAULT_ANSWER, endsTurn: false, finish: 'Stop' })(d.def))
+    const r = must(offered({ from, to, pick: true }, { ...DEFAULT_ANSWER, turn: 'on', finish: 'Stop' })(d.def))
     const move = r.def.actions.find(a => a.id === r.moveId)!
     expect(move.require).toHaveLength(1)
     expect(r.def.zones.some(z => z.scope === 'player')).toBe(false)
@@ -104,7 +104,7 @@ describe('every move is from a place to a place', () => {
     if (!d.ok) throw new Error(d.message)
     const from = d.made.select!.id
     const pile = d.def.components[0].zone
-    const r = must(offered({ from, to: pile, pick: true }, { ...DEFAULT_ANSWER, endsTurn: false, finish: 'Stop' })(d.def))
+    const r = must(offered({ from, to: pile, pick: true }, { ...DEFAULT_ANSWER, turn: 'on', finish: 'Stop' })(d.def))
     const made = r.def.actions.find(a => a.id === r.moveId)!
     expect(made).toMatchObject({ id: 'move', label: 'Move to Draw pile', params: [{ name: 'card', kind: 'pick', from }] })
     expect(r.def.builder!.blocks!.find(b => b.id === r.blockId)).toMatchObject({ kind: 'move', set: { from, to: pile, which: 'choose' } })

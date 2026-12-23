@@ -87,7 +87,7 @@ describe('a move that is only a button', () => {
     const made = (set: Record<string, string>) => { const r = offered({ from: '', button: true }, { ...DEFAULT_ANSWER, set })(blank); if ('error' in r) throw new Error(r.error); return r.def }
     const d = made({})
     expect(d.actions[0].params).toEqual([])
-    expect(JSON.stringify(d.actions[0].effect)).toContain('"current"')
+    expect(JSON.stringify(d.actions[0].effect)).toContain('current = next(me);')
     expect(d.phases[0].actions).toEqual([d.actions[0].id])
     const done = made({ turn: 'done' })
     expect(done.vars.some(v => v.id === 'done' && v.scope === 'player')).toBe(true)

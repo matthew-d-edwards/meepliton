@@ -59,60 +59,62 @@ const board = (kind: 'grid' | 'hex', shared = false): GameDefinition => {
   return add(add(d, 'place', { piece: 'man', owner: 'seat:1', board: 'board', at: ids.slice(-3) }), 'place', { piece: 'man', owner: 'seat:2', board: 'board', at: ids.slice(0, 3) })
 }
 
-const PLAY = { piece: 'cards', from: 'hand', to: 'discard', which: 'choose', match: ['suit', 'rank'], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', endsTurn: true }
+const PLAY = { piece: 'cards', from: 'hand', to: 'discard', which: 'choose', match: ['suit', 'rank'], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', turn: 'ends' }
 const BASES: Record<string, GameDefinition> = {
   cards: cardTable, cardsPlay: add(cardTable, 'move', PLAY), tokens: tokenTable, workers: workerTable,
   race: race(), loop: race({ loop: true }), dice2: race({ n: 2 }), started: race({ started: true }), sharedRace: race({ shared: true }), thrown: race({ face: 3 }),
   grid: board('grid'), hex: board('hex'), gridShared: board('grid', true),
 }
 
-BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
+BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', turn: 'ends' })
 
 BASES.purse = game({ ...workerTable, vars: [num('wood', 1), num('score', 0)], zones: [zone('forest', 'shared'), zone('mine', 'shared'), zone('supply', 'player')] })
 BASES.die = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [num('total', 0, 'shared'), num('score', 0)] })
 BASES.ended = add(add(BASES.purse, 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose', also: ['mine'] }), 'press', {})
+BASES.finishing = add(ensureDone(BASES.ended), 'end.done', {})
 BASES.donable = add(ensureDone(BASES.die), 'end.done', {})
 BASES.limited = { ...cardTable, rules: [{ id: 'discardLimit', on: 'check', if: 'count(discard) >= 3 and contains([], action)', deny: 'Discard is full.' }] } as GameDefinition
+BASES.floored = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [{ ...num('purse', 2), min: 0 }] })
 BASES.scored = game({ ...cardTable, vars: [num('score', 0)] })
-BASES.paid = add(game({ ...cardTable, vars: [num('score', 0)] }), 'move', { ...PLAY, also: ['kept'], fx: [{ to: 'kept', value: 'score', n: -1 }] })
-BASES.boardRound = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
+BASES.paid = add(game({ ...cardTable, vars: [num('score', 0)] }), 'move', { ...PLAY, also: ['kept'], fx: [{ at: 'kept', value: 'score', how: 'add', n: -1 }] })
+BASES.boardRound = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', turn: 'ends' })
 BASES.ownRound = add(game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('field', 'player'), zone('supply', 'player')] }), 'move', { piece: 'worker', from: 'supply', to: 'field', which: 'choose' })
 BASES.kept = add(BASES.cardsPlay, 'mech.keep', { from: 'deck', to: 'market', prop: '', n: 6, when: 'done' })
 
 /** A row: the block added to the base, then (`change`) its settings changed, as on its card. */
 type Row = [name: string, base: string, kind: string, set: Settings, change?: Settings]
-const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', endsTurn: true, ...set }]
+const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', turn: 'ends', ...set }]
 const play = (name: string, set: Settings): Row => [name, 'cards', 'move', { ...PLAY, ...set }]
-const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'move', { piece: 'pawn', from: 'supply', to: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', endsTurn: true, ...set }]
-const paint = (name: string, set: Settings, base = 'grid'): Row => [name, base, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0], [-1, 1]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', jump: false, must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set }]
+const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'move', { piece: 'pawn', from: 'supply', to: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', turn: 'ends', ...set }]
+const paint = (name: string, set: Settings, base = 'grid'): Row => [name, base, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0], [-1, 1]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', jump: false, must: true, chain: true, taken: 'out', turn: 'ends', mirror: true, ...set }]
 
 export const ROWS: Row[] = [
   draw('draw, ends, passes when empty', {}),
-  draw('draw, goes on', { endsTurn: false }),
-  draw('draw, goes on, shuffles back', { endsTurn: false, empty: 'discard' }),
-  draw('draw, goes on, stops when empty', { endsTurn: false, empty: 'stop' }),
+  draw('draw, goes on', { turn: 'on' }),
+  draw('draw, goes on, shuffles back', { turn: 'on', empty: 'discard' }),
+  draw('draw, goes on, stops when empty', { turn: 'on', empty: 'stop' }),
   draw('draw, ends, stops when empty', { empty: 'stop' }),
   draw('draw, ends, shuffles back', { empty: 'discard' }),
   draw('draw up to 3', { many: 'upto', n: 3 }),
-  draw('draw up to 3, goes on', { many: 'upto', n: 3, endsTurn: false }),
+  draw('draw up to 3, goes on', { many: 'upto', n: 3, turn: 'on' }),
   draw('draw one they choose', { from: 'market', which: 'choose' }),
-  draw('draw one they choose, goes on', { from: 'market', which: 'choose', endsTurn: false }),
+  draw('draw one they choose, goes on', { from: 'market', which: 'choose', turn: 'on' }),
   draw('draw all', { from: 'market', which: 'all' }),
   draw('draw only if stuck', { onlyStuck: true }, 'cardsPlay'),
   draw('draw tokens', { from: 'bank', to: 'purse' }, 'tokens'),
-  draw('draw, named', { name: 'Hit', endsTurn: false }),
+  draw('draw, named', { name: 'Hit', turn: 'on' }),
   play('play, match any of the last', {}),
   play('play, match all of the last', { any: 'all' }),
   play('play, follow the first', { match: ['suit'], at: 'first', ifCan: true }),
   play('play, any card', { match: [] }),
   play('play, wild', { wildProp: 'rank', wildIs: '7' }),
   play('play, wild that names', { wildProp: 'rank', wildIs: '7', names: 'suit' }),
-  play('play, goes on', { endsTurn: false }),
-  draw('draw up to 5', { many: 'fill', n: 5, endsTurn: false }),
+  play('play, goes on', { turn: 'on' }),
+  draw('draw up to 5', { many: 'fill', n: 5, turn: 'on' }),
   play('play, from a hand to their own place', { to: 'kept', match: [] }),
   ['worker from their supply to a spot', 'workers', 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose' }],
   draw('shared to shared, the top one', { from: 'deck', to: 'discard' }),
-  draw('shared to shared, they choose, goes on', { from: 'market', to: 'discard', which: 'choose', endsTurn: false }),
+  draw('shared to shared, they choose, goes on', { from: 'market', to: 'discard', which: 'choose', turn: 'on' }),
   track('track, choose, roll', {}),
   track('track, only, roll', { which: 'top' }),
   track('track, choose, exact, must land, blocked', { how: 'exact', past: 'exact', land: 'block' }),
@@ -126,13 +128,13 @@ export const ROWS: Row[] = [
   track('track, loop', { land: 'send' }, 'loop'),
   track('track, two dice', {}, 'dice2'),
   track('track, pieces start on it', { land: 'send' }, 'started'),
-  track('track, roll, goes on', { endsTurn: false }),
+  track('track, roll, goes on', { turn: 'on' }),
   track('track, a shared piece', { which: 'top' }, 'sharedRace'),
   paint('paint, step', {}),
   paint('paint, step, takes', { onto: 'foe' }),
   paint('paint, jump, must, keeps going', { jump: true }),
   paint('paint, jump, free, one', { jump: true, must: false, chain: false }),
-  paint('paint, jump, goes on', { jump: true, endsTurn: false }),
+  paint('paint, jump, goes on', { jump: true, turn: 'on' }),
   paint('paint, slide', { mode: 'slide' }),
   paint('paint, slide to 2, takes', { mode: 'slide', range: 2, onto: 'foe' }),
   paint('paint, second pattern', { flag: 'king', flagOffs: [[1, 0]] }),
@@ -148,19 +150,23 @@ export const ROWS: Row[] = [
   draw('draw up to 3 into a limited place', { from: 'deck', to: 'discard', many: 'upto', n: 3 }, 'limited'),
   play('play, two places that must match', { also: ['kept'] }),
   play('play, wild that names, two places, only if', { to: 'discard', also: ['kept'], wildProp: 'rank', wildIs: '7', names: 'suit', only: [{ when: 'count(discard) > 0', message: 'Nothing there.' }] }),
-  draw('draw up to 3, pays on arrival', { many: 'upto', n: 3, fx: [{ to: 'hand', value: 'score', n: 1 }] }, 'scored'),
+  draw('draw up to 3, pays on arrival', { many: 'upto', n: 3, fx: [{ at: 'hand', value: 'score', how: 'add', n: 1 }] }, 'scored'),
   draw('draw all into a limited place', { from: 'market', to: 'discard', which: 'all' }, 'limited'),
   draw('draw only if stuck, two places that cost', { onlyStuck: true }, 'paid'),
-  ['worker, two spots that change values', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ to: 'forest', value: 'wood', n: 2 }, { to: 'mine', value: 'score', n: 1 }] }],
-  ['worker, a cost with enough only', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ to: 'forest', value: 'wood', n: -1 }] }],
+  ['worker, two spots that change values', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ at: 'forest', value: 'wood', how: 'add', n: 2 }, { at: 'mine', value: 'score', how: 'add', n: 1 }] }],
+  ['worker, a cost with enough only', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', also: ['mine'], fx: [{ at: 'forest', value: 'wood', how: 'add', n: -1 }] }],
 ]
 
 const press = (name: string, set: Settings, base = 'die'): Row => [name, base, 'press', set]
 export const ENDS: Row[] = [
-  press('button, a cost', { fx: [{ to: '', value: 'wood', n: -1 }, { to: '', value: 'score', n: 1 }] }, 'purse'),
+  press('button, a cost', { fx: [{ value: 'wood', how: 'add', n: -1 }, { value: 'score', how: 'add', n: 1 }] }, 'purse'),
   press('button, finished for this round', { turn: 'done' }, 'donable'),
-  press('roll, a row if it shows', { die: 'die', fx: [{ to: '', value: 'total', n: 1, of: '$roll' }, { to: 'if', value: 'total', n: 0, set: true }], shows: 1 }),
-  press('roll, a row if it shows, and stops', { die: 'die', fx: [{ to: '', value: 'total', n: 1, of: '$roll' }], shows: 1, stop: true }),
+  press('roll, a row if it shows', { die: 'die', fx: [{ value: 'total', how: '$roll', n: 0 }, { shows: 1, value: 'total', how: 'set', n: 0 }] }),
+  press('roll, a row if it shows, and stops', { die: 'die', fx: [{ value: 'total', how: '$roll', n: 0 }, { shows: 1, value: '', how: 'end', n: 0 }] }),
+  press('roll, several it shows: a 1 loses and ends, 5 or more scores', { die: 'die', fx: [{ value: 'total', how: '$roll', n: 0 }, { shows: 1, value: 'total', how: 'set', n: 0 }, { shows: 1, value: '', how: 'end', n: 0 }, { shows: 5, cmp: 'atLeast', value: 'score', how: 'add', n: 1 }, { shows: 2, cmp: 'atMost', value: 'score', how: 'total', n: 0 }] }),
+  press('roll, a cost on what it shows stops at nothing', { die: 'die', fx: [{ shows: 3, cmp: 'atMost', value: 'purse', how: 'add', n: -5 }] }, 'floored'),
+  press('two costs on one value', { fx: [{ value: 'wood', how: 'add', n: -1 }, { value: 'wood', how: 'add', n: -1 }] }, 'purse'),
+  ['a move that leaves them finished', 'finishing', 'move', { piece: 'worker', from: 'supply', to: 'mine', turn: 'done' }],
   ['end, a place is empty', 'cardsPlay', 'end.empty', { place: 'deck', all: true }],
   ['end, a hand is empty', 'cardsPlay', 'end.empty', { place: 'hand' }],
   ['end, every hand is empty', 'cardsPlay', 'end.empty', { place: 'hand', all: true }],
@@ -188,6 +194,7 @@ function built([, base, kind, set, change]: Row): { def: GameDefinition; id: str
 }
 /** Rows whose game may come to a state with nothing to do: nothing in them ends it or passes the turn. */
 const RUNS_OUT = [
+  'two costs on one value', 'a move that leaves them finished',
   'play, two places that must match', 'worker, a cost with enough only', 'play, wild that names, two places, only if', 'draw all into a limited place', 'worker, two spots that change values',
   'button, a cost', 'draw one they choose', 'draw one they choose, goes on', 'draw up to 3', 'draw up to 3, goes on', 'draw up to 3 into a limited place', 'draw up to 5', 'draw, ends, stops when empty', 'draw, goes on',
   'draw, goes on, shuffles back', 'draw, goes on, stops when empty', 'draw, named', 'draw, the place it goes to changed', 'end, a board is full', 'end, a hand is empty', 'end, a place is empty',
@@ -231,8 +238,8 @@ describe('the shapes a block can write', () => {
 
 /** A die with "if it shows 1, their turn ends", then a pawn moved by the roll: the two become one Roll. */
 function absorbed(): GameDefinition {
-  const die = add(BASES.race, 'press', { die: 'die', fx: [], shows: 1, stop: true })
-  const r = offered({ from: 'supply', to: 'track', piece: 'pawn' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null })(die)
+  const die = add(BASES.race, 'press', { die: 'die', fx: [{ shows: 1, value: '', how: 'end', n: 0 }] })
+  const r = offered({ from: 'supply', to: 'track', piece: 'pawn' }, { turn: 'ends', name: '', finish: '', seen: 'public', limit: null })(die)
   if ('error' in r) throw new Error(r.error)
   return r.def
 }
@@ -265,8 +272,8 @@ describe('defects the architect found', () => {
   it('6: drawing up to a number needs something to draw', () => {
     expect(text(of(draw('', { many: 'upto', n: 3 })).actions[0].require)).toContain('count(deck) > 0')
   })
-  it.fails('7: two costs on one value are paid from one sum', () => {
-    const fx = [{ to: 'forest', value: 'wood', n: -2 }, { to: 'forest', value: 'wood', n: -2 }]
+  it('7: two costs on one value are paid from one sum', () => {
+    const fx = [{ at: 'forest', value: 'wood', how: 'add', n: -2 }, { at: 'forest', value: 'wood', how: 'add', n: -2 }]
     expect(text(of(['', 'purse', 'move', { piece: 'worker', from: 'supply', to: 'forest', fx }]).actions[0].require)).toContain('>= 4')
   })
 })

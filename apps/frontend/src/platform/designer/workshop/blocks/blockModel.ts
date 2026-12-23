@@ -11,6 +11,7 @@ import { scopeLimits, tableAfterWho } from '../drawer/placeModel'
 import { deleteWidget } from '../grid/gridModel'
 import { validBlocks } from './blockRead'
 import { MOVE } from './mech/move'
+import { ensureDone } from './turn'
 import { kindOf } from './registry'
 import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
 
@@ -268,7 +269,7 @@ export function addBlock(def: GameDefinition, kind: string, set?: Settings): Mod
   const start = set ? { set } : k.start(def)
   if ('reason' in start) return { error: start.reason }
   const fresh = nextId(def)
-  const r = build(def, fresh, k, start.set, {}, false)
+  const r = build(withDone(def, start.set), fresh, k, start.set, {}, false)
   if ('error' in r) return r
   const next = withBlocks(r.def, [...blocksOf(r.def), r.block])
   return { def: reconcile(next), message: `Added ${k.line?.(def, start.set) ?? k.title}.`, blockId: fresh }
@@ -281,13 +282,16 @@ function nextId(def: GameDefinition): string {
   return `b${n}`
 }
 
+/** "Is finished for this round" needs the value and the rule that skips whoever is. */
+const withDone = (def: GameDefinition, set: Settings): GameDefinition => (set.turn === 'done' ? ensureDone(def) : def)
+
 export function changeSettings(def: GameDefinition, blockId: string, set: Settings): ModelResult {
-  const r = regenerate(def, blockId, set, false)
+  const r = regenerate(withDone(def, set), blockId, set, false)
   if ('error' in r) return r
   // A draw that keeps the turn may not take from an empty place: that test is written for the designer, so it is named.
   const was = blockById(def, blockId)
   const from = typeof set.from === 'string' ? (def.zones ?? []).find(z => z.id === set.from) : undefined
-  const also = was?.kind === MOVE && was.set.endsTurn !== false && set.endsTurn === false && from?.scope === 'shared' ? ` Also: Only if ${from.label || from.id} is not empty.` : ''
+  const also = was?.kind === MOVE && was.set.turn !== 'on' && set.turn === 'on' && from?.scope === 'shared' ? ` Also: Only if ${from.label || from.id} is not empty.` : ''
   return { ...r, def: reconcile(r.def), message: r.message + also }
 }
 

@@ -7,15 +7,12 @@ import { isToggleValue } from '../../../../../engine/values'
 import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import { validBlocks } from '../blockRead'
-import { PASS_TURN } from '../turn'
 import type { BlockKind, GenCtx, Option, Output, Question, Settings } from '../types'
 import { ORDER } from '../../total'
-import { Fx, numbersOf } from './fx'
+import { Fx, Turn, effectsQuestion, fxOfSettings, turnLine, turnOf, turnQuestion } from './effects'
 import { bool, int, mine, opts, propsOf, shared, str, strs, text, yesno } from './kit'
 import { reachPainted, reachPlace, reachTrack } from './reach'
 
-export type { Fx }
-export { numbersOf }
 export const MOVE = 'move'
 /** "When empty": taking from the place stops being a move. */
 export const NO_MORE = 'stop'
@@ -35,7 +32,7 @@ export interface MoveSet {
   onlyStuck: boolean
   /** `from` is empty: '' the turn passes, `NO_MORE`, or a place shuffled back in. */
   empty: string
-  endsTurn: boolean
+  turn: Turn
   // Along a track (`to` is one): how far, what happens past the end and on landing, and what the Roll does besides rolling.
   how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; safeLast: boolean; rollAlso: Stmt[]
   // To painted squares of a grid or hex board (`to` is one).
@@ -75,11 +72,11 @@ export function readMove(d: GameDefinition, s: Settings): MoveSet {
   const matched = held && which === 'choose'
   const also = strs(s, 'also').filter(x => x !== from && x !== to && d.zones.some(z => z.id === x))
   return {
-    also, fx: (Array.isArray(s.fx) ? (s.fx as unknown as Fx[]) : []).filter(f => f.to === to || also.includes(f.to)),
+    also, fx: fxOfSettings(s).filter(f => f.at === to || also.includes(f.at ?? '')),
     piece: str(s, 'piece'), from, to, which, many: many === 'upto' && int(s, 'n', 1) < 2 ? 'one' : many, n: Math.max(1, int(s, 'n', 1)),
     match: matched ? strs(s, 'match') : [], at: s.at === 'first' ? 'first' : 'last', any: s.any !== 'all', ifCan: matched && bool(s, 'ifCan', false),
     wildProp: matched ? str(s, 'wildProp') : '', wildIs: str(s, 'wildIs'), names: str(s, 'names'),
-    onlyStuck: bool(s, 'onlyStuck', false), empty: held ? '' : str(s, 'empty'), endsTurn: bool(s, 'endsTurn', many !== 'fill'),
+    onlyStuck: bool(s, 'onlyStuck', false), empty: held ? '' : str(s, 'empty'), turn: turnOf(s, many === 'fill' ? 'on' : 'ends'),
     how: oneOf(s.how, ['roll', 'exact', 'upto', 'any']), die: str(s, 'die'), rollFirst: bool(s, 'rollFirst', true), past: oneOf(s.past, ['stop', 'exact']),
     land: oneOf(s.land, ['nothing', 'send', 'remove', 'block']), safeLast: bool(s, 'safeLast', true), rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [],
     offs: asOffs(s.offs), flag: str(s, 'flag'), flagOffs: asOffs(s.flagOffs),
@@ -152,11 +149,11 @@ export function seedMove(d: GameDefinition, o: { from?: string; to?: string; pie
   if (stepped) {
     const c = comps.find(x => x.id === o.piece) ?? comps.find(x => x.scope === 'player') ?? comps[0]
     const taken = shared(d).find(z => z.id !== c?.zone && z.id !== 'table') ?? shared(d).find(z => z.id !== c?.zone)
-    return { piece: c?.id ?? '', from: c?.zone ?? '', to: stepped.id, offs: boardKindOf(stepped) === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', jump: false, must: true, chain: true, taken: taken?.id ?? '', endsTurn: true, mirror: c?.scope === 'player' }
+    return { piece: c?.id ?? '', from: c?.zone ?? '', to: stepped.id, offs: boardKindOf(stepped) === 'hex' ? ['nw', 'ne'] : [[-1, 0]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', jump: false, must: true, chain: true, taken: taken?.id ?? '', turn: 'ends', mirror: c?.scope === 'player' }
   }
   if (o.to && trackOf(d, o.to)) {
     const c = comps.find(x => x.id === o.piece) ?? comps.find(x => x.zone === o.from) ?? comps.find(x => x.scope === 'player')
-    return { piece: c?.id ?? '', from: c?.zone ?? '', to: o.to, which: (c?.count ?? 1) > 1 ? 'choose' : 'top', how: 'roll', die: dice[0] ?? '', rollFirst: true, n: 1, past: 'stop', land: 'nothing', endsTurn: true }
+    return { piece: c?.id ?? '', from: c?.zone ?? '', to: o.to, which: (c?.count ?? 1) > 1 ? 'choose' : 'top', how: 'roll', die: dice[0] ?? '', rollFirst: true, n: 1, past: 'stop', land: 'nothing', turn: 'ends' }
   }
   const stock = comps.find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0]?.id ?? ''
   const from = o.from ?? stock
@@ -166,7 +163,7 @@ export function seedMove(d: GameDefinition, o: { from?: string; to?: string; pie
   const z = d.zones.find(x => x.id === from)
   // Pieces lying face up side by side are chosen; a pile is taken from the top.
   const which = held || (z?.visibility === 'public' && z.layout !== 'pile') ? 'choose' : 'top'
-  return { piece, from, to: o.to && o.to !== from ? o.to : held ? spotFor(d) : hand, which, many: 'one', n: 1, match: [], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', onlyStuck: false, empty: '', endsTurn: true }
+  return { piece, from, to: o.to && o.to !== from ? o.to : held ? spotFor(d) : hand, which, many: 'one', n: 1, match: [], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', onlyStuck: false, empty: '', turn: 'ends' }
 }
 
 /** Every place a move can use, a player's said as theirs. */
@@ -235,9 +232,8 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const comp = d.components.find(c => c.id === m.piece)
   const places = placesOf(d)
   const choice = (id: string, label: string, options: Option[], def: string): Question => ({ id, label, kind: 'choice', options, default: def })
-  const last: Question[] = card
-    ? [yesno('endsTurn', 'Ends turn', m.endsTurn)]
-    : [{ id: 'name', label: 'Name', kind: 'text', default: '' }, { ...choice('turn', 'then their turn', [{ value: 'ends', label: 'ends', set: { endsTurn: true } }, { value: 'on', label: 'goes on', set: { endsTurn: false } }], 'ends'), look: 'buttons' }]
+  const then = turnQuestion(card ? 'Then their turn' : 'then their turn', m.turn)
+  const last: Question[] = card ? [then] : [{ id: 'name', label: 'Name', kind: 'text', default: '' }, then]
   const track = trackOf(d, m.to)
   const targets = [
     ...(held && !card && propsOf(comp).length > 0 ? [{ value: '', label: 'A new shared row' }] : !card && mine(d).length === 0 ? [{ value: '', label: 'their Hand' }] : []),
@@ -246,9 +242,10 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const to = choice('to', card ? 'To' : 'to', card ? [...targets, ...opts(stepBoards(d))] : targets, m.to)
   // A move between places may offer several, and do something where it arrives.
   const others = places.filter(p => p.value !== m.from && p.value !== m.to)
+  const arrives = effectsQuestion(d, 'When it arrives', m.fx, places.filter(p => p.value === m.to || m.also.includes(p.value)))
   const more: Question[] = !d.zones.some(z => z.id === m.to) ? [] : [
     ...(others.length > 0 && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
-    ...(numbersOf(d).length > 0 ? [{ id: 'fx', label: 'When it arrives', kind: 'effects' as const, places: places.filter(p => p.value === m.to || m.also.includes(p.value)), values: numbersOf(d), amounts: numbersOf(d).map(v => ({ value: v.value, label: `add ${v.label}` })), default: m.fx }] : []),
+    ...(arrives ? [arrives] : []),
   ]
   if (track) return [...(card ? [to] : []), ...trackQuestions(d, m), ...last]
   if (card && stepBoards(d).some(b => b.id === m.to)) {
@@ -260,7 +257,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
       if (m.onto === 'foe' || (m.jump && !m.slide)) q.push({ id: 'taken', label: 'Taken go to', kind: 'choice', options: opts(shared(d)), default: m.taken })
       if (m.jump && !m.slide) {
         q.push(yesno('must', 'Must', m.must))
-        if (m.endsTurn) q.push(yesno('chain', 'Keep going', m.chain))
+        if (m.turn !== 'on') q.push(yesno('chain', 'Keep going', m.chain))
       }
       q.push(yesno('mirror', 'Flip for seat 2', m.mirror))
     }
@@ -305,7 +302,7 @@ export function generateMove(ctx: GenCtx, s: Settings): Output | { error: string
   const m = readMove(ctx.def, s)
   const r = trackOf(ctx.def, m.to) ? reachTrack(ctx, m) : stepBoards(ctx.def).some(b => b.id === m.to) ? reachPainted(ctx, m) : reachPlace(ctx, m, str(s, 'name').trim())
   if ('error' in r) return r
-  const pass = m.endsTurn ? `\n${PASS_TURN}` : ''
+  const pass = m.turn === 'on' ? '' : `\n${turnLine(m.turn)}`
   const effect = (then: string, log: string): string => `${r.head}move(${r.what}, ${r.dest});\n${then}log(me.name + ${log});${r.after}${pass}`
   const main: ActionDef = { id: ctx.was ?? ctx.id('actions', r.id), label: r.label, params: r.params, ...(r.input ? { input: r.input } : {}), require: r.require, effect: effect(r.then, r.log) }
   return { functions: r.functions, vars: r.vars, actions: r.actions(main, effect) }

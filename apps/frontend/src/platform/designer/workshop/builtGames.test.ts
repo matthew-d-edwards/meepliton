@@ -56,7 +56,7 @@ const end = (d: GameDefinition, phrase: string): GameDefinition => {
 function blackjack(): GameDefinition {
   const deck = make(blank(1, 5), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, decks: 2, number: true } })
   const pile = deck.def.components.find(c => c.id === deck.id)!.zone
-  let d = move(deck.def, { from: pile }, { endsTurn: false, name: 'Hit', finish: 'Stand', seen: 'public', limit: 21 })
+  let d = move(deck.def, { from: pile }, { turn: 'on', name: 'Hit', finish: 'Stand', seen: 'public', limit: 21 })
   d = atStart(d, pile, 'deal-', 2)
   const dealer = make(d, 'hand', { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Dealer' } })
   d = atStart(dealer.def, dealer.id, 'dealDown-')
@@ -173,7 +173,7 @@ function fields(): GameDefinition {
   const [wood, stone, score] = ['Wood', 'Stone', 'Score'].map(value)
   const worker = make(d, 'piece', { kind: 'thing', a: { name: 'Worker', whose: 'player', n: 2, sides: 6, start: '$mine' } })
   const home = worker.def.components.find(c => c.id === worker.id)!.zone
-  const fx = [{ to: forest, value: wood, n: 2 }, { to: quarry, value: stone, n: 2 }, { to: market, value: wood, n: -2 }, { to: market, value: stone, n: -2 }, { to: market, value: score, n: 3 }]
+  const fx = ([[forest, wood, 2], [quarry, stone, 2], [market, wood, -2], [market, stone, -2], [market, score, 3]] as const).map(([at, value, n]) => ({ at, value, how: 'add', n }))
   d = move(worker.def, { from: home, to: forest }, { set: { also: [quarry, market], fx } })
   d = end(d, 'Nobody can do anything')
   d = commit(d, ok(changeSettings(d, blocksOf(d).find(b => b.kind === 'end.nobody')!.id, { again: true, rounds: 4 })).def)
@@ -187,8 +187,8 @@ function dice(): GameDefinition {
   const value = (name: string, whose: 'shared' | 'player'): string => { const v = make(d, 'value', { kind: 'thing', a: { name, whose, n: 0, sides: 6, start: '' } }); d = v.def; return v.id }
   const [total, score] = [value('Turn total', 'shared'), value('Score', 'player')]
   const lies = d.components[0].zone
-  d = move(d, { from: lies }, { set: { fx: [{ to: '', value: total, n: 1, of: '$roll' }, { to: 'if', value: total, n: 0, set: true }], stop: true } })
-  d = move(d, { from: '', button: { layout: 'wide' } }, { set: { name: 'Bank', fx: [{ to: '', value: score, n: 1, of: total }, { to: '', value: total, n: 0, set: true }] } })
+  d = move(d, { from: lies }, { set: { fx: [{ value: total, how: '$roll', n: 0 }, { shows: 1, value: total, how: 'set', n: 0 }, { shows: 1, value: '', how: 'end', n: 0 }] } })
+  d = move(d, { from: '', button: { layout: 'wide' } }, { set: { name: 'Bank', fx: [{ value: score, how: total, n: 0 }, { value: total, how: 'set', n: 0 }] } })
   d = end(d, 'Score reaches 10')
   return commit(d, ok(changeSettings(d, blocksOf(d).at(-1)!.id, { ...blocksOf(d).at(-1)!.set, n: 30 })).def)
 }

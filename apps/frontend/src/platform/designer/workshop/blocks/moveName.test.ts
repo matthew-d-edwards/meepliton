@@ -20,7 +20,7 @@ describe('a move made by a block can be renamed', () => {
     expect(labels(named.def)).toEqual(['Hit'])
     expect(statusOf(named.def, blocksOf(named.def)[0])).toBe('ok')
     const b2 = blocksOf(named.def)[0]
-    const later = changeSettings(named.def, b2.id, { ...b2.set, endsTurn: false })
+    const later = changeSettings(named.def, b2.id, { ...b2.set, turn: 'on' })
     if ('error' in later) throw new Error(later.error)
     expect(labels(later.def)).toEqual(['Hit'])
   })

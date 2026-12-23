@@ -2,21 +2,21 @@
 // Plan: docs/ui-plans/workshop-make-by-doing.md, section 1. Format: docs/specs/engine-core-format.md, section 22.
 import type { ActionDef, Expr, FunctionDef, GameDefinition, Json, RuleDef, Stmt, VarDef } from '../../../../engine/types'
 
-import type { Fx } from './mech/fx'
+import type { Fx } from './mech/effects'
 
 export type Settings = Record<string, Json>
 
 /** One answer of a choice. With `set`, picking it writes those settings (several at once) instead of its own value. */
 export interface Option { value: string; label: string; set?: Settings }
-/** `where: 'card'`: asked on the block's card only, never in the prompt that makes it. `look: 'buttons'`: the answers side by side, not a list. */
-export type Question = { id: string; label: string; hint?: string; where?: 'card'; look?: 'buttons' } & (
+/** `look: 'buttons'`: the answers side by side, not a list. */
+export type Question = { id: string; label: string; hint?: string; look?: 'buttons' } & (
   | { kind: 'choice'; options: Option[]; default: string }
   | { kind: 'number'; min: number; max: number; /** null: blank until typed. */ default: number | null }
   | { kind: 'multi'; options: Option[]; default: string[] }
   | { kind: 'yesno'; default: boolean }
   | { kind: 'text'; default: string }
-  /** What a move does at each place it can arrive. */
-  | { kind: 'effects'; places: Option[]; values: { value: string; label: string; min: number }[]; /** What else a row can do than add a number: gain the roll or another value. */ amounts: { value: string; label: string }[]; default: Fx[] }
+  /** What a move does at each place it arrives at, or a button or roll does (`faces`: the die's, so "if it shows" can be added). */
+  | { kind: 'effects'; places: Option[]; values: { value: string; label: string; min: number }[]; hows: Option[]; faces?: number; default: Fx[] }
 )
 
 /** What a block writes into the definition. The model adds ids to `setup` statements and records everything as owned. */

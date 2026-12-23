@@ -1,73 +1,69 @@
 // A press that needs no choice: a button, or a die rolled. What it does is the same rows a move has, then whose turn it is.
-import type { ActionDef, GameDefinition, Stmt } from '../../../../../engine/types'
-import { assign, bin, call, cmd, get, lit, ref } from '../../sentence/ast'
-import { dieSets, rollOf, rollStep, type DieSet } from '../../sentence/dice'
+import type { ActionDef, GameDefinition } from '../../../../../engine/types'
+import { dieSets, rollText, type DieSet } from '../../sentence/dice'
 import { spaced } from '../../sentence/words'
-import { doneStep, passStep } from '../turn'
-import type { BlockKind, GenCtx, Option, Output, Question, Settings } from '../types'
-import { int, str, yesno } from './kit'
-import { Fx, ROLL, costs, fxOf, numbersOf } from './fx'
+import type { BlockKind, GenCtx, Output, Question, Settings } from '../types'
+import { str, text } from './kit'
+import { CMPS, END, Fx, TURNS, costTests, effectsQuestion, fxOfSettings, rowsOf, showsWords, turnLine, turnOf, turnQuestion, whenKey, writeRows } from './effects'
 
 export const PRESS = 'press'
 
 export function readPress(d: GameDefinition, s: Settings) {
   const die: DieSet | undefined = dieSets(d).find(x => x.id === s.die)
-  const turn = s.turn === 'on' || s.turn === 'done' || s.turn === 'ends' ? s.turn : die ? 'on' : 'ends'
-  const fx = Array.isArray(s.fx) ? (s.fx as unknown as Fx[]) : []
-  return { die, turn, fx, shows: die ? int(s, 'shows', 1) : 0, stop: s.stop === true, name: str(s, 'name').trim() || (die ? 'Roll' : turn === 'done' ? 'Done' : 'End turn') }
+  const turn = turnOf(s, die ? 'on' : 'ends')
+  return { die, turn, fx: fxOfSettings(s).filter(f => !f.at && (die || f.shows === undefined)), name: str(s, 'name').trim() || (die ? 'Roll' : turn === 'done' ? 'Done' : 'End turn') }
 }
 
 /** `when`: the card, or the prompt that makes it (which asks the name, and says the turn in words). */
 export function pressQuestions(d: GameDefinition, s: Settings, when: 'card' | 'ask'): Question[] {
   const p = readPress(d, s)
-  const numbers = numbersOf(d)
-  const turns: Option[] = [{ value: 'ends', label: 'ends' }, { value: 'on', label: 'goes on' }, ...(p.die ? [] : [{ value: 'done', label: 'is finished for this round' }])]
-  const amounts = [...(p.die ? [{ value: ROLL, label: 'add the roll' }] : []), ...numbers.map(v => ({ value: v.value, label: `add ${v.label}` }))]
-  const rows = (to: string, label: string): Question[] => (numbers.length > 0 ? [{ id: 'fx', label, kind: 'effects', places: [{ value: to, label: '' }], values: numbers, amounts, default: p.fx }] : [])
+  const rows = effectsQuestion(d, p.die ? 'What it does' : 'Pressing it', p.fx, [{ value: '', label: '' }], p.die)
   return [
     ...(when === 'ask' ? [{ id: 'name', label: 'Name', kind: 'text' as const, default: '' }] : []),
-    ...rows('', p.die ? 'What it does' : 'Pressing it'),
-    ...(p.die ? [{ id: 'shows', label: 'If it shows', kind: 'number' as const, min: 1, max: p.die.many ? 99 : p.die.sides, default: 1 }, ...rows('if', 'Then also'), yesno('stop', 'and their turn ends', false)] : []),
-    { id: 'turn', label: when === 'ask' ? 'then their turn' : 'Then their turn', kind: 'choice', look: 'buttons', options: turns, default: p.turn },
+    ...(rows ? [rows] : []),
+    turnQuestion(when === 'ask' ? 'then their turn' : 'Then their turn', p.turn),
   ]
+}
+
+/** What a die decides: each "if it shows" of the rows, with what it does and whether it ends the turn. */
+function branches(d: GameDefinition, fx: Fx[]) {
+  const rows = rowsOf(d, fx)
+  const conds = fx.filter(f => f.shows !== undefined)
+  return [...new Set(conds.map(whenKey))].map(key => {
+    const here = conds.filter(f => whenKey(f) === key)
+    return { when: here[0], rows: rows.filter(f => whenKey(f) === key), ends: here.some(f => f.how === END) }
+  }).filter(b => b.rows.length > 0 || b.ends)
 }
 
 /** The answers in words: what Yes will write. */
 export function pressLines(d: GameDefinition, s: Settings): string[] {
   const p = readPress(d, s)
-  const rows = fxOf(d, p.fx)
-  const said = (to: string): string[] => rows.filter(f => f.to === to).map(f => f.words)
-  const under = p.die ? [...said('if'), ...(p.stop ? ['their turn ends'] : [])] : []
+  const always = rowsOf(d, p.fx).filter(f => f.shows === undefined).map(f => f.words)
   return [
-    ...(said('').length > 0 ? [`${p.name}: ${said('').join(', ')}`] : []),
-    ...(under.length > 0 ? [`If it shows ${p.shows}: ${under.join(', ')}`] : []),
-    `${p.name}: ${p.turn === 'ends' ? 'their turn ends' : p.turn === 'on' ? 'their turn goes on' : 'finished for this round'}`,
+    ...(always.length > 0 ? [`${p.name}: ${always.join(', ')}`] : []),
+    ...branches(d, p.fx).map(b => `${showsWords(b.when)}: ${[...b.rows.map(f => f.words), ...(b.ends ? ['their turn ends'] : [])].join(', ')}`),
+    `${p.name}: ${TURNS.find(t => t.value === p.turn)?.said}`,
   ]
 }
 
+const block = (test: string, body: string): string => `if (${test}) {\n  ${body.trimEnd().replace(/\n/g, '\n  ')}\n}\n`
+
+/** The script of a press: the roll if it has one, what it does, then whose turn it is (not passed twice after a face that ended it). */
+export function pressScript(d: GameDefinition, p: ReturnType<typeof readPress>): string {
+  const face = p.die ? rollText(p.die) : ''
+  const rolls = !p.die ? '' : p.die.many ? `foreach (d in ${p.die.zone}) {\n  d.face = random(1, ${p.die.sides});\n}\n` : `${face} = random(1, ${p.die.sides});\n`
+  const said = p.die ? `log(me.name + " rolls " + str(${face}) + ".");\n` : `log(me.name + ${text(`: ${p.name}`)});\n`
+  const under = branches(d, p.fx).map(b => ({ ...b, test: `${face} ${CMPS.find(c => c.value === (b.when.cmp ?? 'is'))?.op} ${b.when.shows}` }))
+  const ends = under.filter(b => b.ends).map(b => b.test)
+  const pass = turnLine(p.turn)
+  return rolls + said + writeRows(rowsOf(d, p.fx).filter(f => f.shows === undefined), face)
+    + under.map(b => block(b.test, writeRows(b.rows, face) + (b.ends ? turnLine('ends') : ''))).join('')
+    + (pass === '' ? '' : ends.length > 0 ? block(`not (${ends.join(' or ')})`, pass) : pass)
+}
+
 function generate(ctx: GenCtx, s: Settings): Output {
-  const d = ctx.def
-  const p = readPress(d, s)
-  const face = p.die ? rollOf(p.die) : 0
-  const rows = fxOf(d, p.fx)
-  const value = (name: string) => (name.startsWith('me.') ? get(ref('me'), name.slice(3)) : ref(name))
-  const steps = (to: string): Stmt[] => rows.filter(f => f.to === to).map(f => {
-    const t = value(f.ref)
-    return assign(t, f.set ? f.n : bin(f.n < 0 && !f.of ? '-' : '+', t, f.of === ROLL ? face : f.of ? value(f.from) : Math.abs(f.n)))
-  })
-  const said = (words: string) => bin('+', get(ref('me'), 'name'), lit(words))
-  const hit = bin('==', face, p.shows)
-  const under = p.die ? [...steps('if'), ...(p.stop ? [passStep()] : [])] : []
-  const pass = p.turn === 'done' ? [doneStep(ref('me'))] : p.turn === 'ends' ? [passStep()] : []
-  const effect: Stmt[] = [
-    ...(p.die ? [rollStep(p.die), cmd('log', bin('+', bin('+', said(' rolls '), call('str', face)), lit('.')))] : [cmd('log', said(`: ${p.name}`))]),
-    ...steps(''),
-    ...(under.length > 0 ? [{ op: 'if', cond: hit, then: under } as Stmt] : []),
-    // The turn is not passed twice.
-    ...(pass.length > 0 && p.die && p.stop ? [{ op: 'if', cond: bin('!=', face, p.shows), then: pass } as Stmt] : pass),
-  ]
-  const require = costs(rows.filter(f => f.to === '')).map(f => ({ when: `${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` }))
-  const action: ActionDef = { id: ctx.was ?? ctx.id('actions', p.die ? 'roll' : 'action'), label: p.name, params: [], require, effect }
+  const p = readPress(ctx.def, s)
+  const action: ActionDef = { id: ctx.was ?? ctx.id('actions', p.die ? 'roll' : 'action'), label: p.name, params: [], require: costTests(rowsOf(ctx.def, p.fx)), effect: pressScript(ctx.def, p).trimEnd() }
   return { actions: [action] }
 }
 

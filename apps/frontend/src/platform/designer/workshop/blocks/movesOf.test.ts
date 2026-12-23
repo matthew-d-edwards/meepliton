@@ -96,7 +96,7 @@ describe('range on a move', () => {
     vars: [], functions: [], procedures: [], prompts: [], rules: [], phases: [{ id: 'play', actions: [] }], actions: [],
   } as unknown as GameDefinition
   const made = (set: Record<string, unknown>): GameDefinition => {
-    const r = addBlock(grid, 'move', { piece: 'rook', to: 'board', offs: [[-1, 0]], flag: '', flagOffs: [], mode: 'slide', onto: 'foe', jump: false, must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set } as never)
+    const r = addBlock(grid, 'move', { piece: 'rook', to: 'board', offs: [[-1, 0]], flag: '', flagOffs: [], mode: 'slide', onto: 'foe', jump: false, must: true, chain: true, taken: 'out', turn: 'ends', mirror: true, ...set } as never)
     if ('error' in r) throw new Error(r.error)
     return r.def
   }

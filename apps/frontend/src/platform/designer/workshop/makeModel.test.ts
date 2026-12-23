@@ -36,7 +36,7 @@ describe('the first move offered from the table', () => {
     let def = add(add(blank, 'hand').def, 'deck').def
     const pile = def.zones.find(z => z.scope === 'shared')?.id ?? ''
     const ws = { def, announce: () => {}, commit: (_l: string, cmd: (d: GameDefinition) => { def: GameDefinition; message?: string } | null) => { const r = cmd(def); if (r) def = r.def; return !!r } }
-    expect(makeOffered(ws, { from: pile }, { ...DEFAULT_ANSWER, endsTurn: false, name: 'Hit', finish: 'Stand' })).not.toBeNull()
+    expect(makeOffered(ws, { from: pile }, { ...DEFAULT_ANSWER, turn: 'on', name: 'Hit', finish: 'Stand' })).not.toBeNull()
     expect(def.actions.map(a => a.label)).toEqual(['Hit', 'Stand'])
     expect(def.vars.some(v => v.id === 'done')).toBe(true)
   })

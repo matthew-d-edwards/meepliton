@@ -2,7 +2,6 @@
 // block's settings (seedMove, then the answers) and the block is added, with what goes beside it (a row, a die, a refill, what ends a go).
 import type { GameDefinition, Stmt } from '../../../../engine/types'
 import type { Offer } from '../ask'
-import { ensureDone } from './turn'
 import type { WorkshopCtx } from '../ctx'
 import { setSeen } from '../drawer/placeModel'
 import { addRefill, refillFor } from '../drawer/startWith'
@@ -15,15 +14,15 @@ import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { addBlock, mainAction, ownerOf } from './blockModel'
 import { commitBlock } from './commitBlock'
-import { costs, fxOf } from './mech/fx'
+import { type Turn, fxLines } from './mech/effects'
 import { propsOf } from './mech/kit'
 import { PRESS, pressLines, rollAsk } from './mech/press'
-import { MOVE, type Fx, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
+import { MOVE, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
 import type { Settings } from './types'
 
 /** What the person said when the move is made. `set` is what they answered of the move's own settings (and the name of a new row). */
 export interface OfferAnswer {
-  endsTurn: boolean; name: string; finish: string
+  turn: Turn; name: string; finish: string
   /** Who sees the hand this move makes when there is none: the same default as the Hand tile. */
   seen: 'public' | 'owner'
   /** A move that goes on also ends the go when the player's total goes over this; null leaves that out. */
@@ -32,7 +31,7 @@ export interface OfferAnswer {
   refill?: boolean
   set?: Settings
 }
-export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '', seen: 'owner', limit: null }
+export const DEFAULT_ANSWER: OfferAnswer = { turn: 'ends', name: '', finish: '', seen: 'owner', limit: null }
 
 const zoneName = (def: GameDefinition, id: string): string => def.zones.find(z => z.id === id)?.label || spaced(id)
 export const pieceWord = (def: GameDefinition, zone: string): string => {
@@ -74,16 +73,6 @@ const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ..
 
 /** The move (or, for a move already there, just what ends a go), with the answers, and each thing written beside it in words. */
 export type Offered = { error: string } | { def: GameDefinition; message: string; blockId: string; also: string[]; moveId: string }
-/** What arriving does, one line a place: "On Market: Wood -2, Score +3 \u00B7 only with at least 2 Wood". */
-export function fxLines(d: GameDefinition, fx: Fx[]): string[] {
-  const rows = fxOf(d, fx)
-  return [...new Set(rows.map(f => f.to))].map(to => {
-    const here = rows.filter(f => f.to === to)
-    const needs = costs(here).map(f => `${f.v.min - f.n} ${f.v.label}`)
-    return `On ${zoneName(d, to)}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
-  })
-}
-
 /** The die a roll is asked about: the question came from the place it lies in. */
 export const dieAsked = (d: GameDefinition, o: Offer): DieSet | undefined => (o.to === undefined && !o.button ? dieSets(d).find(x => x.zone === o.from) : undefined)
 
@@ -91,7 +80,7 @@ export const dieAsked = (d: GameDefinition, o: Offer): DieSet | undefined => (o.
 function pressed(d: GameDefinition, o: Offer, set: Settings): Offered {
   const die = dieAsked(d, o)
   const of = String(set.of ?? '')
-  const r = of ? { def: d, blockId: '' } : addBlock(set.turn === 'done' ? ensureDone(d) : d, PRESS, { ...set, ...(die ? { die: die.id } : {}), ...(o.stage ? { stage: o.stage } : {}) })
+  const r = of ? { def: d, blockId: '' } : addBlock(d, PRESS, { ...set, ...(die ? { die: die.id } : {}), ...(o.stage ? { stage: o.stage } : {}) })
   if ('error' in r) return r
   const made = r.def.actions.find(x => !d.actions.some(y => y.id === x.id))
   const where = typeof o.button === 'object' ? o.button : null
@@ -117,7 +106,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     const { spot, ...answered } = a.set ?? {}
     const set: Settings = {
       ...seedMove(cur, onto ? { to: onto.board, piece: onto.piece } : o), ...answered,
-      endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}),
+      turn: a.turn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}),
     }
     const { from, to, piece } = readMove(cur, set)
     const held = isPlayer(cur, from)
@@ -157,7 +146,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     if (track) {
       const word = pieceName(piece)
       also.push(trackLine(r.def, set))
-      if (added.length > 1) also.push('Roll: a button to press before moving', ...(a.endsTurn ? [`If no ${word} can move, the turn passes`] : []))
+      if (added.length > 1) also.push('Roll: a button to press before moving', ...(a.turn === 'on' ? [] : [`If no ${word} can move, the turn passes`]))
       if (m.which === 'choose') also.push(`They click the ${word} to move`)
       // What is true of pieces that are off the track depends on where this game starts them.
       const start = startSpace(d, piece, to)
@@ -178,7 +167,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       if (a.seen !== 'owner') out = setSeen(out, hand.id, a.seen)
       also.push(`${hand.label || 'A hand'} for each player, seen by ${a.seen === 'public' ? 'everyone' : 'only them'}`)
     }
-    if (!a.endsTurn) {
+    if (a.turn === 'on') {
       // A take that keeps the turn may not be from an empty place: the Workshop writes that test, and says so.
       const taking = !track && !held
       if (taking) also.push(`Only while ${zoneName(out, from)} is not empty`)

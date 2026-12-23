@@ -318,47 +318,201 @@
      "label": "End turn",
      "params": [],
      "require": [],
-     "effect": [
-      {
-       "op": "do",
-       "fn": "log",
-       "args": [
-        {
-         "op": "binary",
-         "operator": "+",
-         "left": {
-          "op": "get",
-          "target": {
-           "op": "ref",
-           "name": "me"
-          },
-          "prop": "name"
-         },
-         "right": {
-          "op": "lit",
-          "value": ": End turn"
-         }
-        }
-       ]
+     "effect": "log(me.name + \": End turn\");\ncurrent = next(me);"
+    }
+   ],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": [
+      "workerPlay",
+      "action"
+     ]
+    }
+   ],
+   "view": {}
+  },
+  "finishing": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "worker",
+     "zone": "supply",
+     "scope": "player",
+     "count": 2
+    }
+   ],
+   "zones": [
+    {
+     "id": "forest",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "mine",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "supply",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "wood",
+     "scope": "player",
+     "initial": 1,
+     "label": "Wood"
+    },
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    },
+    {
+     "id": "done",
+     "label": "Finished for this round",
+     "scope": "player",
+     "initial": false,
+     "show": false
+    }
+   ],
+   "functions": [],
+   "rules": [
+    {
+     "id": "whenAPlayerIsFinishedForThisRound",
+     "on": "changed",
+     "of": "player.done",
+     "if": {
+      "op": "binary",
+      "operator": "==",
+      "left": {
+       "op": "ref",
+       "name": "new"
       },
+      "right": true
+     },
+     "do": [
       {
        "op": "assign",
        "target": {
         "op": "ref",
-        "name": "current"
+        "name": "order"
        },
        "value": {
         "op": "call",
-        "fn": "next",
+        "fn": "without",
         "args": [
          {
           "op": "ref",
-          "name": "me"
+          "name": "order"
+         },
+         {
+          "op": "ref",
+          "name": "player"
          }
         ]
        }
+      },
+      {
+       "op": "if",
+       "cond": {
+        "op": "binary",
+        "operator": "==",
+        "left": {
+         "op": "ref",
+         "name": "current"
+        },
+        "right": {
+         "op": "ref",
+         "name": "player"
+        }
+       },
+       "then": [
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "current"
+         },
+         "value": {
+          "op": "call",
+          "fn": "next",
+          "args": [
+           {
+            "op": "ref",
+            "name": "player"
+           }
+          ]
+         }
+        }
+       ]
       }
      ]
+    },
+    {
+     "id": "whenEveryoneIsFinishedForThisRound",
+     "on": "turn",
+     "if": {
+      "op": "binary",
+      "operator": "==",
+      "left": {
+       "op": "ref",
+       "name": "current"
+      },
+      "right": null
+     },
+     "do": "log(\"Everyone is finished for this round.\");\nendGame([]);"
+    }
+   ],
+   "actions": [
+    {
+     "id": "workerPlay",
+     "label": "Move a worker",
+     "params": [
+      {
+       "name": "card",
+       "label": "Worker",
+       "from": "me.supply"
+      },
+      {
+       "name": "to",
+       "label": "Place",
+       "from": "[forest, mine]"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nlog(me.name + \" moves a worker to \" + (to == forest ? \"forest\" : \"mine\") + \".\");\ncurrent = next(me);"
+    },
+    {
+     "id": "action",
+     "label": "End turn",
+     "params": [],
+     "require": [],
+     "effect": "log(me.name + \": End turn\");\ncurrent = next(me);"
     }
    ],
    "setup": "",
@@ -521,6 +675,66 @@
      "do": "log(\"Everyone is finished for this round.\");\nendGame([]);"
     }
    ],
+   "actions": [],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {}
+  },
+  "floored": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "die",
+     "zone": "dice",
+     "items": [
+      {
+       "id": "die1",
+       "props": {
+        "sides": 6
+       }
+      }
+     ],
+     "vars": [
+      {
+       "id": "face",
+       "initial": 0
+      }
+     ]
+    }
+   ],
+   "zones": [
+    {
+     "id": "dice",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "purse",
+     "scope": "player",
+     "initial": 2,
+     "label": "Purse",
+     "min": 0
+    }
+   ],
+   "functions": [],
+   "rules": [],
    "actions": [],
    "setup": "",
    "phases": [
@@ -1068,95 +1282,7 @@
        "message": "Needs 1 Wood."
       }
      ],
-     "effect": [
-      {
-       "op": "do",
-       "fn": "log",
-       "args": [
-        {
-         "op": "binary",
-         "operator": "+",
-         "left": {
-          "op": "get",
-          "target": {
-           "op": "ref",
-           "name": "me"
-          },
-          "prop": "name"
-         },
-         "right": {
-          "op": "lit",
-          "value": ": End turn"
-         }
-        }
-       ]
-      },
-      {
-       "op": "assign",
-       "target": {
-        "op": "get",
-        "target": {
-         "op": "ref",
-         "name": "me"
-        },
-        "prop": "wood"
-       },
-       "value": {
-        "op": "binary",
-        "operator": "-",
-        "left": {
-         "op": "get",
-         "target": {
-          "op": "ref",
-          "name": "me"
-         },
-         "prop": "wood"
-        },
-        "right": 1
-       }
-      },
-      {
-       "op": "assign",
-       "target": {
-        "op": "get",
-        "target": {
-         "op": "ref",
-         "name": "me"
-        },
-        "prop": "score"
-       },
-       "value": {
-        "op": "binary",
-        "operator": "+",
-        "left": {
-         "op": "get",
-         "target": {
-          "op": "ref",
-          "name": "me"
-         },
-         "prop": "score"
-        },
-        "right": 1
-       }
-      },
-      {
-       "op": "assign",
-       "target": {
-        "op": "ref",
-        "name": "current"
-       },
-       "value": {
-        "op": "call",
-        "fn": "next",
-        "args": [
-         {
-          "op": "ref",
-          "name": "me"
-         }
-        ]
-       }
-      }
-     ]
+     "effect": "log(me.name + \": End turn\");\nme.wood -= 1;\nme.score += 1;\ncurrent = next(me);"
     }
    ],
    "functions": [],
@@ -1171,42 +1297,7 @@
      "label": "Done",
      "params": [],
      "require": [],
-     "effect": [
-      {
-       "op": "do",
-       "fn": "log",
-       "args": [
-        {
-         "op": "binary",
-         "operator": "+",
-         "left": {
-          "op": "get",
-          "target": {
-           "op": "ref",
-           "name": "me"
-          },
-          "prop": "name"
-         },
-         "right": {
-          "op": "lit",
-          "value": ": Done"
-         }
-        }
-       ]
-      },
-      {
-       "op": "assign",
-       "target": {
-        "op": "get",
-        "target": {
-         "op": "ref",
-         "name": "me"
-        },
-        "prop": "done"
-       },
-       "value": true
-      }
-     ]
+     "effect": "log(me.name + \": Done\");\nme.done = true;"
     }
    ],
    "functions": [],
@@ -1221,148 +1312,7 @@
      "label": "Roll",
      "params": [],
      "require": [],
-     "effect": [
-      {
-       "op": "assign",
-       "target": {
-        "op": "get",
-        "target": {
-         "op": "call",
-         "fn": "last",
-         "args": [
-          {
-           "op": "ref",
-           "name": "dice"
-          }
-         ]
-        },
-        "prop": "face"
-       },
-       "value": {
-        "op": "call",
-        "fn": "random",
-        "args": [
-         1,
-         6
-        ]
-       }
-      },
-      {
-       "op": "do",
-       "fn": "log",
-       "args": [
-        {
-         "op": "binary",
-         "operator": "+",
-         "left": {
-          "op": "binary",
-          "operator": "+",
-          "left": {
-           "op": "binary",
-           "operator": "+",
-           "left": {
-            "op": "get",
-            "target": {
-             "op": "ref",
-             "name": "me"
-            },
-            "prop": "name"
-           },
-           "right": {
-            "op": "lit",
-            "value": " rolls "
-           }
-          },
-          "right": {
-           "op": "call",
-           "fn": "str",
-           "args": [
-            {
-             "op": "get",
-             "target": {
-              "op": "call",
-              "fn": "last",
-              "args": [
-               {
-                "op": "ref",
-                "name": "dice"
-               }
-              ]
-             },
-             "prop": "face"
-            }
-           ]
-          }
-         },
-         "right": {
-          "op": "lit",
-          "value": "."
-         }
-        }
-       ]
-      },
-      {
-       "op": "assign",
-       "target": {
-        "op": "ref",
-        "name": "total"
-       },
-       "value": {
-        "op": "binary",
-        "operator": "+",
-        "left": {
-         "op": "ref",
-         "name": "total"
-        },
-        "right": {
-         "op": "get",
-         "target": {
-          "op": "call",
-          "fn": "last",
-          "args": [
-           {
-            "op": "ref",
-            "name": "dice"
-           }
-          ]
-         },
-         "prop": "face"
-        }
-       }
-      },
-      {
-       "op": "if",
-       "cond": {
-        "op": "binary",
-        "operator": "==",
-        "left": {
-         "op": "get",
-         "target": {
-          "op": "call",
-          "fn": "last",
-          "args": [
-           {
-            "op": "ref",
-            "name": "dice"
-           }
-          ]
-         },
-         "prop": "face"
-        },
-        "right": 1
-       },
-       "then": [
-        {
-         "op": "assign",
-         "target": {
-          "op": "ref",
-          "name": "total"
-         },
-         "value": 0
-        }
-       ]
-      }
-     ]
+     "effect": "last(dice).face = random(1, 6);\nlog(me.name + \" rolls \" + str(last(dice).face) + \".\");\ntotal += last(dice).face;\nif (last(dice).face == 1) {\n  total = 0;\n}"
     }
    ],
    "functions": [],
@@ -1377,157 +1327,87 @@
      "label": "Roll",
      "params": [],
      "require": [],
-     "effect": [
+     "effect": "last(dice).face = random(1, 6);\nlog(me.name + \" rolls \" + str(last(dice).face) + \".\");\ntotal += last(dice).face;\nif (last(dice).face == 1) {\n  current = next(me);\n}"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "roll, several it shows: a 1 loses and ends, 5 or more scores": {
+   "base": "die",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [],
+     "effect": "last(dice).face = random(1, 6);\nlog(me.name + \" rolls \" + str(last(dice).face) + \".\");\ntotal += last(dice).face;\nif (last(dice).face == 1) {\n  total = 0;\n  current = next(me);\n}\nif (last(dice).face >= 5) {\n  me.score += 1;\n}\nif (last(dice).face <= 2) {\n  me.score += total;\n}"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "roll, a cost on what it shows stops at nothing": {
+   "base": "floored",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [],
+     "effect": "last(dice).face = random(1, 6);\nlog(me.name + \" rolls \" + str(last(dice).face) + \".\");\nif (last(dice).face <= 3) {\n  me.purse = max(me.purse - 5, 0);\n}"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "two costs on one value": {
+   "base": "purse",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "action",
+     "label": "End turn",
+     "params": [],
+     "require": [
       {
-       "op": "assign",
-       "target": {
-        "op": "get",
-        "target": {
-         "op": "call",
-         "fn": "last",
-         "args": [
-          {
-           "op": "ref",
-           "name": "dice"
-          }
-         ]
-        },
-        "prop": "face"
-       },
-       "value": {
-        "op": "call",
-        "fn": "random",
-        "args": [
-         1,
-         6
-        ]
-       }
-      },
-      {
-       "op": "do",
-       "fn": "log",
-       "args": [
-        {
-         "op": "binary",
-         "operator": "+",
-         "left": {
-          "op": "binary",
-          "operator": "+",
-          "left": {
-           "op": "binary",
-           "operator": "+",
-           "left": {
-            "op": "get",
-            "target": {
-             "op": "ref",
-             "name": "me"
-            },
-            "prop": "name"
-           },
-           "right": {
-            "op": "lit",
-            "value": " rolls "
-           }
-          },
-          "right": {
-           "op": "call",
-           "fn": "str",
-           "args": [
-            {
-             "op": "get",
-             "target": {
-              "op": "call",
-              "fn": "last",
-              "args": [
-               {
-                "op": "ref",
-                "name": "dice"
-               }
-              ]
-             },
-             "prop": "face"
-            }
-           ]
-          }
-         },
-         "right": {
-          "op": "lit",
-          "value": "."
-         }
-        }
-       ]
-      },
-      {
-       "op": "assign",
-       "target": {
-        "op": "ref",
-        "name": "total"
-       },
-       "value": {
-        "op": "binary",
-        "operator": "+",
-        "left": {
-         "op": "ref",
-         "name": "total"
-        },
-        "right": {
-         "op": "get",
-         "target": {
-          "op": "call",
-          "fn": "last",
-          "args": [
-           {
-            "op": "ref",
-            "name": "dice"
-           }
-          ]
-         },
-         "prop": "face"
-        }
-       }
-      },
-      {
-       "op": "if",
-       "cond": {
-        "op": "binary",
-        "operator": "==",
-        "left": {
-         "op": "get",
-         "target": {
-          "op": "call",
-          "fn": "last",
-          "args": [
-           {
-            "op": "ref",
-            "name": "dice"
-           }
-          ]
-         },
-         "prop": "face"
-        },
-        "right": 1
-       },
-       "then": [
-        {
-         "op": "assign",
-         "target": {
-          "op": "ref",
-          "name": "current"
-         },
-         "value": {
-          "op": "call",
-          "fn": "next",
-          "args": [
-           {
-            "op": "ref",
-            "name": "me"
-           }
-          ]
-         }
-        }
-       ]
+       "when": "me.wood >= 2",
+       "message": "Needs 2 Wood."
       }
-     ]
+     ],
+     "effect": "log(me.name + \": End turn\");\nme.wood -= 1;\nme.wood -= 1;\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
+   "rules": []
+  },
+  "a move that leaves them finished": {
+   "base": "finishing",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "workerPlay2",
+     "label": "Move a worker to mine",
+     "params": [
+      {
+       "name": "card",
+       "label": "Worker",
+       "from": "me.supply"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "mine"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, mine);\nlog(me.name + \" moves a worker to mine.\");\nme.done = true;"
     }
    ],
    "functions": [],

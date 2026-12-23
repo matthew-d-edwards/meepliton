@@ -10,7 +10,7 @@ import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
 import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, movesFrom, pieceName, readMove, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
-import { costs, fxOf, fxText } from './fx'
+import { costTests, rowsOf, turnLine, writeRows } from './effects'
 
 export interface Reach {
   id: string; label: string
@@ -28,12 +28,12 @@ const passAction = (id: string, when: string, message: string, words: string): A
   ({ id, label: 'Pass', params: [], require: [{ when, message }], effect: `log(me.name + ${text(words)});\n${PASS_TURN}` })
 
 /** What arriving at `dest` takes: enough of each value it costs, and room. `amount`: how many arrive. */
-function arrival(def: GameDefinition, fx: ReturnType<typeof fxOf>, dest: string, amount: string | null): { when: string; message: string }[] {
+function arrival(def: GameDefinition, fx: ReturnType<typeof rowsOf>, dest: string, amount: string | null): { when: string; message: string }[] {
   const max = limitOf(def, dest)?.max
   const X = at(def, dest)
   return [
     ...(amount !== null && max !== undefined ? [{ when: amount === '1' ? `count(${X}) < ${max}` : `count(${X}) + ${amount} <= ${max}`, message: `${def.zones.find(z => z.id === dest)?.label || dest} is full.` }] : []),
-    ...costs(fx.filter(f => f.to === dest)).map(f => ({ when: `${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` })),
+    ...costTests(fx.filter(f => f.at === dest)),
   ]
 }
 
@@ -43,7 +43,7 @@ function playable(def: GameDefinition, place: string): string {
     const m = readMove(def, b.set)
     return [m.to, ...m.also].map(to => {
       const test = matchTest(def, { ...m, to }, 'c', b.owns.vars?.[0] ?? '')
-      const tests = [...(test === 'true' ? [] : [test]), ...arrival(def, fxOf(def, m.fx), to, limitOf(def, to) && m.also.length > 0 ? '1' : null).map(t => t.when)]
+      const tests = [...(test === 'true' ? [] : [test]), ...arrival(def, rowsOf(def, m.fx), to, limitOf(def, to) && m.also.length > 0 ? '1' : null).map(t => t.when)]
       return tests.length === 0 ? 'true' : tests.length === 1 ? tests[0] : tests.map(t => `(${t})`).join(' and ')
     })
   })
@@ -79,10 +79,10 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const many = m.also.length > 0
   const D = many ? 'to' : T
   const nameOf = (id: string): string => def.zones.find(z => z.id === id)?.label || id
-  const fx = fxOf(def, m.fx)
+  const fx = rowsOf(def, m.fx)
   const effects = dests.map(d => {
-    const lines = fx.filter(f => f.to === d).map(f => fxText(f))
-    return !many || lines.length === 0 ? lines.join('') : `if (to == ${at(def, d)}) {\n  ${lines.join('  ')}}\n`
+    const lines = writeRows(fx.filter(f => f.at === d))
+    return !many || lines === '' ? lines : `if (to == ${at(def, d)}) {\n  ${lines.trimEnd().replace(/\n/g, '\n  ')}\n}\n`
   }).join('')
   // One card, or how many of them; the place's own limit rule already refuses one more where there is one destination.
   const amount = m.which === 'all' ? `count(${F})` : m.many === 'upto' ? 'howMany' : many ? '1' : null
@@ -107,7 +107,7 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const need = { when: refill ? `count(${F}) > 0 or count(${refill}) > 1` : `count(${F}) > 0`, message: `${from.label || from.id} is empty.` }
   // A move that ends the turn with nothing to take passes by itself only when taking nothing does nothing: one from the top, with nothing on
   // arrival. Any other says it needs a piece, and a Pass button passes the turn then (unless the designer says it stops).
-  const passes = !held && !fill && m.endsTurn && m.empty !== NO_MORE
+  const passes = !held && !fill && m.turn !== 'on' && m.empty !== NO_MORE
   const itself = passes && fx.length === 0 && m.which !== 'choose' && m.many === 'one'
   const stuck = m.onlyStuck && isPlayer(def, to.id) && movesFrom(def, to.id).length > 0
   const matched = matchTest(def, m, 'card', named)
@@ -204,13 +204,13 @@ export function reachTrack(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
     log: `" moves a ${word} to " + ${dest}.label + "."`, after: rolls ? `\n${rolled} = false;` : '', functions,
   }
   // A fixed number that may fit no piece (it must land exactly, or not on another's): a button passes the turn then.
-  const stuck = m.how === 'exact' && m.endsTurn && (m.past === 'exact' || block !== null)
+  const stuck = m.how === 'exact' && m.turn !== 'on' && (m.past === 'exact' || block !== null)
   if (!rolls) return { ...parts, vars: [], actions: move => (!stuck ? [move] : [move, passAction(ctx.id('actions', `${comp.id}Pass`), `count(${movable}) == 0`, `A ${word} can move.`, ' cannot move.')]) }
   // Nothing can move with this roll: the turn passes by itself, so nobody is left stuck.
   const face = rollOf(die)
   const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), lit(words))
   const canNow = call('filter', call(mine, ref('me')), lambda('c', picks ? bin('>', call('count', call(list, ref('c'), face)), 0) : call(can, ref('c'), face)))
-  const none: Stmt[] = m.endsTurn ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), passStep()] }] : []
+  const none: Stmt[] = m.turn !== 'on' ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), passStep()] }] : []
   return {
     ...parts,
     vars: [{ id: rolled, label: 'Has rolled', scope: 'shared', type: 'toggle', initial: false, show: false }],
@@ -238,7 +238,7 @@ export function reachPainted(ctx: GenCtx, m: MoveSet): Reach | { error: string }
   const foe = m.onto === 'foe' && owned
   const takes = jump || foe
   if (takes && !(def.zones ?? []).some(z => z.id === m.taken)) return { error: 'Pick where captured pieces go.' }
-  const chain = jump && m.chain && m.endsTurn
+  const chain = jump && m.chain && m.turn !== 'on'
   const must = jump && m.must
   const flagOn = m.flag !== '' && togglesOf(comp).includes(m.flag) && m.flagOffs.length > 0
   const p = comp.id
@@ -304,6 +304,6 @@ export function reachPainted(ctx: GenCtx, m: MoveSet): Reach | { error: string }
     id: `${p}Move`, label: word,
     params: [{ name: 'piece', label: 'Piece', from: stepFrom }, { name: 'to', label: 'Move to', from: `${steps}(piece)` }],
     input: drag, require: [], head: grab, what: 'piece', dest: 'to', then: '', log: `" moves to " + to.label + "."`, after: '', functions, vars,
-    actions: main => (jump ? [main, jumpAction(m.endsTurn ? `\n${PASS_TURN}` : '')] : [main]),
+    actions: main => (jump ? [main, jumpAction(m.turn === 'on' ? '' : `\n${turnLine(m.turn)}`)] : [main]),
   }
 }
