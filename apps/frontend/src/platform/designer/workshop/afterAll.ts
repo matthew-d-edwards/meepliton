@@ -64,7 +64,7 @@ export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
         said = `${zoneLabel(cur, z.id)} turns its cards face up, then keeps drawing until its total is at least ${a.n}`
         also.push(`The game ends when ${zoneLabel(cur, z.id)} stops`)
       } else {
-        const e = blocksOf(cur).some(b => b.kind === 'end.done') ? { def: cur } : addBlock(cur, 'end.done', {})
+        const e = blocksOf(cur).some(b => b.kind === 'end.finished') ? { def: cur } : addBlock(cur, 'end.finished', {})
         if ('error' in e) return e
         cur = e.def
         said = `The game ends when everyone is ${FINISHED}`

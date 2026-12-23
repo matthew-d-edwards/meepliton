@@ -1,5 +1,5 @@
 // "Ends when" tiles. Each one writes whole rules that end the game: standing (`on: always`), or after a move (`on: acted`) for "becomes empty", which a place that starts empty must not trigger before anything was dealt.
-import type { GameDefinition } from '../../../../../engine/types'
+import type { GameDefinition, RuleDef } from '../../../../../engine/types'
 import type { Question } from '../types'
 import { andJoin, cmd, not, ref } from '../../sentence/ast'
 import { baseEnv } from '../../sentence/env'
@@ -96,30 +96,23 @@ export const endTurns: BlockKind = {
 /** The places that keep drawing by themselves once everyone is done: the game can end when one of them stops. */
 const keeping = (d: GameDefinition): { id: string; label?: string }[] => (d.builder?.blocks ?? []).filter(b => b.kind === KEEP && b.set.when === 'done').map(b => ({ id: String(b.set.to), label: labelOf(d.zones ?? [], String(b.set.to)) }))
 
-export const endKeep: BlockKind = {
-  kind: 'end.keep', group: 'end', title: 'Stops drawing', icon: '\u21E9', tip: 'The game ends when a place that keeps drawing has finished', derived: true,
+/** Everyone is finished for the round: the game ends there, or (`first`) once the place that then draws by itself has stopped. */
+export const endFinished: BlockKind = {
+  kind: 'end.finished', group: 'end', title: 'Everyone is finished for this round', icon: '\u2713', tip: 'The game ends when every player is finished for the round', derived: true,
   askWinner: true,
-  start: d => (keeping(d).length === 0 ? { reason: 'Add Keep drawing first' } : { set: { place: keeping(d)[0].id } }),
-  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: opts(keeping(d)), default: str(s, 'place') }],
+  line: (_d, s) => (s.first ? 'Stops drawing' : null),
+  start: () => ({ set: {} }),
+  controls: (d, s): Question[] => (s.first ? [{ id: 'first', label: 'Place', kind: 'choice', options: opts(keeping(d)), default: str(s, 'first') }] : []),
   generate(ctx, s): Output | { error: string } {
-    const z = str(s, 'place')
+    const z = str(s, 'first')
+    const rule = (id: string, on: 'turn' | 'always', test: RuleDef['if'], said: string): Output => ({ rules: [{ id: ctx.id('rules', id), on, if: test, do: ending(ctx, `log(${text(said)});\n`, '[]') }] })
+    if (!z) return rule('whenEveryoneIsFinishedForThisRound', 'turn', nobodyActs(), 'Everyone is finished for this round.')
     const k = keepOf(ctx.def, z)
     if (!k || k.set.when !== 'done') return { error: 'Pick a place that keeps drawing.' }
     const total = findTotal(ctx.def, { place: z, prop: String(k.set.prop ?? '') })
     if (!total) return { error: 'The total it keeps is gone.' }
     const more = wantsMore(String(k.set.from), int(k.set, 'n', 1), total.id)
-    return { rules: [{ id: ctx.id('rules', 'stopsDrawing'), on: 'always', if: andJoin([nobodyActs(), not(more)]), do: ending(ctx, `log(${text(`${labelOf(ctx.def.zones ?? [], z)} has finished drawing.`)});\n`, '[]') }] }
-  },
-}
-
-/** The game ends the moment the last player is done (a round of stands and busts), when nothing else has to happen first. */
-export const endDone: BlockKind = {
-  kind: 'end.done', group: 'end', title: 'Everyone is finished for this round', icon: '\u2713', tip: 'The game ends when every player is finished for the round', derived: true,
-  askWinner: true,
-  start: () => ({ set: {} }),
-  controls: (): Question[] => [],
-  generate(ctx): Output {
-    return { rules: [{ id: ctx.id('rules', 'whenEveryoneIsFinishedForThisRound'), on: 'turn', if: nobodyActs(), do: ending(ctx, `log(${text('Everyone is finished for this round.')});\n`, '[]') }] }
+    return rule('stopsDrawing', 'always', andJoin([nobodyActs(), not(more)]), `${labelOf(ctx.def.zones ?? [], z)} has finished drawing.`)
   },
 }
 
@@ -246,4 +239,4 @@ export const endFull: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endEmpty, endReach, endTurns, endKeep, endDone, endAll, endNobody, round, endLine, endFull]
+export const END_KINDS: BlockKind[] = [endEmpty, endReach, endTurns, endFinished, endAll, endNobody, round, endLine, endFull]

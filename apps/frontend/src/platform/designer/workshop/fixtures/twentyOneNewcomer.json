@@ -462,10 +462,10 @@
    {
     "id": "b3",
     "set": {
-     "place": "hand2"
+     "first": "hand2"
     },
     "sig": "cd22cef5",
-    "kind": "end.keep",
+    "kind": "end.finished",
     "owns": {
      "rules": [
       "stopsDrawing"

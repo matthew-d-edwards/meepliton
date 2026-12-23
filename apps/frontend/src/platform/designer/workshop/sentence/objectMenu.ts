@@ -705,11 +705,11 @@ export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number
  * the place stops instead; `end` asks for that ending even where there was none.
  */
 export function addKeep(def: GameDefinition, set: Settings, end: boolean): ModelResult {
-  const old = blocksOf(def).find(b => b.kind === 'end.done')
+  const old = blocksOf(def).find(b => b.kind === 'end.finished')
   const gone = old ? removeBlock(def, old.id) : null
   if (gone && 'error' in gone) return gone
   const k = addBlock(gone ? gone.def : def, KEEP, set)
-  return 'error' in k || (!end && !old) ? k : addBlock(k.def, 'end.keep', { place: set.to })
+  return 'error' in k || (!end && !old) ? k : addBlock(k.def, 'end.finished', { first: set.to })
 }
 
 /** The events of one object. Stage events live on the stage's own Add rule. */
@@ -858,7 +858,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return gathered
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
-        ? [blockEnd('pile', 'Is empty', `${name} is empty`, 'end.empty', { place: z.id, all: true }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
+        ? [blockEnd('pile', 'Is empty', `${name} is empty`, 'end.empty', { place: z.id, all: true }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.finished', { first: z.id }, 'the game ends')] : []), ...gathered]
         : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.empty', { place: z.id }, 'they win'), { id: 'hands', label: 'Every one is empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: d => ({ def: d, message: '', ask: { mode: 'hands', place: z.id } }) }]
     }
     case 'value': {
@@ -876,7 +876,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const e = addBlock(r.def, 'end.reach', { value: made?.owns.vars?.[0] ?? String(made?.set.counter), n: 4, all: true })
       return 'error' in e ? null : { def: e.def, message: 'Added: a new round when nobody can do anything. The game ends after round 4.', ask: { mode: 'wins' } }
     } }
-    return [...(def.actions.length > 0 ? [blockEnd('nobody', 'Nobody can do anything', 'Nobody can do anything', 'end.nobody', {}, 'the game ends'), rounds] : []), ...(doneRuleOf(def) ? [everyoneDone(def, blockEnd('done', 'Everyone is finished for this round', 'Everyone is finished for this round', 'end.done', {}, 'the game ends'))] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
+    return [...(def.actions.length > 0 ? [blockEnd('nobody', 'Nobody can do anything', 'Nobody can do anything', 'end.nobody', {}, 'the game ends'), rounds] : []), ...(doneRuleOf(def) ? [everyoneDone(def, blockEnd('done', 'Everyone is finished for this round', 'Everyone is finished for this round', 'end.finished', {}, 'the game ends'))] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
     default: return []
   }
 }

@@ -72,8 +72,8 @@ BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'boar
 BASES.purse = game({ ...workerTable, vars: [num('wood', 1), num('score', 0)], zones: [zone('forest', 'shared'), zone('mine', 'shared'), zone('supply', 'player')] })
 BASES.die = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [num('total', 0, 'shared'), { ...num('score', 0), scope: 'player' as const }] })
 BASES.ended = add(add(BASES.purse, 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose', also: ['mine'] }), 'press', {})
-BASES.finishing = add(ensureDone(BASES.ended), 'end.done', {})
-BASES.donable = add(ensureDone(BASES.die), 'end.done', {})
+BASES.finishing = add(ensureDone(BASES.ended), 'end.finished', {})
+BASES.donable = add(ensureDone(BASES.die), 'end.finished', {})
 BASES.limited = { ...cardTable, rules: [{ id: 'discardLimit', on: 'check', if: 'count(discard) >= 3 and contains([], action)', deny: 'Discard is full.' }] } as GameDefinition
 BASES.floored = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [{ ...num('purse', 2), min: 0 }] })
 BASES.scored = game({ ...cardTable, vars: [{ ...num('score', 0), scope: 'player' as const }] })
@@ -174,8 +174,8 @@ export const ENDS: Row[] = [
   ['end, every hand is empty', 'cardsPlay', 'end.empty', { place: 'hand', all: true }],
   ['end, reaches a number', 'ended', 'end.reach', { value: 'score', n: 3 }],
   ['end, after some turns', 'ended', 'end.turns', { n: 6 }],
-  ['end, stops drawing', 'kept', 'end.keep', { place: 'market' }],
-  ['end, everyone is finished', 'ended', 'end.done', {}],
+  ['end, stops drawing', 'kept', 'end.finished', { first: 'market' }],
+  ['end, everyone is finished', 'ended', 'end.finished', {}],
   ['end, all pieces there', 'ended', 'end.all', { piece: 'worker', place: 'forest' }],
   ['end, in a row', 'boardRound', 'end.line', { board: 'board', n: 3 }],
   ['end, a board is full', 'boardRound', 'end.full', { board: 'board' }],
