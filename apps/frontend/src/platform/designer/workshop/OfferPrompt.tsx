@@ -6,6 +6,7 @@ import { Also, Choice } from './Also'
 import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
+import { matchQuestion, turnQuestion } from './blocks/moveAsk'
 import { trackControls, trackDefaults } from './blocks/mech/trackMove'
 import type { Settings } from './blocks/types'
 import { WHICH } from './blocks/mech/verbs'
@@ -39,9 +40,6 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const playing = !offer.moveId && !along && def.zones.some(z => z.id === o.from && z.scope === 'player')
   const cols = matchColumns(def)
   const [play, setPlay] = useState<PlayAnswer>(() => defaultPlay(def, o))
-  const [suit, setSuit] = useState(cols[0] ?? '')
-  const which = play.match.length === 0 ? 'any' : play.ifCan ? 'follow' : 'last'
-  const whichSet = (w: string, col = suit): void => setPlay(p => ({ ...p, ...(w === 'follow' ? { match: [col], at: 'first' as const, ifCan: true } : w === 'last' ? { match: cols.slice(0, 2), at: 'last' as const, ifCan: false } : { match: [], at: 'last' as const, ifCan: false }) }))
   const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}), ...(along ? { track } : {}), ...(take ? { which: whichCard ?? take.which, refill } : {}) }
   const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Played'
   const will = offered(o, a)(def)
@@ -61,7 +59,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
           {!play.onto && <label>called <input type="text" value={play.spot} aria-label="Name of the new row" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label>}
         </p>
       )}
-      {along && <Questions questions={trackControls(def, track)} values={track} disabled={readOnly} onSet={(id, v) => setTrack(s => ({ ...s, [id]: v }))} />}
+      {along && <Questions questions={trackControls(def, track)} values={track} disabled={readOnly} onSet={c => setTrack(s => ({ ...s, ...c }))} />}
       {offer.pick && (
         <p className="try-offer-row">
           <label>Move a {pieceWord(def, from)} from <select value={from} onChange={e => setFrom(e.target.value)}>{def.zones.filter(z => z.scope === 'shared').map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}</select></label>
@@ -81,7 +79,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
       {!offer.moveId && (
         <p className="try-offer-row">
           <label>Name <input type="text" value={name} placeholder="Name" onChange={e => setName(e.target.value)} /></label>
-          <Choice label="Then their turn" said="then their turn" value={endsTurn} options={[[true, 'ends'], [false, 'goes on']]} onChange={setEndsTurn} />
+          <Questions questions={[turnQuestion]} values={{ endsTurn }} disabled={readOnly} onSet={c => setEndsTurn(c.endsTurn === true)} />
         </p>
       )}
       {!endsTurn && (
@@ -94,16 +92,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
           )}
         </p>
       )}
-      {playing && cols.length > 0 && (
-        <fieldset className="try-offer-which">
-          <legend>Which cards may be played?</legend>
-          <label><input type="radio" name="which" checked={which === 'any'} onChange={() => whichSet('any')} /> Any</label>
-          <label><input type="radio" name="which" checked={which === 'follow'} onChange={() => whichSet('follow')} /> Must match the{' '}
-            <select onClick={() => whichSet('follow')} value={suit} aria-label="Column to follow" onChange={e => { setSuit(e.target.value); whichSet('follow', e.target.value) }}>{cols.map(c => <option key={c} value={c}>{c}</option>)}</select>
-            {' '}of the first card in {spot}, if they can</label>
-          <label><input type="radio" name="which" checked={which === 'last'} onChange={() => whichSet('last')} /> Must match the {cols.slice(0, 2).join(' or ')} of the last card in {spot}</label>
-        </fieldset>
-      )}
+      {playing && cols.length > 0 && <Questions questions={[matchQuestion(cols, spot)]} values={{ ...play }} disabled={readOnly} onSet={c => setPlay(p => ({ ...p, ...(c as Partial<PlayAnswer>) }))} />}
       {info.hand && (
         <p className="try-offer-row">
           <Choice label="Seen by" said="Their hand is seen by" value={seen} options={[['public', 'everyone'], ['owner', 'only them']]} onChange={setSeen} />

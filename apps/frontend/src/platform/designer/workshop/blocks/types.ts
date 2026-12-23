@@ -4,11 +4,16 @@ import type { ActionDef, Expr, FunctionDef, GameDefinition, Json, RuleDef, Stmt,
 
 export type Settings = Record<string, Json>
 
-export type Question =
-  | { id: string; label: string; kind: 'choice'; options: { value: string; label: string }[]; default: string; hint?: string }
-  | { id: string; label: string; kind: 'number'; min: number; max: number; /** null: blank until typed. */ default: number | null; hint?: string }
-  | { id: string; label: string; kind: 'multi'; options: { value: string; label: string }[]; default: string[]; hint?: string }
-  | { id: string; label: string; kind: 'yesno'; default: boolean; hint?: string }
+/** One answer of a choice. With `set`, picking it writes those settings (several at once) instead of its own value. */
+export interface Option { value: string; label: string; set?: Settings }
+/** `where: 'card'`: asked on the block's card only, never in the prompt that makes it. `look: 'buttons'`: the answers side by side, not a list. */
+export type Question = { id: string; label: string; hint?: string; where?: 'card'; look?: 'buttons' } & (
+  | { kind: 'choice'; options: Option[]; default: string }
+  | { kind: 'number'; min: number; max: number; /** null: blank until typed. */ default: number | null }
+  | { kind: 'multi'; options: Option[]; default: string[] }
+  | { kind: 'yesno'; default: boolean }
+  | { kind: 'text'; default: string }
+)
 
 /** What a block writes into the definition. The model adds ids to `setup` statements and records everything as owned. */
 export interface Output {

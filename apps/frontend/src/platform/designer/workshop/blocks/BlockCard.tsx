@@ -4,6 +4,7 @@ import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from './types'
 import '../problems.css'
 import type { BlockKind, BlockStatus, Settings } from './types'
+import { Choice } from '../Also'
 
 interface Props {
   block: BuilderBlock
@@ -67,16 +68,18 @@ export function TileNote({ id, lead, text, action }: { id: string; lead: string;
   )
 }
 
-/** The settings of a block as controls: on its card, and in the question that makes it. */
-export function Questions({ questions, values, disabled, onSet }: { questions: Question[]; values: Settings; disabled: boolean; onSet: (id: string, v: Json, typing?: boolean) => void }) {
+const same = (a: Json | undefined, b: Json): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** The settings of a block as controls: on its card, and in the question that makes it. An answer is the settings it changes. */
+export function Questions({ questions, values, disabled, onSet }: { questions: Question[]; values: Settings; disabled: boolean; onSet: (change: Settings, typing?: boolean) => void }) {
   return (
     <div className="dz-bk-set">
       {questions.map(q => {
-        if (q.kind === 'number') return <NumberField key={q.id} q={q} value={(values[q.id] ?? q.default) === null ? null : Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet(q.id, n, typing)} />
+        if (q.kind === 'number') return <NumberField key={q.id} q={q} value={(values[q.id] ?? q.default) === null ? null : Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet({ [q.id]: n }, typing)} />
         if (q.kind === 'yesno') {
           return (
             <label key={q.id} className="dz-bk-field dz-bk-check">
-              <input type="checkbox" checked={values[q.id] === undefined ? q.default : values[q.id] === true} disabled={disabled} onChange={e => onSet(q.id, e.target.checked)} />
+              <input type="checkbox" checked={values[q.id] === undefined ? q.default : values[q.id] === true} disabled={disabled} onChange={e => onSet({ [q.id]: e.target.checked })} />
               <span>{q.label}</span>
             </label>
           )
@@ -88,20 +91,30 @@ export function Questions({ questions, values, disabled, onSet }: { questions: Q
               <legend>{q.label}</legend>
               {q.options.map(o => (
                 <label key={o.value} className="dz-bk-check">
-                  <input type="checkbox" checked={cur.includes(o.value)} onChange={e => onSet(q.id, q.options.map(x => x.value).filter(v => (v === o.value ? e.target.checked : cur.includes(v))))} />
+                  <input type="checkbox" checked={cur.includes(o.value)} onChange={e => onSet({ [q.id]: q.options.map(x => x.value).filter(v => (v === o.value ? e.target.checked : cur.includes(v))) })} />
                   <span>{o.label}</span>
                 </label>
               ))}
             </fieldset>
           )
         }
-        if (q.kind !== 'choice') return null
-        const cur = String(values[q.id] ?? q.default)
+        if (q.kind === 'text') {
+          return (
+            <label key={q.id} className="dz-bk-field">
+              <span>{q.label}</span>
+              <input type="text" value={String(values[q.id] ?? q.default)} disabled={disabled} onChange={e => onSet({ [q.id]: e.target.value }, true)} />
+            </label>
+          )
+        }
+        const chosen = q.options.find(o => o.set && Object.entries(o.set).every(([k, v]) => same(values[k], v)))
+        const cur = chosen?.value ?? String(values[q.id] ?? q.default)
+        const pick = (value: string): void => onSet(q.options.find(o => o.value === value)?.set ?? { [q.id]: value })
+        if (q.look === 'buttons') return <Choice key={q.id} label={q.label} value={cur} options={q.options.map(o => [o.value, o.label] as [string, string])} onChange={pick} />
         const known = q.options.some(o => o.value === cur)
         return (
           <label key={q.id} className="dz-bk-field">
             <span>{q.label}</span>
-            <select value={cur} disabled={disabled} onChange={e => onSet(q.id, e.target.value)}>
+            <select value={cur} disabled={disabled} onChange={e => pick(e.target.value)}>
               {!known && <option value={cur}>{cur === '' ? 'None' : `${cur} (missing)`}</option>}
               {q.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
             </select>
@@ -119,7 +132,7 @@ export function BlockCard({ block, kind, status, risk, questions, readOnly, onCh
   const removeBtn = useRef<HTMLButtonElement>(null)
   // The confirmation takes focus when it appears; Cancel hands it back to the button that asked.
   useEffect(() => { if (sure) fix.current?.querySelector<HTMLElement>('button')?.focus() }, [sure])
-  const set = (id: string, v: Json, typing?: boolean): void => onChange({ ...block.set, [id]: v }, typing)
+  const set = (change: Settings, typing?: boolean): void => onChange({ ...block.set, ...change }, typing)
   return (
     <li className="dz-bk" data-status={status} data-dz-focus={`block:${block.id}`} tabIndex={-1}>
       <div className="dz-bk-head">

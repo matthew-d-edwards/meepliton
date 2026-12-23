@@ -32,7 +32,7 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
   return (
     <Dialog title={`${why ? `${why} \u2014 w` : 'W'}hen every player has put one card in ${label}`} onClose={onClose} initialFocusSelector="[data-initial]">
       <form className="dz-mp" onSubmit={yes}>
-        <Questions questions={questions} values={a} disabled={ws.readOnly} onSet={(id, v) => setA(x => ({ ...x, [id]: v }))} />
+        <Questions questions={questions} values={a} disabled={ws.readOnly} onSet={change => setA(x => ({ ...x, ...change }))} />
         {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
         <div className="dz-actions">
           <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Not now</button>
