@@ -6,12 +6,7 @@ import { IconInsert } from './workshop/art/IconInsert'
 
 export const SLUG = /^[a-z][A-Za-z0-9]*$/
 
-export function uniqueId(base: string, existing: string[]): string {
-  if (!existing.includes(base)) return base
-  let n = 2
-  while (existing.includes(`${base}${n}`)) n++
-  return `${base}${n}`
-}
+export { uniqueId } from './workshop/sentence/ast'
 
 /** A label no other has yet: "Board", then "Board 2", "Board 3". */
 export function uniqueLabel(base: string, existing: (string | undefined)[]): string {

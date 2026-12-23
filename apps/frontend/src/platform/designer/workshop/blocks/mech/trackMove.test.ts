@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../../engine/types'
 import { addItem } from '../../palette/items'
 import { startOn, startOns } from '../../boardEdit/placing'
-import { thenStep } from '../../rules/addMove'
+import { thenStep } from '../turn'
 import { setPerPlayer } from '../../sheet/pieceFlags'
 import { offered } from '../../try/freeMove'
 

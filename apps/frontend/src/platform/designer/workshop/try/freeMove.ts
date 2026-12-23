@@ -13,7 +13,8 @@ import { addCmd, buildItem } from '../palette/items'
 import { propsOf, valuesOf } from '../blocks/mech/verbs'
 import { ORDER } from '../total'
 import type { Offer } from '../ask'
-import { assign, call, cmd, ref, bin, isCall, isRef, keyOf } from '../sentence/ast'
+import { passStep } from '../blocks/turn'
+import { call, cmd, ref, bin, isCall, isRef, keyOf } from '../sentence/ast'
 import { seedVerb } from '../blocks/verbSeed'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
@@ -221,7 +222,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     } else {
       const label = a.name.trim() || `Move to ${zoneName(cur, plan.to)}`
       const target = isHand(cur, plan.to) ? `me.${plan.to}` : plan.to
-      const r = C.addMoveWith(cur, { label, make: () => cmd('move', call('last', ref(o.from)), ref(target)), ...(a.endsTurn ? { trail: [assign(ref('current'), call('next', ref('me')))] } : {}) }, o.stage)
+      const r = C.addMoveWith(cur, { label, make: () => cmd('move', call('last', ref(o.from)), ref(target)), ...(a.endsTurn ? { trail: [passStep()] } : {}) }, o.stage)
       if (!r) return { error: 'No move starts there.' }
       const id = r.def.actions[r.def.actions.length - 1].id
       out = a.endsTurn ? r.def : { ...r.def, actions: r.def.actions.map(x => (x.id === id ? { ...x, require: [{ when: bin('>', call('count', ref(o.from)), 0), message: `${zoneName(cur, o.from)} is empty.` }] } : x)) }

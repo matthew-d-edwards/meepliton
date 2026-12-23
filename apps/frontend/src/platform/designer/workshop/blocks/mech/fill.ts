@@ -8,6 +8,7 @@ import { ORDER, numberProps, preferredNumber } from '../../total'
 import { uniqueId } from '../../../fields'
 import { buildItem } from '../../palette/items'
 import { addBlock, type ModelResult } from '../blockModel'
+import { afterTurnSteps } from '../turn'
 import type { BlockKind, Output, Settings } from '../types'
 import { bool, choice, columnsOf, hasZone, int, labelOf, mine, number, opts, pickZone, shared, str, text, yesno } from './kit'
 
@@ -116,9 +117,9 @@ export function applyFill(def: GameDefinition, a: FillAnswer): { def: GameDefini
   if (a.next) also.push('They play next')
   const r: ModelResult = addBlock(cur, FILL, set)
   if ('error' in r) return r
-  // It runs before any end rule written earlier, so the last card is counted before the game is over.
+  // It runs before any end rule written earlier, so the last card is counted before the game is over; a turn's own step rules stay first.
   const mineRules = new Set(validBlocks(r.def).find(b => b.id === r.blockId)?.owns.rules ?? [])
   const rules = r.def.rules ?? []
-  const out = { ...r.def, rules: [...rules.filter(x => mineRules.has(x.id)), ...rules.filter(x => !mineRules.has(x.id))] }
+  const out = { ...r.def, rules: afterTurnSteps(rules.filter(x => !mineRules.has(x.id)), rules.filter(x => mineRules.has(x.id))) }
   return { def: out, also, message: `Added: when every player has put one card in ${label(a.place)}. Also: ${also.join(' \u00B7 ')}.` }
 }

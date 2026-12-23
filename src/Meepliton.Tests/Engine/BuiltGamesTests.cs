@@ -31,4 +31,33 @@ public class BuiltGamesTests
             Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
         }
     }
+
+    /// <summary>Random play of the two-step turns: an action in the second step ends the turn, and a finished player is never to act.</summary>
+    [Theory]
+    [InlineData("turns-tricks")]
+    [InlineData("turns-finish")]
+    public void A_turn_in_two_steps_neither_sticks_nor_repeats(string name)
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), name + ".json")));
+        for (var seed = 1; seed <= 50; seed++)
+        {
+            var random = new Random(seed);
+            var state = TestKit.Start(game, game.MaxPlayers, (ulong)seed);
+            for (var moves = 0; state.RootElement.GetProperty("result").ValueKind != JsonValueKind.Object; moves++)
+            {
+                Assert.True(moves < 2000, "the game did not end");
+                var before = state.RootElement;
+                var current = before.GetProperty("current").GetString()!;
+                if (before.GetProperty("vars").GetProperty("p").GetProperty(current).TryGetProperty("done", out var done)) Assert.False(done.GetBoolean(), "a finished player is to act");
+                var legal = GameEngine.GetLegalActions(game, before, current);
+                var pick = legal[random.Next(legal.Count)];
+                var result = GameEngine.Apply(game, before, current, JsonSerializer.SerializeToElement(new { type = pick.Type, @params = pick.Params }));
+                Assert.Null(result.Rejection);
+                state = result.NewState!;
+                if (before.GetProperty("phase").GetString() != "play" && !result.GameOver) Assert.Equal("play", state.RootElement.GetProperty("phase").GetString());
+                // The trick game's one first-step move is a card played: the second step follows, whoever takes the trick.
+                if (name == "turns-tricks" && before.GetProperty("phase").GetString() == "play" && !result.GameOver) Assert.NotEqual("play", state.RootElement.GetProperty("phase").GetString());
+            }
+        }
+    }
 }

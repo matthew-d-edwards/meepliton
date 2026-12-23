@@ -18,7 +18,7 @@ import { DEFAULT_LIMIT, ORDER, findTotal, numberProps, preferredNumber, readTota
 import { openAfterAll } from '../ask'
 import { canFill } from '../blocks/mech/fill'
 import type { Offer } from '../ask'
-import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, withAlso } from '../done'
+import { DONE, doneAdded, doneRuleOf, doneStep, ensureDone, passStep, withAlso } from '../blocks/turn'
 import { spaced } from './words'
 import { FACE, dieSets, rollOf, rollStep } from './dice'
 export { dieSets }
@@ -57,9 +57,6 @@ export interface Starter<T> {
   /** The step needs a pick of a space on this move; it is made first, then handed to `make`. */
   newPick?: { start: string; from: string }
   makeWith?: (pick: Expr) => T
-  /** Steps a move made from this entry starts with (a move that goes by the roll rolls first) and ends with (a move that moves a piece passes the turn). */
-  lead?: Stmt[]
-  trail?: Stmt[]
   /** Steps that always go with this one (a new round also says who starts it). */
   follow?: Stmt[]
   /** What the game must also have for the step to work (a value, a rule): made when the step is picked. */
@@ -285,7 +282,7 @@ function valueActions(env: Env, id: string): Starter<Stmt>[] {
 
 function playerActions(env: Env): Starter<Stmt>[] {
   const out: Starter<Stmt>[] = []
-  if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(() => assign(ref('current'), call('next', ref('me')))) })
+  if (!noPlayerHere(env)) out.push({ id: 'pass', label: 'Pass the turn to the next player', make: mk(passStep) })
   // Finished for this round (stand, bust, fold, pass, out): the player is marked done, and the game's one rule takes them out of the turn order, so the turn skips them.
   const who: Expr = env.playerVars.includes('player') ? ref('player') : ref(noPlayerHere(env) ? 'current' : 'me')
   out.push({ id: 'done', label: `${noPlayerHere(env) || !isRef(who, 'me') ? sentenceCase(describe(who, env) ?? 'the player') : 'You'} ${isRef(who, 'me') ? 'are' : 'is'} finished for this round`, make: mk(() => doneStep(who)), ensure: ensureDone })
@@ -929,10 +926,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
     for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, who); if (typeof set !== 'string') out.push({ id: `${k.kind}${who.piece ? `-${who.piece}` : ''}`, label: label(k.title), verb: { kind: k.kind, set } }) }
   }
   const env = envForAction(def, { id: '$new' })
-  const steps = (keep: (s: Starter<Stmt>) => boolean, of: { kind: ObjKind; id: string } = obj): void => { for (const st of actionsOf(env, of as ObjectRow).filter(keep)) {
-      const die = dieSets(def)[0]
-      out.push({ id: st.id, label: st.label, step: st.id.startsWith('along') ? { ...st, ...(die ? { lead: [rollStep(die)] } : {}), trail: [assign(ref('current'), call('next', ref('me')))] } : st })
-    } }
+  const steps = (keep: (s: Starter<Stmt>) => boolean, of: { kind: ObjKind; id: string } = obj): void => { for (const st of actionsOf(env, of as ObjectRow).filter(keep)) out.push({ id: st.id, label: st.label, step: st }) }
   const stocks = def.zones.filter(z => z.scope === 'shared' && !diceOnly(env, z.id) && def.components.some(c => c.zone === z.id)).map(z => z.id)
   const hasHand = playerPlaces(env).length > 0
   /** "Draw from X" and "Move a card from X to…": each opens the one question about the move (and makes a hand when there is none). */

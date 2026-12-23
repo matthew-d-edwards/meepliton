@@ -1,9 +1,9 @@
 // What ends a go that carries on: a button they press, or a total going over its limit. One answer, written the same way whether the move is
 // being made or its "Ends turn" was switched off later; and the moves that still need it asked.
-import type { ActionDef, GameDefinition, Json, Script } from '../../../engine/types'
+import type { ActionDef, GameDefinition, Json } from '../../../engine/types'
 import { blockById, blocksOf, changeSettings } from './blocks/blockModel'
 import * as C from './commands'
-import { FINISHED, doneAdded, doneStep, ensureDone } from './done'
+import { FINISHED, doneAdded, doneStep, endsTurn, ensureDone } from './blocks/turn'
 import { withTotals } from './makeModel'
 import { bin, get, ref } from './sentence/ast'
 import { eventsOf } from './sentence/objectMenu'
@@ -25,23 +25,11 @@ export interface GoesOnInfo {
   total: { id: string; label: string; limit: number } | null
 }
 
-/** Does the script pass the turn or finish the player? */
-function endsGo(s: Script | undefined): boolean {
-  if (typeof s === 'string') return /\bcurrent\s*=[^=]|\.done\s*=\s*true/.test(s)
-  const walk = (n: unknown): boolean => {
-    if (Array.isArray(n)) return n.some(walk)
-    if (n === null || typeof n !== 'object') return false
-    const x = n as { op?: unknown; target?: { name?: unknown; prop?: unknown } }
-    return (x.op === 'assign' && (x.target?.name === 'current' || x.target?.prop === 'done')) || Object.values(n).some(walk)
-  }
-  return walk(s)
-}
-
 /** `to` is the player place the move adds to; with none there is no total to watch. */
 export function goesOnInfo(def: GameDefinition, moveId: string | undefined, to: string | undefined): GoesOnInfo {
   const sim = withTotals(def).def
   const v = to === undefined ? undefined : sim.vars.find(x => { const t = x.scope === 'player' ? readTotal(sim, x) : null; return t?.limit !== undefined && t.place === to })
-  const enders = def.actions.filter(a => a.id !== moveId && endsGo(a.effect))
+  const enders = def.actions.filter(a => a.id !== moveId && endsTurn(a.effect))
   const plain = (a: ActionDef): boolean => (a.params ?? []).length === 0
   const name = (a: ActionDef | undefined): string | null => (a ? a.label || a.id : null)
   return { button: name(enders.find(plain)), other: name(enders[0]), total: v ? { id: v.id, label: v.label || v.id, limit: readTotal(sim, v)?.limit ?? DEFAULT_LIMIT } : null }

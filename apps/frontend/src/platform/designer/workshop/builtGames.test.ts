@@ -9,12 +9,15 @@ import { applyEnd } from './afterAll'
 import { blocksOf, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/mech/fill'
 import { dealAtStart } from './drawer/startWith'
+import { ownProblems } from './problemWords'
 import { DEFAULT_DECK, ORDER_WORTH, type MadeAnswer } from './makeModel'
 import { buildItem } from './palette/items'
 import { fixtureKey, piecesOf, type AstFixture } from './sentence/exampleTexts'
 import { endMenu, startOf } from './sentence/objectMenu'
 import * as W from './sentence/words'
 import { relabelTotals } from './total'
+import * as C from './commands'
+import { doneStep, ensureDone, thenStep } from './blocks/turn'
 import { DEFAULT_ANSWER, offered, type OfferAnswer } from './try/freeMove'
 import type { Offer } from './ask'
 import { ref } from './sentence/ast'
@@ -57,12 +60,14 @@ function blackjack(): GameDefinition {
   return atStart(d, dealer.id, 'dealUp-')
 }
 
-function tricks(): GameDefinition {
+/** `steps` is done to the game between the play move and the rule for a full spot. */
+function tricks(steps = (d: GameDefinition): GameDefinition => d): GameDefinition {
   const deck = make(blank(3, 4), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, number: true, order: true, worth: ORDER_WORTH } })
   let d = commit(deck.def, dealAtStart(deck.def)!.def)
   const hand = d.zones.find(z => z.scope === 'player')!.id
   d = move(d, { from: hand }, { play: { onto: '', spot: 'Trick', match: ['suit'], at: 'first', ifCan: true } })
   const spot = d.zones.at(-1)!.id
+  d = steps(d)
   d = commit(d, ok(applyFill(d, { place: spot, number: 'strength', suit: 'suit', gets: 'score', points: 1, to: '', next: true })).def)
   return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: 'win.most' })).def)
 }
@@ -85,7 +90,19 @@ function summaries(game: string, def: GameDefinition): string[] {
   })
 }
 
-export const BUILT = { blackjack, tricks, 'pawn-dash': (): GameDefinition => pawns() }
+/** A turn in two steps ("The next thing they do"): the first moves keep the turn, an "Ends your turn" button passes it. */
+function twoSteps(d: GameDefinition): GameDefinition {
+  const two = thenStep(d, 'play')!
+  return commit(two.def, C.addMoveWith(two.def, C.END_TURN_STEP, two.stageId)!.def)
+}
+/** The pawn race in two steps, with a button that finishes a player for good; the game ends when everyone has. */
+function finishing(): GameDefinition {
+  const d = twoSteps(pawns())
+  const base = ensureDone(d)
+  return end(commit(d, C.addMoveWith(base, { label: 'Finish', make: () => doneStep(ref('me')) }, 'play')!.def), 'Everyone is finished for this round')
+}
+
+const BUILT = { blackjack, tricks, 'pawn-dash': (): GameDefinition => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing }
 
 describe('games built by what the prompts call', () => {
   for (const [name, build] of Object.entries(BUILT)) {
@@ -98,4 +115,15 @@ describe('games built by what the prompts call', () => {
       expect(summaries(name, def).filter(s => /worked out by hand|Not written in a way|not parsed/.test(s))).toEqual([])
     })
   }
+})
+
+describe('"Ends your turn" answers "a player can get stuck"', () => {
+  it('the button, stored as steps, is seen to pass the turn', () => {
+    const deck = make(blank(2, 4), 'deck', { kind: 'deck', a: DEFAULT_DECK })
+    const d = commit(deck.def, dealAtStart(deck.def)!.def)
+    const played = move(d, { from: d.zones.find(z => z.scope === 'player')!.id }, {})
+    const stuck = (x: GameDefinition): boolean => ownProblems(x).some(p => p.code === 'can-get-stuck')
+    expect(stuck(played)).toBe(true)
+    expect(stuck(commit(played, C.addMoveWith(played, C.END_TURN_STEP)!.def))).toBe(false)
+  })
 })

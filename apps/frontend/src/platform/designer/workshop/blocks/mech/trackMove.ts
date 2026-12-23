@@ -7,6 +7,7 @@ import { dieSets, rollOf, rollStep } from '../../sentence/dice'
 import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import type { GenCtx, Output, Settings } from '../types'
+import { PASS_TURN, passStep } from '../turn'
 
 export interface TrackSet { piece: string; board: string; which: 'choose' | 'only'; how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; n: number; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; endsTurn: boolean; safeLast: boolean; safe: number[]; rollAlso: Stmt[] }
 
@@ -113,7 +114,7 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   const movable = `filter(${mine}(me), c => ${fits})`
   const rolls = m.how === 'roll' && m.rollFirst
   const rolled = rolls ? ctx.id('vars', `${comp.id}Rolled`) : ''
-  const pass = m.endsTurn ? '\ncurrent = next(me);' : ''
+  const pass = m.endsTurn ? `\n${PASS_TURN}` : ''
   const who = m.which === 'choose'
   const params: { name: string; label: string; from: string }[] = who ? [{ name: 'piece', label: singular(spaced(comp.id)), from: movable }] : []
   if (picks) params.push({ name: 'to', label: 'Move to', from: `${list}(${who ? 'piece' : `first(${mine}(me))`}, ${n})` })
@@ -136,7 +137,7 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   const face = rollOf(die)
   const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), lit(words))
   const canNow = call('filter', call(mine, ref('me')), lambda('c', picks ? bin('>', call('count', call(list, ref('c'), face)), 0) : call(can, ref('c'), face)))
-  const none: Stmt[] = m.endsTurn ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), assign(ref('current'), call('next', ref('me')))] }] : []
+  const none: Stmt[] = m.endsTurn ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), passStep()] }] : []
   return {
     functions,
     vars: [{ id: rolled, label: 'Has rolled', scope: 'shared', type: 'toggle', initial: false, show: false }],

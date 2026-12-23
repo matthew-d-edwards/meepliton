@@ -8,6 +8,7 @@ import { spaced } from '../../sentence/words'
 import { readSheet } from '../../sheet/sheetModel'
 import { validBlocks } from '../blockRead'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
+import { PASS_TURN } from '../turn'
 import { generateTrack, trackControls, trackLine, trackOf } from './trackMove'
 
 const text = (s: string): string => JSON.stringify(s)
@@ -151,7 +152,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   const moveId = ctx.id('actions', `${p}Move`)
   const jumpId = jump ? ctx.id('actions', `${p}Jump`) : ''
   const word = (ctx.def.actions ?? []).some(a => a.id !== moveId && a.label === 'Move') ? `Move ${p}` : 'Move'
-  const pass = m.endsTurn ? '\ncurrent = next(me);' : ''
+  const pass = m.endsTurn ? `\n${PASS_TURN}` : ''
   const drag = { drag: { piece: 'piece', to: 'to' } }
 
   const stepFrom = must ? `${anyJump}(me) ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
@@ -166,7 +167,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   }]
   if (jump) {
     const after = chain
-      ? `\nif (count(${jumps}(piece)) > 0) {\n  ${chainId} = piece;\n  log(me.name + " must jump again.");\n} else {\n  ${chainId} = null;\n  current = next(me);\n}`
+      ? `\nif (count(${jumps}(piece)) > 0) {\n  ${chainId} = piece;\n  log(me.name + " must jump again.");\n} else {\n  ${chainId} = null;\n  ${PASS_TURN}\n}`
       : pass
     actions.push({
       id: jumpId, label: `Jump`,
@@ -342,7 +343,7 @@ export const playKind: BlockKind = {
     const named = names ? ctx.id('vars', `${id}Named`) : ''
     const wildTest = (v: string): string => `str(${v}.${p.wildProp}) == ${text(p.wildIs)}`
     const label = [...new Set([...match, ...props])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ') || '"a card"'
-    const pass = p.endsTurn ? '\ncurrent = next(me);' : ''
+    const pass = p.endsTurn ? `\n${PASS_TURN}` : ''
     const msg = match.length > 0 ? `It must match the ${match.join(p.any ? ' or ' : ' and ')} of the ${p.at === 'first' ? 'first' : 'last'} card there${p.ifCan ? ' if you can' : ''}${wild ? `, or be ${p.wildIs}` : ''}.` : 'That card cannot be played.'
     const remember = names ? `${named} = card.${names};\n` : ''
     const playId = ctx.id('actions', `${id}Play`)
@@ -416,7 +417,7 @@ export const drawKind: BlockKind = {
     // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.
     lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(`: ${str(s, 'name') || (tokens ? `Take ${tokens}` : 'Draw')}`)});`)
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
-    if (ends) lines.push('current = next(me);')
+    if (ends) lines.push(PASS_TURN)
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {
       actions: [{

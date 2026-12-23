@@ -12,12 +12,8 @@ import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence
 import { ask, below, openOffer, useAsked } from '../ask'
 import { type AddWhere, addCmd, addItem } from '../palette/items'
 import { dealAtStart } from '../drawer/startWith'
-import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
+import { doneAdded, doneStep, ensureDone, thenStep, withAlso } from '../blocks/turn'
 import { ref } from '../sentence/ast'
-import { appendAfter } from '../flow/flowModel'
-import { uniqueId } from '../../fields'
-import { movesTurn } from '../blocks/mech/turns'
-import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import type { MenuEntry } from '../menus'
 
 /** A command that leaves the thing it was started from selected: nothing jumps, the new line opens in the list. */
@@ -103,19 +99,6 @@ export function pickMove(ws: WorkshopCtx, n: PickNode<CanEntry | null>, stage: s
 // The one route to a new move: every "Add a move" (the Rules page, a step, the top bar's fix, the palette) opens this list on the same rows
 // as a thing's "Players can… +". Nothing makes a blank move.
 export const openAddMove = (stage: string | undefined, from: HTMLElement | { x: number; y: number }): void => ask('addMove', { stage, at: below(from) })
-
-/**
- * A second step of the turn: what would end the turn after the first step keeps it and moves on, and what ends it after the second goes
- * back. Two rules of their own, so no move is changed.
- */
-export function thenStep(def: GameDefinition, firstId: string): { def: GameDefinition; stageId: string; message: string } | null {
-  const added = appendAfter(def, firstId)
-  if (!added.ok) return null
-  const on = (from: string, to: string, keep: string, passed = ' and current != me'): RuleDef => ({ id: uniqueId(`after_${from}`, (def.rules ?? []).map(r => r.id)), on: 'acted', if: `phase == ${JSON.stringify(from)}${passed}`, do: `${keep}goto(${JSON.stringify(to)});` })
-  // A first step with only buttons that keep the turn (a roll) moves on after any of them.
-  const passes = def.actions.some(a => def.phases.find(p => p.id === firstId)?.actions?.includes(a.id) && movesTurn(a))
-  return { def: { ...added.def, phases: added.def.phases.map(p => (p.id === added.stageId ? { ...p, label: 'Then' } : p)), rules: [on(firstId, added.stageId, 'current = me;\n', passes ? undefined : ''), on(added.stageId, firstId, ''), ...(added.def.rules ?? [])] }, stageId: added.stageId, message: 'The turn now has two steps.' }
-}
 
 /** Mounted once in the Workshop: the list every "Add a move" opens. */
 export function AddMovePicker(): ReactNode {

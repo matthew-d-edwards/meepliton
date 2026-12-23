@@ -11,7 +11,7 @@ import { keepSettings, selfPlayers } from './sentence/objectMenu'
 import { readTotal } from './total'
 import { scores } from './blocks/mech/fill'
 import { numberColumns } from './makeModel'
-import { FINISHED, withAlso } from './done'
+import { FINISHED, withAlso } from './blocks/turn'
 
 export { FINISHED, selfPlayers }
 export const DEFAULT_STOP = 17

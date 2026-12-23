@@ -12,7 +12,6 @@ import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
 import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf, winnerUnset } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
-import { changesTurn } from './sentence/env'
 import { namesIn } from './blocks/movesOf'
 import { dealToEach } from './drawer/startWith'
 import { setWhose } from './drawer/placeModel'
@@ -20,7 +19,7 @@ import { neverDealt, neverOnBoard, placementsOf, settlePlacing, startOn } from '
 import { ruleTitle } from './rules/events'
 import { neverStops } from './goesOn'
 import { endMenu } from './sentence/objectMenu'
-import { doneRuleOf } from './done'
+import { changesTurn, doneRuleOf, endsTurn } from './blocks/turn'
 import { DEFAULT_LIMIT, unlimitedTotals, withLimit } from './total'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
@@ -422,7 +421,7 @@ function cardTodos(def: GameDefinition): Problem[] {
   const draws = blocks.filter(b => b.kind === 'verb.draw')
   const stage = typeof play.set.stage === 'string' ? play.set.stage : undefined
   const at = (b: BuilderBlock): string => `actions[${Math.max(0, def.actions.findIndex(a => a.id === b.owns.actions?.[0]))}]`
-  const passes = def.actions.some(a => /passes\.|next\(me\)/.test(JSON.stringify(a.effect)) && a.id !== play.owns.actions?.[0] && !draws.some(d => d.owns.actions?.includes(a.id)))
+  const passes = def.actions.some(a => (endsTurn(a.effect) || /passes\./.test(JSON.stringify(a.effect))) && a.id !== play.owns.actions?.[0] && !draws.some(d => d.owns.actions?.includes(a.id)))
   // Any card in hand can always be played (no test, or follow only if you can) and an empty hand ends the game: nobody is ever left without a move.
   const free = !Array.isArray(play.set.match) || play.set.match.length === 0 || play.set.ifCan === true
   const runsOut = free && blocks.some(b => b.kind === 'end.hand' && b.set.place === play.set.from)

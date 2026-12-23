@@ -4,6 +4,7 @@
 import type { ActionDef, VarDef } from '../../../../../engine/types'
 import type { BlockKind, Output } from '../types'
 import { choice, hasZone, labelOf, mine, opts, pickZone, shared, str, text } from './kit'
+import { PASS_TURN } from '../turn'
 
 export const reveal: BlockKind = {
   kind: 'mech.reveal', group: 'mech', lib: 'turns', title: 'Secret pick', icon: '\u25C8', tip: 'Everyone picks a piece in secret; all are revealed together',
@@ -36,7 +37,7 @@ export const reveal: BlockKind = {
         '} else {',
         '  log(me.name + " has picked.");',
         '}',
-        'current = next(me);',
+        PASS_TURN,
       ].join('\n'),
     }
     return { vars, actions: [action] }

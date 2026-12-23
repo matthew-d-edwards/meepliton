@@ -5,6 +5,7 @@ import { HAND, pickWords, sayExpr, spaced } from './words'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lambda, lit, ref } from './ast'
 import { namesIn } from '../blocks/movesOf'
 import { dieSets, rollOf } from './dice'
+import { endsTurn } from '../blocks/turn'
 import { EnvParam, amountKinds, isListPick, itemsOf, pickClass, startNode, walkItems } from './picks'
 
 export interface Env {
@@ -135,31 +136,6 @@ export function watchKindOf(def: GameDefinition, of: string | undefined): WatchK
   return watchChoices(def).find(c => c.of === of)?.kind ?? 'expr'
 }
 
-/** Does this script (text or steps) set `current`? */
-function setsCurrent(n: unknown): boolean {
-  if (typeof n === 'string') return /(^|[^\w.])current\s*=(?!=)/.test(n)
-  if (Array.isArray(n)) return n.some(setsCurrent)
-  if (n !== null && typeof n === 'object') {
-    const o = n as Record<string, unknown>
-    if (o['op'] === 'assign' && isRef(o['target'], 'current')) return true
-    return Object.values(o).some(setsCurrent)
-  }
-  return false
-}
-
-/** Does this script change whose turn it is or move the game on (`current = …`, `goto`, `enter`, `leave`, `advance`, `finish`, `endTurnNow`)? */
-export function changesTurn(n: unknown): boolean {
-  if (typeof n === 'string') return /(^|[^\w.])current\s*=(?!=)|\b(goto|enter|leave|advance|finish|endTurnNow)\s*\(/.test(n)
-  if (Array.isArray(n)) return n.some(changesTurn)
-  if (n !== null && typeof n === 'object') {
-    const o = n as Record<string, unknown>
-    if (o['op'] === 'assign' && isRef(o['target'], 'current')) return true
-    if ((o['op'] === 'do' || o['op'] === 'call') && typeof o['fn'] === 'string' && /^(goto|enter|leave|advance|finish|endTurnNow)$/.test(o['fn'])) return true
-    return Object.values(o).some(changesTurn)
-  }
-  return false
-}
-
 const asText = (n: unknown): string => (typeof n === 'string' ? n : JSON.stringify(n ?? ''))
 const MOVES = /\b(move|deal|place|draw)\b/
 
@@ -177,7 +153,7 @@ export function movesCausing(def: GameDefinition, test: unknown): GameDefinition
 export function turnPassedFor(def: GameDefinition, test: unknown): 'yes' | 'no' | 'mixed' {
   const causes = movesCausing(def, test)
   if (causes.length === 0) return 'mixed'
-  const passes = causes.map(a => setsCurrent(a.effect))
+  const passes = causes.map(a => endsTurn(a.effect))
   return passes.every(Boolean) ? 'yes' : passes.some(Boolean) ? 'mixed' : 'no'
 }
 

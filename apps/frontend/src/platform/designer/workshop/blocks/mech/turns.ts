@@ -3,13 +3,12 @@
 import type { ActionDef, GameDefinition, RuleDef } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import type { BlockKind, Output } from '../types'
+import { endsTurn } from '../turn'
 import { bool, choice, mine, opts, str, strs, text, yesno } from './kit'
 
-/** An action that already moves the turn on (its own `current = ...`, a `next(...)`, or a goto) is left alone, so nobody goes twice. */
-export const movesTurn = (a: ActionDef): boolean => /current\s*=|next\(|prev\(|"fn":"(next|prev)"|"name":"current"/.test(typeof a.effect === 'string' ? a.effect : JSON.stringify(a.effect))
 /** What the Pass button this block makes does; an action that does only this is that button, and is not offered as something to pass after. */
 const PASS_EFFECT = 'log(me.name + " passes.");'
-const eligible = (d: GameDefinition): ActionDef[] => (d.actions ?? []).filter(a => !movesTurn(a) && a.effect !== PASS_EFFECT)
+const eligible = (d: GameDefinition): ActionDef[] => (d.actions ?? []).filter(a => !endsTurn(a.effect) && a.effect !== PASS_EFFECT)
 
 export const turns: BlockKind = {
   kind: 'mech.turns', group: 'mech', lib: 'turns', title: 'Take turns', icon: '\u21BB', tip: 'After an action the next player goes',

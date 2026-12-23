@@ -4,12 +4,13 @@ import type { ActionDef, BoardDef, Expr, ComponentSet, GameDefinition, OptionDef
 import { ValueOwner, columnNamesOf, valueIds, valuesOf, withBoardWho, withValues } from '../../../engine/values'
 import { uniqueId, uniqueLabel } from '../fields'
 import { knownProps } from './sentence/env'
-import { assign, call, get, ref } from './sentence/ast'
+import { call, get, ref } from './sentence/ast'
 import { generalNoun } from './sentence/picks'
 import { dieSets } from './sentence/dice'
 import { dropWidgetsOf } from './grid/gridModel'
 import { withSeatColour } from './sheet/faceModel'
 import { findTotal, totalVar } from './total'
+import { passStep } from './blocks/turn'
 import { GAME, Thing, indexOfThing, nameOf, sectionOf } from './model'
 
 export interface CmdResult {
@@ -58,7 +59,7 @@ function putActionInStage(def: GameDefinition, action: ActionDef, stageId?: stri
 
 const ucfirst = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1)
 /** The one step that hands the turn on: a move made of only this is a button ("Stand", "Pass", "End turn"). */
-export const END_TURN_STEP = { id: 'endTurn', label: 'End turn', make: () => assign(ref('current'), call('next', ref('me'))) }
+export const END_TURN_STEP = { id: 'endTurn', label: 'End turn', make: passStep }
 
 // ── Adding things (palette, outline, drops) ──────────────────────────────────
 
@@ -154,7 +155,7 @@ function newMove(def: GameDefinition, stageId?: string): CmdResult | null {
 }
 
 /** A new move made of one ready-made step (an entry of a thing's menu). A step that needs a pick makes it on the move first. */
-export function addMoveWith(def: GameDefinition, step: { label: string; lead?: Stmt[]; trail?: Stmt[]; make?: () => Stmt; newPick?: { start: string; from: string }; makeWith?: (pick: Expr) => Stmt }, stageId?: string): CmdResult | null {
+export function addMoveWith(def: GameDefinition, step: { label: string; trail?: Stmt[]; make?: () => Stmt; newPick?: { start: string; from: string }; makeWith?: (pick: Expr) => Stmt }, stageId?: string): CmdResult | null {
   const added = newMove(def, stageId)
   const id = added?.select?.id
   if (!added || !id) return null
@@ -168,7 +169,7 @@ export function addMoveWith(def: GameDefinition, step: { label: string; lead?: S
     node = step.makeWith(made.node)
   }
   if (!node) return null
-  const effect = [...(step.lead ?? []), node, ...(step.trail ?? [])]
+  const effect = [node, ...(step.trail ?? [])]
   return { ...added, def: { ...d, actions: d.actions.map(a => (a.id === id ? { ...a, label: step.label, effect } : a)) }, message: `Added ${step.label}.` }
 }
 

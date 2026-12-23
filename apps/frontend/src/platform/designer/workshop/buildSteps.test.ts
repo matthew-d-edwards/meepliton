@@ -5,7 +5,7 @@ import { addItem } from './palette/items'
 import { baseEnv } from './sentence/env'
 import { stepMenu } from './sentence/objectMenu'
 import { culprit } from './stuckCheck'
-import { doneAdded, ensureDone } from './done'
+import { doneAdded, ensureDone } from './blocks/turn'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): { def: GameDefinition; sel: string } => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return { def: r.def, sel: r.select?.id ?? '' } }

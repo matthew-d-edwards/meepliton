@@ -3,7 +3,8 @@ import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import { andJoin, not } from '../../sentence/ast'
 import { findTotal } from '../../total'
-import { keepOf, KEEP, nobodyActs, wantsMore } from './keepRule'
+import { keepOf, KEEP, wantsMore } from './keepRule'
+import { nobodyActs } from '../turn'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 export const optionsOf = (list: { id: string; label?: string }[]): { value: string; label: string }[] => list.map(x => ({ value: x.id, label: x.label || x.id }))
