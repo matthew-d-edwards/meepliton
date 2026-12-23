@@ -37,6 +37,7 @@ import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
 import { DONE } from '../blocks/turn'
+import { OVER } from '../blocks/mech/over'
 import { trackOf } from '../blocks/mech/trackMove'
 import { StepNext, StepWho, whoOf } from './StepPanel'
 import type { SectionProps } from './index'
@@ -300,7 +301,8 @@ export function RulesSection(props: SectionProps) {
             const r = (def.rules ?? []).find(x => x.id === k)
             const t: Thing = { kind: 'rule', id: k }
             if (!r) return null
-            return ownerOf(def, 'rules', k) ? <EndBlockCard ruleId={k} /> : <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips />
+            // A goes-over rule reads as any rule: its number is the total's own.
+            return ownerOf(def, 'rules', k) && ownerOf(def, 'rules', k)?.kind !== OVER ? <EndBlockCard ruleId={k} /> : <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips />
           }} />
 
         <Others s={s} title="Values" kinds={['value']} />

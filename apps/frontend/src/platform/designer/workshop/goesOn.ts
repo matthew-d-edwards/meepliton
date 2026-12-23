@@ -1,12 +1,12 @@
 // What ends a go that carries on: a button they press, or a total going over its limit. One answer, written the same way whether the move is
 // being made or its "Ends turn" was switched off later; and the moves that still need it asked.
-import type { ActionDef, GameDefinition, Json } from '../../../engine/types'
-import { blockById, blocksOf, changeSettings } from './blocks/blockModel'
+import type { ActionDef, GameDefinition } from '../../../engine/types'
+import { addBlock, blockById, blocksOf, changeSettings } from './blocks/blockModel'
 import * as C from './commands'
 import { FINISHED, doneAdded, doneStep, endsTurn, ensureDone } from './blocks/turn'
 import { withTotals } from './makeModel'
-import { bin, get, ref } from './sentence/ast'
-import { eventsOf } from './sentence/objectMenu'
+import { ref } from './sentence/ast'
+import { OVER } from './blocks/mech/over'
 import { DEFAULT_LIMIT, readTotal, withLimit } from './total'
 
 export interface GoesOn {
@@ -54,18 +54,11 @@ export function applyGoesOn(def: GameDefinition, moveId: string, blockId: string
   const total = info.total
   if (!total) return { def: out, also }
   const block = blockId ? blockById(out, blockId) : undefined
-  const set: Record<string, Json> = { ...(block?.set ?? {}), overAsked: total.id }
+  if (a.limit !== null && a.limit !== total.limit) out = withLimit(out, total.id, a.limit)
+  if (block) { const c = changeSettings(out, block.id, { ...block.set, overAsked: total.id }); if (!('error' in c)) out = c.def }
   if (a.limit !== null) {
-    if (a.limit !== total.limit) out = withLimit(out, total.id, a.limit)
-    const only = { when: bin('<', get(ref('me'), total.id), a.limit + 1), message: 'You cannot do that now.' }
-    if (block) set.only = [...(Array.isArray(block.set.only) ? block.set.only : []), only as unknown as Json]
-    else out = { ...out, actions: out.actions.map(x => (x.id === moveId ? { ...x, require: [...(x.require ?? []), only] } : x)) }
-  }
-  if (block) { const c = changeSettings(out, block.id, set); if (!('error' in c)) out = c.def }
-  if (a.limit !== null) {
-    if (!overRule(out, total.id)) out = eventsOf(out, { kind: 'value', id: total.id }).find(e => e.id === 'over')?.run(out)?.def ?? out
-    const move = out.actions.find(x => x.id === moveId)
-    also.push(`${move?.label || 'It'} only while ${total.label} is under ${a.limit + 1}`, `When ${total.label} goes over ${a.limit}: ${FINISHED}`)
+    if (!overRule(out, total.id)) { const r = addBlock(ensureDone(out), OVER, { value: total.id }); if (!('error' in r)) out = r.def }
+    also.push(`When ${total.label} goes over ${a.limit}: ${FINISHED}`)
   }
   return { def: out, also }
 }

@@ -52,10 +52,10 @@ export function trackControls(d: GameDefinition, s: Settings): Question[] {
   return q
 }
 
-/** The space every one of these pieces starts on, when the game puts them all on this board. */
+/** The one space these pieces start on, when the game puts them all on the same one of this board. */
 export const startSpace = (d: GameDefinition, piece: string, board: string): string | undefined => {
-  const b = d.builder?.blocks?.find(x => x.kind === 'place' && x.set.piece === piece && x.set.board === board && x.set.whole === true)
-  return Array.isArray(b?.set.at) ? String(b.set.at[0]) : undefined
+  const at = new Set((d.builder?.blocks ?? []).flatMap(x => (x.kind === 'place' && x.set.piece === piece && x.set.board === board && Array.isArray(x.set.at) ? x.set.at.map(String) : [])))
+  return at.size === 1 ? [...at][0] : undefined
 }
 
 /** The move in one line, as the Rules page and the prompt say it. */

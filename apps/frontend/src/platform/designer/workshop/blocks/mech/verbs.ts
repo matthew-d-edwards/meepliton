@@ -183,7 +183,7 @@ function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
 }
 
 export const moveKind: BlockKind = {
-  kind: 'verb.move', group: 'verb', title: 'Move', icon: '\u2197', tip: 'Paint where a piece may go',
+  kind: 'verb.move', group: 'verb', title: 'Move', icon: '\u2197', tip: 'Paint where a piece may go', derived: true,
   line: (d, s) => (trackOf(d, str(s, 'board')) ? trackLine(d, s) : null),
   // A move along a track is asked first (OfferPrompt), so the tile's own starting point is a grid or hex board.
   start(d) {

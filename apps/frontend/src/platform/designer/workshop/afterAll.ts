@@ -8,7 +8,8 @@ import { kindOf } from './blocks/registry'
 import { chooseWinner } from './blocks/tileFix'
 import { zoneLabel } from './sentence/env'
 import { keepSettings, selfPlayers } from './sentence/objectMenu'
-import { readTotal } from './total'
+import { readTotal, withLimit } from './total'
+import { capOf, totalLimit } from './blocks/mech/winner'
 import { scores } from './blocks/mech/fill'
 import { numberColumns } from './makeModel'
 import { FINISHED, withAlso } from './blocks/turn'
@@ -28,7 +29,7 @@ export function winChoices(def: GameDefinition): WinChoice[] {
   if (beats && 'set' in beats) {
     const against = def.vars.find(v => v.id === beats.set.against)
     const place = against ? readTotal(def, against)?.place : undefined
-    out.push({ kind: 'win.beats', label: `Everyone who beats ${place ? zoneLabel(def, place) : 'the game'}\u2019s total`, cap: Number(beats.set.cap) })
+    out.push({ kind: 'win.beats', label: `Everyone who beats ${place ? zoneLabel(def, place) : 'the game'}\u2019s total`, cap: capOf(def, beats.set) })
   }
   const most = scores(def)[0]
   if (most) out.push({ kind: 'win.most', label: `Most ${most.label || most.id}` })
@@ -89,7 +90,10 @@ export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
   if (a.win) {
     const label = winChoices(cur).find(c => c.kind === a.win)?.label ?? kindOf(a.win)?.title ?? ''
     const start = kindOf(a.win)?.start(cur)
-    const w = chooseWinner(cur, a.win, a.win === 'win.beats' && a.cap !== undefined && start && 'set' in start ? { cap: Math.trunc(a.cap) } : undefined)
+    // A limit typed here is the total's own "Best total not over", when the value is a total that has one.
+    const own = a.win === 'win.beats' && a.cap !== undefined && start && 'set' in start ? String(start.set.value) : null
+    if (own !== null && totalLimit(cur, own) !== undefined) cur = withLimit(cur, own, Math.trunc(a.cap as number))
+    const w = chooseWinner(cur, a.win, own !== null && totalLimit(cur, own) === undefined ? { cap: Math.trunc(a.cap as number) } : undefined)
     if ('error' in w) return w
     cur = w.def
     also.push(`Winner: ${label}`)

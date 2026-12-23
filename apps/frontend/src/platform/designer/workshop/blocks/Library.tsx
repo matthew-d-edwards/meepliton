@@ -24,7 +24,7 @@ function Tiles({ onDone }: { onDone: () => void }) {
   const ws = useWorkshop()
   const { def } = ws
   const [chip, setChip] = useState<LibTag | null>(null)
-  const kinds = kindsIn('mech').filter(k => chip === null || k.lib === chip)
+  const kinds = kindsIn('mech').filter(k => (chip === null ? k.lib : k.lib === chip))
   const startable = useMemo(() => Object.fromEntries(kindsIn('mech').map(k => [k.kind, k.start(def)])), [def])
   const GO_THERE: NeedKind[] = ['column', 'toggle']
   const fix = (kind: NeedKind, label: string): void => {

@@ -25,7 +25,7 @@ describe('the same question from every door', () => {
     const d = deck()
     const r = must(offered({ from: d.components[0].zone }, goesOn)(d))
     expect(r.def.zones.some(z => z.scope === 'player')).toBe(true)
-    expect(r.also).toEqual(expect.arrayContaining(['Only while Draw pile is not empty', 'Stand button (finished for this round)', 'Hit only while Total of points is under 22', 'When Total of points goes over 21: finished for this round']))
+    expect(r.also).toEqual(expect.arrayContaining(['Only while Draw pile is not empty', 'Stand button (finished for this round)', 'When Total of points goes over 21: finished for this round']))
     expect(neverStops(r.def)).toEqual([])
     expect(ownProblems(r.def).some(p => p.code === 'never-stops')).toBe(false)
   })

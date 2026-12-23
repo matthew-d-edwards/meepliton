@@ -32,6 +32,30 @@ public class BuiltGamesTests
         }
     }
 
+    /// <summary>With "Best total not over" raised to 25, a hit that lands on 22 to 25 does not put the player out.</summary>
+    [Fact]
+    public void A_raised_best_total_is_the_one_that_puts_a_player_out()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "blackjack-25.json")));
+        var between = 0;
+        for (var seed = 1; seed <= 200; seed++)
+        {
+            var state = TestKit.Start(game, 2, (ulong)seed);
+            var player = state.RootElement.GetProperty("current").GetString()!;
+            while (state.RootElement.GetProperty("result").ValueKind != JsonValueKind.Object && state.RootElement.GetProperty("current").GetString() == player)
+            {
+                var hit = GameEngine.GetLegalActions(game, state.RootElement, player).First(a => a.Label == "Hit");
+                state = GameEngine.Apply(game, state.RootElement, player, JsonSerializer.SerializeToElement(new { type = hit.Type, @params = hit.Params })).NewState!;
+                var me = GameEngine.Project(game, state.RootElement, player).RootElement.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == player);
+                var total = me.GetProperty("vars").EnumerateArray().Single(v => v.GetProperty("id").GetString() == "total").GetProperty("value").GetInt32();
+                var done = state.RootElement.GetProperty("vars").GetProperty("p").GetProperty(player).GetProperty("done").GetBoolean();
+                Assert.Equal(total > 25, done);
+                if (total is > 21 and <= 25) between++;
+            }
+        }
+        Assert.True(between > 0);
+    }
+
     /// <summary>Random play of the two-step turns: an action in the second step ends the turn, and a finished player is never to act.</summary>
     [Theory]
     [InlineData("turns-tricks")]

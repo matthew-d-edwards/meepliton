@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Stmt } from '../../../engine/types'
 import { applyEnd } from './afterAll'
-import { blocksOf, statusOf } from './blocks/blockModel'
+import { blocksOf, settle, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/mech/fill'
 import { dealAtStart } from './drawer/startWith'
 import { ownProblems } from './problemWords'
@@ -15,7 +15,7 @@ import { buildItem } from './palette/items'
 import { fixtureKey, piecesOf, type AstFixture } from './sentence/exampleTexts'
 import { endMenu, startOf } from './sentence/objectMenu'
 import * as W from './sentence/words'
-import { relabelTotals } from './total'
+import { withLimit } from './total'
 import * as C from './commands'
 import { doneStep, ensureDone, thenStep } from './blocks/turn'
 import { DEFAULT_ANSWER, offered, type OfferAnswer } from './try/freeMove'
@@ -25,7 +25,7 @@ import { ref } from './sentence/ast'
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '__built__')
 
 /** What the Workshop's one commit path does to every change. */
-const commit = (prev: GameDefinition, next: GameDefinition): GameDefinition => relabelTotals(prev, next)
+const commit = settle
 
 const blank = (min: number, max: number): GameDefinition => ({ schemaVersion: 5, meta: { name: 'Built', minPlayers: min, maxPlayers: max, teams: 'none' }, components: [], zones: [], vars: [], functions: [], setup: '', phases: [{ id: 'play', label: 'Play', active: 'current', prompt: '', actions: [] }], actions: [], view: {} }) as unknown as GameDefinition
 const ok = <T extends object>(r: T): Exclude<T, { error: string }> => { if ('error' in r) throw new Error(String(r.error)); return r as Exclude<T, { error: string }> }
@@ -102,7 +102,20 @@ function finishing(): GameDefinition {
   return end(commit(d, C.addMoveWith(base, { label: 'Finish', make: () => doneStep(ref('me')) }, 'play')!.def), 'Everyone is finished for this round')
 }
 
-const BUILT = { blackjack, tricks, 'pawn-dash': (): GameDefinition => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing }
+/** "Best total not over" changed on the place afterwards. */
+function raised(): GameDefinition {
+  const d = blackjack()
+  return commit(d, withLimit(d, 'total', 25))
+}
+/** How many pawns each has, changed on the piece afterwards. */
+function recount(d: GameDefinition, n: number): GameDefinition {
+  return commit(d, { ...d, components: d.components.map(c => (c.id === 'piece' ? { ...c, count: n } : c)) })
+}
+
+const BUILT: Record<string, () => GameDefinition> = {
+  blackjack, tricks, 'pawn-dash': () => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing,
+  'blackjack-25': raised, 'pawns-to-one': () => recount(pawns(2), 1), 'pawns-to-two': () => recount(pawns(1), 2),
+}
 
 describe('games built by what the prompts call', () => {
   for (const [name, build] of Object.entries(BUILT)) {
@@ -115,6 +128,19 @@ describe('games built by what the prompts call', () => {
       expect(summaries(name, def).filter(s => /worked out by hand|Not written in a way|not parsed/.test(s))).toEqual([])
     })
   }
+})
+
+describe('one limit, one count', () => {
+  it('the goes-over rule, the winner and the offer read the total\u2019s own limit', () => {
+    const said = JSON.stringify(raised())
+    expect(said).toContain('goes over 25.')
+    expect(said).toContain('total <= 25')
+    expect(said).not.toMatch(/goes over 21|total <= 21|total < 22/)
+  })
+  it('the end rule counts the pieces there are now', () => {
+    expect(JSON.stringify(recount(pawns(2), 1).rules)).toContain('== 1')
+    expect(JSON.stringify(recount(pawns(1), 2).rules)).toContain('== 2')
+  })
 })
 
 describe('"Ends your turn" answers "a player can get stuck"', () => {

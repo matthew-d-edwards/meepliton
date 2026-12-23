@@ -31,6 +31,7 @@ import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
 import { addBlock, blocksOf, removeBlock } from '../blocks/blockModel'
 import { KEEP, keepOf } from '../blocks/mech/keepRule'
+import { OVER } from '../blocks/mech/over'
 import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
 import { placementsOf } from '../boardEdit/placing'
 
@@ -687,8 +688,8 @@ export function keepEntry(def: GameDefinition, z: GameDefinition['zones'][number
   if (!set) return null
   // A place that was dealt cards face down shows them when everyone is finished, then draws: one entry writes both.
   const phrase = set.reveal
-    ? `Everyone is finished for this round: turn its cards face up, then keep drawing until its total is at least 17`
-    : `Keep drawing from ${zoneLabel(def, String(set.from))} to ${z.label || spaced(z.id)} until its total is 17 or more`
+    ? `Everyone is finished for this round: turn its cards face up, then keep drawing until its total is at least ${set.n}`
+    : `Keep drawing from ${zoneLabel(def, String(set.from))} to ${z.label || spaced(z.id)} until its total is ${set.n} or more`
   return { id: 'keep', label: 'Keeps drawing', phrase, run: d => {
     // "Everyone is finished: the game ends" would end it before the drawing: the game ends when this place stops instead.
     const now = blocksOf(d).find(b => b.kind === 'end.done')
@@ -748,9 +749,8 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
         const words = eventWords(def, { ...choice, rest })
         out.push({ id: 'over', label: 'Goes over', phrase: words.phrase, choice, rest, run: d => {
           const base = ensureDone(d)
-          const r = addEventRule(base, choice, rest, withAlso(`Added: when ${words.phrase}. Change the number if you like.`, doneAdded(d, base)), words.stem)
-          const last = (r.def.rules ?? []).length - 1
-          return { ...r, def: { ...r.def, rules: (r.def.rules ?? []).map((x, i) => (i === last ? { ...x, do: [doneStep(ref('player')), cmd('log', bin('+', get(ref('player'), 'name'), lit(` goes over ${readTotal(def, v)?.limit ?? DEFAULT_LIMIT}.`)))] } : x)) } }
+          const r = addBlock(base, OVER, { value: v.id })
+          return 'error' in r ? null : { def: r.def, message: withAlso(`Added: when ${words.phrase}.`, doneAdded(d, base)) }
         } })
       }
       break
@@ -834,7 +834,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
         ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
-        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'All are empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: () => { openAfterAll('hands'); return null } }]
+        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'All are empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: () => { openAfterAll('hands', z.id); return null } }]
     }
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)

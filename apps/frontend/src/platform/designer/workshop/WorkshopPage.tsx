@@ -50,7 +50,7 @@ import { capChoices } from './capChoices'
 import { editKey, useHistory } from './useHistory'
 import { usePreview } from './usePreview'
 import { findRename, isIdentifier, renameRefs } from './rename'
-import { relabelTotals } from './total'
+import { settle } from './blocks/blockModel'
 import { hashText, useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
@@ -224,7 +224,7 @@ export default function WorkshopPage() {
 
   // ── Edits: one door for everything, so everything undoes ──────────────────
   const applyDef = useCallback((next: GameDefinition, label: string, coalesce?: string): void => {
-    next = capChoices(next)
+    next = capChoices(defRef.current ? settle(defRef.current, next) : next)
     defRef.current = next
     editor.replaceDefinition(next)
     history.push(label, next, coalesce)
@@ -265,7 +265,7 @@ export default function WorkshopPage() {
     if (!cur || readOnly) return false
     const res = cmd(cur)
     if (!res) return false
-    if (res.def !== cur) applyDef(relabelTotals(cur, res.def), res.message || label, coalesce)
+    if (res.def !== cur) applyDef(res.def, res.message || label, coalesce)
     if (res.select) select(res.select, res.focus)
     else if (res.focus) requestFocus(res.focus)
     if (res.flash) flashLine(res.flash)
@@ -287,7 +287,6 @@ export default function WorkshopPage() {
     if (!cur) return
     let next = fn(cur)
     if (next === cur) return
-    next = relabelTotals(cur, next)
     const rn = findRename(cur, next)
     if (rn) {
       const key = `${rn.kind}:${rn.index}`

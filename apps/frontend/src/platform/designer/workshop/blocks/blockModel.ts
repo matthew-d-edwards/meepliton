@@ -6,6 +6,7 @@
 // survive rule text, so a tagged statement is never taken through text here.
 import type { ActionDef, BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
+import { relabelTotals } from '../total'
 import { validBlocks } from './blockRead'
 import { kindOf } from './registry'
 import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
@@ -204,17 +205,20 @@ function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at:
 
 // ── Operations ────────────────────────────────────────────────────────────────
 
-/** After any block changes, the blocks that read others (the end rules, Draw) are made again, unless the designer has taken them over. */
+/** After any change, the blocks that read the game (counts, limits, the winner) are made again, unless the designer has taken them over. */
 export function reconcile(def: GameDefinition): GameDefinition {
   let cur = def
   for (const b of blocksOf(def)) {
     const k = kindOf(b.kind)
     if (!k?.derived || statusOf(cur, b) !== 'ok') continue
     const r = regenerate(cur, b.id, b.set, true)
-    if (!('error' in r)) cur = r.def
+    if (!('error' in r) && blockById(r.def, b.id)?.sig !== b.sig) cur = r.def
   }
   return cur
 }
+
+/** The one thing every change to the definition goes through: names that follow a rename, then the derived blocks. */
+export const settle = (prev: GameDefinition, next: GameDefinition): GameDefinition => reconcile(relabelTotals(prev, next))
 
 /** Make a regenerated copy of one block. `force` skips the check that nothing was edited by hand (used by Reset). */
 function regenerate(def: GameDefinition, blockId: string, set: Settings, force: boolean): ModelResult {
