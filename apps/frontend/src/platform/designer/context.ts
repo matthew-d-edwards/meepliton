@@ -43,30 +43,3 @@ export function useFieldDiagnostics(path: string): Diagnostic[] {
 export function fieldId(path: string): string {
   return `dz-f-${path.replace(/[^A-Za-z0-9]+/g, '-').replace(/-$/, '')}`
 }
-
-export type TabId = 'basics' | 'options' | 'pieces' | 'rules' | 'look' | 'test' | 'sharing' | 'json'
-
-export function tabForPath(path: string): TabId {
-  const root = path.split(/[.[]/)[0]
-  switch (root) {
-    case 'meta': return 'basics'
-    case 'options':
-    case 'extends':
-    case 'remove': return 'options'
-    case 'components':
-    case 'boards':
-    case 'zones':
-    case 'vars': return 'pieces'
-    case 'functions':
-    case 'procedures':
-    case 'rules':
-    case 'result':
-    case 'setup':
-    case 'phases':
-    case 'actions': return 'rules'
-    case 'view':
-    case 'style':
-    case 'assets': return 'look'
-    default: return 'basics'
-  }
-}

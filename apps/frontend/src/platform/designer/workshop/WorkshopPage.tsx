@@ -15,7 +15,7 @@ import { allOptions, defaultValues } from '../options'
 import { TableSetupDialog, needsSetup } from '../TableSetup'
 import { useMediaQuery, Dialog, InfoButton } from '../ui'
 import { useDefinitionEditor } from '../useDefinitionEditor'
-import { JsonTab } from '../tabs/JsonTab'
+import { JsonTab, downloadJson } from '../tabs/JsonTab'
 import '../designer.css'
 import './workshop.css'
 import * as C from './commands'
@@ -72,16 +72,6 @@ interface Toast { id: number; text: string; show?: SectionId; back?: boolean; /*
 const isEditable = (el: EventTarget | null): boolean => {
   const n = el as HTMLElement | null
   return !!n && (n.tagName === 'INPUT' || n.tagName === 'TEXTAREA' || n.tagName === 'SELECT' || n.isContentEditable)
-}
-
-function downloadJson(name: string, value: unknown): void {
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `${(name || 'game').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.json`
-  a.click()
-  URL.revokeObjectURL(url)
 }
 
 const SHORTCUTS: [string, string][] = [
@@ -1240,7 +1230,7 @@ export default function WorkshopPage() {
               <Dialog title="This game changed elsewhere" role="alertdialog" onClose={editor.dismissConflict} initialFocusSelector="[data-initial]">
                 <p>A newer version was saved.</p>
                 <div className="dz-actions dz-actions-col">
-                  <button type="button" data-initial className="btn btn-primary dz-tap" onClick={() => downloadJson(definition.meta.name, definition)}>Download my JSON</button>
+                  <button type="button" data-initial className="btn btn-primary dz-tap" onClick={() => downloadJson(definition.meta.name, JSON.stringify(definition, null, 2))}>Download my JSON</button>
                   <button type="button" className="btn btn-secondary dz-tap" disabled={conflictBusy} onClick={async () => { setConflictBusy(true); try { await editor.keepMine() } finally { setConflictBusy(false) } }}>Keep mine</button>
                   {confirmReload ? (
                     <p className="dz-confirm-line">Discard your edits?{' '}

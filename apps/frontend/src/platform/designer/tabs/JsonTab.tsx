@@ -19,6 +19,15 @@ function describeError(text: string, e: unknown): string {
   return msg
 }
 
+export function downloadJson(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${(name || 'game').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.json`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 export function JsonTab({ def, readOnly, onApply, announce }: Props) {
   const pretty = JSON.stringify(def, null, 2)
   const [text, setText] = useState(pretty)
@@ -47,16 +56,6 @@ export function JsonTab({ def, readOnly, onApply, announce }: Props) {
     try { await navigator.clipboard.writeText(text); announce('Copied') } catch { announce('Could not copy') }
   }
 
-  function download(): void {
-    const blob = new Blob([text], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${(def.meta.name || 'game').replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-
   return (
     <div className="dz-form">
       <p className="dz-hint">Advanced. Applying replaces everything you changed in the other tabs.</p>
@@ -78,7 +77,7 @@ export function JsonTab({ def, readOnly, onApply, announce }: Props) {
       <div className="dz-actions">
         {!readOnly && <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => void apply()} disabled={!edited}>Apply changes</button>}
         <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => void copy()}>Copy JSON</button>
-        <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={download}>Download</button>
+        <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => downloadJson(def.meta.name, text)}>Download</button>
       </div>
     </div>
   )
