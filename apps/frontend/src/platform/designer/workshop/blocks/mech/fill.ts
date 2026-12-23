@@ -86,6 +86,8 @@ export function filledBy(prev: GameDefinition, next: GameDefinition): string | n
   const was = new Set(validBlocks(prev).map(b => b.id))
   const made = validBlocks(next).find(b => b.kind === 'verb.play' && !was.has(b.id))
   const onto = made?.set.onto
+  // A card that must match the last one there goes on a discard pile: nothing there fills up and is won.
+  if (made?.set.at === 'last' && Array.isArray(made.set.match) && made.set.match.length > 0) return null
   return typeof onto === 'string' && canFill(next, onto) && !namesIn(next.setup).has(onto) ? onto : null
 }
 export const canFill = (d: GameDefinition, place: string): boolean => hasZone(d, place, 'shared') && !d.components.some(c => c.zone === place) && mine(d).length > 0 && numberProps(d).length > 0 && !validBlocks(d).some(b => b.kind === FILL && b.set.place === place)

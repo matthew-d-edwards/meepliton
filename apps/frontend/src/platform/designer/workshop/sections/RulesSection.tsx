@@ -243,8 +243,8 @@ export function RulesSection(props: SectionProps) {
     if (thing) { ui.setRulesExpanded(thing.id); ws.select(thing) } else if (selected.kind !== 'game') ws.select(GAME)
   }
   const s: Shared = { def, update, open, toggle, readOnly }
-  // A rule a library card made is shown by its card, once.
-  const cardRules = new Set(blocksOf(def).filter(b => kindOf(b.kind)?.lib).flatMap(b => b.owns.rules ?? []))
+  // A rule a library or end card made is shown by its card, once.
+  const cardRules = new Set(blocksOf(def).filter(b => kindOf(b.kind)?.lib || kindOf(b.kind)?.group === 'end').flatMap(b => b.owns.rules ?? []))
   const endIds = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame')).map(r => r.id)
   const whenTree = useMemo(() => whenMenu(def), [def])
   const whenPlus = { entries: whenTree.entries, run: (id: string) => { const w = whenTree.byId.get(id); if (w) ws.commit(w.phrase, w.run) } }
