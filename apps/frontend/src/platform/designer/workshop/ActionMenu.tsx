@@ -1,5 +1,6 @@
 import { Fragment, KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MenuEntry } from './menus'
+import { useDismiss } from '../ui'
 
 interface Props {
   title: string
@@ -37,13 +38,8 @@ export function ActionMenu({ title, entries, at, onPick, onClose, plain = false 
     items?.[active]?.focus()
   }, [active, trail.length])
 
-  useEffect(() => {
-    const down = (e: MouseEvent): void => { if (ref.current && !ref.current.contains(e.target as Node)) onClose() }
-    const esc = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape' && ref.current && !ref.current.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); onClose() } }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
-  }, [onClose])
+  // Escape from outside closes it; inside, the menu's own keys go back a level at a time.
+  useDismiss(true, ref, onClose, t => { if (ref.current?.contains(t)) return false; onClose() })
 
   function activate(e: MenuEntry): void {
     if (e.children && e.children.length > 0 && !e.disabled) { setTrail(t => [...t, e]); setActive(0); return }

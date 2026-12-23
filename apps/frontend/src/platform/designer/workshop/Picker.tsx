@@ -3,6 +3,7 @@
 // then closes, and focus returns to what opened it. What goes in the rows is pickerModel.ts.
 import { KeyboardEvent, ReactNode, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WorkshopContext } from './ctx'
+import { useDismiss } from '../ui'
 import { makeHere } from './commands'
 import { LEVEL_MAX, PickNode, PickRow, findRows, flatRows, fromSlotItems, levelRows, typedNumber } from './pickerModel'
 import type { SlotItem } from './sentence/slotTypes'
@@ -62,14 +63,8 @@ export function Picker<T>({ title, nodes, currentId = null, at, onPick, onClose,
   }, [])
   useEffect(() => { find.current?.focus() }, [trail.length, naming])
   useEffect(() => { setActive(Math.max(0, rows.findIndex(r => r.node?.id === currentId))) }, [rows, currentId])
-  useEffect(() => {
-    const down = (e: MouseEvent): void => { if (pop.current && !pop.current.contains(e.target as Node)) onClose() }
-    // Escape closes the list wherever focus is (inside, the list's own keys handle it a step at a time).
-    const esc = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape' && pop.current && !pop.current.contains(e.target as Node)) { e.preventDefault(); e.stopPropagation(); onClose() } }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', esc, true) }
-  }, [onClose])
+  // Escape closes the list wherever focus is (inside, the list's own keys handle it a step at a time).
+  useDismiss(true, pop, onClose, t => { if (pop.current?.contains(t)) return false; onClose() })
   useLayoutEffect(() => {
     const el = pop.current
     if (!el) return

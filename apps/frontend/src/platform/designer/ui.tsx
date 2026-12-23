@@ -1,8 +1,36 @@
-import { ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { Diagnostic, Expr } from '../../engine/types'
 import { fieldId, useDesigner, useFieldDiagnostics } from './context'
 import { WorkshopContext } from './workshop/ctx'
 import { describeWhen, hasWhen, whenState } from './options'
+
+// ── Popups ───────────────────────────────────────────────────────────────────
+
+/** While `open`: a press outside `inside` calls `away`; Escape calls `escape`, and the key goes no further unless that returns false. */
+export function useDismiss(open: boolean, inside: RefObject<Element | null>, away: () => void, escape?: (target: Node) => boolean | void, press: 'mousedown' | 'pointerdown' = 'mousedown'): void {
+  const call = useRef({ away, escape })
+  call.current = { away, escape }
+  useEffect(() => {
+    if (!open) return undefined
+    const down = (e: Event): void => { if (inside.current && !inside.current.contains(e.target as Node)) call.current.away() }
+    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape' && call.current.escape && call.current.escape(e.target as Node) !== false) { e.preventDefault(); e.stopPropagation() } }
+    document.addEventListener(press, down)
+    document.addEventListener('keydown', key, true)
+    return () => { document.removeEventListener(press, down); document.removeEventListener('keydown', key, true) }
+  }, [open, inside, press])
+}
+
+/** Slide a panel under a button sideways until it is on the screen. */
+export function useOnScreen(panel: RefObject<HTMLElement | null>, open: boolean): void {
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!open || !el) return
+    el.style.transform = ''
+    const r = el.getBoundingClientRect()
+    const shift = r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : r.left < 8 ? 8 - r.left : 0
+    if (shift !== 0) el.style.transform = `translateX(${shift}px)`
+  }, [panel, open])
+}
 
 // ── Dialog ───────────────────────────────────────────────────────────────────
 
@@ -131,22 +159,8 @@ export function InfoButton({ text, label = 'More information', describes }: { te
   const root = useRef<HTMLSpanElement>(null)
   const panel = useRef<HTMLSpanElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open) return undefined
-    const down = (e: MouseEvent): void => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false) }
-    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); btn.current?.focus() } }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', key, true)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true) }
-  }, [open])
-  useLayoutEffect(() => {
-    const el = panel.current
-    if (!open || !el) return
-    el.style.transform = ''
-    const r = el.getBoundingClientRect()
-    const shift = r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : r.left < 8 ? 8 - r.left : 0
-    if (shift !== 0) el.style.transform = `translateX(${shift}px)`
-  }, [open])
+  useDismiss(open, root, () => setOpen(false), () => { setOpen(false); btn.current?.focus() })
+  useOnScreen(panel, open)
   return (
     <span className="dz-info" ref={root}>
       <button ref={btn} type="button" className="dz-info-btn" aria-label={label} aria-expanded={open} aria-controls={open ? id : undefined} title={label} onClick={() => setOpen(o => !o)}>

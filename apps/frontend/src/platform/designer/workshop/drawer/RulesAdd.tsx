@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as C from '../commands'
 import { useWorkshop } from '../ctx'
+import { useDismiss } from '../../ui'
 import { appendAfter, buildFlow } from '../flow/flowModel'
 import * as P from '../promptModel'
 import { Picker } from '../Picker'
@@ -18,14 +19,7 @@ export function RulesAdd() {
   const [when, setWhen] = useState<{ x: number; y: number } | null>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open) return undefined
-    const down = (e: PointerEvent): void => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); btn.current?.focus() } }
-    document.addEventListener('pointerdown', down)
-    document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', esc, true) }
-  }, [open])
+  useDismiss(open, wrap, () => setOpen(false), () => { setOpen(false); btn.current?.focus() }, 'pointerdown')
   useEffect(() => { if (open) wrap.current?.querySelector<HTMLElement>('.dz-dr-addpop button')?.focus() }, [open])
 
   const items: { label: string; title: string; run: () => void }[] = [

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { GameDefinition } from '../../../../engine/types'
 import { RichText } from '../../../../games/custom/richText'
 import { StyleContext } from '../../../../games/custom/StyleContext'
@@ -6,6 +6,7 @@ import type { ArtContext } from '../../../../games/custom/StyleContext'
 import { GameImage } from '../../../../games/custom/components/GameImage'
 import { styleFromDef } from './ArtStage'
 import { resolveImage } from './artModel'
+import { useDismiss } from '../../ui'
 import './art.css'
 
 export function artContextOf(def: GameDefinition): ArtContext {
@@ -24,12 +25,7 @@ export function IconInsert({ def, inputId, value, onChange, readOnly }: { def: G
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const h = (e: MouseEvent): void => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [open])
+  useDismiss(open, wrap, () => setOpen(false))
   if (words.length === 0 || readOnly) return null
   function insert(w: string): void {
     const el = document.getElementById(inputId) as HTMLInputElement | HTMLTextAreaElement | null

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDismiss } from '../../ui'
 import { TABLE_ZOOMS, TableZoom } from '../useStageScale'
 
 /** Seat chooser: whose view of the table is drawn. Only shown when there is more than one seat. */
@@ -33,14 +34,7 @@ export function ToolsMenu({ children, label = 'View' }: { children: React.ReactN
   const [open, setOpen] = useState(false)
   const wrap = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open) return undefined
-    const down = (e: PointerEvent): void => { if (wrap.current && !wrap.current.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); btn.current?.focus() } }
-    document.addEventListener('pointerdown', down)
-    document.addEventListener('keydown', esc, true)
-    return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', esc, true) }
-  }, [open])
+  useDismiss(open, wrap, () => setOpen(false), () => { setOpen(false); btn.current?.focus() }, 'pointerdown')
   return (
     <div className="dz-popwrap" ref={wrap}>
       <button type="button" ref={btn} className="dz-quiet" aria-expanded={open} aria-controls="dz-board-tools" onClick={() => setOpen(o => !o)}>

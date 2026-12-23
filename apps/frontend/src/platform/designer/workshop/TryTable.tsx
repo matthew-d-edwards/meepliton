@@ -1,6 +1,6 @@
 // Try it: the real table, played by the designer from every seat. This file holds the table itself, its state messages,
 // the toolbar controls and the "What happened / Why can't I...?" panel. TrySection.tsx lays them out.
-import { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import { EditHost, EditHostContext } from '../../../games/custom/EditHostContext'
@@ -12,7 +12,7 @@ import type { TryState } from './useTry'
 import type { JumpToSource } from './TryInsight'
 import { traceWords } from './try/traceWords'
 import { TableZoom, useStageScale } from './useStageScale'
-import { useMediaQuery } from '../ui'
+import { useDismiss, useMediaQuery, useOnScreen } from '../ui'
 import { placeAttrs } from './grid/GridCanvas'
 import { Glyph } from './drawer/Glyph'
 import { AddMove } from './rules/addMove'
@@ -57,23 +57,8 @@ export function Pop({ label, children, inline = false, badge, disabled = false, 
   const root = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const btn = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!open || inline) return undefined
-    const down = (e: MouseEvent): void => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false) }
-    const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); btn.current?.focus() } }
-    document.addEventListener('mousedown', down)
-    document.addEventListener('keydown', key, true)
-    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true) }
-  }, [open, inline])
-  // Keep the panel on screen.
-  useLayoutEffect(() => {
-    const el = panel.current
-    if (!open || inline || !el) return
-    el.style.transform = ''
-    const r = el.getBoundingClientRect()
-    const shift = r.right > window.innerWidth - 8 ? window.innerWidth - 8 - r.right : r.left < 8 ? 8 - r.left : 0
-    if (shift !== 0) el.style.transform = `translateX(${shift}px)`
-  }, [open, inline])
+  useDismiss(open && !inline, root, () => setOpen(false), () => { setOpen(false); btn.current?.focus() })
+  useOnScreen(panel, open && !inline)
   const close = (): void => { setOpen(false); btn.current?.focus() }
   return (
     <div className={`try-pop${inline ? ' try-pop-inline' : ''}`} ref={root}>
