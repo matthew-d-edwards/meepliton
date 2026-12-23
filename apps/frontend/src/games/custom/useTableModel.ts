@@ -134,7 +134,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     ...view.zones.map(z => z.cards),
     ...view.boards.flatMap(b => [...b.spaces.map(s => s.cards), ...b.links.map(l => l.cards)]),
   ], describeCard), [view])
-  const picker = useActionPicker(pickerLegal, targetIx, guarded)
+  const picker = useActionPicker(pickerLegal, targetIx, guarded, prompt ? undefined : view.refusedActions)
 
   // "Choose a worker", when everything that can be chosen is one kind of piece with a word for a name.
   const names = new Set([...picker.selectable.keys()].map(k => targetLabels.get(k) ?? ''))
@@ -402,7 +402,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     // clocks
     tableClocks, clockState,
     // rejections and announcements
-    note, notice, setNotice, eventText,
+    note, announce: setNote, notice, setNotice, eventText,
     // table settings
     askFirst, setAskFirst, shortcutsOn, setShortcutsOn,
     // input wiring

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { LegalAction } from '../../../engine/types'
 import type { ActionBarModel, Selection } from '../useActionPicker'
 import styles from '../styles.module.css'
@@ -14,9 +15,12 @@ interface Props {
   shortcuts?: boolean
   onSend: (a: LegalAction) => void
   onCancel: () => void
+  /** A refused choice was pressed: say why. */
+  onRefused: (text: string) => void
 }
 
-export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel }: Props) {
+export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel, onRefused }: Props) {
+  const id = useId()
   const multi = bar.groups.length > 1
   const host = useEditHost()
   return (
@@ -54,6 +58,24 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
           </div>
         </div>
       ))}
+      {bar.refused.length > 0 && (
+        <div className={styles.buttonRow}>
+          {bar.refused.map((r, i) => (
+            // Stays focusable, so the reason can be found by keyboard; pressing it only repeats the reason.
+            <button
+              key={`${r.action.type}|${JSON.stringify(r.action.params)}`}
+              type="button"
+              className={`btn btn-secondary ${styles.actionBtn}`}
+              aria-disabled="true"
+              aria-labelledby={`${id}n${i}`}
+              aria-describedby={`${id}r${i}`}
+              onClick={() => onRefused(`${spoken(r.text)}: ${spoken(r.action.reason)}`)}
+            >
+              <span id={`${id}n${i}`}><RichText text={r.text} /></span>{' \u2014 '}<span id={`${id}r${i}`}><RichText text={r.action.reason} /></span>
+            </button>
+          ))}
+        </div>
+      )}
       {selected.length > 0 && (
         <div className={styles.buttonRow}>
           <button type="button" className={`btn btn-secondary btn-sm ${styles.actionBtn}`} onClick={onCancel}>Cancel</button>

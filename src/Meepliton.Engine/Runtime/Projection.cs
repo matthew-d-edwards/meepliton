@@ -81,6 +81,19 @@ internal static class Projection
         w.WriteEndArray();
         if (listing.Cut is not null) w.WriteString("legalActionsCut", listing.Cut); // only when the list is not complete (24.1)
 
+        // Refused choices and why (13.7): worked out as the viewer sees the table, less whatever is in fact legal.
+        static string Choice(RunnableAction a) => a.Type + JsonSerializer.Serialize(a.Params.Values.Select(Values.Wire));
+        var listed = legal.Select(Choice).ToHashSet();
+        // One that names a piece the viewer cannot see is dropped: it would only show what the choice is made from.
+        var refused = LegalActions.For(game, state, viewer, limits, asSeen: hiddenIds)
+            .Where(a => a.Params.Values.All(v => ReferenceEquals(hiddenIds.Mask(v), v)) && !listed.Contains(Choice(a))).ToList();
+        if (refused.Count > 0)
+        {
+            w.WriteStartArray("refusedActions");
+            foreach (var a in refused) WriteAction(w, a);
+            w.WriteEndArray();
+        }
+
         PromptView.Write(w, model, state, viewer, legal, appearance, hiddenIds, budget, WriteInputs);
 
         w.WritePropertyName("mySubmission");
@@ -127,6 +140,7 @@ internal static class Projection
             if (a.Inputs is not null) WriteInputs(writer, a.Inputs);
             if (InputMap.Of(model, a) is { } map) WriteInputMap(writer, map);
             if (a.Side) writer.WriteBoolean("also", true); // a side move (31): it is not this player's turn
+            if (a.Reason is not null) writer.WriteString("reason", a.Reason);
             writer.WriteEndObject();
         }
 

@@ -543,6 +543,8 @@ export interface CustomView {
   boards: BoardView[]
   style: StyleView
   legalActions: LegalAction[]
+  /** Section 13.7: present only when this viewer has refused choices. */
+  refusedActions?: RefusedAction[]
   /** Section 24: present only when this viewer's list of moves was cut short. */
   legalActionsCut?: 'count' | 'steps'
   log: string[]
@@ -769,6 +771,9 @@ export interface LegalAction {
   /** Section 31.3: a side move, open to a seat that does not hold the turn. Absent on every other action. */
   also?: boolean
 }
+
+/** Section 13.7: a choice the viewer is refused now, and why. */
+export type RefusedAction = Pick<LegalAction, 'type' | 'label' | 'params' | 'paramLabels'> & { reason: string }
 
 /** Section 21.3: resolved to this action's parameter names. Nothing here changes legality. */
 export interface LegalInputMap {

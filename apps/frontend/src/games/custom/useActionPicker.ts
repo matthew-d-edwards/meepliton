@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ActionInput, CustomAction, Json, LegalAction } from '../../engine/types'
+import type { ActionInput, CustomAction, Json, LegalAction, RefusedAction } from '../../engine/types'
 import { keyOf, valueOfKey } from './targets'
 import type { TargetIndex } from './targets'
 import { amountsProblem, initialAmounts } from './amounts'
@@ -21,6 +21,8 @@ export interface ActionBarModel {
   targetActionLabels: string[]
   /** Choices to make after a target pick; empty when nothing is selected. */
   groups: ChoiceGroup[]
+  /** Choices that are refused now, shown after the legal ones with the reason. */
+  refused: { action: RefusedAction; text: string }[]
 }
 
 function deepEqual(a: Json | undefined, b: Json | undefined): boolean {
@@ -28,7 +30,7 @@ function deepEqual(a: Json | undefined, b: Json | undefined): boolean {
 }
 
 /** Legal actions consistent with every selection made so far. */
-export function narrowActions(legal: LegalAction[], selected: Selection[]): LegalAction[] {
+export function narrowActions<T extends RefusedAction | LegalAction>(legal: T[], selected: Selection[]): T[] {
   return legal.filter(a => selected.every(s => s.param in a.params && deepEqual(a.params[s.param], s.value)))
 }
 
@@ -106,11 +108,34 @@ function joinLabels(action: LegalAction, skip: ReadonlySet<string>): string {
 
 /** Everything the action bar renders, derived from the candidates. */
 const MANY_SPACES = 8
+
+/**
+ * The refused choices to offer at this step: those with at most their last pick (the destination) still open, or that reach a
+ * destination no legal candidate reaches. Many spaces of a board are not listed, as for legal ones.
+ */
+function refusedChoices(refused: RefusedAction[], candidates: LegalAction[], selected: Selection[], isSpace: (v: Json) => boolean): ActionBarModel['refused'] {
+  const taken = new Set(selected.map(s => s.param))
+  const open = (a: LegalAction | RefusedAction) => Object.keys(a.params).filter(k => !taken.has(k))
+  const found = new Map<string, ActionBarModel['refused'][number] & { space: boolean }>()
+  for (const a of narrowActions(refused, selected)) {
+    const k = open(a).at(-1)
+    if (candidates.some(c => c.type === a.type && (k === undefined || deepEqual(c.params[k], a.params[k])))) continue
+    const text = k === undefined ? a.label : a.paramLabels[k] ?? String(a.params[k])
+    found.set(`${a.type}|${text}|${a.reason}`, { action: a, text, space: k !== undefined && isSpace(a.params[k]) })
+  }
+  const list = [...found.values()]
+  const spaces = list.filter(r => r.space).length + candidates.filter(c => open(c).some(k => isSpace(c.params[k]))).length
+  return spaces > MANY_SPACES ? list.filter(r => !r.space) : list
+}
+
 export function buildActionBar(
   candidates: LegalAction[],
   selected: Selection[],
   ix: TargetIndex,
+  refusedAll: RefusedAction[] = [],
 ): ActionBarModel {
+  const isSpace = (v: Json): boolean => typeof v === 'string' && v.includes('@') && keyOf(v, ix) !== null
+  const refused = refusedChoices(refusedAll, candidates, selected, isSpace)
   if (selected.length > 0) {
     const skip = new Set(selected.map(s => s.param))
     const byType = new Map<string, ChoiceGroup>()
@@ -120,8 +145,8 @@ export function buildActionBar(
       g.choices.push({ action: a, text: joinLabels(a, skip) || a.label })
     }
     // Many spaces of a board are tapped there: a button for each would cover the board itself.
-    const space = (a: LegalAction): boolean => Object.entries(a.params).some(([k, v]) => !skip.has(k) && typeof v === 'string' && v.includes('@') && keyOf(v, ix) !== null)
-    return { buttons: [], targetActionLabels: [], groups: [...byType.values()].map(g => (g.choices.length > MANY_SPACES && g.choices.every(c => space(c.action)) ? { ...g, choices: [] } : g)) }
+    const space = (a: LegalAction): boolean => Object.entries(a.params).some(([k, v]) => !skip.has(k) && isSpace(v))
+    return { buttons: [], targetActionLabels: [], groups: [...byType.values()].map(g => (g.choices.length > MANY_SPACES && g.choices.every(c => space(c.action)) ? { ...g, choices: [] } : g)), refused }
   }
   const buttons: ActionBarModel['buttons'] = []
   const targetLabels: string[] = []
@@ -133,7 +158,7 @@ export function buildActionBar(
     const extra = joinLabels(a, new Set())
     buttons.push({ action: a, text: extra ? `${a.label}: ${extra}` : a.label })
   }
-  return { buttons, targetActionLabels: targetLabels, groups: [] }
+  return { buttons, targetActionLabels: targetLabels, groups: [], refused }
 }
 
 // ── Richer inputs (section 15.1) ─────────────────────────────────────────────
@@ -240,11 +265,13 @@ function legalKey(legal: LegalAction[]): string {
 }
 
 const NO_BADGES: ReadonlyMap<string, number> = new Map()
+const NO_REFUSED: RefusedAction[] = []
 
 export function useActionPicker(
   legal: LegalAction[],
   ix: TargetIndex,
   dispatch: (action: unknown) => void,
+  refused: RefusedAction[] = NO_REFUSED,
 ) {
   const key = useMemo(() => legalKey(legal), [legal])
   const [state, setState] = useState<{ key: string; items: Selection[]; form: FormState | null }>({ key, items: [], form: null })
@@ -336,7 +363,7 @@ export function useActionPicker(
   const normalSelectable = useMemo(() => selectableTargets(candidates, ix, selected), [candidates, ix, selected])
   const normalNames = useMemo(() => targetActionNames(candidates, ix, selected), [candidates, ix, selected])
   const normalSelectedIds = useMemo(() => new Set(selected.map(s => s.key)), [selected])
-  const bar = useMemo(() => buildActionBar(candidates, selected, ix), [candidates, selected, ix])
+  const bar = useMemo(() => buildActionBar(candidates, selected, ix, refused), [candidates, selected, ix, refused])
 
   // While a form is open the table offers only the active input's candidates.
   const table = useMemo(() => {

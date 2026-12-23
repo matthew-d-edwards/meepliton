@@ -177,6 +177,7 @@
 .group { display: flex; flex-direction: column; gap: var(--space-2); }
 .buttonRow { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .actionBtn { flex: 1 1 calc(50% - var(--space-2)); min-height: 44px; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.actionBtn[aria-disabled='true'] { border-style: dashed; cursor: not-allowed; }
 .waiting { margin: 0; padding: var(--space-3); font-family: var(--g-f-body); color: var(--g-text); background: var(--g-raised); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
 .gameOver {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3);

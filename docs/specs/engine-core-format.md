@@ -360,6 +360,7 @@ interface CustomView {
   globals: { id: string; label: string; value: Json }[]                 // only vars with show: true
   zones: ZoneView[]
   legalActions: LegalAction[]           // for the viewing player only
+  refusedActions?: (LegalAction & { reason: string })[]  // viewer only, absent when empty (13.7)
   log: string[]
   result: { winners: string[] } | null
 }
@@ -991,6 +992,14 @@ interface Result { winners: string[]; scores: Record<string, number> | null }
 
 In `simultaneous` mode `legalActions` stays populated for an active player after they
 submit, so they can change their choice.
+
+**Refused choices.** `refusedActions?: { type, label, params, paramLabels, reason }[]` follows `legalActions` (and
+`legalActionsCut`): the choices the viewer is not allowed now, with the message of the first `require` or `check` rule that
+refuses each. Only actions whose parameters are all `pick` are listed; at most 500; absent when there are none, for a player
+who may not act, and while a question is open. It is not used by `canAct`, bots or `Apply`, and never marks `legalActionsCut`.
+It is a second listing **run as a look** (33.2): conditions see only what the viewer sees, so no reason depends on anything
+hidden; anything in `legalActions` is then left out, and so is any choice that names a piece the viewer cannot see. A choice
+whose rules read something hidden may therefore be missing, or name a later rule than `Apply` would.
 
 ### 13.8 Example games proving the evaluation model
 

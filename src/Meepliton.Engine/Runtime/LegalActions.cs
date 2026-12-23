@@ -20,9 +20,10 @@ internal sealed record RunnableRoute(
 /// <param name="Example">One completion found while checking that the action can be done, as wire values.</param>
 /// <param name="Input">How the action may be taken other than by its button (format reference, 21.3); null for most actions and for the platform's own.</param>
 /// <param name="Side">True for a side move: the player is not active, and the phase lets them do this anyway (31).</param>
+/// <param name="Reason">Set only on a refused choice (13.7): why it may not be taken.</param>
 internal sealed record RunnableAction(
     string Type, string Label, Dictionary<string, object?> Params, Dictionary<string, string> ParamLabels,
-    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null, bool Side = false);
+    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null, bool Side = false, string? Reason = null);
 
 /// <summary>Filled in by a listing: whether it was cut short, and why (format reference, 24.1).</summary>
 internal sealed class ListingNote
@@ -73,8 +74,10 @@ internal sealed class LegalActions
     private readonly List<(string Message, bool IsLimit)>? _problems;
     private readonly ListingNote? _note;
     private readonly List<RunnableAction> _result = [];
+    /// <summary>Set in a refused listing, which collects these instead of <see cref="_result"/>.</summary>
+    private readonly List<RunnableAction>? _refused;
 
-    private LegalActions(GameModel model, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems, ListingNote? note = null, Budget? budget = null)
+    private LegalActions(GameModel model, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems, ListingNote? note = null, Budget? budget = null, HiddenIds? asSeen = null)
     {
         _note = note;
         _model = model;
@@ -83,7 +86,10 @@ internal sealed class LegalActions
         _limits = limits;
         _problems = problems;
         _budget = budget ?? new Budget(limits);
-        _evaluator = RuleEvaluators.Create(_model, state, _budget, player, allowRandom: false);
+        _evaluator = asSeen is null
+            ? RuleEvaluators.Create(_model, state, _budget, player, allowRandom: false)
+            : new Interpreter(_model, state, _budget, player, allowRandom: false) { Viewer = asSeen };
+        _refused = asSeen is null ? null : [];
         _appearance = new CardAppearance(_model, state, _budget, player);
         _gate = new ActionGate(_model, state, _evaluator);
     }
@@ -91,12 +97,15 @@ internal sealed class LegalActions
     /// <summary>
     /// The actions <paramref name="playerId"/> may take, capped at the limit. Rule errors and limit hits are reported
     /// through <paramref name="problems"/>; a list that was cut short is marked on <paramref name="note"/>.
+    /// With <paramref name="asSeen"/>, lists instead the choices the player is refused, each with its reason (13.7): candidates,
+    /// names and reasons are all worked out as the player sees the table, so none of them can come from anything hidden.
     /// </summary>
     public static List<RunnableAction> For(
         CompiledGame game, GameState state, string playerId, EngineLimits limits, List<(string Message, bool IsLimit)>? problems = null,
-        ListingNote? note = null)
+        ListingNote? note = null, HiddenIds? asSeen = null)
     {
         if (state.IsOver || !state.PlayerById.ContainsKey(playerId)) return [];
+        if (asSeen is not null && (PromptActions.Newest(state, playerId) is not null || state.Prompts.Any(p => p.Blocks))) return [];
         if (PromptActions.Newest(state, playerId) is { } open)
         {
             var answers = PromptActions.For(game, state, open, limits, problems, note);
@@ -120,16 +129,16 @@ internal sealed class LegalActions
             problems?.Add((e.Message, e is RuleLimitException));
             return [];
         }
-        var lister = new LegalActions(game.Model, state, playerId, limits, problems, note);
+        var lister = new LegalActions(game.Model, state, playerId, limits, problems, note, asSeen: asSeen);
         if (side is not null)
         {
             lister.ListAll(side);
-            return lister._result.Select(a => a with { Side = true }).ToList();
+            return lister._refused ?? lister._result.Select(a => a with { Side = true }).ToList();
         }
         lister.ListAll(game.Model.PhaseById[state.Phase].Actions);
         lister.ListEndTurn();
         lister._result.AddRange(Undo.Offer(game, state, playerId));
-        return lister._result;
+        return lister._refused ?? lister._result;
     }
 
     /// <summary>
@@ -206,12 +215,21 @@ internal sealed class LegalActions
         if (_stop || (Full && _note is null)) return; // nobody asked whether more exist: stop at the cap, as before
         if (index < action.Params.Count && action.Params[index].Kind != ParamKind.Pick)
         {
-            ListWithInputs(action, index, scope, chosen);
+            if (_refused is null) ListWithInputs(action, index, scope, chosen); // only actions made of picks show refusals
             return;
         }
         if (index == action.Params.Count)
         {
-            if (!Guard(() => _gate.Refuse(action, scope) is null)) return;
+            Refusal? no = null;
+            var allowed = Guard(() => (no = _gate.Refuse(action, scope)) is null);
+            if (_refused is not null)
+            {
+                if (no is null) return;
+                _refused.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Reason: no.Message));
+                _stop = _refused.Count >= _limits.MaxLegalActions;
+                return;
+            }
+            if (!allowed) return;
             if (Full) Overflow();
             else _result.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Input: action.Input));
             return;

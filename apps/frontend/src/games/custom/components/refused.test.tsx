@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+// Section 13.7: a refused choice is shown after the legal ones, can be focused, says why, and sends nothing.
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it } from 'vitest'
+import CustomGame from './CustomGame'
+import { FIXTURE_ME, crazyEights } from '../__fixtures__/views'
+import { buildActionBar } from '../useActionPicker'
+import { collectTargets } from '../targets'
+import { describeCard } from './Cards'
+import type { CustomView, LegalAction, RefusedAction } from '../../../engine/types'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const go = (card: string, to: string): LegalAction => ({ type: 'go', label: 'Move', params: { card, to }, paramLabels: { card: 'Worker', to } })
+const no = (card: string, to: string): RefusedAction => ({ ...go(card, to), reason: `No ${to}.` })
+
+const host = document.createElement('div')
+document.body.appendChild(host)
+const root = createRoot(host)
+afterEach(() => { act(() => root.render(null)) })
+
+describe('refused choices', () => {
+  it('are shown with their reason, stay focusable and send nothing', () => {
+    const view: CustomView = {
+      ...crazyEights,
+      legalActions: [{ type: 'pass', label: 'Pass', params: {}, paramLabels: {} }],
+      refusedActions: [{ type: 'draw', label: 'Draw', params: {}, paramLabels: {}, reason: 'You have a card you can play.' }],
+    }
+    const sent: unknown[] = []
+    act(() => root.render(<MemoryRouter><CustomGame state={view} players={[]} myPlayerId={FIXTURE_ME} roomId="r" dispatch={a => sent.push(a)} /></MemoryRouter>))
+    const button = host.querySelector('button[aria-disabled="true"]') as HTMLButtonElement
+    expect(button.textContent).toBe('Draw \u2014 You have a card you can play.')
+    expect(document.getElementById(button.getAttribute('aria-describedby') as string)?.textContent).toBe('You have a card you can play.')
+    button.focus()
+    expect(document.activeElement).toBe(button)
+    act(() => { button.click() })
+    expect(sent).toEqual([])
+    expect(host.textContent).toContain('Draw: You have a card you can play.')
+  })
+
+  it('name a destination once, and not while some piece can still reach it', () => {
+    const { index } = collectTargets(crazyEights, describeCard)
+    const texts = (legal: LegalAction[], refused: RefusedAction[]) => buildActionBar(legal, [], index, refused).refused.map(r => r.text)
+    expect(texts([go('a', 'Forest')], [no('a', 'Market'), no('b', 'Market'), no('b', 'Forest')])).toEqual(['Market'])
+  })
+})

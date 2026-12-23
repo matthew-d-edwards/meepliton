@@ -30,6 +30,6 @@ export function forPreview(def: GameDefinition, moves: { action: { type: string 
 /** The answer without the hidden moves: they are not buttons, not "what you can do", and not part of the story of the move. */
 export function withoutHidden(r: PreviewResponse, hidden: string[]): PreviewResponse {
   if (hidden.length === 0) return r
-  const views = Object.fromEntries(Object.entries(r.views).map(([k, v]) => [k, { ...v, legalActions: v.legalActions.filter(a => !hidden.includes(a.type)) }]))
+  const views = Object.fromEntries(Object.entries(r.views).map(([k, v]) => [k, { ...v, legalActions: v.legalActions.filter(a => !hidden.includes(a.type)), refusedActions: v.refusedActions?.filter(a => !hidden.includes(a.type)) }]))
   return { ...r, views, explain: r.explain?.filter(e => !hidden.includes(e.action)), trace: r.trace?.filter(t => !hidden.includes(t.ruleId ?? '')) }
 }

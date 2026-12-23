@@ -42,7 +42,7 @@ export function needsActions(m: TableModel, kind: FooterKind, covered: Covered =
   if (kind !== 'actions') return false
   const { picker, view, hasEndTurn, prompt } = m
   if (picker.form !== null || picker.selected.length > 0 || picker.bar.groups.length > 0) return true
-  if (picker.bar.buttons.some(b => !covered.has(b.action.type))) return true
+  if ([...picker.bar.buttons, ...picker.bar.refused].some(b => !covered.has(b.action.type))) return true
   if (view.undo?.available === true && !m.sideOnly && !covered.has(UNDO)) return true
   if (hasEndTurn && !prompt && !covered.has(END_TURN)) return true
   if (m.simultaneous && view.mySubmission) return true
@@ -108,13 +108,14 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
             ? <InputForm form={picker.form} ix={targetIx} names={m.targetLabels} onChange={picker.setValue} onActive={picker.setActive} onConfirm={picker.confirm} onCancel={cancelPick} />
             : (
               <ActionBar
-                bar={covered.size === 0 ? picker.bar : { ...picker.bar, buttons: picker.bar.buttons.filter(b => !covered.has(b.action.type)) }}
+                bar={covered.size === 0 ? picker.bar : { ...picker.bar, buttons: picker.bar.buttons.filter(b => !covered.has(b.action.type)), refused: picker.bar.refused.filter(b => !covered.has(b.action.type)) }}
                 targetNoun={targetNoun}
                 selected={picker.selected}
                 selectedLabel={selectedLabel}
                 shortcuts={shortcutsOn}
                 onSend={picker.send}
                 onCancel={cancelPick}
+                onRefused={m.announce}
               />
             )}
           {turnControls}
