@@ -55,7 +55,7 @@ import { hashText, useTry } from './useTry'
 import { WorkshopBar } from './WorkshopBar'
 import type { MoreEntryDef } from './WorkshopBar'
 import { setRuleText, useRuleText } from './advanced'
-import { CheckList, ProblemList, flashLine } from './CheckPanel'
+import { CheckList, ProblemList } from './CheckPanel'
 import { moveToBoard, otherBoards } from './boardEdit/boardMove'
 import { explain, ownProblems, problemsOf } from './problemWords'
 import { useSetupFault } from './setupFault'
@@ -270,7 +270,6 @@ export default function WorkshopPage() {
     if (res.def !== cur) applyDef(res.def, res.message || label, coalesce)
     if (res.select) select(res.select, res.focus)
     else if (res.focus) requestFocus(res.focus)
-    if (res.flash) flashLine(res.flash)
     // "Who wins?" is asked only while nobody does.
     if (res.ask && (res.ask.mode !== 'wins' || winnerUnset(res.def))) openAfterAll(res.ask.mode, res.ask.place)
     if (res.ask && res.def === cur) return false
