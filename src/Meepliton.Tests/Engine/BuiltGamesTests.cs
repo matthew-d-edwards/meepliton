@@ -41,6 +41,35 @@ public class BuiltGamesTests
         Assert.Contains(r.SampleLog, line => System.Text.RegularExpressions.Regex.IsMatch(line.ToString()!, "rolls (7|8|9|1[0-2])\\."));
     }
 
+    /// <summary>Worker placement: a cost and a full spot are refused by name, workers come home each round and the fourth round ends it.</summary>
+    [Fact]
+    public void Workers_are_placed_for_four_rounds_and_come_home_between_them()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "fields.json")));
+        var state = TestKit.Start(game, 2, 1);
+        string Current() => state.RootElement.GetProperty("current").GetString()!;
+        var first = Current();
+        var place = GameEngine.GetLegalActions(game, state.RootElement, first);
+        Assert.Equal(4, place.Count);
+        var card = place[0].Params["card"];
+        string? Refused(string to) => GameEngine.Apply(game, state.RootElement, Current(), JsonSerializer.SerializeToElement(new { type = "WorkerPlay", @params = new { card, to } })).Rejection;
+        Assert.Equal("Needs 2 Wood.", Refused("area3"));
+        var moves = 0;
+        for (; state.RootElement.GetProperty("result").ValueKind != JsonValueKind.Object; moves++)
+        {
+            var pick = GameEngine.GetLegalActions(game, state.RootElement, Current())[^1];
+            state = GameEngine.Apply(game, state.RootElement, Current(), JsonSerializer.SerializeToElement(new { type = pick.Type, @params = pick.Params })).NewState!;
+            if (moves == 0)
+            {
+                card = GameEngine.GetLegalActions(game, state.RootElement, Current())[0].Params["card"];
+                Assert.Equal("Quarry is full.", Refused("area2"));
+            }
+        }
+        // Two or three placements a round: the third spot is the Market, which not everyone can afford.
+        Assert.InRange(moves, 8, 12);
+        Assert.Equal(4, state.RootElement.GetProperty("vars").GetProperty("g").GetProperty("round").GetInt32());
+    }
+
     /// <summary>The market row: any of the face-up cards may be taken, the row is refilled, and all thirty cards end up counted.</summary>
     [Fact]
     public void A_market_row_is_taken_from_until_it_is_empty()

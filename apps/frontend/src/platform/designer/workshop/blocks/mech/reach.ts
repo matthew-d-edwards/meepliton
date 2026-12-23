@@ -5,9 +5,10 @@ import { dieSets, rollOf, rollStep, rollText } from '../../sentence/dice'
 import { singular, tokensIn } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import type { GenCtx } from '../types'
+import { limitOf } from '../../drawer/placeModel'
 import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
-import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, moveOut, pieceName, startSpace, togglesOf, trackOf, valuesOf } from './move'
+import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, moveOut, numbersOf, pieceName, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
 
 export interface Reach {
@@ -45,18 +46,31 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const names = wild && m.names !== '' && cols.includes(m.names) ? m.names : ''
   const named = names && comp ? ctx.id('vars', `${comp.id}Named`) : ''
   const wildTest = (v: string): string => `str(${v}.${m.wildProp}) == ${text(m.wildIs)}`
+  // Several places to choose from: the player picks `to`, and what arriving does is told apart by it.
+  const dests = [to.id, ...m.also]
+  const many = m.also.length > 0
+  const D = many ? 'to' : T
+  const nameOf = (id: string): string => def.zones.find(z => z.id === id)?.label || id
+  const numbers = numbersOf(def)
+  const fx = m.fx.flatMap(f => { const v = numbers.find(x => x.value === f.value); return v && f.n !== 0 ? [{ ...f, v, ref: v.mine ? `me.${f.value}` : f.value }] : [] })
+  const effects = dests.map(d => {
+    const lines = fx.filter(f => f.to === d).map(f => `${f.ref} ${f.n < 0 ? '-' : '+'}= ${Math.abs(f.n)};\n`)
+    return !many || lines.length === 0 ? lines.join('') : `if (to == ${at(def, d)}) {\n  ${lines.join('  ')}}\n`
+  }).join('')
+  const afford = fx.filter(f => f.n < 0 && f.need !== false).map(f => ({ when: `${many ? `to != ${at(def, f.to)} or ` : ''}${f.ref} >= ${f.v.min - f.n}`, message: `Needs ${f.v.min - f.n} ${f.v.label}.` }))
   const shown = [...new Set([...match, ...cols])].slice(0, 2).map(k => `str(card.${k})`).join(' + " " + ')
 
   // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.
-  const called = name || (held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)} to ${to.label || to.id}`)
+  const called = name || (held ? (cols.length > 0 ? 'Play' : `Move a ${singular(plural)}${many ? '' : ` to ${nameOf(to.id)}`}`)
     : !taken ? `Move to ${to.label || to.id}` : fill ? `Draw up to ${m.n}` : tokens ? `Take ${tokens}` : m.which === 'top' ? 'Draw' : 'Take')
   const what = m.which === 'choose' ? 'card' : m.which === 'all' ? F : `take(reverse(${F}), ${fill ? `${m.n} - count(${T})` : m.many === 'upto' ? 'howMany' : '1'})`
+  const where = dests.slice(0, -1).map(d => `to == ${at(def, d)} ? ${text(nameOf(d))} : `).join('') + text(nameOf(dests[dests.length - 1]))
   const noun = cols.length > 0 ? 'Card' : one[0].toUpperCase() + one.slice(1)
   const params = m.which === 'choose' ? [{ name: 'card', label: noun, ...(held ? {} : { kind: 'pick' as const }), from: names ? `filter(${F}, c => not (${wildTest('c')}))` : F }]
     : m.many === 'upto' ? [{ name: 'howMany', label: 'How many', kind: 'number' as const, min: '1', max: `min(${m.n}, count(${F}))` }] : []
   const log = m.many === 'upto' ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})`
     : !held ? text(`: ${called}`)
-      : cols.length > 0 ? `" plays " + ${shown} + "."` : text(` moves a ${singular(plural)} to ${to.label || to.id}.`)
+      : cols.length > 0 ? `" plays " + ${shown} + "."` : many ? `${text(` moves a ${singular(plural)} to `)} + (${where}) + "."` : text(` moves a ${singular(plural)} to ${nameOf(to.id)}.`)
 
   const refill = m.empty !== '' && m.empty !== from.id && def.zones.some(z => z.id === m.empty && z.scope === 'shared') ? m.empty : null
   const need = { when: refill ? `count(${F}) > 0 or count(${refill}) > 1` : `count(${F}) > 0`, message: `${from.label || from.id} is empty.` }
@@ -67,15 +81,18 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
       : (held && m.which === 'choose') || (m.endsTurn && m.empty !== NO_MORE) ? [] : [need]),
     ...(match.length > 0 ? [{ when: matchTest(def, m, 'card', named), message: `It must match the ${match.join(m.any ? ' or ' : ' and ')} of the ${m.at} card there${m.ifCan ? ' if you can' : ''}${wild ? `, or be ${m.wildIs}` : ''}.` }] : []),
     ...(out ? [{ when: `not any(${T}, c => ${matchTest(def, out.m, 'c', out.named)})`, message: 'You have a card you can play.' }] : []),
+    // A chosen place that is full says so here: the place's own limit rule only knows moves with one destination.
+    ...(many ? dests.flatMap(d => { const max = limitOf(def, d)?.max; return max === undefined ? [] : [{ when: `to != ${at(def, d)} or count(${at(def, d)}) < ${max}`, message: `${nameOf(d)} is full.` }] }) : []),
+    ...afford,
   ]
   const input: ActionInputDef | undefined = held
-    ? m.which === 'choose' ? { ...(to.scope === 'shared' ? { drag: { piece: 'card', to: to.id } } : {}), gesture: 'doubleClick' } : undefined
+    ? m.which === 'choose' ? { ...(many ? { drag: { piece: 'card', to: 'to' } } : to.scope === 'shared' ? { drag: { piece: 'card', to: to.id } } : {}), gesture: 'doubleClick' } : undefined
     : fill || !taken ? undefined : { key: tokens ? 't' : 'd' }
   const id = held ? `${comp?.id}Play` : !taken ? 'move' : fill ? 'drawUp' : 'draw'
   return {
     // A number is asked for with its limits, which the type of a pick does not list.
-    id, label: called, params: params as ActionDef['params'], ...(input ? { input } : {}), require, head: '', what, dest: T, log, functions: [],
-    then: names ? `${named} = card.${names};\n` : '',
+    id, label: called, params: (many ? [...params, { name: 'to', label: 'To', from: `[${dests.map(d => at(def, d)).join(', ')}]` }] : params) as ActionDef['params'], ...(input ? { input } : {}), require, head: '', what, dest: D, log, functions: [],
+    then: `${names ? `${named} = card.${names};\n` : ''}${effects}`,
     after: refill ? `\nif (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}` : '',
     vars: names ? [{ id: named, scope: 'shared', initial: '', type: 'text', label: `${names} to match`, show: false }] : [],
     actions: (main, pass) => [main, ...(names ? [{

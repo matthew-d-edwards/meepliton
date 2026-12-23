@@ -13,6 +13,7 @@ export const TOUCH_HOLD_MS = 280
 /** Movement during that wait that means "this is a scroll" (px). */
 const SCROLL_PX = 10
 export const LONG_PRESS_MS = 500
+export const NOT_DROPPED = 'Not dropped. Drop it on a highlighted place, or choose it and then the place.'
 
 export type DragBind = Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onDoubleClick' | 'onDragStart'> & { 'data-drag': 'true' }
 
@@ -110,13 +111,17 @@ export function useDragInput(deps: DragInputDeps) {
         const targets = d.current.dropsFor(source)
         // The nearest place under the pointer that this piece may go to (a card on the pile counts as the pile).
         let under: string | null = null
+        let outer: string | null = null
         for (let n: Element | null = document.elementFromPoint(e.clientX, e.clientY); n && under === null; n = n.parentElement) {
           const k = n.getAttribute('data-drop')
           if (k !== null && targets.has(k)) under = k
+          outer = k ?? outer
         }
         stop()
-        if (under !== null) d.current.onDrop(source, under)
-        else d.current.announce('Not dropped. Drop it on a highlighted place, or choose it and then the place.')
+        // Somewhere it may not go is still passed on: the table says why.
+        const at = under ?? outer
+        if (at !== null) d.current.onDrop(source, at)
+        else d.current.announce(NOT_DROPPED)
         return
       }
       if (t.longPressed) swallowNextClick()

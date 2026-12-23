@@ -5,6 +5,7 @@ import type { Question } from '../types'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 import { findTotal, numberProps, pieces, preferredNumber, readTotal, totalVar, type Total } from '../../total'
 import { playerValues } from './end'
+import { validBlocks } from '../blockRead'
 import { mine, opts, str } from './kit'
 
 /** Winners are those whose score is the highest (or lowest). A tie is shared, ends in a draw (nobody wins), or goes to whoever has the most of another value. */
@@ -133,7 +134,9 @@ export const capOf = (d: GameDefinition, s: Settings): number | undefined => tot
 export const winBeats: BlockKind = {
   kind: 'win.beats', group: 'winner', title: 'Beats a total', derived: true, icon: '\u2265', tip: 'Everyone whose number is higher than the game\u2019s own number wins, if not over a limit; several can win',
   start: d => {
-    const theirs = playerValues(d); const against = sharedNumbers(d)
+    const theirs = playerValues(d)
+    // A counter a block keeps (the round) is not something to beat.
+    const against = sharedNumbers(d).filter(v => !validBlocks(d).some(b => b.kind.startsWith('end.') && b.owns.vars?.includes(v.id)))
     if (theirs.length === 0) return { reason: 'Add a value for each player first' }
     if (against.length === 0) return { reason: 'Add a total for a shared place first' }
     const value = theirs.find(x => /total|score|point/i.test(x.id)) ?? theirs[0]

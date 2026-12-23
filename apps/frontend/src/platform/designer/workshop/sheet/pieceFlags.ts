@@ -15,7 +15,9 @@ export function setPerPlayer(def: GameDefinition, setId: string, on: boolean): G
   if (!cur) return def
   const want = on ? 'player' : 'shared'
   let zones = def.zones ?? []
-  let zone = zones.find(z => z.id === cur.zone && z.scope === want)?.id ?? zones.find(z => z.scope === want && z.id)?.id
+  let zone = zones.find(z => z.id === cur.zone && z.scope === want)?.id 
+    // A hidden hand holds cards: other pieces are not put in it.
+    ?? zones.find(z => z.scope === want && z.id && (z.visibility !== 'owner' || cur.product !== undefined || (cur.items ?? []).length > 0))?.id
   if (!zone) {
     // The place the set leaves is dropped when nothing else uses it, so the game does not keep an empty "Supply" next to the new one.
     const old = zones.find(z => z.id === cur.zone)

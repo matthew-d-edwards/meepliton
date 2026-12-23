@@ -7,7 +7,9 @@ import { writePattern } from '../../sentence/patterns'
 import { findTotal } from '../../total'
 import { keepOf, KEEP, wantsMore } from './keepRule'
 import { nobodyActs } from '../turn'
-import { int, labelOf, mine, opts, pickZone, shared, str, tellingProp, text } from './kit'
+import { int, labelOf, mine, opts, pickZone, shared, str, strs, tellingProp, text, yesno } from './kit'
+import { MOVE } from './move'
+import { dieSets } from '../../sentence/dice'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 /** Values each player has that a number can be read from. */
@@ -156,18 +158,51 @@ export const endAll: BlockKind = {
   },
 }
 
-/** Whoever has no move is skipped, and the game ends when nobody has one (`canAct`, format reference 13.7). */
+/** Where moved pieces go back to at a new round: each kind of piece that moves, the places it can have gone to and where it started. */
+function goingBack(d: GameDefinition): { back: string; home: string }[] {
+  const dice = dieSets(d).map(x => x.id)
+  const kinds = (d.components ?? []).filter(c => !dice.includes(c.id))
+  return kinds.flatMap(c => {
+    const home = d.zones.find(z => z.id === c.zone)
+    const moves = (d.builder?.blocks ?? []).filter(b => b.kind === MOVE && b.set.piece === c.id)
+    const gone = [...new Set(moves.flatMap(b => [String(b.set.to), ...strs(b.set, 'also')]))].filter(id => id !== c.zone && d.zones.some(z => z.id === id && z.scope === 'shared'))
+    if (!home || gone.length === 0) return []
+    const all = `flatten([${gone.join(', ')}])`
+    // With several kinds about, only this one goes back here.
+    const these = kinds.length > 1 ? `filter(${all}, x => x.kind == ${text(c.id)})` : all
+    return [{ back: `foreach (x in ${these}) {\n  move(x, ${home.scope === 'player' ? `x.owner.${home.id}` : home.id});\n}\n`, home: home.label || home.id }]
+  })
+}
+
+/** Whoever has no move is skipped. When nobody has one, the game ends or a new round starts (`canAct`, format reference 13.7). */
 export const endNobody: BlockKind = {
-  kind: 'end.nobody', group: 'end', title: 'Nobody can do anything', icon: '\u2298', tip: 'Anyone with no move is skipped; the game ends when nobody has one', derived: true,
+  kind: 'end.nobody', group: 'end', title: 'Nobody can do anything', icon: '\u2298', tip: 'Anyone with no move is skipped', derived: true,
   askWinner: true,
+  line: (_d, s) => (s.again !== true ? 'Nobody can do anything' : `Nobody can do anything: a new round${s.count === false ? '' : `, ends after round ${int(s, 'rounds', 3)}`}`),
   start: () => ({ set: {} }),
-  controls: (): Question[] => [],
-  generate: ctx => ({
-    rules: [
-      { id: ctx.id('rules', 'nobodyCanAct'), on: 'always', if: 'not any(order, p => canAct(p))', do: ending(ctx, `log(${text('Nobody can do anything.')});\n`, '[]') },
-      { id: ctx.id('rules', 'skipWhoCannot'), on: 'always', if: 'current != null and not canAct(current)', do: `log(current.name + ${text(' cannot move.')});\ncurrent = next(current);` },
-    ],
-  }),
+  controls: (d, s): Question[] => {
+    const again: Question = { id: 'again', label: 'Then', kind: 'choice', look: 'buttons', default: '', options: [{ value: '', label: 'The game ends', set: { again: false } }, { value: 'again', label: 'A new round starts', set: { again: true } }] }
+    if (s.again !== true) return [again]
+    const homes = goingBack(d).map(g => g.home).join(', ')
+    return [again, ...(homes ? [yesno('back', `Pieces go back to ${homes}`, true)] : []), yesno('count', 'Round goes up by 1', true), ...(s.count === false ? [] : [{ id: 'rounds', label: 'Ends after round', kind: 'number' as const, min: 1, max: 40, default: int(s, 'rounds', 3) }])]
+  },
+  generate: (ctx, s) => {
+    const nobody = 'not any(order, p => canAct(p))'
+    const skip = { id: ctx.id('rules', 'skipWhoCannot'), on: 'always' as const, if: 'current != null and not canAct(current)', do: `log(current.name + ${text(' cannot move.')});\ncurrent = next(current);` }
+    const over = (test: string) => ({ id: ctx.id('rules', 'nobodyCanAct'), on: 'always' as const, if: test, do: ending(ctx, `log(${text('Nobody can do anything.')});\n`, '[]') })
+    if (s.again !== true) return { rules: [over(nobody), skip] }
+    const round = s.count === false ? null : ctx.id('vars', 'round')
+    const back = s.back === false ? '' : goingBack(ctx.def).map(g => g.back).join('')
+    return {
+      ...(round ? { vars: [{ id: round, label: 'Round', scope: 'shared' as const, initial: 1, show: true }] } : {}),
+      // The end comes first, or a new round would start after the last one.
+      rules: [
+        ...(round ? [over(`${nobody} and ${round} >= ${int(s, 'rounds', 3)}`)] : []),
+        { id: ctx.id('rules', 'newRound'), on: 'always', if: nobody, do: `${back}${round ? `${round} += 1;\nlog("Round " + str(${round}) + ".");` : 'log("A new round.");'}` },
+        skip,
+      ],
+    }
+  },
 }
 
 /** The boards with spaces to line up on. */

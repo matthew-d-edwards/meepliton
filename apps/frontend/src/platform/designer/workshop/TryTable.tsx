@@ -20,7 +20,8 @@ import { type Ask, OfferPrompt } from './OfferPrompt'
 import { Thing, pieceTypeOfCard } from './model'
 import { whyNot } from './try/whyNot'
 
-const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
+// A board's space takes a dragged piece too, so a move onto a track can be asked by doing it.
+const TRY_HOST: EditHost = { attrs: (kind, id) => (kind === 'space' ? { 'data-dz-space': id } : placeAttrs('')(kind, id)), playing: true }
 /** With Edit on, "+ action" sits with the action buttons: the same list every other "add a move" opens. */
 const TRY_HOST_EDIT: EditHost = { ...TRY_HOST, afterActions: <AddMove label="+ Move" className="dz-quiet try-add-action" /> }
 
@@ -334,6 +335,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   const down = useRef<{ from: string; x: number; y: number } | null>(null)
   const dragged = useRef(false)
   const placeOf = (el: Element | null): string | undefined => el?.closest<HTMLElement>('[data-dz-place]')?.dataset.dzPlace
+  const dropOf = (el: Element | null): string | undefined => el?.closest<HTMLElement>('[data-dz-space]')?.dataset.dzSpace ?? placeOf(el)
   /** An empty place is a thin line: a drop a little off it still counts (the smallest place within a few pixels). */
   function nearPlace(x: number, y: number): string | undefined {
     const hits = Array.from(document.querySelectorAll<HTMLElement>('.try-box [data-dz-place]'), el => ({ el, r: el.getBoundingClientRect() }))
@@ -354,7 +356,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
       down.current = null
       if (!d || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 8) return
       dragged.current = true
-      const to = placeOf(document.elementFromPoint(ev.clientX, ev.clientY)) ?? nearPlace(ev.clientX, ev.clientY)
+      const to = dropOf(document.elementFromPoint(ev.clientX, ev.clientY)) ?? nearPlace(ev.clientX, ev.clientY)
       if (to && to !== d.from) onFree(d.from, to)
     }
     window.addEventListener('pointerup', up)

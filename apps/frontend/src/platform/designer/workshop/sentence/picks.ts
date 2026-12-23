@@ -148,7 +148,8 @@ export function nounsAt(def: GameDefinition, place?: unknown): { one: string; ma
 export function generalNoun(def: GameDefinition): string {
   const sets = def.components ?? []
   if (sets.length > 0 && sets.every(c => /card/i.test(c.id) || Object.keys(c.product ?? {}).some(k => /^(rank|suit)$/i.test(k)))) return 'card'
-  if (sets.length === 1 && /^[a-z]{3,}s$/.test(sets[0].id) && !/(ss|us)$/.test(sets[0].id)) return singular(sets[0].id)
+  // A plural, or a name the designer typed ("Worker").
+  if (sets.length === 1 && /^([a-z]{3,}s|[A-Z][A-Za-z]+)$/.test(sets[0].id) && !/(ss|us)$/.test(sets[0].id)) return singular(sets[0].id).toLowerCase()
   return 'piece'
 }
 

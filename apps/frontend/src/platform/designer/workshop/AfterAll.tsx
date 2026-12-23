@@ -9,6 +9,8 @@ import { FINISHED, applyEnd, askedAfter, noMoreDraws, selfPlayers, winChoices } 
 import { openAfterAll, useAsked, type AfterAllMode } from './ask'
 import { addBlock, blocksOf, changeSettings, winnerUnset, type ModelResult } from './blocks/blockModel'
 import { commitBlock } from './blocks/commitBlock'
+import { Questions } from './blocks/BlockCard'
+import { kindOf } from './blocks/registry'
 import { zoneLabel } from './sentence/env'
 import { Also } from './Also'
 import { preferredNumber, presetOf } from './total'
@@ -94,6 +96,8 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const who = taker?.label ?? 'It'
   const after = chosen && mode !== 'wins' ? applyEnd(def, { place: chosen.place, hands: hands?.id, n: stop, end: true, win: null }) : null
   const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
+  // "Nobody can do anything" may start a new round instead: the end's own settings, asked here too.
+  const stuck = mode === 'wins' ? blocksOf(def).find(b => b.kind === 'end.nobody') : undefined
   return (
     <Dialog key={chosen ? 'wins' : 'play'} title={(why ? `${why} \u2014 ` : '') + (mode === 'wins' ? 'Who wins?' : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`)} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
@@ -109,6 +113,8 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
       )}
       {chosen && (
         <div className="dz-mp">
+          {stuck && <Questions questions={kindOf(stuck.kind)?.controls(def, stuck.set) ?? []} values={stuck.set} disabled={ws.readOnly} onSet={(c, typing) => { commitBlock(ws, 'Change what happens next', d => changeSettings(d, stuck.id, { ...blocksOf(d).find(b => b.id === stuck.id)?.set, ...c }), typing ? `block:${stuck.id}` : undefined) }} />}
+          {stuck && <p>Who wins at the end?</p>}
           {mode !== 'wins' && <p>{hands ? 'The game ends. Who wins?' : chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
           {wins.map(w => (
             <div key={w.kind} className="dz-mp-row">

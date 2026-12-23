@@ -12,6 +12,8 @@ import { dieSets, rollOf } from './sentence/dice'
 import { readLabel, writeLabel } from './sheet/faceModel'
 import type { DeckCards } from './sheet/DeckStart'
 import { buildPreset } from './sheet/presets'
+import { writeSlot } from './art/artModel'
+import { pluralOf } from './sentence/picks'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
 import { ORDER, findTotal, hasAlternatives } from './total'
 
@@ -58,7 +60,11 @@ export function thingMade(d: GameDefinition, kind: string, id: string, a: ThingA
     const def = { ...d, vars, table: d.table && { ...d.table, widgets: d.table.widgets?.map(w => (w.type === 'value' && w.of === id ? { ...w, of: to } : w)) } }
     return { def: !rolls && a.whose === 'player' ? tableAfterWho(def, to, 'player', 'value') : def, id: to, also: rolls ? ['It shows the roll of the die'] : [] }
   }
-  let out = setPerPlayer({ ...d, components: d.components.map(c => (c.id === id ? { ...c, id: to, count: Math.max(1, a.n) } : c)) }, to, a.whose === 'player')
+  // "In front of each player": a place of their own, named after the pieces.
+  const own = a.start === '$mine' && a.whose === 'player' ? { id: uniqueId(pluralOf(to).toLowerCase(), [...d.zones, ...d.vars, ...d.components].map(x => x.id)), label: pluralOf(name || to).replace(/^./, c => c.toUpperCase()), scope: 'player' as const, visibility: 'public' as const, layout: 'row' as const } : null
+  let out = setPerPlayer({ ...d, zones: own ? [...d.zones, own] : d.zones, components: d.components.map(c => (c.id === id ? { ...c, id: to, count: Math.max(1, a.n), ...(own ? { zone: own.id } : {}) } : c)) }, to, a.whose === 'player')
+  // Named pieces are called by their name on the table and in the log.
+  if (name) out = writeSlot(out, 'label', to, JSON.stringify(name))
   const on = startOns(out, to).find(s => s.board === a.start)
   const placed = on && startOn(out, on)
   if (placed && !('error' in placed)) out = placed.def
@@ -67,7 +73,7 @@ export function thingMade(d: GameDefinition, kind: string, id: string, a: ThingA
     out = dropWidgetsOf({ ...out, zones: out.zones.filter(z => z.id !== 'table') }, 'zone', 'table')
   }
   const zone = out.zones.find(z => z.id === out.components.find(c => c.id === to)?.zone)
-  const where = on ? `on ${out.boards?.find(b => b.id === on.board)?.label || on.board}, first space` : `off the table, in ${zone?.label || zone?.id}`
+  const where = on ? `on ${out.boards?.find(b => b.id === on.board)?.label || on.board}, first space` : own ? `in front of them, in ${own.label}` : `off the table, in ${zone?.label || zone?.id}`
   return { def: out, id: to, also: [`${Math.max(1, a.n)} ${name || to}${a.n > 1 && !/s$/i.test(name || to) ? 's' : ''}${a.whose === 'player' ? ' for each player' : ', shared'}, ${where}`] }
 }
 

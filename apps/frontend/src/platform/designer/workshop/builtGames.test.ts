@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Stmt } from '../../../engine/types'
 import { applyEnd, noMoreDraws, winChoices } from './afterAll'
-import { blocksOf, settle, statusOf } from './blocks/blockModel'
+import { blocksOf, changeSettings, settle, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/compose'
 import { dealAtStart } from './drawer/startWith'
 import { chooseWinner } from './blocks/tileFix'
@@ -155,7 +155,32 @@ function market(): GameDefinition {
   return commit(d, ok(chooseWinner(d, 'win.points')).def)
 }
 
+/** Worker placement: two workers each, three spots holding one, goods and a score; a new round when nobody can place, four rounds. */
+function fields(): GameDefinition {
+  let d = blank(2, 3)
+  const spot = (label: string): string => {
+    const a = make(d, 'area', { kind: 'place', a: { whose: 'shared', seen: 'public', label } })
+    d = commit(a.def, setLimit(a.def, a.id, 1))
+    return a.id
+  }
+  const [forest, quarry, market] = ['Forest', 'Quarry', 'Market'].map(spot)
+  const value = (name: string): string => {
+    const v = make(d, 'value', { kind: 'thing', a: { name, whose: 'player', n: 0, sides: 6, start: '' } })
+    d = v.def
+    return v.id
+  }
+  const [wood, stone, score] = ['Wood', 'Stone', 'Score'].map(value)
+  const worker = make(d, 'piece', { kind: 'thing', a: { name: 'Worker', whose: 'player', n: 2, sides: 6, start: '$mine' } })
+  const home = worker.def.components.find(c => c.id === worker.id)!.zone
+  const fx = [{ to: forest, value: wood, n: 2 }, { to: quarry, value: stone, n: 2 }, { to: market, value: wood, n: -2 }, { to: market, value: stone, n: -2 }, { to: market, value: score, n: 3 }]
+  d = move(worker.def, { from: home, to: forest }, { set: { also: [quarry, market], fx } })
+  d = end(d, 'Nobody can do anything')
+  d = commit(d, ok(changeSettings(d, blocksOf(d).find(b => b.kind === 'end.nobody')!.id, { again: true, rounds: 4 })).def)
+  return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winChoices(d).find(c => c.label === 'Most Score')!.kind })).def)
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  fields,
   market,
   shedding,
   war, 'pawns-two-dice': () => pawns(2, 2),

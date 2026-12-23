@@ -9,8 +9,9 @@ import type { ClockItem } from './components/Clocks'
 import { ANSWER, END_TURN, answerAction, endTurnLine, endTurnAction, ordinaryActions, promptActions, undoAction, useAskBeforeMove, useKeyboardShortcuts, waitingText } from './prompts'
 import type { TableState } from './TableContext'
 import { collectTargets } from './targets'
+import { keyOf } from './targets'
 import { dragSources, dropAction, dropTargets, gestureAction, gestureKinds } from './inputs'
-import { useDragInput } from './useDragInput'
+import { NOT_DROPPED, useDragInput } from './useDragInput'
 import { useKeyShortcuts } from './useKeyShortcuts'
 import type { ArtContext } from './StyleContext'
 import { toImageRef, usePreload } from './images'
@@ -313,8 +314,13 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     announce: setNote,
     onDrop: (source, target) => {
       const r = dropAction(inputLegal, source, target, targetIx)
-      if (r.send) picker.send(r.send)
-      else if (r.select.length > 0) picker.setSelection(r.select)
+      if (r.send) return picker.send(r.send)
+      if (r.select.length > 0) return picker.setSelection(r.select)
+      // A place that would not take it: ask for the move anyway, so the game says why ("Forest is full.").
+      const a = inputLegal.find(x => x.input?.drag?.to !== undefined && keyOf(x.params[x.input.drag.piece], targetIx) === source)
+      const to = a?.input?.drag?.to
+      if (a && to && a.params[to] !== target && view.zones.some(z => z.id === target && z.owner === null)) picker.send({ ...a, params: { ...a.params, [to]: target } })
+      else setNote(NOT_DROPPED)
     },
     onGesture: (key, kind) => {
       const r = gestureAction(inputLegal, kind, key, targetIx)

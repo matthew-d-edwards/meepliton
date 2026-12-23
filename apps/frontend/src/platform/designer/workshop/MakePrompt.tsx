@@ -131,6 +131,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
           <label>How many {num('How many', n, setN, 1)}</label>
           <label>Start <select value={start} onChange={e => setStart(e.target.value)}>
             <option value="">off the table</option>
+            {whose === 'player' && <option value="$mine">in front of each player</option>}
             {(def.boards ?? []).map(b => <option key={b.id} value={b.id}>on {b.label || b.id}, first space</option>)}
           </select></label>
         </p>

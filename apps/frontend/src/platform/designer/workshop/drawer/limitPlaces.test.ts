@@ -36,9 +36,13 @@ describe('pieces added beside places that have a limit', () => {
     const held = { ...d, components: [{ id: 'worker', zone: d.zones[0].id, count: 2 }] }
     expect(setPerPlayer(held, 'worker', true).zones.map(z => z.label)).toContain('Forest')
   })
-  it('beside a hand, leaves no empty holding place behind', () => {
+  it('beside a hand, puts pieces in a supply of their own and leaves no empty holding place behind', () => {
     const d = add(add(BLANK, 'deck', { kind: 'deck', a: { decks: 1, number: true, worth: {} } }).def, 'hand').def
     const made = add(d, 'piece', { kind: 'thing', a: { name: 'Worker', whose: 'player', n: 2, sides: 6, start: '' } }).def
-    expect(made.zones.map(z => z.id)).toEqual(d.zones.map(z => z.id))
+    expect(made.zones.map(z => z.id)).toEqual([...d.zones.map(z => z.id), 'supply'])
+    expect(made.components.find(c => c.id === 'Worker')?.zone).toBe('supply')
+    const own = add(d, 'piece', { kind: 'thing', a: { name: 'Worker', whose: 'player', n: 2, sides: 6, start: '$mine' } }).def
+    expect(own.zones.map(z => z.label)).toEqual([...d.zones.map(z => z.label), 'Workers'])
+    expect(own.components.find(c => c.id === 'Worker')?.zone).toBe('workers')
   })
 })

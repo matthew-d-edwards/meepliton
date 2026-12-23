@@ -341,7 +341,7 @@ function newDecl(kind: (typeof DECLARED_KINDS)[number]['id']): Omit<ValueDef, 'i
   switch (kind) {
     case 'choice': return { type: 'choice', values: ['first', 'second'], initial: 'first' }
     case 'toggle': return { type: 'toggle', initial: false }
-    case 'number': return { type: 'number', min: 0, max: 10, initial: 0 }
+    case 'number': return { type: 'number', initial: 0 } // limits are blank until typed
     case 'text': return { type: 'text', initial: '' }
     case 'player': return { type: 'player', initial: null }
     default: return { type: 'piece', initial: null }

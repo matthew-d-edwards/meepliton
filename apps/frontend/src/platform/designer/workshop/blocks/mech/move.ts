@@ -19,8 +19,16 @@ export const NO_MORE = 'stop'
 /** Which of the place's pieces a move takes. */
 export const WHICH = [{ value: 'top', label: 'the top one' }, { value: 'choose', label: 'one they choose' }, { value: 'all', label: 'all' }]
 
+/** When the piece arrives at `to`, its player's (or the game's) `value` changes by `n`; `need` false: even below its smallest. */
+export interface Fx { to: string; value: string; n: number; need?: boolean }
+/** The numbers a move can change, with the smallest each may be. */
+export const numbersOf = (d: GameDefinition): { value: string; label: string; min: number; mine: boolean }[] =>
+  (d.vars ?? []).filter(v => !v.compute && v.show !== false && (v.type === undefined || v.type === 'number')).map(v => ({ value: v.id, label: v.label || v.id, min: v.min === undefined ? 0 : Number(v.min), mine: v.scope === 'player' }))
+
 export interface MoveSet {
   /** The kind of piece moved. */ piece: string; from: string; to: string
+  /** Other places the player may choose instead of `to`, and what arriving at each does. */
+  also: string[]; fx: Fx[]
   which: 'top' | 'choose' | 'all'; many: 'one' | 'upto' | 'fill'; n: number
   /** Which piece may be chosen from a player's place: it matches the `first` or `last` one where it goes, in any (or every) column. */
   match: string[]; at: 'first' | 'last'; any: boolean; ifCan: boolean
@@ -66,8 +74,11 @@ export function readMove(d: GameDefinition, s: Settings): MoveSet {
   const which = oneOf(s.which, ['top', 'choose', 'all'])
   const many = which === 'top' ? oneOf(s.many, ['one', 'upto', 'fill']) : 'one'
   const matched = held && which === 'choose'
+  const to = str(s, 'to')
+  const also = strs(s, 'also').filter(x => x !== from && x !== to && d.zones.some(z => z.id === x))
   return {
-    piece: str(s, 'piece'), from, to: str(s, 'to'), which, many: many === 'upto' && int(s, 'n', 1) < 2 ? 'one' : many, n: Math.max(1, int(s, 'n', 1)),
+    also, fx: (Array.isArray(s.fx) ? (s.fx as unknown as Fx[]) : []).filter(f => f.to === to || also.includes(f.to)),
+    piece: str(s, 'piece'), from, to, which, many: many === 'upto' && int(s, 'n', 1) < 2 ? 'one' : many, n: Math.max(1, int(s, 'n', 1)),
     match: matched ? strs(s, 'match') : [], at: s.at === 'first' ? 'first' : 'last', any: s.any !== 'all', ifCan: matched && bool(s, 'ifCan', false),
     wildProp: matched ? str(s, 'wildProp') : '', wildIs: str(s, 'wildIs'), names: str(s, 'names'),
     onlyStuck: bool(s, 'onlyStuck', false), empty: held ? '' : str(s, 'empty'), endsTurn: bool(s, 'endsTurn', many !== 'fill'),
@@ -240,6 +251,12 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
     ...places.filter(p => p.value !== m.from), ...(card ? opts((d.boards ?? []).filter(b => trackOf(d, b.id))) : []),
   ]
   const to = choice('to', card ? 'To' : 'to', card ? [...targets, ...opts(stepBoards(d))] : targets, m.to)
+  // A move between places may offer several, and do something where it arrives.
+  const others = places.filter(p => p.value !== m.from && p.value !== m.to)
+  const more: Question[] = !d.zones.some(z => z.id === m.to) ? [] : [
+    ...(others.length > 0 && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
+    ...(numbersOf(d).length > 0 ? [{ id: 'fx', label: 'When it arrives', kind: 'effects' as const, places: places.filter(p => p.value === m.to || m.also.includes(p.value)), values: numbersOf(d), default: m.fx }] : []),
+  ]
   if (track) return [...(card ? [to] : []), ...trackQuestions(d, m), ...last]
   if (card && stepBoards(d).some(b => b.id === m.to)) {
     const owned = comp?.scope === 'player'
@@ -262,6 +279,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   if (card && held && d.components.length > 1) q.push(choice('piece', 'Piece', opts(d.components), m.piece))
   if (when !== 'ask') q.push(choice('from', card ? 'From' : `Move a ${comp ? pieceName(comp.id) : 'piece'} from`, places, m.from), to)
   else if (held) q.push(to)
+  q.push(...more)
   if (!card && held && !m.to) q.push({ id: 'spot', label: 'Name of the new row', kind: 'text', default: 'Played' })
   if (!held) {
     q.push({ ...choice('which', card ? 'Which' : 'Which card', WHICH, m.which), ...(card ? {} : { look: 'buttons' as const }) })

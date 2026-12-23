@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from './types'
+import type { Fx } from './mech/move'
 import '../problems.css'
 import type { BlockKind, BlockStatus, Settings } from './types'
 import { Choice } from '../Also'
@@ -49,6 +50,34 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
   )
 }
 
+/** "On Forest: Wood +2": the changes where it arrives, one line each, and for a cost the ticked "only with enough". */
+function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: 'effects' }>; fx: Fx[]; disabled: boolean; onChange: (fx: Fx[], typing?: boolean) => void }) {
+  return (
+    <fieldset className="dz-bk-field dz-bk-multi" disabled={disabled}>
+      <legend>{q.label}</legend>
+      {q.places.map(p => (
+        <div key={p.value} role="group" aria-label={`On ${p.label}`} className="dz-bk-fxs">
+          <span>On {p.label}</span>
+          {fx.map((f, i) => {
+            if (f.to !== p.value) return null
+            const v = q.values.find(x => x.value === f.value)
+            const set = (change: Partial<Fx>, typing?: boolean): void => onChange(fx.map((x, j) => (j === i ? { ...x, ...change } : x)), typing)
+            return (
+              <span key={i} className="dz-bk-fx">
+                <select aria-label="Value" value={f.value} onChange={e => set({ value: e.target.value })}>{q.values.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
+                <NumberField q={{ kind: 'number', id: 'n', label: 'change', min: -999, max: 999, default: null }} value={f.n} disabled={disabled} onCommit={(n, typing) => set({ n }, typing)} />
+                <button type="button" className="dz-quiet" aria-label="Remove" onClick={() => onChange(fx.filter((_, j) => j !== i))}>{'\u00D7'}</button>
+                {f.n < 0 && v && <label className="dz-bk-check"><input type="checkbox" checked={f.need !== false} onChange={e => set({ need: e.target.checked })} /><span>only with at least {v.min - f.n} {v.label}</span></label>}
+              </span>
+            )
+          })}
+          <button type="button" className="dz-quiet" aria-label={`Add a change on ${p.label}`} onClick={() => onChange([...fx, { to: p.value, value: q.values[0].value, n: 1 }])}>+ add</button>
+        </div>
+      ))}
+    </fieldset>
+  )
+}
+
 const STATUS_WORD: Record<Exclude<BlockStatus, 'ok'>, string> = { edited: 'Edited by hand', broken: 'Broken', unknown: 'Unknown block' }
 /** Said under the title, so the reason is on the screen and not only in a tooltip. */
 const STATUS_WHY: Record<Exclude<BlockStatus, 'ok'>, string> = {
@@ -75,6 +104,7 @@ export function Questions({ questions, values, disabled, onSet }: { questions: Q
   return (
     <div className="dz-bk-set">
       {questions.map(q => {
+        if (q.kind === 'effects') return <Effects key={q.id} q={q} fx={(values[q.id] as unknown as Fx[] | undefined) ?? q.default} disabled={disabled} onChange={(fx, typing) => onSet({ [q.id]: fx as unknown as Json }, typing)} />
         if (q.kind === 'number') return <NumberField key={q.id} q={q} value={(values[q.id] ?? q.default) === null ? null : Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet({ [q.id]: n }, typing)} />
         if (q.kind === 'yesno') {
           return (

@@ -26,7 +26,7 @@ export interface WinChoice { kind: string; label: string; cap?: number; set?: Se
 export function winChoices(def: GameDefinition): WinChoice[] {
   const out: WinChoice[] = []
   // A game that ends with pieces still out is usually won by who has fewest (or most) left.
-  const left = blocksOf(def).some(b => b.kind === 'end.nobody' || b.kind === 'end.pile') ? kindOf('win.fewest')?.start(def) : undefined
+  const left = blocksOf(def).some(b => (b.kind === 'end.nobody' && b.set.again !== true) || b.kind === 'end.pile') ? kindOf('win.fewest')?.start(def) : undefined
   if (left && 'set' in left) {
     const what = countedWords(def, String(left.set.value))
     // Cards with a number on them may be won on their total instead.
@@ -39,7 +39,7 @@ export function winChoices(def: GameDefinition): WinChoice[] {
     const place = against ? readTotal(def, against)?.place : undefined
     out.push({ kind: 'win.beats', label: `Everyone who beats ${place ? zoneLabel(def, place) : 'the game'}\u2019s total`, cap: capOf(def, beats.set) })
   }
-  const most = scores(def)[0]
+  const most = scores(def).find(v => /score|point/i.test(v.id)) ?? scores(def)[0]
   if (most) out.push({ kind: 'win.most', label: `Most ${most.label || most.id}` })
   // Cards taken into a pile of their own are what is counted; else the highest total of a number on them.
   const won = wonPile(def)

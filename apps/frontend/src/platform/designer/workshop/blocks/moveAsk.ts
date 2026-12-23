@@ -15,7 +15,7 @@ import { spaced } from '../sentence/words'
 import { addBlock, mainAction } from './blockModel'
 import { commitBlock } from './commitBlock'
 import { propsOf } from './mech/kit'
-import { MOVE, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
+import { MOVE, isPlayer, numbersOf, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
 import type { Settings } from './types'
 
 /** What the person said when the move is made. `set` is what they answered of the move's own settings (and the name of a new row). */
@@ -138,6 +138,10 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
         out = addRefill(out, from)
         also.push(`When a card leaves ${zoneName(out, from)}: filled back to ${refill.n} from ${zoneName(out, refill.pile)}`)
       }
+      for (const f of m.fx) {
+        const v = numbersOf(out).find(x => x.value === f.value)
+        if (v && f.n !== 0) also.push(`On ${zoneName(out, f.to)}: ${v.label} ${f.n > 0 ? '+' : ''}${f.n}${f.n < 0 && f.need !== false ? `, only with at least ${v.min - f.n}` : ''}`)
+      }
       if (m.match.length > 0) also.push(`Only if it matches the ${m.match.join(' or ')} of the ${m.at} card in ${zoneName(out, m.to)}${m.ifCan ? ', when they can' : ''}`)
     }
     if (cur !== d && cur.zones.length > d.zones.length) {
@@ -161,9 +165,13 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
 /** The words Try it asks with after a move on the table, or null when nothing can be made for it or a move like it is there already. */
 export function askFor(def: GameDefinition, o: Offer): string | null {
   const t = trackOffer(def, o)
-  const has = (def.builder?.blocks ?? []).some(x => (t ? x.set.piece === t.piece && x.set.to === t.board : x.set.from === o.from && (!o.to || x.set.to === o.to)))
+  const has = (def.builder?.blocks ?? []).some(x => (t ? x.set.piece === t.piece && x.set.to === t.board : x.set.from === o.from && (!o.to || x.set.to === o.to || (Array.isArray(x.set.also) && x.set.also.includes(o.to)))))
   if (has) return null
-  if (!t && o.to && !isPlayer(withHand(def, o), o.from)) return `Top ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
+  if (!t && o.to && !isPlayer(withHand(def, o), o.from)) {
+    const z = def.zones.find(x => x.id === o.from)
+    // Pieces lying face up side by side are chosen, not taken from the top.
+    return `${z?.visibility === 'public' && z.layout !== 'pile' ? 'A' : 'Top'} ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`
+  }
   return offerText(def, o)
 }
 
