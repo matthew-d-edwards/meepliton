@@ -1,5 +1,4 @@
 // Turn comfort in the Workshop: the game's settings, one stage's way of ending a turn, and one action's "are you sure?".
-import { ReactNode, useEffect, useId, useState } from 'react'
 import type { ActionDef, ConfirmMode, GameDefinition, PhaseDef } from '../../../engine/types'
 import { useDesigner } from '../context'
 import { CheckField, SegField, SelectField, TextField } from '../fields'
@@ -13,24 +12,6 @@ import { plainWords, textExpr } from './sentence/plainText'
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
 
 const run = (update: Update, cmd: Cmd): void => update(d => cmd(d)?.def ?? d)
-
-/** The "Turn comfort" fold of the game's settings. It opens itself when a menu or the palette points at one of its fields. */
-export function ComfortFold({ children, defaultOpen }: { children: ReactNode; defaultOpen: boolean }) {
-  const { focusRequest } = useDesigner()
-  const [open, setOpen] = useState(defaultOpen)
-  const id = useId()
-  useEffect(() => { if (focusRequest && /^meta\.(undo|confirm|endTurn)/.test(focusRequest.path)) setOpen(true) }, [focusRequest])
-  return (
-    <section className="dz-fold">
-      <h3 className="dz-fold-title">
-        <button type="button" className="dz-fold-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>
-          <span aria-hidden="true">{open ? '\u25BE' : '\u25B8'}</span> Take-backs and end turn
-        </button>
-      </h3>
-      {open && <div id={id} className="dz-fold-body">{children}</div>}
-    </section>
-  )
-}
 
 export function ComfortSettings({ def, update }: { def: GameDefinition; update: Update }) {
   const { readOnly } = useDesigner()

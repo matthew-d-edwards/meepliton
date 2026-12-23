@@ -362,9 +362,6 @@ export function mappingExpr(sheetName: string, sheet: SheetDef, id: Identity, ce
   return `${head}str(at([${cells.map(c => c ?? -1).join(', ')}], indexOf([${keys}], ${id.keyExpr})))`
 }
 
-/** Sets that hold pieces which can use art: for the pickers. */
-export function pieceSets(def: GameDefinition): ComponentSet[] { return def.components }
-
 // ── Boards on a picture ──────────────────────────────────────────────────────
 
 export const pictureAspect = (a: AssetRef | undefined): number | null => (a?.width && a?.height ? a.width / a.height : null)

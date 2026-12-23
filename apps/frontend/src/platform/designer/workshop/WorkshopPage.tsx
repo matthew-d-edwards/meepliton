@@ -1034,7 +1034,6 @@ export default function WorkshopPage() {
     { id: 'json', label: 'View or edit the JSON', run: () => setJsonOpen(true) },
     { id: 'play', label: 'Play now', run: requestPlay },
     ...SECTION_IDS.map(sid => ({ id: `go-${sid}`, label: `Go to ${SECTION_META[sid].label}`, hint: `Ctrl+Shift+${SECTION_META[sid].shortcut}`, run: () => pickSection(sid) })),
-    { id: 'classic', label: 'Switch to the classic editor', run: () => navigate(`/designer/${id}?view=classic`) },
   ]
 
   const sectionProps: SectionProps = {
@@ -1062,7 +1061,6 @@ export default function WorkshopPage() {
     { id: 'ruletext', label: ruleText ? 'Hide rule text' : 'Show rule text', run: () => setRuleText(!ruleText) },
     { id: 'json', label: 'View or edit the JSON\u2026', run: () => setJsonOpen(true) },
     { id: 'theme', label: theme === 'dark' ? 'Switch to the light theme' : 'Switch to the dark theme', run: toggleTheme },
-    { id: 'classic', label: 'Classic view', run: () => navigate(`/designer/${id}?view=classic`) },
     { id: 'shortcuts', label: 'Keyboard shortcuts', run: () => setShortcutsOpen(true) },
     { id: 'account', label: 'Account settings', run: () => { if (dirty && !readOnly) setLeaveTarget('/account'); else navigate('/account') } },
   ]

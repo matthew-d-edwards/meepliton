@@ -29,17 +29,3 @@ export function ProblemsList({ items, onJump }: { items: Diagnostic[]; onJump: (
     </ul>
   )
 }
-
-interface PanelProps { items: Diagnostic[]; onJump: (path: string) => void; onClose: () => void }
-
-export function ProblemsPanel({ items, onJump, onClose }: PanelProps) {
-  return (
-    <aside className="dz-problems-panel" aria-label="Problems">
-      <div className="dz-problems-head">
-        <h2 className="dz-section-title">Problems ({items.length})</h2>
-        <button type="button" className="dz-icon-btn" aria-label="Close problems" onClick={onClose}>{'\u2715'}</button>
-      </div>
-      <ProblemsList items={items} onJump={onJump} />
-    </aside>
-  )
-}

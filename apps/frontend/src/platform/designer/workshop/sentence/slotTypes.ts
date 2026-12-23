@@ -583,10 +583,8 @@ const CORE: Record<string, SlotType[]> = {
 }
 /** The ways of listing the game's own things that go first in a list slot. */
 const FIRST_OFFERED = new Set(['piecesOn', 'k:boardPieces'])
-const BUILDER_BY_ID = new Map(BUILDERS.map(b => [b.id, b]))
 /** The words a way of working something out shows in a slot once chosen. */
 export const OP_LABEL: Record<string, string> = Object.fromEntries(BUILDERS.map(b => [b.id, b.words]))
-export const builderWords = (id: string): string | undefined => BUILDER_BY_ID.get(id)?.words
 
 /**
  * Every thing of one type, as menu entries under the heading of what it is. A calculation the game made is not offered here yet:
@@ -785,9 +783,6 @@ export function testOptions(subject: SlotType): TestOption[] {
     default: return is
   }
 }
-
-/** Test words for an operator that sits in a test the subject cannot offer (kept so nothing is rewritten). */
-export const COMPARE_WORDS: Record<string, string> = { '==': 'is', '!=': 'is not', '<': 'is less than', '<=': 'is at most', '>': 'is more than', '>=': 'is at least' }
 
 /** A first value to compare a subject with. */
 export function firstValueFor(env: Env, subject: Expr): Expr {

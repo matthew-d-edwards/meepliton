@@ -5,28 +5,15 @@ import { PHASE_EVENT_WORDS } from '../../../engine/phaseRules'
 import type { ActionDef, Expr, FunctionDef, GameDefinition, PhaseDef, PhaseRuleDef, ProcedureDef, RuleDef } from '../../../engine/types'
 import { CheckField, SegField, SelectField, TextField, uniqueId } from '../fields'
 import { useDesigner, fieldId } from '../context'
-import { Field, InfoButton, ListItem, Section, moveItem } from '../ui'
+import { Field, InfoButton, ListItem, moveItem } from '../ui'
 import { ExprSlot, ScriptSlot } from '../slots/RuleSlot'
-import { EVENTS, RuleFields } from '../slots/RuleFields'
+import { RuleFields } from '../slots/RuleFields'
 import { withClock } from '../workshop/sections/StepPanel'
 import { WhenControl } from '../slots/WhenControl'
-import { BaseElements, replacesTag } from './BaseElements'
 import { MAX_PARAMS, ParamEditor, paramsOf, withParams } from './ParamEditor'
-
-interface Props { def: GameDefinition; update: (fn: (d: GameDefinition) => GameDefinition) => void }
 
 function replaceAt<T>(list: T[], i: number, next: T): T[] {
   return list.map((x, j) => (j === i ? next : x))
-}
-
-/** Swap within one group of rules (the group is a list of positions in the full list). */
-function moveWithin<T>(list: T[], group: number[], pos: number, delta: -1 | 1): T[] {
-  const a = group[pos]
-  const b = group[pos + delta]
-  if (b === undefined) return list
-  const next = list.slice()
-  ;[next[a], next[b]] = [next[b], next[a]]
-  return next
 }
 
 type ActiveChoice = 'current' | 'all' | 'rule'
@@ -34,168 +21,6 @@ function activeChoice(a: Expr | undefined): ActiveChoice {
   if (a === undefined || a === 'current') return 'current'
   if (a === 'all') return 'all'
   return 'rule'
-}
-
-export function RulesTab({ def, update }: Props) {
-  const { readOnly, base } = useDesigner()
-  const functions = def.functions ?? []
-  const setFunctions = (fn: (l: FunctionDef[]) => FunctionDef[]): void => update(d => ({ ...d, functions: fn(d.functions ?? []) }))
-  const rules = def.rules ?? []
-  const procedures = def.procedures ?? []
-  const setRules = (fn: (l: RuleDef[]) => RuleDef[]): void => update(d => ({ ...d, rules: fn(d.rules ?? []) }))
-  const setProcedures = (fn: (l: ProcedureDef[]) => ProcedureDef[]): void => update(d => ({ ...d, procedures: fn(d.procedures ?? []) }))
-  const triggered = rules.map((_, i) => i).filter(i => rules[i].on !== 'always')
-  const standing = rules.map((_, i) => i).filter(i => rules[i].on === 'always')
-  const setPhases = (fn: (l: PhaseDef[]) => PhaseDef[]): void => update(d => ({ ...d, phases: fn(d.phases) }))
-  const setActions = (fn: (l: ActionDef[]) => ActionDef[]): void => update(d => ({ ...d, actions: fn(d.actions) }))
-
-
-  return (
-    <div className="dz-form">
-      <section className="dz-explainer" aria-labelledby="dz-explainer-h">
-        <h2 className="dz-section-title" id="dz-explainer-h">How a turn is worked out</h2>
-        <p className="dz-hint">
-          Each time a player does something, the game first checks that it is allowed, then carries it out. Next it looks for anything
-          that should follow: the rules under <strong>When something happens</strong> run for each thing that just happened, and then the
-          rules under <strong>Always true</strong> are checked. If a step asked to change stage, that happens last, and the checks start
-          again. When nothing is left to do, the result is saved. If any step goes wrong, the whole move is cancelled and nothing changes.
-        </p>
-      </section>
-
-      <Section title="Setup" hint="Runs once when the game starts: shuffle, deal, set starting values." paths={['setup']}>
-        <ScriptSlot path="setup" label="Setup steps" optional value={def.setup} onChange={v => update(d => ({ ...d, setup: v }))} />
-      </Section>
-
-      <Section title="Stages" hint="The stages of a game, such as bidding, then playing. The first stage starts after setup. A stage says who can act, how they act, and which actions are allowed." paths={['phases']}>
-        <ul className="dz-list">
-          {def.phases.map((ph, i) => {
-            const p = `phases[${i}]`
-            return (
-              <ListItem key={i} path={p} noun="stage" index={i} count={def.phases.length} title={ph.id} summary={`${ph.label ?? ''}${ph.timeLimit !== undefined ? ' \u00b7 timed' : ''}`}
-                when={ph.when} tags={replacesTag(def, base, 'phases', ph.id)}
-                onMove={d => setPhases(l => moveItem(l, i, d))} onRemove={() => setPhases(l => l.filter((_, j) => j !== i))}>
-                <StageFields def={def} index={i} update={update} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPhases(l => [...l, { id: uniqueId('stage', l.map(x => x.id)), label: '', actions: [] }])}>Add a stage</button>
-        )}
-        <BaseElements section="phases" noun="stage" def={def} update={update} />
-      </Section>
-
-      <Section title="Actions" hint="Things a player can do. Each one can ask the player to choose something." paths={['actions']}>
-        <ul className="dz-list">
-          {def.actions.map((a, i) => {
-            const p = `actions[${i}]`
-            return (
-              <ListItem key={i} path={p} noun="action" index={i} count={def.actions.length} title={a.id} summary={a.label}
-                when={a.when} tags={replacesTag(def, base, 'actions', a.id)}
-                onMove={d => setActions(l => moveItem(l, i, d))} onRemove={() => setActions(l => l.filter((_, j) => j !== i))}>
-                <ActionFields def={def} index={i} update={update} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setActions(l => [...l, { id: uniqueId('action', l.map(x => x.id)), label: 'New action', params: [], require: [], effect: [] }])}>Add an action</button>
-        )}
-        <BaseElements section="actions" noun="action" def={def} update={update} />
-      </Section>
-
-      <Section title="When something happens" hint="Rules that react to an event: when a piece moves, a value changes, a player does an action or the turn passes. The rule can also check a condition first." paths={['rules']}>
-        <ul className="dz-list">
-          {triggered.map((ri, pos) => {
-            const r = rules[ri]
-            const p = `rules[${ri}]`
-            const upd = (n: RuleDef): void => setRules(l => replaceAt(l, ri, n))
-            const ev = EVENTS.find(e => e.value === r.on)
-            const watched = r.on === 'changed' ? ` ${r.of || '(choose a value)'}` : r.on === 'acted' && r.action ? ` ${r.action}` : r.on === 'timer' ? ` ${r.timer || '(name the clock)'}` : ''
-            return (
-              <ListItem key={ri} path={p} noun="rule" index={pos} count={triggered.length} title={r.id} summary={`when ${ev?.label ?? r.on}${watched}`}
-                when={r.when} tags={replacesTag(def, base, 'rules', r.id)}
-                onMove={d => setRules(l => moveWithin(l, triggered, pos, d))} onRemove={() => setRules(l => l.filter((_, j) => j !== ri))}>
-                <RuleFields path={p} rule={r} onChange={upd} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {triggered.length === 0 && <p className="dz-hint">No rules yet.</p>}
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRules(l => [...l, { id: uniqueId('rule', l.map(x => x.id)), on: 'moved', do: [] }])}>Add a rule</button>
-        )}
-      </Section>
-
-      <Section title="Always true" hint="Rules that apply whenever a condition holds once everything else has finished, such as a win, a loss or a clean-up." paths={['rules']}>
-        <p className="dz-warning-note">
-          <span aria-hidden="true">{'\u25B2'} </span>
-          Careful: the steps of one of these rules must make its own condition false (for example by removing the piece or ending the game).
-          Otherwise the rule fires again and again until the game stops it and cancels the move.
-        </p>
-        <ul className="dz-list">
-          {standing.map((ri, pos) => {
-            const r = rules[ri]
-            const p = `rules[${ri}]`
-            return (
-              <ListItem key={ri} path={p} noun="rule" index={pos} count={standing.length} title={r.id} summary="always true" when={r.when} tags={replacesTag(def, base, 'rules', r.id)}
-                onMove={d => setRules(l => moveWithin(l, standing, pos, d))} onRemove={() => setRules(l => l.filter((_, j) => j !== ri))}>
-                <StandingRuleFields def={def} index={ri} update={update} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {standing.length === 0 && <p className="dz-hint">No rules yet.</p>}
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRules(l => [...l, { id: uniqueId('always', l.map(x => x.id)), on: 'always', if: '', do: [] }])}>Add an always-true rule</button>
-        )}
-        <BaseElements section="rules" noun="rule" def={def} update={update} />
-      </Section>
-
-      <Section title="Reusable steps" hint="A named list of steps you can run from any other rule or action, like dealing a hand. Run one by writing its name with its inputs, for example dealHand(5). A reusable step cannot run itself." paths={['procedures']}>
-        <ul className="dz-list">
-          {procedures.map((pr, i) => {
-            const p = `procedures[${i}]`
-            return (
-              <ListItem key={i} path={p} noun="reusable step" index={i} count={procedures.length} title={pr.id} summary={`(${pr.params.join(', ')})`}
-                when={pr.when} tags={replacesTag(def, base, 'procedures', pr.id)}
-                onMove={d => setProcedures(l => moveItem(l, i, d))} onRemove={() => setProcedures(l => l.filter((_, j) => j !== i))}>
-                <ProcedureFields def={def} index={i} update={update} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setProcedures(l => [...l, { id: uniqueId('steps', l.map(x => x.id)), params: [], body: [] }])}>Add a reusable step</button>
-        )}
-        <BaseElements section="procedures" noun="reusable step" def={def} update={update} />
-      </Section>
-
-      <Section title="Helpers" hint="Reusable calculations. Give a calculation a name, then use it in any rule. A helper works something out; it does not change anything." paths={['functions']}>
-        <ul className="dz-list">
-          {functions.map((f, i) => {
-            const p = `functions[${i}]`
-            return (
-              <ListItem key={i} path={p} noun="helper" index={i} count={functions.length} title={f.id} summary={`(${f.params.join(', ')})`}
-                onMove={d => setFunctions(l => moveItem(l, i, d))} onRemove={() => setFunctions(l => l.filter((_, j) => j !== i))}>
-                <FunctionFields def={def} index={i} update={update} />
-              </ListItem>
-            )
-          })}
-        </ul>
-        {!readOnly && (
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFunctions(l => [...l, { id: uniqueId('helper', l.map(x => x.id)), params: ['x'], body: '' }])}>Add a helper</button>
-        )}
-        <BaseElements section="functions" noun="helper" def={def} update={update} />
-      </Section>
-
-      <Section title="Scoring" hint="Optional. Give each player a score when the game ends, used for rankings." paths={['result']}>
-        <ExprSlot path="result.score" label="Score for each player" optional value={def.result?.score} params={['player']}
-          hint="For example: player.points"
-          onChange={v => update(d => { const n = { ...d }; if (v === undefined) delete n.result; else n.result = { ...(d.result ?? {}), score: v }; return n })} />
-      </Section>
-    </div>
-  )
 }
 
 
@@ -361,21 +186,6 @@ export function ActionFields({ def, index: i, update, picks = true }: ItemProps 
 
         <ScriptSlot path={`${p}.effect`} label="What happens" value={a.effect} params={names} onChange={v => upd({ ...a, effect: v ?? [] })} />
         <WhenControl path={`${p}.when`} noun="action" when={a.when} onChange={v => { const n = { ...a }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
-    </>
-  )
-}
-
-/** The editing form of one "whenever this is true" rule. */
-export function StandingRuleFields({ def, index: ri, update }: ItemProps) {
-  const r = (def.rules ?? [])[ri]
-  const p = `rules[${ri}]`
-  const upd = (n: RuleDef): void => update(d => ({ ...d, rules: (d.rules ?? []).map((x, j) => (j === ri ? n : x)) }))
-  return (
-    <>
-        <TextField path={`${p}.id`} slug label="Name" value={r.id} onChange={v => upd({ ...r, id: v })} />
-        <ExprSlot path={`${p}.if`} label="Whenever this is true" value={r.if} onChange={v => upd({ ...r, if: v ?? '' })} />
-        <ScriptSlot path={`${p}.do`} label="Then do" value={r.do} onChange={v => upd({ ...r, do: v ?? [] })} />
-        <WhenControl path={`${p}.when`} noun="rule" when={r.when} onChange={v => { const n = { ...r }; if (v === undefined) delete n.when; else n.when = v; upd(n) }} />
     </>
   )
 }

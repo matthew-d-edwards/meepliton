@@ -1,4 +1,4 @@
-import { KeyboardEvent, createContext, useContext } from 'react'
+import { createContext, useContext } from 'react'
 import type { CustomView, Diagnostic, GameDefinition } from '../../../engine/types'
 import type { Cmd } from './commands'
 import type { MenuEntry } from './menus'
@@ -66,21 +66,4 @@ export function useWorkshop(): WorkshopCtx {
   const c = useContext(WorkshopContext)
   if (!c) throw new Error('useWorkshop must be used inside the Workshop')
   return c
-}
-
-/**
- * Keyboard shortcuts of a thing's row or chip: Alt and the arrow keys move it earlier or later. There is no pop-up menu: the
- * context menu key and right-click do what the browser does.
- */
-export function menuTriggerProps(ctx: WorkshopCtx, thing: Thing): {
-  onContextMenu: undefined
-  onKeyDown: (e: KeyboardEvent<HTMLElement>) => void
-} {
-  return {
-    onContextMenu: undefined,
-    onKeyDown: e => {
-      if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowLeft')) { e.preventDefault(); e.stopPropagation(); ctx.reorder(thing, -1) }
-      else if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowRight')) { e.preventDefault(); e.stopPropagation(); ctx.reorder(thing, 1) }
-    },
-  }
 }

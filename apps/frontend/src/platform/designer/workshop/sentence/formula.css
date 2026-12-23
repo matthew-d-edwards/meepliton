@@ -4,7 +4,7 @@
 .dz-fparen { font-family: var(--font-mono); font-size: 1.25rem; color: var(--accent); }
 .dz-fword { color: var(--text-primary); }
 .dz-fword strong { color: var(--text-bright); }
-.dz-fcond, .dz-flist { padding: var(--space-1) var(--space-2); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
+.dz-flist { padding: var(--space-1) var(--space-2); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
 .dz-cond-in { display: inline-flex; flex-direction: column; max-width: 100%; }
 .dz-pattern { gap: var(--space-1); }
 .dz-fcell { display: inline-flex; align-items: center; }
@@ -29,8 +29,6 @@ select.dz-sl { field-sizing: content; }
 .dz-tm-text { min-width: 0; overflow-wrap: anywhere; }
 .dz-tm-caret { color: var(--text-primary); flex: none; }
 .dz-tm-small { min-width: 44px; justify-content: center; padding: 0 var(--space-1); border-color: var(--edge-strong); }
-.dz-stepper { display: inline-flex; align-items: center; gap: var(--space-1); }
-.dz-stepper .dz-sl-num { width: 5ch; min-width: 5ch; text-align: center; }
 .dz-step-btn { font-size: 1.125rem; line-height: 1; }
 .dz-chips { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
 .dz-chipbtn { min-height: 44px; padding: 0 var(--space-3); background: var(--surface-base); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); font: inherit; font-size: .9375rem; cursor: pointer; }
@@ -40,8 +38,6 @@ select.dz-sl { field-sizing: content; }
 .dz-chipbtn.dz-on::before { content: '\2713'; margin-right: var(--space-1); font-weight: 700; }
 .dz-chipbtn:disabled { cursor: default; }
 .dz-bycount-k { min-width: 9ch; color: var(--text-primary); }
-@media (max-width: 699px) {
-}
 @media (forced-colors: active) {
   .dz-chipbtn.dz-on { outline: 3px solid Highlight; }
 }

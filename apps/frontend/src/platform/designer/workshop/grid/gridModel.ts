@@ -3,9 +3,7 @@
 // call is one undoable edit (restore the previous definition object). Only `table.widgets` changes, except where an
 // operation is defined to change a thing (takeOff, setCount, deleteWithThing, addWidget bringing a thing back).
 import type { BoardDef, DisplayMode, GameDefinition, TableDef, WidgetDef, WidgetRect, WidgetSeat } from '../../../../engine/types'
-import {
-  bottomOf, byReading, clampRect, columnsOf, inGrid, isNormalLayer, isRect, MAX_ROW, MAX_WIDGETS, overlaps,
-} from '../../../../games/custom/widgets/grid'
+import { bottomOf, byReading, clampRect, inGrid, isNormalLayer, isRect, MAX_ROW, MAX_WIDGETS, overlaps } from '../../../../games/custom/widgets/grid'
 import type { LayoutName } from '../../../../games/custom/widgets/grid'
 import { deriveTable } from '../../../../games/custom/widgets/derive'
 import { defaultSize, inventoryFromDefinition, WIDGET_TYPES } from '../../../../games/custom/widgets/inventory'
@@ -747,9 +745,6 @@ export function layoutOf(def: GameDefinition, layout: LayoutName): Placed[] {
   const work = open(def)
   return resolveTidy(work.widgets, layout, work.preferred)
 }
-
-/** Number of grid columns of a layout (24 wide, 8 phone). */
-export const gridColumns = columnsOf
 
 // ── Honest preview and back to automatic ─────────────────────────────────────
 

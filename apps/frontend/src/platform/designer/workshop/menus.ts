@@ -337,8 +337,3 @@ function promptName(q: { id: string; text: unknown }): string {
   const w = typeof q.text === 'string' ? /^"((?:[^"\\]|\\.)*)"$/.exec(q.text)?.[1] : undefined
   return w ? `${w.length > 50 ? `${w.slice(0, 47)}...` : w}` : q.id
 }
-
-/** Left out of the menus on purpose; listed in the final report. */
-export function menuTitle(def: GameDefinition, t: Thing): string {
-  return t.kind === 'game' ? nameOf(def, t) : nameOf(def, t)
-}

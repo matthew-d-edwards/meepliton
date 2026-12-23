@@ -657,11 +657,6 @@ function choicesForRaw(env: Env, expect: Expect): Choice[] {
   }
 }
 
-export const COMPARATORS: { op: string; label: string }[] = [
-  { op: '==', label: 'is' }, { op: '!=', label: 'is not' }, { op: '<', label: 'is less than' },
-  { op: '<=', label: 'is at most' }, { op: '>', label: 'is more than' }, { op: '>=', label: 'is at least' },
-]
-
 export const litOrNumber = (v: string): Expr => (v.trim() !== '' && /^-?\d+$/.test(v.trim()) ? Number(v.trim()) : lit(v))
 export { bin, isNot }
 

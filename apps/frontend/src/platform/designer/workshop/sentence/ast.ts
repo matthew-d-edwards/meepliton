@@ -1,8 +1,6 @@
 // Small helpers over the rule AST (docs/specs/engine-core-format.md section 1). The server parses and prints; this file only builds and compares nodes.
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { designerApi } from '../../api'
-
-export type Node = Exclude<Expr, string | number | boolean | null>
 export type Arg = Expr | Lambda
 
 export const ref = (name: string): Expr => ({ op: 'ref', name })
@@ -63,11 +61,6 @@ export const isLit = (n: unknown): n is { op: 'lit'; value: string } => rec(n)?.
 export const isBin = (n: unknown, op?: string): n is { op: 'binary'; operator: string; left: Expr; right: Expr } => rec(n)?.op === 'binary' && (op === undefined || rec(n)?.operator === op)
 export const isNot = (n: unknown): n is { op: 'unary'; operator: string; operand: Expr } => rec(n)?.op === 'unary' && rec(n)?.operator === '!'
 export const isLambda = (n: unknown): n is Lambda => rec(n)?.op === 'lambda'
-
-/** Same node without ids and notes, for comparing. */
-export function strip<T>(n: T): T {
-  return JSON.parse(JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v))) as T
-}
 /** A node as text for comparing: the same whatever order its keys came in (the server writes them in its own order). */
 export const keyOf = (n: unknown): string => JSON.stringify(n, (k, v) => (k === 'id' || k === 'note' ? undefined : v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v))
 

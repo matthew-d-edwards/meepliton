@@ -70,8 +70,6 @@ export function addPrompt(def: GameDefinition, kind: PromptKind): CmdResult {
   return { def: { ...def, prompts: [...list, p] }, select: { kind: 'prompt', id: p.id }, focus: `prompts[${list.length}].text`, message: `Added a question, ${p.id}. Write what it asks and what each answer does.` }
 }
 
-export const PROMPT_KIND_ENTRIES = KIND_OPTIONS
-
 /** An id for a choice from its words: letters and digits, never taken twice. */
 export function choiceIdFrom(label: string, taken: string[]): string {
   const words = label.replace(/[^A-Za-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
@@ -79,8 +77,6 @@ export function choiceIdFrom(label: string, taken: string[]): string {
   const base = /^[a-z]/.test(camel) ? camel : camel ? `c${camel}` : 'choice'
   return uniqueId(base, taken)
 }
-
-export const scriptIsEmpty = (s: Script | undefined): boolean => s === undefined || s === '' || (Array.isArray(s) && s.length === 0)
 export type { Expr }
 
 // ── "Ask a question" from a menu ─────────────────────────────────────────────

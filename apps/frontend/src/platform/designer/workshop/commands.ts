@@ -10,7 +10,7 @@ import { dieSets } from './sentence/dice'
 import { dropWidgetsOf } from './grid/gridModel'
 import { withSeatColour } from './sheet/faceModel'
 import { findTotal, totalVar } from './total'
-import { GAME, SECTIONS, Thing, indexOfThing, nameOf, sectionOf, thingForPath } from './model'
+import { GAME, Thing, indexOfThing, nameOf, sectionOf } from './model'
 
 export interface CmdResult {
   def: GameDefinition
@@ -71,13 +71,6 @@ export function withCardLook(def: GameDefinition): GameDefinition {
   return { ...def, view: { ...(def.view ?? {}), card: { ...(def.view?.card ?? {}), label: 'card.suit == null or card.rank == null ? null : card.rank + (card.suit == "hearts" ? "\u2665" : card.suit == "diamonds" ? "\u2666" : card.suit == "clubs" ? "\u2663" : "\u2660")', color: 'card.suit == null ? null : (card.suit == "hearts" or card.suit == "diamonds" ? "red" : "dark")' } } }
 }
 
-export interface PiecePreset { id: string; label: string; description: string }
-export const PIECE_PRESETS: PiecePreset[] = [
-  { id: 'cards', label: 'Deck of 52 playing cards', description: 'Four suits, thirteen ranks.' },
-  { id: 'tokens', label: 'Tokens', description: 'A handful of identical tokens.' },
-  { id: 'blank', label: 'A kind of piece', description: 'One blank piece type to fill in.' },
-]
-
 export function addPiece(def: GameDefinition, preset: string, startPlace?: string): CmdResult {
   const baseId = preset === 'cards' ? 'cards' : preset === 'tokens' ? 'tokens' : preset === 'dice' ? 'die' : 'piece'
   const id = uniqueId(baseId, ids(def.components))
@@ -113,17 +106,6 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
   const where = startPlace ? ` They start in ${target?.label || startPlace}.` : ''
   return { def: withSeatColour(withCardLook({ ...d, components: [...d.components, set] }), id), select: { kind: 'piece', id }, focus: `components[${d.components.length}].id`, message: `Added ${preset === 'cards' ? 'a deck of 52 cards' : `piece ${id}`}.${where}` }
 }
-
-export interface PlacePreset { id: string; label: string; description: string }
-export const PLACE_PRESETS: PlacePreset[] = [
-  { id: 'pile', label: 'Pile', description: 'A stack of pieces, such as a deck.' },
-  { id: 'hand', label: 'Hand', description: 'One for each player; only its owner sees it.' },
-  { id: 'row', label: 'Row', description: 'A line of pieces everyone can see.' },
-  { id: 'tableau', label: 'Player area', description: 'One for each player, seen by everyone.' },
-  { id: 'grid', label: 'Grid board', description: 'Squares you can move pieces over.' },
-  { id: 'track', label: 'Track', description: 'A path of spaces from start to finish.' },
-  { id: 'map', label: 'Map', description: 'Spaces and connections you draw yourself.' },
-]
 
 export function addPlace(def: GameDefinition, preset: string): CmdResult {
   if (preset === 'grid' || preset === 'track' || preset === 'map') {
@@ -606,40 +588,4 @@ export function deleteThing(def: GameDefinition, t: Thing): CmdResult | null {
   const after = list[Math.min(i, list.length - 1)]
   return { def: next, select: after ? { kind: t.kind, id: after.id } : GAME, message: `Deleted ${nameOf(def, t)}.` }
 }
-
-/** Reorder an item of a list by a path-style position, used by drag reorder in lists that are not Thing lists. */
-export function pathOfFocus(def: GameDefinition, focus: string | undefined): Thing | null {
-  return focus ? thingForPath(def, focus) : null
-}
 export type { BoardDef }
-
-// ── Add-ons (section 16.3): parts of the base game kept, replaced or taken out ─────────────────────────────────────
-
-type BaseRow = { id: string; label?: string }
-const rowsIn = (d: GameDefinition, root: string): BaseRow[] => (((d as unknown as Record<string, unknown>)[root] as BaseRow[] | undefined) ?? [])
-
-/** Copy a base part into the add-on under the same id, so the add-on's version replaces it whole. */
-export function replaceBasePart(def: GameDefinition, base: GameDefinition, root: string, id: string, noun: string): CmdResult | null {
-  const original = rowsIn(base, root).find(r => r.id === id)
-  if (!original || rowsIn(def, root).some(r => r.id === id)) return null
-  const copy = JSON.parse(JSON.stringify(original)) as BaseRow
-  const kind = SECTIONS.find(s => s.root === root)?.kind
-  return { def: { ...def, [root]: [...rowsIn(def, root), copy] }, select: kind ? { kind, id } : undefined, message: `Copied ${noun} ${id} into this add-on. Change it here; the base game is not touched.` }
-}
-
-/** Take a base part out of the game when this add-on is used. */
-export function removeBasePart(def: GameDefinition, root: string, id: string, noun: string): CmdResult {
-  return { def: { ...def, remove: [...(def.remove ?? []), `${root}/${id}`] }, message: `${noun} ${id} is taken out when this add-on is used.` }
-}
-
-export function bringBackBasePart(def: GameDefinition, root: string, id: string, noun: string): CmdResult {
-  const next = (def.remove ?? []).filter(x => x !== `${root}/${id}`)
-  const n = { ...def }
-  if (next.length === 0) delete n.remove; else n.remove = next
-  return { def: n, message: `${noun} ${id} is kept again.` }
-}
-
-/** Drop this add-on's copy so the base game's version is used again. */
-export function useBasePart(def: GameDefinition, root: string, id: string, noun: string): CmdResult {
-  return { def: { ...def, [root]: rowsIn(def, root).filter(r => r.id !== id) }, message: `The add-on uses the base game\u2019s ${noun} ${id} again.` }
-}

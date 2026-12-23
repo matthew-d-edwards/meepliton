@@ -48,10 +48,6 @@ const STYLE_TOKEN: Record<StyleName, string> = {
   game_blocks: '--accent',
 }
 
-export function categoryColour(style: StyleName): string {
-  return toCss(parseColour(token(STYLE_TOKEN[style])))
-}
-
 export function buildTheme(): Blockly.Theme {
   const blockStyles: Record<string, { colourPrimary: string; colourSecondary: string; colourTertiary: string }> = {}
   const categoryStyles: Record<string, { colour: string }> = {}

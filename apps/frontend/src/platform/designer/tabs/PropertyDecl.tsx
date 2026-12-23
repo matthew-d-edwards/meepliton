@@ -54,14 +54,6 @@ export function changeUiType(d: Decl, to: UiType): Decl {
   return out
 }
 
-const typeWord: Record<UiType, string> = { number: 'a number', text: 'text', toggle: 'yes or no', choice: 'one of some choices', player: 'a player', piece: 'a piece', place: 'a place', list: 'a list', any: 'anything' }
-export const declSummary = (d: Decl): string => {
-  const t = uiTypeOf(d)
-  if (t === 'choice') return `one of ${(d.values ?? []).length} choices`
-  if (t === 'number' && (d.min !== undefined || d.max !== undefined)) return `a number${d.min !== undefined ? ` from ${d.min}` : ''}${d.max !== undefined ? ` to ${d.max}` : ''}`
-  return typeWord[t]
-}
-
 function ChoiceRows({ path, d, onChange, readOnly }: { path: string; d: Decl; onChange: (n: Decl) => void; readOnly: boolean }) {
   const values = d.values ?? []
   const labels = d.labels ?? {}
@@ -188,12 +180,4 @@ export function PropertyFields({ path, value: d, onChange, startLabel = 'Starts 
       <DiagnosticList items={diags} />
     </>
   )
-}
-
-const DECL_KEYS = ['type', 'min', 'max', 'step', 'clamp', 'values', 'labels', 'maxLength', 'kind', 'of', 'initial']
-/** A game value without its declaration fields (the rest of it stays as it is). */
-export function stripDecl<T extends object>(v: T): T {
-  const out: Record<string, unknown> = { ...(v as Record<string, unknown>) }
-  for (const k of DECL_KEYS) delete out[k]
-  return out as T
 }

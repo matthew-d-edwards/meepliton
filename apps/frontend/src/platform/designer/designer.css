@@ -11,9 +11,8 @@
   gap: var(--space-4);
   color: var(--text-primary);
 }
-.dz-page.dz-editor.dz-problems-open { max-width: 1440px; }
 .dz-loading { padding: var(--space-6); color: var(--text-primary); font-family: var(--font-mono); }
-.dz-page-title, .dz-editor-title {
+.dz-page-title {
   font-family: var(--font-display);
   font-size: 1.2rem;
   color: var(--text-bright);
@@ -24,8 +23,6 @@
 .dz-hint { font-size: .82rem; line-height: 1.5; color: var(--text-primary); }
 .dz-section-title { font-family: var(--font-display); font-size: .9rem; color: var(--text-bright); margin-bottom: var(--space-2); }
 .dz-subhead { font-family: var(--font-mono); font-size: .76rem; color: var(--text-bright); margin: var(--space-4) 0 var(--space-2); }
-.dz-wide-only { display: inline-flex; }
-.dz-narrow-only { display: none; }
 .dz-ok { color: var(--status-success); font-family: var(--font-mono); font-size: .8rem; }
 
 /* ── list page ── */
@@ -96,9 +93,6 @@
 .dz-diag { font-family: var(--font-mono); font-size: .74rem; line-height: 1.4; }
 .dz-diag-error { color: var(--status-error); }
 .dz-diag-warning { color: var(--status-warning); }
-.dz-summary { display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-raised); }
-.dz-summary-label { font-family: var(--font-mono); font-size: .75rem; color: var(--text-primary); }
-.dz-summary-value { font-family: var(--font-display); font-size: 1.1rem; color: var(--text-bright); }
 
 /* segmented radio control */
 .dz-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--edge-strong); border-radius: var(--radius-md); overflow: hidden; align-self: flex-start; }
@@ -114,48 +108,13 @@
 .dz-seg-opt:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ── editor frame ── */
-.dz-editor-header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.dz-back { color: var(--neon-cyan); font-family: var(--font-mono); font-size: .8rem; min-height: 44px; display: inline-flex; align-items: center; }
-.dz-editor-title { flex: 1; min-width: 160px; }
-.dz-header-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
-.dz-dirty { font-family: var(--font-mono); font-size: .76rem; color: var(--text-primary); display: inline-flex; align-items: center; gap: var(--space-2); }
-.dz-dirty-on { color: var(--accent); }
-.dz-dirty-dot { width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--accent); }
-.dz-more { position: relative; }
-.dz-menu {
-  position: absolute; right: 0; top: 100%; z-index: 30; margin-top: var(--space-1); min-width: 200px;
-  background: var(--surface-overlay); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: var(--space-2);
-}
 .dz-banner { color: var(--text-primary); display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.dz-problems-bar { display: flex; }
-.dz-problems-toggle {
-  min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--status-error); border-radius: var(--radius-md);
-  background: var(--surface-float); color: var(--text-bright); font-family: var(--font-mono); font-size: .78rem; cursor: pointer;
-}
-.dz-editor-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-.dz-editor-col { min-width: 0; }
-@media (min-width: 1100px) {
-  .dz-editor.dz-problems-open .dz-editor-main { grid-template-columns: minmax(0, 1fr) 320px; }
-}
-.dz-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--edge-strong); gap: var(--space-1); }
-.dz-tab {
-  flex: 0 0 auto; min-height: 44px; padding: 0 var(--space-4); background: none; border: 0; border-bottom: 2px solid transparent;
-  color: var(--text-primary); font-family: var(--font-mono); font-size: .82rem; cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-2);
-  transition: color var(--dur-base) ease;
-}
-.dz-tab:hover { color: var(--text-bright); }
-.dz-tab.on { color: var(--accent); border-bottom-color: var(--accent); }
-.dz-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.dz-tabpanel { padding: var(--space-4) 0; }
-.dz-tabpanel:focus { outline: none; }
 .dz-badge {
   min-width: 20px; height: 20px; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--status-error);
   color: var(--surface-base); font-family: var(--font-mono); font-size: .68rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;
 }
 
 /* problems panel */
-.dz-problems-panel { background: var(--surface-raised); border: 1px solid var(--edge-strong); border-radius: var(--radius-md); padding: var(--space-3); max-height: 70vh; overflow: auto; }
-.dz-problems-head { display: flex; align-items: center; justify-content: space-between; }
 .dz-problems { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
 .dz-problem {
   width: 100%; text-align: left; min-height: 44px; padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md);
@@ -165,9 +124,6 @@
 .dz-problem-error { border-left: 3px solid var(--status-error); }
 .dz-problem-warning { border-left: 3px solid var(--status-warning); }
 .dz-problem-where { color: var(--text-bright); }
-@media (max-width: 1099px) {
-  .dz-problems-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 150; max-height: 60vh; border-radius: var(--radius-xl) var(--radius-xl) 0 0; background: var(--surface-overlay); }
-}
 
 /* ── lists ── */
 .dz-section { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -252,8 +208,6 @@
 
 /* ── responsive ── */
 @media (max-width: 699px) {
-  .dz-wide-only { display: none; }
-  .dz-narrow-only { display: block; }
   .dz-item-head { padding-right: 0; }
   .dz-item-tools { width: 100%; padding: 0 var(--space-2) var(--space-2); }
 }
@@ -293,7 +247,6 @@
 .dz-share-section { display: flex; flex-direction: column; gap: var(--space-3); }
 .dz-radio-block { align-items: flex-start; padding: var(--space-2) 0; }
 .dz-radio-block b { display: block; color: var(--text-bright); }
-.dz-radio-note { display: block; color: var(--text-primary); font-size: .82rem; line-height: 1.4; }
 .dz-members { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); padding: 0; margin: 0; }
 .dz-member { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-raised); flex-wrap: wrap; }
 .dz-member-name { flex: 1; min-width: 8rem; color: var(--text-bright); font-size: .9rem; overflow-wrap: anywhere; }
@@ -301,18 +254,11 @@
 .dz-add-member { display: grid; grid-template-columns: 1fr; gap: var(--space-3); align-items: end; padding: var(--space-3); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-raised); }
 @media (min-width: 900px) { .dz-add-member { grid-template-columns: 1.4fr 1.4fr auto; } .dz-add-error { grid-column: 1 / -1; } }
 .dz-table-wrap { overflow-x: auto; }
-.dz-roles-table { border-collapse: collapse; width: 100%; font-size: .85rem; color: var(--text-primary); }
-.dz-roles-table th, .dz-roles-table td { text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-subtle); }
-.dz-roles-table thead th { font-family: var(--font-mono); font-size: .74rem; color: var(--text-primary); letter-spacing: .04em; }
-.dz-roles-table tbody th { color: var(--text-bright); font-weight: 600; }
 .dz-badges { display: inline-flex; gap: var(--space-2); flex-wrap: wrap; vertical-align: middle; }
 .dz-tag { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--edge-strong); border-radius: var(--radius-pill); font-family: var(--font-mono); font-size: .75rem; color: var(--text-primary); line-height: 1.6; }
 .dz-def-owner { font-size: .78rem; color: var(--text-primary); }
 
 /* ── Rules explainer and notes ── */
-.dz-explainer { padding: var(--space-3) var(--space-4); border: 1px solid var(--edge-subtle); border-left: 3px solid var(--neon-cyan); border-radius: var(--radius-md); background: var(--surface-raised); display: flex; flex-direction: column; gap: var(--space-2); }
-.dz-warning-note { font-size: .82rem; line-height: 1.5; color: var(--text-primary); padding: var(--space-2) var(--space-3); border: 1px solid var(--status-warning); border-radius: var(--radius-md); }
-.dz-warning-note span { color: var(--status-warning); }
 
 /* ── Boards and the map editor ── */
 .dz-board { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -381,7 +327,6 @@
 .dz-item-excluded { border-style: dashed; filter: grayscale(1); }
 .dz-item-excluded .dz-item-title { font-style: italic; }
 .dz-row-excluded { filter: grayscale(1); font-style: italic; }
-.dz-expansion-tag { align-self: center; }
 .dz-link { color: var(--neon-cyan); text-decoration: underline; }
 .dz-muted { color: var(--text-primary); font-size: .76rem; }
 .dz-pad { padding: var(--space-3); }
@@ -391,13 +336,10 @@
 .dz-preview-panel-opts { flex: 1 1 100%; display: flex; flex-direction: column; gap: var(--space-3); }
 .dz-option-controls { display: flex; flex-direction: column; gap: var(--space-3); }
 
-.dz-base { border: 1px solid var(--edge-subtle); border-left: 3px solid var(--neon-cyan); border-radius: var(--radius-md); background: var(--surface-raised); padding: 0 var(--space-3) var(--space-2); }
-.dz-base summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-family: var(--font-mono); font-size: .78rem; color: var(--neon-cyan); }
 .dz-base-list { list-style: none; display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-base-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); background: var(--surface-float); }
 .dz-base-name { flex: 1 1 140px; min-width: 0; font-family: var(--font-mono); font-size: .78rem; color: var(--text-bright); overflow-wrap: anywhere; }
 .dz-base-label { color: var(--text-primary); }
-.dz-base-tools { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .dz-def-expansions { border-top: 1px solid var(--edge-subtle); padding-top: var(--space-2); }
 .dz-defs-nested { grid-template-columns: 1fr; }
 

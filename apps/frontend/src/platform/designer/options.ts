@@ -118,27 +118,3 @@ export function numberInRange(o: OptionDef, v: number): number {
   const hi = o.max ?? Number.POSITIVE_INFINITY
   return Math.min(hi, Math.max(lo, v))
 }
-
-/** Every element of a definition that carries a `when`, with a short name for it. */
-export function conditionalElements(def: GameDefinition): { name: string; when: Expr }[] {
-  const out: { name: string; when: Expr }[] = []
-  const add = (kind: string, id: string | undefined, when: Expr | undefined): void => { if (hasWhen(when)) out.push({ name: `${kind} ${id ?? ''}`.trim(), when: when as Expr }) }
-  for (const s of def.components) {
-    add('piece type', s.id, s.when)
-    for (const it of s.items ?? []) add('item', it.id, it.when)
-    for (const r of s.rules ?? []) add('piece rule', r.id, r.when)
-    for (const it of s.items ?? []) for (const r of it.rules ?? []) add('piece rule', r.id, r.when)
-  }
-  for (const b of def.boards ?? []) add('board', b.id, b.when)
-  for (const z of def.zones) add('zone', z.id, z.when)
-  for (const v of def.vars) add('variable', v.id, v.when)
-  for (const p of def.procedures ?? []) add('reusable step', p.id, p.when)
-  for (const r of def.rules ?? []) add('rule', r.id, r.when)
-  for (const p of def.phases) add('stage', p.id, p.when)
-  for (const a of def.actions) add('action', a.id, a.when)
-  return out
-}
-
-export function countExcluded(def: GameDefinition, values: OptionValues): number {
-  return conditionalElements(def).filter(e => whenState(e.when, values) === 'excluded').length
-}

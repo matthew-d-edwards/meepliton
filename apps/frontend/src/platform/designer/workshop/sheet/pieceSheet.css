@@ -33,7 +33,6 @@
 
 /* Toolbar */
 .dz-ps-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-.dz-ps-gap { flex: 0 0 var(--space-2); }
 .dz-ps-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-width: 36px; min-height: 36px; padding: 0 var(--space-2);
   background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); cursor: pointer; font-family: var(--font-body); font-size: .875rem;
@@ -106,7 +105,6 @@
 
 .dz-total-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 0.85rem; color: var(--text-primary); }
 .dz-total-offer select { min-height: 32px; background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }
-.dz-total-have { color: var(--text-muted); }
 @media (pointer: coarse) { .dz-total-offer select { min-height: 44px; } }
 .dz-fill-word { display: inline-flex; align-items: center; gap: var(--space-1); }
 .dz-fill-word input { width: 4.5em; min-height: 32px; background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: 0 var(--space-2); }

@@ -419,6 +419,3 @@ export function parseWorth(text: string): number | number[] | null {
   const nums = [...new Set(parts.map(Number))]
   return nums.length === 1 ? nums[0] : nums
 }
-
-/** A worth said back the way it is typed. */
-export const worthText = (w: number | number[]): string => (Array.isArray(w) ? w.join(' or ') : String(w))

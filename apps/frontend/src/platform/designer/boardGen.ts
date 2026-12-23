@@ -1,6 +1,6 @@
 // Client-side preview of the board generators (docs/specs/engine-core-format.md section 12.1).
 // Ids, props and link kinds follow the generator table so designers see what the game will see.
-import type { BoardDef, BoardGenerator, PropValue, SpaceOutline } from '../../engine/types'
+import type { BoardGenerator, PropValue, SpaceOutline } from '../../engine/types'
 
 export const MAX_SPACES = 400
 export const MAX_LINKS = 800
@@ -209,8 +209,4 @@ export function previewGenerator(g: BoardGenerator | undefined): Preview {
     case 'hex': return previewHex(g)
     case 'track': return previewTrack(g)
   }
-}
-
-export function effectiveAspect(b: BoardDef, preview: Preview): number {
-  return b.aspect && b.aspect > 0 ? b.aspect : b.generate ? preview.aspect : 1
 }

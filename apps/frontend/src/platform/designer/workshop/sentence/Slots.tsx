@@ -4,16 +4,6 @@ import type { Expr } from '../../../../engine/types'
 import { arithNames, parseArith, printArith, wordAt } from './arith'
 import type { Env } from './env'
 
-const escapeRe = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** A line of a sentence with the names of the move's picks set as chips: the same words and style as the pick's own header. */
-export function Said({ text, names }: { text: string; names: string[] }) {
-  const ns = [...new Set(names.filter(n => n !== ''))].sort((a, b) => b.length - a.length)
-  if (ns.length === 0) return <>{text}</>
-  const parts = text.split(new RegExp(`(?<![\\p{L}\\p{N}])(${ns.map(escapeRe).join('|')})(?![\\p{L}\\p{N}])`, 'u'))
-  return <>{parts.map((t, i) => (i % 2 === 1 ? <span key={i} className="dz-ru-pick-name">{t}</span> : t))}</>
-}
-
 let openAt = 0
 /** The next value menu that appears (within a moment) opens itself: a condition was just added and needs its value. */
 export function openNextValueMenu(): void { openAt = Date.now() + 1500 }
@@ -40,18 +30,6 @@ export function DraftInput({ value, onCommit, label, type = 'text', disabled, cl
       onBlur={e => commit(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit(draft) } }}
     />
-  )
-}
-
-/** A whole number with a button each side. */
-export function Stepper({ label, value, onChange, disabled, min }: { label: string; value: number; onChange: (n: number) => void; disabled?: boolean; min?: number }) {
-  const set = (n: number): void => onChange(min !== undefined ? Math.max(min, n) : n)
-  return (
-    <span className="dz-stepper">
-      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one less`} title={!disabled && min !== undefined && value <= min ? 'At the least' : undefined} disabled={disabled || (min !== undefined && value <= min)} onClick={() => set(value - 1)}><span aria-hidden="true">{'\u2212'}</span></button>
-      <DraftInput type="number" label={label} value={String(value)} disabled={disabled} onCommit={v => set(Math.trunc(Number(v)))} />
-      <button type="button" className="dz-x dz-step-btn" aria-label={`${label}: one more`} title={`${label}: one more`} disabled={disabled} onClick={() => set(value + 1)}><span aria-hidden="true">+</span></button>
-    </span>
   )
 }
 

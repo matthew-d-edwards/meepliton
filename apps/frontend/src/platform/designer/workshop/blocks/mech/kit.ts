@@ -1,5 +1,5 @@
 // Small helpers the library mechanics share: reading settings, listing places and columns. Nothing here writes to a definition.
-import type { ComponentSet, GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
+import type { GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import type { Settings } from '../types'
 import { propsOf } from './verbs'
@@ -21,19 +21,6 @@ export const labelOf = (list: { id: string; label?: string }[], id: string): str
 export function columnsOf(d: GameDefinition): string[] {
   const out: string[] = []
   for (const c of d.components ?? []) for (const k of propsOf(c)) if (!out.includes(k)) out.push(k)
-  return out
-}
-
-/** The values a column takes, in the order the sheet lists them, as they are stored (numbers stay numbers). */
-export function rawValues(d: GameDefinition, prop: string): Json[] {
-  const out: Json[] = []
-  const add = (v: unknown): void => { if (v !== undefined && v !== null && !Array.isArray(v) && typeof v !== 'object' && !out.includes(v as Json)) out.push(v as Json) }
-  for (const c of d.components ?? []) {
-    const set: ComponentSet = c
-    for (const v of set.product?.[prop] ?? []) add(v)
-    for (const it of set.items ?? []) add(it.props?.[prop])
-    add(set.props?.[prop])
-  }
   return out
 }
 

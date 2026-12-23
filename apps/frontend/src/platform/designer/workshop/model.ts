@@ -12,7 +12,6 @@ export { humanName }
 export const GAME: Thing = { kind: 'game', id: '' }
 
 export const thingKey = (t: Thing): string => `${t.kind}:${t.id}`
-export const sameThing = (a: Thing | null, b: Thing | null): boolean => !!a && !!b && a.kind === b.kind && a.id === b.id
 
 /** Plain words for each kind (the plan's phrasebook). */
 export const KIND_WORD: Record<ThingKind, string> = {

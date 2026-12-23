@@ -16,9 +16,6 @@ export class ApiError extends Error {
 
 const BASE = '/api/designer'
 
-/** The definition format this build writes (engine-core-format 32.1 and 35). */
-export const SCHEMA_VERSION = 5
-
 export const ASSET_LIMITS = { maxFileBytes: 3 * 1024 * 1024, maxFiles: 120, maxTotalBytes: 40 * 1024 * 1024 } as const
 export { assetUrl } from '../../games/custom/images'
 

@@ -108,7 +108,4 @@ export function placeMade(d: GameDefinition, placeId: string, a: PlaceAnswer): G
   if (name !== '') out = { ...out, zones: out.zones.map(x => (x.id === placeId ? { ...x, label: name } : x)) }
   return out
 }
-
-/** Does anything in the game give a total a place to work from? (totalVar is used by `withTotals` through addTotal.) */
-export const hasNumber = (d: GameDefinition): boolean => numberColumns(d).length > 0
 export { totalVar }

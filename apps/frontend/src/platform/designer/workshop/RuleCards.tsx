@@ -1,5 +1,5 @@
 // The sentence view of a rule and of an action: what the Inspector shows first. The full text/blocks form stays one click away.
-import { ReactNode, useContext } from 'react'
+import { useContext } from 'react'
 import { WorkshopContext } from './ctx'
 import type { GameDefinition, PhaseRuleDef } from '../../../engine/types'
 import { FunctionFields, InputsField, NameField, ProcedureFields, StageFields } from '../tabs/RulesTab'
@@ -13,15 +13,6 @@ import { syncLineRule } from './blocks/endRules'
 import { ListCard, ResultCard, ScriptCard } from './sentence/Cards'
 
 type Update = (fn: (d: GameDefinition) => GameDefinition) => void
-
-export function Advanced({ title = 'Advanced', open, children }: { title?: string; open?: boolean; children: ReactNode }) {
-  return (
-    <details className="dz-advanced" open={open}>
-      <summary>{title}</summary>
-      <div className="dz-advanced-body">{children}</div>
-    </details>
-  )
-}
 
 /** A rule: When, If, Do (see rules/RuleUnit). */
 export function RuleSentenceView({ def, index: i, update, readOnly }: { def: GameDefinition; index: number; update: Update; readOnly: boolean }) {

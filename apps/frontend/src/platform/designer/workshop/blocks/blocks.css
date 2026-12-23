@@ -1,6 +1,5 @@
 /* Builder blocks: tiles and cards in Rules, Game end. Tokens only. */
 .dz-bk-wrap { display: flex; flex-direction: column; gap: var(--space-4); }
-.dz-bk-group { display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-bk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-bk { background: var(--surface-raised); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-bk[data-status="edited"] { border-color: var(--status-warning); }

@@ -165,9 +165,6 @@ export function printArith(node: Expr, env: Env, namesIn?: ArithName[]): string 
   return go(node, 0, false)
 }
 
-/** Does this node's every leaf print: is it something the number box can show? */
-export const isTypedArith = (node: Expr, env: Env, names?: ArithName[]): boolean => printArith(node, env, names) !== null
-
 /** The word being typed at the caret (after the last number, operator or bracket) and where it starts. */
 export function wordAt(text: string, caret: number): { word: string; from: number } {
   let from = caret
