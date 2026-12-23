@@ -125,7 +125,7 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   const landed = owned && (m.land === 'send' || m.land === 'remove')
     ? `foreach (x in filter(${dest}, x => ${hit})) {\n  ${m.land === 'send' ? `move(x, ${home('x.owner')});\n  log(me.name + " sends a ${word} of " + x.owner.name + " back.");` : `destroy(x);\n  log(me.name + " takes a ${word} out.");`}\n}\n` : ''
   const move = {
-    id: ctx.id('actions', `${comp.id}Move`), label: `Move a ${word}`, params, input: picks ? { drag: { piece: who ? 'piece' : 'to', to: 'to' } } : { key: 'm' },
+    id: ctx.id('actions', `${comp.id}Move`), label: `Move a ${word}`, params, input: picks && who ? { drag: { piece: 'piece', to: 'to' } } : { key: 'm' },
     require: [
       ...(rolls ? [{ when: rolled, message: 'Roll first.' }] : []),
       ...(!who && !picks ? [{ when: `count(${movable}) > 0`, message: `Your ${word} cannot move.` }] : []),
