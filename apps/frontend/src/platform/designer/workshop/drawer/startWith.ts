@@ -10,7 +10,7 @@ import { zoneLabel } from '../sentence/env'
 import { dealFromTop, readDeal, readTop, writeDeal } from '../sentence/patterns'
 import { spaced } from '../sentence/words'
 import { GAME } from '../model'
-import { uniqueId } from '../../fields'
+import { keepOf } from '../blocks/mech/keepRule'
 import { isShuffleStmt } from './placeModel'
 
 export interface Source { i: number; pile: string; n: number }
@@ -32,22 +32,12 @@ export function readSource(def: GameDefinition, steps: Stmt[], place: string): S
 
 const held = (def: GameDefinition, id: string) => def.components.filter(c => c.zone === id && !dieSets(def).some(d => d.id === c.id))
 
-/** A shared place filled from a pile at the start, and not yet topped up again by a rule: what "refill after each take" would keep. */
+/** A shared place filled from a pile at the start and not kept full yet: what "refill after each take" would keep. */
 export function refillFor(def: GameDefinition, place: string): { pile: string; n: number } | null {
-  if (def.zones.find(z => z.id === place)?.scope !== 'shared') return null
+  if (def.zones.find(z => z.id === place)?.scope !== 'shared' || keepOf(def, place)) return null
   const text = typeof def.setup === 'string' ? def.setup : ''
   const m = new RegExp(`move\\(take\\(reverse\\((\\w+)\\), (\\d+)\\), ${place}\\)`).exec(text) ?? new RegExp(`move\\(last\\((\\w+)\\), ${place}\\)`).exec(text)
-  const src = m ? { pile: m[1], n: Number(m[2] ?? 1) } : Array.isArray(def.setup) ? readSource(def, def.setup, place) : null
-  const has = (def.rules ?? []).some(r => r.on === 'moved' && new RegExp(`from == ${place}\\b|"${place}"`).test(JSON.stringify(r.if ?? '')))
-  return src && !has ? { pile: src.pile, n: src.n } : null
-}
-
-/** "Keep it topped up": whenever a card leaves the place, it is filled back to as many as it started with. */
-export function addRefill(def: GameDefinition, place: string): GameDefinition {
-  const r = refillFor(def, place)
-  if (!r) return def
-  const id = uniqueId(`whenACardLeaves${zoneLabel(def, place).replace(/\W/g, '')}`, (def.rules ?? []).map(x => x.id))
-  return { ...def, rules: [...(def.rules ?? []), { id, on: 'moved', if: `from == ${place} and count(${place}) < ${r.n}`, do: `move(take(reverse(${r.pile}), ${r.n} - count(${place})), ${place});` }] }
+  return m ? { pile: m[1], n: Number(m[2] ?? 1) } : Array.isArray(def.setup) ? readSource(def, def.setup, place) : null
 }
 
 /** The shared places that hold pieces at the start, other than `place`: what it can take from. */

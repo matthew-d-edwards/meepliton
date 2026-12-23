@@ -7,10 +7,11 @@ import { dealFromTop, faceUpStep } from '../../sentence/patterns'
 import { findTotal, numberProps, preferredNumber, presetOf, totalVar } from '../../total'
 import { KEEP, wantsMore } from './keepRule'
 import { nobodyActs } from '../turn'
+import { zoneLabel } from '../../sentence/env'
 import type { BlockKind, Output } from '../types'
 import { bool, choice, hasZone, int, number, opts, pickZone, shared, str, yesno } from './kit'
 
-const WHEN = [{ value: 'done', label: 'Everyone is finished for this round' }, { value: 'always', label: 'At any time' }]
+const WHEN = [{ value: 'done', label: 'Everyone is finished for this round' }, { value: 'always', label: 'At any time' }, { value: 'leaves', label: 'A piece leaves it: filled back up' }]
 
 /** The pieces of the place, added up (or counted): a value the game already has, or the one the block makes. */
 function totalOf(d: GameDefinition, place: string, prop: string, newId: () => string): { id: string; vars: ReturnType<typeof totalVar>[] } {
@@ -30,16 +31,17 @@ export const keep: BlockKind = {
   controls: (d, s) => [
     choice('from', 'Keep drawing from', opts(shared(d)), str(s, 'from')),
     choice('to', 'to', opts(shared(d)), str(s, 'to')),
-    choice('prop', 'until the total of', [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], str(s, 'prop')),
+    ...(s.when === 'leaves' ? [] : [choice('prop', 'until the total of', [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], str(s, 'prop'))]),
     number('n', 'is at least', -1000000, 1000000, int(s, 'n', 1)),
     choice('when', 'Starts when', WHEN, str(s, 'when', 'done')),
-    yesno('reveal', 'Turn its cards face up first', bool(s, 'reveal', false)),
+    ...(s.when === 'leaves' ? [] : [yesno('reveal', 'Turn its cards face up first', bool(s, 'reveal', false))]),
   ],
   generate(ctx, s): Output | { error: string } {
     const from = str(s, 'from'); const to = str(s, 'to'); const prop = str(s, 'prop'); const when = str(s, 'when', 'done'); const n = int(s, 'n', 1)
     if (!hasZone(ctx.def, from, 'shared') || !hasZone(ctx.def, to, 'shared')) return { error: 'Pick places that exist.' }
     if (from === to) return { error: 'Pick two different places.' }
     if (prop !== '' && !numberProps(ctx.def).includes(prop)) return { error: 'Pick a number that exists.' }
+    if (when === 'leaves') return { rules: [{ id: ctx.id('rules', `whenACardLeaves${zoneLabel(ctx.def, to).replace(/\W/g, '')}`), on: 'moved', if: `from == ${to} and count(${to}) < ${n}`, do: `move(take(reverse(${from}), ${n} - count(${to})), ${to});` }] }
     const t = totalOf(ctx.def, to, prop, () => ctx.id('vars', 'total'))
     const rule: RuleDef = {
       id: ctx.id('rules', 'keepDrawing'), on: 'always',

@@ -4,7 +4,7 @@ import type { GameDefinition, Stmt } from '../../../../engine/types'
 import type { Offer } from '../ask'
 import type { WorkshopCtx } from '../ctx'
 import { setSeen } from '../drawer/placeModel'
-import { addRefill, refillFor } from '../drawer/startWith'
+import { refillFor } from '../drawer/startWith'
 import { GoesOnInfo, applyGoesOn, goesOnInfo } from '../goesOn'
 import { withTotals } from '../makeModel'
 import { addCmd, addItem, buildItem } from '../palette/items'
@@ -15,6 +15,7 @@ import { spaced } from '../sentence/words'
 import { addBlock, mainAction, ownerOf, removeBlock, statusOf } from './blockModel'
 import { commitBlock } from './commitBlock'
 import { type Fx, type Turn, fxLines, fxOfSettings } from './mech/effects'
+import { KEEP } from './mech/keepRule'
 import { propsOf } from './mech/kit'
 import { PRESS, pressLines, rollAsk } from './mech/press'
 import { MOVE, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
@@ -166,7 +167,9 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     } else {
       const refill = held ? null : refillFor(d, from)
       if (refill && a.refill !== false) {
-        out = addRefill(out, from)
+        const kept = addBlock(out, KEEP, { from: refill.pile, to: from, prop: '', n: refill.n, when: 'leaves' })
+        if ('error' in kept) return kept
+        out = kept.def
         also.push(`When a card leaves ${zoneName(out, from)}: filled back to ${refill.n} from ${zoneName(out, refill.pile)}`)
       }
       also.push(...fxLines(out, m.fx))
