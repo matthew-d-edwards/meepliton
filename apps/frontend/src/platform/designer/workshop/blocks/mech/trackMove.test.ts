@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../../../engine/types'
 import { addItem } from '../../palette/items'
+import { startOn, startOns } from '../../boardEdit/placing'
 import { thenStep } from '../../rules/addMove'
 import { setPerPlayer } from '../../sheet/pieceFlags'
 import { offered } from '../../try/freeMove'
@@ -21,6 +22,18 @@ describe('a piece moved along a track', () => {
     const def = made.def
     expect(def.actions.map(a => a.id)).toEqual(['roll', 'pieceMove'])
     expect(def.actions[1].params?.map(p => p.name)).toEqual(['piece'])
+  })
+  it('takes the place of a plain roll button, and sends a piece back to the space all of them start on', () => {
+    const die = add(track(), 'dice')
+    const started = startOn(die, startOns(die, 'piece')[0])
+    if ('error' in started) throw new Error(started.error)
+    const roll = { id: 'action', label: 'Roll Die', params: [], require: [], effect: 'last(dice).face = random(1, 6);' }
+    const before = { ...started.def, actions: [roll], phases: [{ ...started.def.phases[0], actions: ['action'] }] } as GameDefinition
+    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null, track: { land: 'send' } })(before)
+    if ('error' in made) throw new Error(made.error)
+    expect(made.def.phases[0].actions).toEqual(['roll', 'pieceMove'])
+    expect(made.def.actions[1].effect).toContain('move(x, space(track, "0"));')
+    expect(made.also.join(' ')).toContain('returns to space 1')
   })
   it('a next step of the turn is a second stage, with a rule each way', () => {
     const made = thenStep(track(), 'play')!

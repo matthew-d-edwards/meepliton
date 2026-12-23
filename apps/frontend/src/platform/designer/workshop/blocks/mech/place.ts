@@ -13,12 +13,14 @@ export const seatOf = (owner: OwnerKey): number | null => { const m = /^seat:(\d
 /** The id a generated side has: two corner ids (section 27.2). */
 export const isSide = (id: string): boolean => /^v\d+,\d+-v\d+,\d+$/.test(id)
 
-export interface PlaceSet { piece: string; owner: OwnerKey; board: string; at: string[] }
+/** `whole`: every one of the owner's pieces goes on the space (however many there are), not one for each space listed. */
+export interface PlaceSet { piece: string; owner: OwnerKey; board: string; at: string[]; whole?: boolean }
 
 export function readPlace(s: Settings): PlaceSet {
   return {
     piece: String(s.piece ?? ''), owner: String(s.owner ?? 'none'), board: String(s.board ?? ''),
     at: Array.isArray(s.at) ? s.at.filter((x): x is string => typeof x === 'string') : [],
+    ...(s.whole === true ? { whole: true } : {}),
   }
 }
 
@@ -46,7 +48,8 @@ export function placeKind(): BlockKind {
       const mats = board.scope === 'player'
       if (mats && comp.scope !== 'player') return { error: 'A board each player has takes pieces each player has.' }
       const find = (fn: 'space' | 'link', who?: Expr) => call(fn, mats && who ? get(who, p.board) : ref(p.board), ref('pos'))
-      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', call('last', get(who, comp.zone)), find(fn, who))
+      const take = (from: Expr): Expr => (p.whole ? from : call('last', from))
+      const source = (who: Expr, fn: 'space' | 'link'): Stmt => cmd('move', take(get(who, comp.zone)), find(fn, who))
       const perSpace = (ids: string[], body: Stmt): Stmt => ({ op: 'foreach', var: 'pos', in: { op: 'list', items: ids.map(lit) }, do: [body] })
       const all: { fn: 'space' | 'link'; ids: string[] }[] = [{ fn: 'space', ids: spaces }, { fn: 'link', ids: sides }]
       const groups = all.filter(g => g.ids.length > 0)
@@ -58,7 +61,7 @@ export function placeKind(): BlockKind {
           return seat > ctx.def.meta.minPlayers ? { op: 'if', cond: bin('>', call('count', ref('players')), seat - 1), then: [mine] } : mine
         }
         if (p.owner === 'each') return { op: 'foreach', var: 'who', in: ref('players'), do: [perSpace(g.ids, source(ref('who'), g.fn))] }
-        return perSpace(g.ids, cmd('move', call('last', ref(comp.zone)), find(g.fn)))
+        return perSpace(g.ids, cmd('move', take(ref(comp.zone)), find(g.fn)))
       }
       const stmts = groups.map(make)
       return { setup: stmts }

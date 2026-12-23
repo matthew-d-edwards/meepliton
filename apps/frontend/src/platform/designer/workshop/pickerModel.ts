@@ -101,7 +101,16 @@ export function findRows<T>(nodes: PickNode<T>[], query: string): PickRow<T>[] {
   }
   walkObjects(nodes)
   const sorted = hits.sort((a, b) => a.score - b.score).map(h => h.row)
-  return [...objects, ...sorted].slice(0, LEVEL_MAX)
+  const found = [...objects, ...sorted]
+  return (found.length > 0 ? found : nearest(nodes, words)).slice(0, LEVEL_MAX)
+}
+
+const SMALL = new Set(['a', 'an', 'the', 'to', 'of', 'on', 'in', 'their', 'and', 'or'])
+/** Nothing says all of it: the entries that say the most of its words that tell something. */
+function nearest<T>(nodes: PickNode<T>[], words: string[]): PickRow<T>[] {
+  const telling = words.filter(w => !SMALL.has(w))
+  const all = leaves(nodes).map(n => { const own = fold(`${n.label} ${n.detail ?? ''} ${n.kind ?? ''}`); return { n, score: telling.filter(w => own.includes(w)).length } })
+  return all.filter(x => x.score > 0).sort((a, b) => b.score - a.score).map(x => rowOf(x.n))
 }
 
 /** The rows of one level with nothing typed. */

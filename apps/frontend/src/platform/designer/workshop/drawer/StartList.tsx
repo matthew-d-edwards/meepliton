@@ -9,7 +9,7 @@ import { GAME, Thing } from '../model'
 import { zoneLabel } from '../sentence/env'
 import { ObjKind, Starter, dieSets, startOf } from '../sentence/objectMenu'
 import { spaced } from '../sentence/words'
-import { StartOn, startOn, startOns } from '../boardEdit/placing'
+import { StartOn, pieceTotal, startOn, startOns } from '../boardEdit/placing'
 import { SetupLine, Update, useSetup } from './Lines'
 import { Section } from './Section'
 import { addCmd } from '../palette/items'
@@ -29,7 +29,9 @@ function onLine(def: GameDefinition, s: StartOn): string {
   const b = (def.boards ?? []).find(x => x.id === s.board)
   const space = (b?.spaces ?? []).find(x => x.id === s.space)?.label ?? spaceWord(s.space)
   const where = (def.boards ?? []).length > 1 ? `${space} of ${b?.label || spaced(s.board)}` : space
-  return `${def.components.find(c => c.id === s.piece)?.scope === 'player' ? 'Each player gets 1' : 'Put 1'} ${spaced(s.piece)} on ${where}`
+  const c = def.components.find(x => x.id === s.piece)
+  const n = c ? pieceTotal(c) : 1
+  return `${c?.scope === 'player' ? 'Each player gets' : 'Put'} ${n} ${spaced(s.piece)}${n === 1 ? '' : 's'} on ${where}`
 }
 
 /** What the game's places and values can do at the start, one group for each. */

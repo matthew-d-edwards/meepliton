@@ -1010,7 +1010,8 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
       if (each) {
         const b = isNode(each.board) && each.board.op === 'ref' ? (cx.env.def.boards ?? []).find(x => x.id === (each.board as { name: string }).name) : undefined
         const where = each.spaces.length === 1 ? (b?.spaces ?? []).find(sp => sp.id === each.spaces[0])?.label ?? `space ${Number(each.spaces[0]) + 1 || each.spaces[0]}` : say(each.board, cx)
-        return `Each player gets ${each.spaces.length} ${generalNoun(cx.env.def)}${each.spaces.length === 1 ? '' : 's'} on ${where}`
+        const n = each.all ? cx.env.def.components.find(c => c.zone === each.hand && c.scope === 'player')?.count ?? 1 : each.spaces.length
+        return `Each player gets ${n} ${generalNoun(cx.env.def)}${n === 1 ? '' : 's'} on ${where}`
       }
       if (painted) {
         // Two painted boards are told apart by what they put down: "12 pieces from the first player's Supply".
@@ -1018,7 +1019,8 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
         const one = painted.spaces === 1 && isNode(s.in) && s.in.op === 'list' && isNode(s.in.items[0]) ? String((s.in.items[0] as { value: unknown }).value) : null
         const b = isNode(painted.board) && painted.board.op === 'ref' ? (cx.env.def.boards ?? []).find(x => x.id === (painted.board as { name: string }).name) : undefined
         const at = one === null ? say(painted.board, cx) : `${(b?.spaces ?? []).find(sp => sp.id === one)?.label ?? `space ${Number(one) + 1 || one}`} of ${say(painted.board, cx)}`
-        return `Put ${painted.spaces} ${generalNoun(cx.env.def)}${painted.spaces === 1 ? '' : 's'} from ${say(src, cx)} on ${at}`
+        const every = !(isNode(painted.from) && painted.from.op === 'call' && painted.from.fn === 'last')
+        return `Put ${every ? 'every' : painted.spaces} ${generalNoun(cx.env.def)}${every || painted.spaces === 1 ? '' : 's'} from ${say(src, cx)} on ${at}`
       }
       if (deal) return dealWords(deal, cx)
       return `For ${eachPhrase(s, cx, true)}`

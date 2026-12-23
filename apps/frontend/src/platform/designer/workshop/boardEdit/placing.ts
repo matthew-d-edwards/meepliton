@@ -40,7 +40,8 @@ export function usedBy(def: GameDefinition, piece: string, seat: number | null, 
   for (const p of placementsOf(def)) {
     if (p.piece !== piece || p.blockId === skip) continue
     const s = seatOf(p.owner)
-    if (p.owner === 'each' || p.owner === 'none' || (seat !== null && s === seat)) n += p.at.length
+    const comp = def.components.find(c => c.id === piece)
+    if (p.owner === 'each' || p.owner === 'none' || (seat !== null && s === seat)) n += p.whole && comp ? pieceTotal(comp) : p.at.length
   }
   return n
 }
@@ -140,7 +141,7 @@ export function settlePlacing(def: GameDefinition, piece: string): GameDefinitio
     if (fits) continue
     const owner = comp.scope === 'player' ? 'each' : 'none'
     const twin = placementsOf(cur).find(q => q.blockId !== p.blockId && q.piece === piece && q.board === p.board && q.owner === owner)
-    const r: ModelResult = twin ? removeBlock(cur, p.blockId) : changeSettings(cur, p.blockId, { piece, owner, board: p.board, at: p.at })
+    const r: ModelResult = twin ? removeBlock(cur, p.blockId) : changeSettings(cur, p.blockId, { piece, owner, board: p.board, at: p.at, ...(p.whole ? { whole: true } : {}) })
     if (!('error' in r)) cur = r.def
   }
   return reconcilePlacing(cur)
@@ -155,7 +156,7 @@ export function startIn(def: GameDefinition, piece: string, placeId: string): Ed
 
 // ── Placing ──────────────────────────────────────────────────────────────────
 
-export interface PlaceArgs { piece: string; owner: string; board: string; ids: string[]; steps?: Stmt[] | null }
+export interface PlaceArgs { piece: string; owner: string; board: string; ids: string[]; whole?: boolean; steps?: Stmt[] | null }
 
 /** Put a piece type on these spaces. A space holds one of a piece type at a time, so it replaces the other owner's. */
 export function placeOn(def: GameDefinition, a: PlaceArgs): Edit {
@@ -188,7 +189,7 @@ export function placeOn(def: GameDefinition, a: PlaceArgs): Edit {
   const added = at.length - have.length
   if (fresh.length > 0 && added === 0) return { error: `All ${pieceTotal(comp)} ${a.piece} are already on the table.` }
   if (fresh.length === 0 && have.length > 0) return { def, message: 'Already there.' }
-  const set = { piece: a.piece, owner: a.owner, board: a.board, at }
+  const set = { piece: a.piece, owner: a.owner, board: a.board, at, ...(a.whole ? { whole: true } : {}) }
   const r: ModelResult = mine ? changeSettings(cur, mine.blockId, set) : addBlock(cur, 'place', set)
   if ('error' in r) return r
   const short = fresh.length - added
@@ -263,9 +264,9 @@ export function startOns(def: GameDefinition, piece?: string): StartOn[] {
   return out
 }
 
-/** Put a piece on a board's first space: each player's own when the piece is per player. */
+/** Every piece of a type starts on a board's first space: each player's own when the piece is per player. */
 export const startOn = (def: GameDefinition, s: StartOn): Edit =>
-  placeOn(def, { piece: s.piece, owner: defaultOwner(def, s.piece) === 'none' ? 'none' : 'each', board: s.board, ids: [s.space] })
+  placeOn(def, { piece: s.piece, owner: defaultOwner(def, s.piece) === 'none' ? 'none' : 'each', board: s.board, ids: [s.space], whole: true })
 
 /** Pieces that a move or rule takes "from your pieces on a board" while nothing ever puts a piece there: the piece to put on it, and where. */
 export function neverOnBoard(def: GameDefinition): StartOn[] {

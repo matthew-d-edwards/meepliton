@@ -46,6 +46,12 @@ export function trackControls(d: GameDefinition, s: Settings): Question[] {
   return q
 }
 
+/** The space every one of these pieces starts on, when the game puts them all on this board. */
+export const startSpace = (d: GameDefinition, piece: string, board: string): string | undefined => {
+  const b = d.builder?.blocks?.find(x => x.kind === 'place' && x.set.piece === piece && x.set.board === board && x.set.whole === true)
+  return Array.isArray(b?.set.at) ? String(b.set.at[0]) : undefined
+}
+
 /** The move in one line, as the Rules page and the prompt say it. */
 export function trackLine(d: GameDefinition, s: Settings): string {
   const m = readTrack(s)
@@ -67,7 +73,8 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   if (m.how === 'roll' && !die) return { error: 'Add a die first.' }
   const owned = comp.scope === 'player'
   const inHand = def.zones.some(z => z.id === comp.zone && z.scope === 'player')
-  const home = (owner: string): string => (inHand ? `${owner}.${comp.zone}` : comp.zone)
+  const start = startSpace(def, comp.id, board.id)
+  const home = (owner: string): string => (start !== undefined ? `space(${board.id}, ${JSON.stringify(start)})` : inHand ? `${owner}.${comp.zone}` : comp.zone)
   // With another kind of piece on the same board, a fixed value tells this one apart.
   const kind = Object.entries(comp.props ?? {}).find(([k, v]) => def.components.every(o => o === comp || o.props?.[k] !== v))
   const isKind = def.components.filter(c => !dieSets(def).some(d => d.id === c.id)).length > 1 && kind ? ` and x.${kind[0]} == ${JSON.stringify(kind[1])}` : ''

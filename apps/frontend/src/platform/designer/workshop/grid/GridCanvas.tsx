@@ -258,14 +258,17 @@ export const GridCanvas = forwardRef<GridCanvasApi, Props>(function GridCanvas({
   // ── Pointer: move and resize ──
   const begin = (e: ReactPointerEvent<HTMLElement>, w: WidgetDef, rect: WidgetRect, mode: 'move' | Handle): void => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    // A piece clicked on the table is chosen; a second click on it goes on to what holds it (the place inside a panel, else the box, which
+    // is also what moves when the piece is dragged).
+    const card = markedAt('[data-dz-piece]', 'dzPiece', e.clientX, e.clientY)
+    const found = card ? pieceTypeOfCard(def, card, preview.good?.players ?? def.meta.minPlayers) : null
+    const kind = found && !(ws.drawer.open && ws.selected.kind === 'piece' && ws.selected.id === found) ? found : null
+    const hold = (t: Thing): void => { ws.select(t); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300) }
     // A place of a player's own, drawn inside the You (or a player's) panel, is chosen by clicking it; the panel by its edge.
     const inside = w.type === 'me' || w.type === 'players' ? placeAt(e.clientX, e.clientY) : null
-    if (inside) { setSelId(null); ws.select({ kind: 'place', id: inside }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300); return }
+    if (inside) { setSelId(null); hold(kind ? { kind: 'piece', id: kind } : { kind: 'place', id: inside }); return }
     select(w)
-    // A piece (a card, a token) clicked on the table is chosen: its own panel opens, and the box it sits in is still the one that moves.
-    const card = markedAt('[data-dz-piece]', 'dzPiece', e.clientX, e.clientY)
-    const kind = card ? pieceTypeOfCard(def, card, preview.good?.players ?? def.meta.minPlayers) : null
-    if (kind) { ws.select({ kind: 'piece', id: kind }); chosePlace.current = true; window.setTimeout(() => { chosePlace.current = false }, 300) }
+    if (kind) hold({ kind: 'piece', id: kind })
     if (readOnly) return
     const L = latest.current
     const p0 = cellAtClient(e.clientX, e.clientY)

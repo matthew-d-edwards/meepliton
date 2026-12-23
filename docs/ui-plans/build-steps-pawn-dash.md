@@ -38,7 +38,7 @@ Roll pressed and the pawn clicked on the table, checked by a script after every 
 
 ## A second thing in the same turn
 
-"Add a move" on a turn that has a move asks "Another thing they can do, instead of …" or "The next thing they do, after …". "The next thing" with the **Ends your turn** button was played for three turns: roll, move, End turn, then the other player. Gamecheck on that game finished 200 of 200 for 2, 3 and 4 players with no dead end.
+"Add a move" on a turn that has a move lists the moves first; once one is picked it asks "Another thing they can do, instead of …" or "The next thing they do, after …" (a move along a track is not asked: it rolls first and is a whole turn, and takes the place of a plain Roll Die button). "The next thing" with the **Ends your turn** button was played for three turns: roll, move, End turn, then the other player. Gamecheck on that game finished 200 of 200 for 2, 3 and 4 players with no dead end.
 
 ## Ideas the designer has to already know
 

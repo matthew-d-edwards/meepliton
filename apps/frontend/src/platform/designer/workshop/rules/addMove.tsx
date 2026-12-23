@@ -16,6 +16,7 @@ import { doneAdded, doneStep, ensureDone, withAlso } from '../done'
 import { ref } from '../sentence/ast'
 import { appendAfter } from '../flow/flowModel'
 import { uniqueId } from '../../fields'
+import { movesTurn } from '../blocks/mech/turns'
 import type { GameDefinition, RuleDef } from '../../../../engine/types'
 import type { MenuEntry } from '../menus'
 
@@ -115,8 +116,10 @@ export function openAddMove(stage: string | undefined, from: HTMLElement | { x: 
 export function thenStep(def: GameDefinition, firstId: string): { def: GameDefinition; stageId: string; message: string } | null {
   const added = appendAfter(def, firstId)
   if (!added.ok) return null
-  const on = (from: string, to: string, keep: string): RuleDef => ({ id: uniqueId(`after_${from}`, (def.rules ?? []).map(r => r.id)), on: 'acted', if: `phase == ${JSON.stringify(from)} and current != me`, do: `${keep}goto(${JSON.stringify(to)});` })
-  return { def: { ...added.def, phases: added.def.phases.map(p => (p.id === added.stageId ? { ...p, label: 'Then' } : p)), rules: [on(firstId, added.stageId, 'current = me;\n'), on(added.stageId, firstId, ''), ...(added.def.rules ?? [])] }, stageId: added.stageId, message: 'The turn now has two steps.' }
+  const on = (from: string, to: string, keep: string, passed = ' and current != me'): RuleDef => ({ id: uniqueId(`after_${from}`, (def.rules ?? []).map(r => r.id)), on: 'acted', if: `phase == ${JSON.stringify(from)}${passed}`, do: `${keep}goto(${JSON.stringify(to)});` })
+  // A first step with only buttons that keep the turn (a roll) moves on after any of them.
+  const passes = def.actions.some(a => def.phases.find(p => p.id === firstId)?.actions?.includes(a.id) && movesTurn(a))
+  return { def: { ...added.def, phases: added.def.phases.map(p => (p.id === added.stageId ? { ...p, label: 'Then' } : p)), rules: [on(firstId, added.stageId, 'current = me;\n', passes ? undefined : ''), on(added.stageId, firstId, ''), ...(added.def.rules ?? [])] }, stageId: added.stageId, message: 'The turn now has two steps.' }
 }
 
 /** Mounted once in the Workshop: the list every "Add a move" opens. */
@@ -125,33 +128,40 @@ export function AddMovePicker(): ReactNode {
   const [open, setOpen] = useState<OpenAt | null>(null)
   const [start, setStart] = useState('')
   const nodes = useMemo(() => addMoveNodes(ws.def), [ws.def])
-  const [asked, setAsked] = useState(false)
-  // A turn that has a move already: is the new one instead of it, or after it? Asked once, while the turn is one step.
+  // A turn that has a move already: is the new one instead of it, or after it? Asked once the new one is picked, while the turn is one step.
+  const [picked, setPicked] = useState<CanEntry | null>(null)
   const only = ws.def.phases.length === 1 ? ws.def.phases[0] : undefined
   const has = ws.def.actions.filter(a => only?.actions?.includes(a.id))
   // A roll that only serves a drag or key move is not named beside it.
-  const first = (has.some(a => a.input) ? has.filter(a => a.input) : has).map(a => a.label || a.id)
+  const first = (has.some(a => a.input) ? has.filter(a => a.input) : has).map(a => a.label || a.id).join(' or ')
   useEffect(() => {
-    const on = (e: Event): void => { setStart(''); setAsked(false); setOpen((e as CustomEvent<OpenAt>).detail) }
+    const on = (e: Event): void => { setStart(''); setPicked(null); setOpen((e as CustomEvent<OpenAt>).detail) }
     window.addEventListener(OPEN, on)
     return () => window.removeEventListener(OPEN, on)
   }, [])
-  if (open && !asked && only && first.length > 0) {
+  if (!open) return null
+  const close = (): void => setOpen(null)
+  if (picked && only) {
     return (
-      <Picker title="What can players do?" at={open.at} onClose={() => setOpen(null)}
-        nodes={[{ id: 'or', label: `Another thing they can do, instead of ${first.join(' or ')}`, value: 'or' }, { id: 'then', label: `The next thing they do, after ${first.join(' or ')}`, value: 'then' }]}
+      <Picker key="order" title="What can players do?" at={open.at} onClose={close}
+        nodes={[{ id: 'or', label: `Another thing they can do, instead of ${first}`, value: 'or' }, { id: 'then', label: `The next thing they do, after ${first}`, value: 'then' }]}
         onPick={n => {
           const next = n.value === 'then' ? thenStep(ws.def, only.id) : null
           if (next) ws.commit('Add a step to the turn', d => { const r = thenStep(d, only.id); return r ? { def: r.def, message: r.message } : null })
-          setAsked(true)
-          if (next) setOpen({ ...open, stage: next.stageId })
+          close()
+          runCan(ws, picked, next?.stageId ?? open.stage, false)
         }} />
     )
   }
-  return open ? (
-    <Picker key={start} title="What can players do?" nodes={nodes} at={open.at} startQuery={start} onClose={() => setOpen(null)}
-      onPick={n => pickMove(ws, n, open.stage, () => setOpen(null), setStart)} />
-  ) : null
+  return (
+    <Picker key={start} title="What can players do?" nodes={nodes} at={open.at} startQuery={start} onClose={close}
+      onPick={n => {
+        const v = n.ghost ? null : n.value
+        // A piece along a track is a whole turn (it rolls first), so there is no order to ask.
+        if (v && only && first && v.id !== 'deal-start' && !v.offer?.piece) setPicked(v)
+        else pickMove(ws, n, open.stage, close, setStart)
+      }} />
+  )
 }
 
 /** A button that starts a move. */

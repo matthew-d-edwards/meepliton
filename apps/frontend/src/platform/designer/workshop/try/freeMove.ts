@@ -19,7 +19,7 @@ import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
 import type { Settings } from '../blocks/types'
-import { pieceName, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
+import { pieceName, readTrack, startSpace, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
 import { dieSets } from '../sentence/dice'
 
 const FREE = 'free__'
@@ -144,6 +144,23 @@ function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefin
   return { def: r.def, message: r.message, blockId: r.blockId ?? '', also }
 }
 
+/** A button that only rolls this die: a move that rolls it itself takes its place, so nobody rolls twice. */
+const rollsOnly = (a: GameDefinition['actions'][number], zone: string): boolean => {
+  if ((a.params ?? []).length > 0 || (a.require ?? []).length > 0) return false
+  if (typeof a.effect === 'string') return new RegExp(`^last\\(${zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim())
+  const [s, more] = a.effect
+  return !more && s?.op === 'assign' && JSON.stringify(s.target).includes(`"${zone}"`) && JSON.stringify(s.target).includes('"face"') && s.value !== null && typeof s.value === 'object' && !Array.isArray(s.value) && s.value.op === 'call' && s.value.fn === 'random'
+}
+function withoutRollButtons(out: GameDefinition, before: GameDefinition, set: Settings, also: string[]): GameDefinition {
+  const zone = dieSets(out).find(d => d.id === set.die)?.zone
+  const shown = new Set((out.table?.widgets ?? []).map(w => w.of))
+  const gone = zone ? before.actions.filter(a => rollsOnly(a, zone) && !shown.has(a.id)) : []
+  if (gone.length === 0) return out
+  for (const a of gone) also.push(`${a.label || a.id}: this move rolls, so that button goes`)
+  const ids = new Set(gone.map(a => a.id))
+  return { ...out, actions: out.actions.filter(a => !ids.has(a.id)), phases: out.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: p.actions.filter(x => !ids.has(x)) } : p)) }
+}
+
 /** A piece along a track: the Move block with the answers, and the die when there is none to roll. */
 function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: string; board: string }): Offered {
   const also: string[] = []
@@ -164,8 +181,11 @@ function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: stri
   also.push(trackLine(r.def, set))
   if (added.length > 1) also.push('Roll: a button to press before moving', ...(a.endsTurn ? [`If no ${word} can move, the turn passes`] : []))
   if (set.which !== 'only') also.push(`They click the ${word} to move`)
-  if (!d.components.find(c => c.id === t.piece)?.zone.includes('@')) also.push(`A ${word} off the track starts just before space 1`)
-  let out = r.def
+  // What is true of pieces that are off the track depends on where this game starts them.
+  const start = startSpace(d, t.piece, t.board)
+  if (start === undefined) { if (!d.components.find(c => c.id === t.piece)?.zone.includes('@')) also.push(`A ${word} off the track starts just before space 1`) }
+  else if (readTrack(set).land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
+  let out = added.length > 1 ? withoutRollButtons(r.def, d, set, also) : r.def
   if (!a.endsTurn) { const g = applyGoesOn(out, moveId, r.blockId, undefined, a); out = g.def; also.push(...g.also) }
   return { def: out, message: `Added ${trackLine(out, set)}.`, blockId: r.blockId ?? '', also, moveId }
 }

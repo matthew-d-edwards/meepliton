@@ -5,6 +5,7 @@ import styles from '../styles.module.css'
 import { Piece } from './Cards'
 import { MIN_CELL, placeLayout } from '../placeLayout'
 import { walk } from '../targets'
+import { useEditHost } from '../EditHostContext'
 
 /** A piece that can be chosen on its own, where it is drawn. */
 export interface Tap { target: string; selected: boolean; cue: boolean; label: string }
@@ -49,8 +50,9 @@ type Shared = Pick<Props, 'taps' | 'onTap'>
 function Slot({ card, live, taps, onTap }: Shared & { card: CardView; live: boolean }) {
   const tap = taps?.(card) ?? null
   const kids = card.on ?? []
+  const editHost = useEditHost()
   return (
-    <span className={styles.slot}>
+    <span className={styles.slot} {...editHost?.attrs('piece', card.id)}>
       <Piece card={card} size="fit" interactiveParts={live} />
       {tap && onTap && <button type="button" className={styles.slotHit} title={tap.label} data-cue={tap.cue ? 'true' : undefined} aria-pressed={tap.selected} aria-label={tap.label} onClick={() => onTap(tap.target)} />}
       {kids.length > 0 && <PlacePieces cards={kids} nested taps={taps} onTap={onTap} />}
