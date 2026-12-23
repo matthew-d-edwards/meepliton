@@ -346,6 +346,7 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
     const from = edit && e.button === 0 ? placeOf(e.target as Element) : undefined
     if (!from) return
     e.stopPropagation()
+    e.preventDefault() // else a card starts the browser's own drag (or selects text) and the drop never arrives
     down.current = { from, x: e.clientX, y: e.clientY }
     const up = (ev: PointerEvent): void => {
       window.removeEventListener('pointerup', up)
