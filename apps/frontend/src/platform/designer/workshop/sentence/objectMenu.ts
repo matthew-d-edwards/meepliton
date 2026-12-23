@@ -27,10 +27,10 @@ import { seedVerb } from '../blocks/verbSeed'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
-import { addBlock, blocksOf, removeBlock, type ModelResult } from '../blocks/blockModel'
+import { addBlock, blockById, blocksOf, removeBlock, type ModelResult } from '../blocks/blockModel'
 import { KEEP, keepOf } from '../blocks/mech/keepRule'
 import { OVER } from '../blocks/mech/over'
-import { addEndRule, lineBoard, lineReason } from '../blocks/endRules'
+import { lineBoards } from '../blocks/mech/end'
 import { placementsOf } from '../boardEdit/placing'
 
 /** One entry of an "Add step" or "Add condition" menu: a whole, valid piece the designer then edits. */
@@ -799,6 +799,17 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
   return [...ends.filter(e => !e.choice).map(e => ({ ...e, phrase: e.then ? `${e.phrase} \u2014 then ${e.then}` : e.phrase })), ...out, ...ends.filter(e => e.choice)]
 }
 
+/** A line is looked for before a full board is, so a last move that fills the board and makes a line is a win. */
+function beforeFull(def: GameDefinition, lineBlock: string | undefined): GameDefinition {
+  const full = new Set(blocksOf(def).filter(b => b.kind === 'end.full').flatMap(b => b.owns.rules ?? []))
+  const line = new Set(lineBlock ? blockById(def, lineBlock)?.owns.rules ?? [] : [])
+  const rules = (def.rules ?? []).filter(r => !line.has(r.id))
+  const at = rules.findIndex(r => full.has(r.id))
+  if (at < 0) return def
+  rules.splice(at, 0, ...(def.rules ?? []).filter(r => line.has(r.id)))
+  return { ...def, rules }
+}
+
 /** What can end the game, for one object: the same list Game end's "+" and a thing's When "+" offer. Nothing is listed the game lacks the parts for. */
 /** A game with a place that could play by itself asks first, in the one question the to-do uses; otherwise the end is written as picked. */
 const everyoneDone = (def: GameDefinition, e: WhenEntry): WhenEntry => (selfPlayers(def).length > 0 ? { ...e, run: d => ({ def: d, message: '', ask: { mode: 'todo' } }) } : e)
@@ -814,10 +825,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
   const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings, then: string): WhenEntry => ({
     id, label, phrase, then,
     // An end that cannot say who wins takes you to Game end with the winner choice open.
-    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: r.def, message: `Added: ${phrase}.`, ...(kindOf(kind)?.askWinner ? { ask: { mode: 'wins' as const } } : {}) } },
-  })
-  const ruleEnd = (id: string, label: string, phrase: string, tile: 'end.line' | 'end.full'): WhenEntry => ({
-    id, label, phrase, run: d => addEndRule(d, tile),
+    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: kind === 'end.line' ? beforeFull(r.def, r.blockId) : r.def, message: `Added: ${phrase}.`, ...(kindOf(kind)?.askWinner ? { ask: { mode: 'wins' as const } } : {}) } },
   })
   switch (obj.kind) {
     case 'board': {
@@ -833,9 +841,9 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       }
       const name = (def.boards ?? []).find(b => b.id === obj.id)?.label || spaced(obj.id)
       if (trackOf(def, obj.id) && last !== undefined) for (const c of def.components.filter(c => c.scope === 'player')) out.push(blockEnd(`all-${c.id}`, 'All get there', `All of a player\u2019s ${pieceName(c.id)}s are on the last space of ${name}`, 'end.all', { piece: c.id, place: obj.id }, 'they win'))
-      if (lineBoard(def)?.id === obj.id) {
-        if (lineReason(def, 'end.line') === null) out.push(ruleEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line'))
-        out.push(ruleEnd('full', 'Is full', `${name} is full \u2014 nobody wins`, 'end.full'))
+      if (lineBoards(def).some(b => b.id === obj.id)) {
+        if (def.components.some(c => c.scope === 'player')) out.push(blockEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line', { board: obj.id, n: 3 }, ''))
+        out.push(blockEnd('full', 'Is full', `${name} is full \u2014 nobody wins`, 'end.full', { board: obj.id }, ''))
       }
       return out
     }

@@ -3,7 +3,7 @@
 // so both forms are read. A move touches a thing when its picks, its "allowed if" tests, its effect or its drag mapping name the thing,
 // directly or through a calculation or routine it calls.
 import type { ActionDef, GameDefinition, RuleDef } from '../../../../engine/types'
-import { blocksOf } from './blockModel'
+import { validBlocks } from './blockRead'
 import { readPlace } from './mech/place'
 import type { Thing } from '../model'
 import { EventRead, readEvent, spaceProps } from '../rules/events'
@@ -105,7 +105,7 @@ export function movesTouching(def: GameDefinition, who: Thing): ActionDef[] {
 /** The boards a piece type is set up on. */
 function boardsOf(def: GameDefinition, piece: string): Set<string> {
   const out = new Set<string>()
-  for (const b of blocksOf(def)) if (b.kind === 'place') { const p = readPlace(b.set); if (p.piece === piece) out.add(p.board) }
+  for (const b of validBlocks(def)) if (b.kind === 'place') { const p = readPlace(b.set); if (p.piece === piece) out.add(p.board) }
   return out
 }
 

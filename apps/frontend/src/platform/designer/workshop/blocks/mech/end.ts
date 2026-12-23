@@ -1,12 +1,14 @@
 // "Ends when" tiles. Each one writes whole rules that end the game: standing (`on: always`), or after a move (`on: acted`) for "becomes empty", which a place that starts empty must not trigger before anything was dealt.
 import type { GameDefinition } from '../../../../../engine/types'
 import type { Question } from '../types'
-import { andJoin, not } from '../../sentence/ast'
+import { andJoin, cmd, not, ref } from '../../sentence/ast'
+import { baseEnv } from '../../sentence/env'
+import { writePattern } from '../../sentence/patterns'
 import { findTotal } from '../../total'
 import { keepOf, KEEP, wantsMore } from './keepRule'
 import { nobodyActs } from '../turn'
 import { int, labelOf, mine, opts, pickZone, shared, str, tellingProp, text } from './kit'
-import type { BlockKind, GenCtx, Output } from '../types'
+import type { BlockKind, GenCtx, Output, Settings } from '../types'
 
 /** Values each player has that a number can be read from. */
 export const playerValues = (d: GameDefinition): { id: string; label?: string }[] => (d.vars ?? []).filter(v => v.scope === 'player' && (v.type === undefined || v.type === 'number' || v.type === 'any'))
@@ -168,4 +170,30 @@ export const endNobody: BlockKind = {
   }),
 }
 
-export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone, endAll, endNobody]
+/** The boards with spaces to line up on. */
+export const lineBoards = (d: GameDefinition): { id: string; label?: string }[] => (d.boards ?? []).filter(b => b.generate?.kind === 'grid' || b.generate?.kind === 'hex')
+const boardQ = (list: { id: string; label?: string }[], s: Settings): Question => ({ id: 'board', label: 'Board', kind: 'choice', options: opts(list), default: str(s, 'board') })
+
+export const endLine: BlockKind = {
+  kind: 'end.line', group: 'end', title: 'In a row', icon: '\u22EF', tip: 'A player with enough pieces in a row wins', derived: true,
+  start: d => (lineBoards(d).length === 0 ? { reason: 'Add a grid or hex board first' } : playerPieces(d).length === 0 ? { reason: 'Add a piece each player has first' } : { set: { board: lineBoards(d)[0].id, n: 3 } }),
+  controls: (d, s): Question[] => [{ id: 'n', label: 'In a row', kind: 'number', min: 2, max: 100, default: int(s, 'n', 3) }, boardQ(lineBoards(d), s)],
+  generate(ctx, s): Output | { error: string } {
+    if (!lineBoards(ctx.def).some(b => b.id === str(s, 'board'))) return { error: 'Pick a grid or hex board.' }
+    const env = baseEnv(ctx.def)
+    const blanks = { n: int(s, 'n', 3), board: ref(str(s, 'board')) }
+    return { rules: [{ id: ctx.id('rules', 'inALine'), on: 'always', if: writePattern('anyLine', blanks, env), do: [cmd('endGame', writePattern('lineWinners', blanks, env))] }] }
+  },
+}
+
+export const endFull: BlockKind = {
+  kind: 'end.full', group: 'end', title: 'Is full', icon: '\u25A6', tip: 'The game ends with no winner when a board is full', derived: true,
+  start: d => (lineBoards(d).length === 0 ? { reason: 'Add a grid or hex board first' } : { set: { board: lineBoards(d)[0].id } }),
+  controls: (d, s): Question[] => [boardQ(lineBoards(d), s)],
+  generate(ctx, s): Output | { error: string } {
+    if (!lineBoards(ctx.def).some(b => b.id === str(s, 'board'))) return { error: 'Pick a grid or hex board.' }
+    return { rules: [{ id: ctx.id('rules', 'boardIsFull'), on: 'always', if: writePattern('full', { board: ref(str(s, 'board')) }, baseEnv(ctx.def)), do: [cmd('endGame', { op: 'list', items: [] })] }] }
+  },
+}
+
+export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone, endAll, endNobody, endLine, endFull]

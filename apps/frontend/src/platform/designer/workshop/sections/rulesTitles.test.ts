@@ -4,8 +4,8 @@ import type { Expr, GameDefinition } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import { titleConds, titleWith } from '../RuleCard'
 import { listThings } from '../model'
-import { bin, call, ref } from '../sentence/ast'
-import { lineRule } from '../blocks/endRules'
+import { bin, call, cmd, ref } from '../sentence/ast'
+import { writePattern } from '../sentence/patterns'
 import { sayStep } from '../sentence/words'
 import { baseEnv } from '../sentence/env'
 
@@ -32,7 +32,8 @@ describe('Rules overview', () => {
   })
   it('titles a rule that ends the game on a line "When someone gets 4 in a row on Board" and says the end "they win"', () => {
     const d = structuredClone(loadExamples().get('checkers') as GameDefinition)
-    const r = lineRule(d, 4)!
+    const blanks = { n: 4, board: ref(d.boards![0].id) }
+    const r = { id: '', on: 'always' as const, if: writePattern('anyLine', blanks, baseEnv(d)), do: [cmd('endGame', writePattern('lineWinners', blanks, baseEnv(d)))] }
     d.rules = [{ ...r, id: 'whenItBecomesTrueThat' } as never]
     expect(titleWith(d, 'whenItBecomesTrueThat', titleConds(d, 'whenItBecomesTrueThat') as Expr[])).toMatch(/^When someone gets 4 in a row on /)
     expect(sayStep((r.do as never[])[0], baseEnv(d))).toBe('End the game, they win')
