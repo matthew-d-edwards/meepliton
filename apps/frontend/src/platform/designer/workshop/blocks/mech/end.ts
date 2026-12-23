@@ -21,39 +21,25 @@ function ending(ctx: GenCtx, lead: string, fallback: string): string {
   return `${lead}endGame(${winners});`
 }
 
-export const endPile: BlockKind = {
-  kind: 'end.pile', group: 'end', title: 'Is empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', derived: true,
-  askWinner: true,
-  line: (d, s) => `${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
-  start: d => (shared(d).length === 0 ? { reason: 'Add a shared place first' } : { set: { place: pickZone(shared(d), /deck|draw|pile|stock/i) } }),
-  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: opts(shared(d)), default: str(s, 'place') }],
+const ofPlayers = (d: GameDefinition, place: string): boolean => (d.zones ?? []).some(z => z.id === place && z.scope === 'player')
+
+/** A place runs out: a shared one ends the game as it is; a player's own ends it for one player emptying theirs, or (`all`) everyone. */
+export const endEmpty: BlockKind = {
+  kind: 'end.empty', group: 'end', title: 'Is empty', icon: '\u25A4', tip: 'The game ends when a place has no pieces left', derived: true,
+  line: (d, s) => `${ofPlayers(d, str(s, 'place')) ? (s.all === true ? 'Every ' : 'A player\u2019s ') : ''}${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
+  winsBy: (d, s) => (s.all === true || !ofPlayers(d, str(s, 'place')) ? '' : `the player whose ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`),
+  start: (d): { set: Settings } | { reason: string } => (shared(d).length > 0 ? { set: { place: pickZone(shared(d), /deck|draw|pile|stock/i), all: true } } : mine(d).length > 0 ? { set: { place: pickZone(mine(d), /hand/i) } } : { reason: 'Add a shared place first' }),
+  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: opts([...shared(d), ...mine(d)]), default: str(s, 'place') }, ...(ofPlayers(d, str(s, 'place')) ? [{ id: 'all', label: 'Every player\u2019s is empty', kind: 'yesno' as const, default: s.all === true }] : [])],
   generate(ctx, s): Output | { error: string } {
     const z = str(s, 'place')
     if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
     const label = labelOf(ctx.def.zones ?? [], z)
-    return { rules: [{ id: ctx.id('rules', 'pileEmpty'), on: 'acted', if: `count(${z}) == 0`, do: ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[me]') }] }
-  },
-}
-
-export const endHand: BlockKind = {
-  kind: 'end.hand', group: 'end', title: 'Is empty', icon: '\u25AD', tip: 'The game ends when a player (or every player) has nothing left in a place of their own', derived: true,
-  line: (d, s) => `${s.all === true ? 'Every' : 'A player\u2019s'} ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
-  winsBy: (d, s) => (s.all === true ? '' : `the player whose ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`),
-  start: d => (mine(d).length === 0 ? { reason: 'Add a place for each player first' } : { set: { place: pickZone(mine(d), /hand/i) } }),
-  controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: opts(mine(d)), default: str(s, 'place') }, { id: 'all', label: 'Every player\u2019s is empty', kind: 'yesno', default: s.all === true }],
-  generate(ctx, s): Output | { error: string } {
-    const z = str(s, 'place')
-    if (!(ctx.def.zones ?? []).some(x => x.id === z)) return { error: 'Pick a place that exists.' }
-    const label = labelOf(ctx.def.zones ?? [], z).toLowerCase()
+    const rule = (id: string, test: string, body: string): Output => ({ rules: [{ id: ctx.id('rules', id), on: 'acted', if: test, do: body }] })
+    const own = label.toLowerCase()
+    if (!ofPlayers(ctx.def, z)) return rule('pileEmpty', `count(${z}) == 0`, ending(ctx, `log(${text(`${label} is empty.`)});\n`, '[me]'))
     // Every player's (a round played out): nobody wins by it, the winner is said separately.
-    if (s.all === true) return { rules: [{ id: ctx.id('rules', 'handsEmpty'), on: 'acted', if: `all(players, p => count(p.${z}) == 0)`, do: ending(ctx, `log(${text(`Every ${label} is empty.`)});\n`, '[]') }] }
-    const done = `filter(players, p => count(p.${z}) == 0)`
-    return {
-      rules: [{
-        id: ctx.id('rules', 'handEmpty'), on: 'acted', if: `any(players, p => count(p.${z}) == 0)`,
-        do: `var emptied = ${done};\n${ending(ctx, `log(first(emptied).name + ${text(` has no ${label} left.`)});\n`, 'emptied')}`,
-      }],
-    }
+    if (s.all === true) return rule('handsEmpty', `all(players, p => count(p.${z}) == 0)`, ending(ctx, `log(${text(`Every ${own} is empty.`)});\n`, '[]'))
+    return rule('handEmpty', `any(players, p => count(p.${z}) == 0)`, `var emptied = filter(players, p => count(p.${z}) == 0);\n${ending(ctx, `log(first(emptied).name + ${text(` has no ${own} left.`)});\n`, 'emptied')}`)
   },
 }
 
@@ -236,4 +222,4 @@ export const endFull: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone, endAll, endNobody, endLine, endFull]
+export const END_KINDS: BlockKind[] = [endEmpty, endReach, endTurns, endKeep, endDone, endAll, endNobody, endLine, endFull]

@@ -61,7 +61,7 @@ function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
   const choices: [string, (d: GameDefinition) => ModelResult][] = [
     ['They can no longer draw (the game ends when nobody can do anything)', d => noMoreDraws(d, draw)],
     ...(into ? [[`Shuffle ${into.label || into.id} back in, keeping its top card`, (d: GameDefinition) => changeSettings(d, draw, { ...block.set, empty: into.id })] as [string, (d: GameDefinition) => ModelResult]] : []),
-    ['The game ends at once', d => addBlock(d, 'end.pile', { place: from })],
+    ['The game ends at once', d => addBlock(d, 'end.empty', { place: from, all: true })],
   ]
   return (
     <Dialog title={`When ${pile} is empty`} onClose={onClose}>

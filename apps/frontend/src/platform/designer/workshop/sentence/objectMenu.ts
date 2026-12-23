@@ -824,7 +824,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
   const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings, then: string): WhenEntry => ({
     id, label, phrase, then,
     // An end that cannot say who wins takes you to Game end with the winner choice open.
-    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: kind === 'end.line' ? beforeFull(r.def, r.blockId) : r.def, message: `Added: ${phrase}.`, ...(kindOf(kind)?.askWinner ? { ask: { mode: 'wins' as const } } : {}) } },
+    run: d => { const r = addBlock(d, kind, set); return 'error' in r ? null : { def: kind === 'end.line' ? beforeFull(r.def, r.blockId) : r.def, message: `Added: ${phrase}.`, ...(set.all === true || kindOf(kind)?.askWinner ? { ask: { mode: 'wins' as const } } : {}) } },
   })
   switch (obj.kind) {
     case 'board': {
@@ -855,8 +855,8 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return gathered
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
-        ? [blockEnd('pile', 'Is empty', `${name} is empty`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
-        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'Every one is empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: d => ({ def: d, message: '', ask: { mode: 'hands', place: z.id } }) }]
+        ? [blockEnd('pile', 'Is empty', `${name} is empty`, 'end.empty', { place: z.id, all: true }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
+        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.empty', { place: z.id }, 'they win'), { id: 'hands', label: 'Every one is empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: d => ({ def: d, message: '', ask: { mode: 'hands', place: z.id } }) }]
     }
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)

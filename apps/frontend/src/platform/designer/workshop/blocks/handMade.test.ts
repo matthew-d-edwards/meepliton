@@ -65,12 +65,12 @@ describe('why a tile is off', () => {
     d.zones = d.zones.filter(z => z.scope === 'player')
     const pile = applyNeed(d, 'pile')
     expect(pile?.def.zones.some(z => z.scope === 'shared')).toBe(true)
-    expect('error' in addBlock(pile!.def, 'end.pile')).toBe(false)
+    expect('error' in addBlock(pile!.def, 'end.empty')).toBe(false)
   })
 
   it('a pile that runs out asks who wins; a hand that empties already says it', () => {
     const d = JSON.parse(JSON.stringify(examples.get('crazy-eights'))) as GameDefinition
-    const pile = addBlock(applyNeed({ ...d, zones: d.zones.filter(z => z.scope === 'player') }, 'pile')!.def, 'end.pile')
+    const pile = addBlock(applyNeed({ ...d, zones: d.zones.filter(z => z.scope === 'player') }, 'pile')!.def, 'end.empty')
     if ('error' in pile) throw new Error(pile.error)
     expect(winnerUnset(pile.def)).toBe(true)
     const chosen = setWinner(pile.def, { who: 'nobody' })

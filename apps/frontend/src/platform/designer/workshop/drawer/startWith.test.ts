@@ -122,9 +122,9 @@ describe('deleting a place', () => {
 
 describe('Hand is empty', () => {
   it('is checked after a move, so hands that start empty do not end the game before the deal', async () => {
-    const { endHand } = await import('../blocks/mech/end')
+    const { endEmpty } = await import('../blocks/mech/end')
     const d = setStart(add(BLANK, 'hand'), [], add(BLANK, 'hand').zones[0].id, '$deck', 5)
-    const out = endHand.generate({ id: (_k: string, b: string) => b, def: d } as never, { place: d.zones.find(z => z.scope === 'player')!.id })
+    const out = endEmpty.generate({ id: (_k: string, b: string) => b, def: d } as never, { place: d.zones.find(z => z.scope === 'player')!.id })
     expect('rules' in out && out.rules?.[0].on).toBe('acted')
   })
 })

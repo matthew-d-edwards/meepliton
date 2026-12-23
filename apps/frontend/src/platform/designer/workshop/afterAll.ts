@@ -49,7 +49,7 @@ export function applyEnd(def: GameDefinition, a: EndAnswer): ModelResult {
   let said = ''
   if (a.end) {
     if (a.hands) {
-      const e = addBlock(cur, 'end.hand', { place: a.hands, all: true })
+      const e = addBlock(cur, 'end.empty', { place: a.hands, all: true })
       if ('error' in e) return e
       cur = e.def
       said = `The game ends when every ${zoneLabel(cur, a.hands)} is empty`

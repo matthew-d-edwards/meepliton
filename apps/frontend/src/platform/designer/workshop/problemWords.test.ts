@@ -404,7 +404,7 @@ describe('what the Workshop works out itself', () => {
   })
 
   it('says blocks that were edited or broken in plain words', () => {
-    const b = { id: 'b1', kind: 'end.hand', set: { place: 'hand' }, owns: { rules: ['gone'] }, sig: 'x' }
+    const b = { id: 'b1', kind: 'end.empty', set: { place: 'hand' }, owns: { rules: ['gone'] }, sig: 'x' }
     const d = { ...clone(crazy), builder: { blocks: [b] } } as unknown as GameDefinition
     const w = blockWords(d, b)
     expect(w).toEqual({ status: 'broken', title: 'A player\u2019s Hand is empty', text: 'Something it made is gone \u00B7 rebuild' })

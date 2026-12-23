@@ -425,14 +425,14 @@ function cardTodos(def: GameDefinition): Problem[] {
   const passes = def.actions.some(a => (endsTurn(a.effect) || /passes\./.test(JSON.stringify(a.effect))) && a !== moveOfBlock(def, play) && !draws.some(d => d.owns.actions?.includes(a.id)))
   // Any card in hand can always be played (no test, or follow only if you can) and an empty hand ends the game: nobody is ever left without a move.
   const free = !Array.isArray(play.set.match) || play.set.match.length === 0 || play.set.ifCan === true
-  const runsOut = free && blocks.some(b => b.kind === 'end.hand' && b.set.place === play.set.from)
+  const runsOut = free && blocks.some(b => b.kind === 'end.empty' && b.set.place === play.set.from)
   if (draws.length === 0 && !passes && !runsOut) {
     const canDraw = !('error' in addBlock(def, MOVE))
     out.push({ ...ownProblem(def, at(play), 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addMove', label: 'Add a button', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
   }
   for (const d of draws) {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
-    if (d.set.empty || d.set.many === 'fill' || !from || blocks.some(b => b.kind === 'end.pile' && b.set.place === from)) continue
+    if (d.set.empty || d.set.many === 'fill' || !from || blocks.some(b => b.kind === 'end.empty' && b.set.place === from)) continue
     out.push({ ...ownProblem(def, at(d), `runsOut:${d.id}`, `${labelOfId(def, from)} can be empty`, 'draw-can-run-out', { kind: 'runsOut', label: 'Choose what happens', arg: d.id }), severity: 'todo' })
   }
   return out

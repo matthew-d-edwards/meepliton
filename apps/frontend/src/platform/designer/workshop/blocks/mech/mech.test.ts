@@ -144,7 +144,7 @@ describe('every mechanic: add, change a setting, remove', () => {
   it('blocks together: a small trick-taking game and a secret-pick game', () => {
     let g = add(trick(), 'mech.fill').def
     g = add(g, 'win', { who: 'best', of: 'score', best: 'most', tie: '' }).def
-    g = add(g, 'end.hand', { place: 'hand' }).def
+    g = add(g, 'end.empty', { place: 'hand' }).def
     expect(g.rules!.map(r => r.id)).toEqual(['everyoneHasPlayed', 'handEmpty'])
     dump('trickgame', g)
     let r = add(table(), 'mech.reveal', { from: 'hand', to: 'table' }).def
@@ -181,7 +181,7 @@ describe('text a mechanic writes into a script', () => {
 
 describe('a round played out', () => {
   it('ends when every hand is empty, and the winner is asked for', () => {
-    const d = add(trick(), 'end.hand', { place: 'hand', all: true }).def
+    const d = add(trick(), 'end.empty', { place: 'hand', all: true }).def
     expect(d.rules![0].if).toBe('all(players, p => count(p.hand) == 0)')
     const r = applyEnd(trick(), { place: null, hands: 'hand', n: 17, end: true, win: { label: 'Most Score', set: { who: 'best', of: 'score', best: 'most', tie: '' } } })
     if ('error' in r) throw new Error(r.error)
@@ -190,7 +190,7 @@ describe('a round played out', () => {
 })
 describe('following suit until the hands are empty', () => {
   it('is never called stuck', () => {
-    const d = add(add(trick(), 'move', { piece: 'cards', from: 'hand', to: 'table', which: 'choose', match: ['suit'], at: 'first', ifCan: true }).def, 'end.hand', { place: 'hand', all: true }).def
+    const d = add(add(trick(), 'move', { piece: 'cards', from: 'hand', to: 'table', which: 'choose', match: ['suit'], at: 'first', ifCan: true }).def, 'end.empty', { place: 'hand', all: true }).def
     expect(ownProblems(d).filter(p => JSON.stringify(p).includes('stuck'))).toEqual([])
   })
 })
