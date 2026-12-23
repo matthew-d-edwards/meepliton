@@ -121,11 +121,11 @@ export function winAnswers(d: GameDefinition): WinAnswer[] {
 }
 
 /** The words a chosen way to win goes by on its card and in messages. */
-const winTitle = (s: Settings): string => (s.who === 'beats' ? 'Beats a total' : s.who === 'ender' ? 'Whoever ends it' : s.who === 'nobody' ? 'No winner' : s.best === 'fewest' ? 'Fewest' : str(s, 'of').startsWith(SUM) ? 'Highest total' : 'Most')
+const winTitle = (d: GameDefinition, s: Settings): string => (s.who === 'beats' ? 'Beats a total' : s.who === 'ender' ? 'Whoever ends it' : s.who === 'nobody' ? 'No winner' : str(s, 'of').startsWith(SUM) && s.best !== 'fewest' ? 'Highest total' : `${s.best === 'fewest' ? 'Fewest' : 'Most'} ${countedWords(d, str(s, 'of'))}`)
 
 export const winKind: BlockKind = {
   kind: 'win', group: 'winner', title: 'Winner', icon: '\u2605', tip: 'Who wins when the game ends', derived: true,
-  line: (_d, s) => winTitle(s),
+  line: winTitle,
   start: d => {
     const of = usualOf(d)
     return of ? { set: { who: 'best', of, best: 'most', tie: '' } } : { reason: 'Add a value for each player first' }

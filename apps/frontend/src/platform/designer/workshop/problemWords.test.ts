@@ -420,7 +420,7 @@ describe('a block whose value was deleted', () => {
     if ('error' in made) throw new Error(made.error)
     const gone = { ...made.def, vars: [] }
     const [p] = ownProblems(gone)
-    expect(p.sentence).toBe('Most \u00B7 Uses \u201Cscore\u201D, which no longer exists')
+    expect(p.sentence).toBe('Most score \u00B7 Uses \u201Cscore\u201D, which no longer exists')
     expect(p.target.section).toBe('rules')
     expect(p.focus).toEqual([`block:${made.blockId}`])
     expect(ownProblems(made.def)).toEqual([])
