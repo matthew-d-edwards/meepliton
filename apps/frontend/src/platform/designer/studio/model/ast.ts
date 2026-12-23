@@ -1,0 +1,45 @@
+// The engine's rule AST (format reference 1.2, 1.3): builders, paths and deep equality.
+import type { Expr, Lambda, Stmt } from '../../../../engine/types'
+export type { Expr, Lambda, Stmt }
+
+export type Scalar = number | string | boolean | null
+export type Arg = Expr | Lambda
+
+/** A literal. In a definition a bare string is source text, so text is a `lit` node. */
+export const lit = (v: Scalar): Expr => (typeof v === 'string' ? { op: 'lit', value: v } : v)
+export const ref = (name: string): Expr => ({ op: 'ref', name })
+export const get = (target: Expr, prop: string): Expr => ({ op: 'get', target, prop })
+export const path = (root: string, ...props: string[]): Expr => props.reduce(get, ref(root))
+export const bin = (operator: string, left: Expr, right: Expr): Expr => ({ op: 'binary', operator, left, right })
+export const not = (operand: Expr): Expr => ({ op: 'unary', operator: '!', operand })
+export const call = (fn: string, ...args: Arg[]): Expr => ({ op: 'call', fn, args: args as Expr[] })
+export const lambda = (param: string, body: Expr): Lambda => ({ op: 'lambda', param, body })
+export const list = (...items: Expr[]): Expr => ({ op: 'list', items })
+export const cmd = (fn: string, ...args: Expr[]): Stmt => ({ op: 'do', fn, args })
+
+export type Node = Exclude<Expr, number | boolean | string | null> | Lambda
+export const isNode = (e: unknown): e is Node => typeof e === 'object' && e !== null && 'op' in e
+
+/** `['me', 'hand']` for `me.hand`; null when the expression is not a plain path. */
+export function pathOf(e: Arg): string[] | null {
+  if (!isNode(e)) return null
+  if (e.op === 'ref') return [e.name]
+  if (e.op !== 'get') return null
+  const head = pathOf(e.target)
+  return head && [...head, e.prop]
+}
+
+/** The value of a literal expression; undefined when it is not one. */
+export function litOf(e: Arg): Scalar | undefined {
+  if (typeof e === 'number' || typeof e === 'boolean' || e === null) return e
+  return isNode(e) && e.op === 'lit' ? e.value : undefined
+}
+
+/** Deep equality of JSON values: key order does not matter, a missing key equals an undefined one. */
+export function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>]
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(k => same(x[k], y[k]))
+}
