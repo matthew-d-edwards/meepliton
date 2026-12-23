@@ -197,7 +197,7 @@ Lambdas are marked `x => …`.
 | Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass; `count(l) == 0` is "empty"), `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `flatten(lists)` (`flatten([a, b])` joins two), `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
 | Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)` / `sum(l, x => int or [int, …], limit)` (36.3), `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
-| Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.7) |
+| Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.5) |
 | Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
 | Chance | `random(min, max)` — inclusive; **not allowed** in `require`, `from`, `view` or functions |
 
@@ -947,9 +947,9 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
 - The checker (`GameEngine.Simulate`, `tools/gamecheck`) counts each such game as a **dead end**, and lists
   `Dead end after '<action>': The game is stuck: …` with the cause.
 
-**When nobody can do anything: `canAct(p)`.** True when `p` would have at least one legal move among the current stage's
+**When nobody can do anything: `canAct(p)`.** True when `p` would have at least one legal move among the current phase's
 actions if `p` were to act (every `require` and `check` rule is applied, whether or not `p` is active now). It is also true
-while any question is open, and before the first stage begins (during `setup`). Side moves, "End turn" and take-backs do
+while any question is open, and before the first phase begins (during `setup`). Side moves, "End turn" and take-backs do
 not count. It stops at the first legal move and uses the step budget of the action being processed. It may not be used in
 what itself decides whether a move is allowed (`require`, `from`, a `check` rule): that is a rule error. Two standing rules
 skip whoever has no move and end a blocked game:
@@ -3022,7 +3022,44 @@ therefore a procedure, called from the `entered` rule of a phase that a later `g
 Dealing in an `entered` rule and not in `setup` means the first hand and every later one are the same rule, and that
 `changed` rules hear what the deal changes (setup's changes are not heard, 21.2).
 
-**Done for the round** is a player value and the turn order: the move sets `me.done = true`; one rule takes that player
+**Finished for this round** is a player value (`done`) and the turn order: the move sets `me.done = true`; one rule takes that player
 out (`{ "on": "changed", "of": "player.done", "if": "new == true", "do": "order = filter(order, p => p != player); if (current == player) { current = next(player); }" }`);
 and when the last one is out the turn passes to nobody (13.5), which the game hears:
 `{ "on": "turn", "if": "current == null and phase == \"play\"", "do": "goto(\"dealer\");" }`.
+
+### 36.6 Shapes the Workshop writes
+
+The Workshop writes these with the format above. They add nothing to it.
+
+**A shared place that keeps drawing, with no phase of its own.** When the last player is finished for this round,
+`current` is `null`. A `turn` rule with `current == null` turns the place's pieces face up. A standing rule draws one
+piece while `current == null`, the total is below its number and the pile is not empty. A second standing rule, with the
+same test negated, ends the game.
+
+**A shared place that fills.** Each player has a value `played` (`"type": "piece"`, starting `null`). One `acted` rule,
+with `"if": "count(row) > count(players, p => p.played != null)"`, sets `me.played = last(row)`. When every player has a
+`played` piece, it picks the winner with `maxBy` (the highest number, of the first piece's suit when suit counts). The
+winner either scores, and the pieces move to a shared discard place, or takes the pieces into a place of their own. The
+rule then clears every `played` and sets `current = winner`.
+
+**A turn in two ordered steps.** Two phases, and two `acted` rules placed before the other rules:
+
+```jsonc
+{ "id": "after_play",  "on": "acted", "if": "phase == \"play\" and current != me and contains(order, me)", "do": "current = me; goto(\"stage\");" },
+{ "id": "after_stage", "on": "acted", "if": "phase == \"stage\" and current != me", "do": "goto(\"play\");" }
+```
+
+The moves themselves do not change. A move that would pass the turn after the first step keeps it and goes to the second.
+(When no move of the first phase passes the turn or finishes the player, `after_play` leaves out `current != me`.)
+
+**Roll, then move along a track.** A shared toggle records that the player has rolled. The roll action requires it to be
+off, sets each die's `face` with `random`, and switches it on; if no piece can then move, it switches it off and passes
+the turn. The move action requires it to be on, and its `piece` parameter lists only the player's pieces not yet on the
+last space. The piece goes forward by the roll (a piece off the track counts as position -1) and stops on the last space.
+Another player's pieces on the landing space go back to their owner's supply, except on the last space, which is safe.
+The action switches the toggle off and passes the turn. A standing rule ends the game when all of one player's pieces are
+on the last space.
+
+**Ending when nobody can act.** The draw action has `"require": [{ "when": "count(deck) > 0", ... }]`, so it stops being a
+move when the pile is empty. The two standing rules of 13.5 (`nobodyCanAct`, then `skipWhoCannot`) end a blocked game and
+skip a player with no move.

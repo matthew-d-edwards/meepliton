@@ -324,7 +324,8 @@ This also required fixing `POST /rooms` to populate `room.GameOptions` from `req
 **Consequences:**
 - Existing games open unchanged and are never rewritten on open. The 20 examples keep their hand-written rules; the Workshop marks what it recognises as **Hand-made**.
 - A ready-made block owns whole rules only. Editing one by hand shows "Edited by hand", with a choice to keep the edit or reset.
-- Some mechanics are still starters or need Fine-tune; `docs/designer-guide.md` lists them.
+- Some mechanics are not ready-made and need rule text; `docs/designer-guide.md` lists them.
+- Since this decision, the **Fine-tune** fold is labelled **Rule text** and shows only after **Show rule text** (More menu) or for a rule the cards cannot show. A move reads **Player chooses**, **Only if**, **Does**. The Workshop asks what follows a move or a new thing in a short prompt and lists what it will add before writing it.
 - Plan and build status: `docs/ui-plans/workshop-rules-rework.md`, `docs/ui-plans/workshop-make-by-doing.md`, `docs/ui-plans/rules-picker-design.md` and `docs/ui-plans/rules-on-the-thing.md` (the last two replace the Can do tab, the Index and the flow strip).
 
 ---
