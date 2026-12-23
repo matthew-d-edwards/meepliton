@@ -358,31 +358,6 @@ describe('Off, Count, Delete (plan 5.4, open question 1)', () => {
     expect(out.zones).toEqual(def.zones)
     bad(G.deleteWidget(def, 'nope'), 'unknown-widget')
   })
-  it('Delete with the thing removes the place from the game, every widget for it, and its tab entries', () => {
-    const def = withWidgets(example('crazy-eights'), [
-      wd('deck', 'zone', rect(1, 1, 4, 5), { of: 'deck' }),
-      wd('deck2', 'zone', rect(5, 1, 4, 5), { of: 'deck', label: 'again' }),
-      wd('t', 'tabs', rect(5, 10, 12, 8), { show: ['deck', 'discard'] }),
-    ])
-    const out = good(G.deleteWithThing(def, 'deck')).def
-    expect(out.zones.some(z => z.id === 'deck')).toBe(false)
-    expect(out.zones.length).toBe(def.zones.length - 1)
-    expect(list(out).map(w => w.id)).toEqual(['t'])
-    expect(byId(out, 't').show).toEqual(['discard'])
-    expect({ ...out, zones: 0, table: 0 }).toEqual({ ...def, zones: 0, table: 0 })
-  })
-  it('Delete with the thing works for a board and a value; any other widget is just removed', () => {
-    const chk = good(G.materialise(example('checkers'))).def
-    const bw = list(chk).find(w => w.type === 'board')!
-    const out = good(G.deleteWithThing(chk, bw.id)).def
-    expect(out.boards).toEqual([])
-    expect(list(out).some(w => w.type === 'board')).toBe(false)
-    const v = good(G.addWidget(chk, { type: 'value', of: 'quiet' })).def
-    const vo = good(G.deleteWithThing(v, 'quiet')).def
-    expect(vo.vars.some(x => x.id === 'quiet')).toBe(false)
-    const lo = good(G.deleteWithThing(chk, 'log')).def
-    expect(lo.zones).toEqual(chk.zones)
-  })
 })
 
 describe('properties', () => {
@@ -427,7 +402,7 @@ function rng(seed: number): () => number {
   return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
 }
 
-const THING_CHANGING = new Set(['takeOff', 'setCount', 'deleteWithThing', 'addWidget'])
+const THING_CHANGING = new Set(['takeOff', 'setCount', 'addWidget'])
 const TYPES = ['board', 'zone', 'value', 'tabs', 'me', 'players', 'values', 'turn', 'title', 'clock', 'log', 'actions', 'button', 'text', 'picture']
 
 function step(def: GameDefinition, rand: () => number): { name: string; run: () => GridResult } {
@@ -452,7 +427,7 @@ function step(def: GameDefinition, rand: () => number): { name: string; run: () 
     case 8: return { name: 'nudgeSize', run: () => G.nudgeSize(def, id, layout, int(5) - 2, int(5) - 2) }
     case 9: return { name: 'takeOff', run: () => G.takeOff(def, id, layout) }
     case 10: return { name: 'setVisible', run: () => G.setVisible(def, id, layout, rand() < 0.5) }
-    case 11: { const thing = rand() < 0.5; return { name: thing ? 'deleteWithThing' : 'deleteWidget', run: () => (thing ? G.deleteWithThing(def, id) : G.deleteWidget(def, id)) } }
+    case 11: return { name: 'deleteWidget', run: () => G.deleteWidget(def, id) }
     case 12: return { name: 'setCount', run: () => G.setCount(def, id, rand() < 0.5) }
     case 13: return { name: 'setProps', run: () => G.setProps(def, id, pick([{ layer: 'back' as const }, { layer: null }, { layer: 'front' as const }, { label: 'x' }, { frame: 'plain' as const }])) }
     case 14: return { name: 'tidy', run: () => G.tidy(def, layout) }
@@ -481,7 +456,7 @@ describe.each(REAL)('random edits on %s', gameId => {
       // Everything outside table.widgets is untouched, except what the operation is defined to change.
       const strip = (d: GameDefinition, things: boolean) => ({ ...d, table: undefined, ...(things ? { boards: 0, zones: 0, vars: 0 } : {}) })
       expect(strip(next, THING_CHANGING.has(name)), `${gameId} #${i} ${name}`).toEqual(strip(def, THING_CHANGING.has(name)))
-      if (name !== 'addWidget' && name !== 'deleteWithThing') {
+      if (name !== 'addWidget') {
         // zones, boards, vars: only `display` may differ, and only for takeOff and setCount
         const noDisplay = <T extends { display?: unknown }>(l: T[] | undefined) => (l ?? []).map(x => { const { display: _d, ...rest } = x; void _d; return rest })
         expect(noDisplay(next.zones)).toEqual(noDisplay(def.zones))

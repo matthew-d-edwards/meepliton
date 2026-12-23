@@ -4,15 +4,96 @@
 // so these tests need no server.
 import { LEVEL_MAX, findRows, fromSlotItems, levelRows, reach } from '../pickerModel'
 import { describe, expect, it } from 'vitest'
-import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
+import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import { examplePieces, nodeOf } from './exampleAsts'
-import { Arg, bin, call, cmd, get, isCall, lambda, lit, ref } from './ast'
+import { Arg, bin, call, cmd, get, isCall, isLambda, lambda, lit, ref } from './ast'
 import { Env, baseEnv, envForAction, withNumber, withRemembered } from './env'
 import {
-  SLOT_TYPES, SlotType, afterStep, bindElem, callWants, childSlots, childWants, elemKindOf, leafId, makeByCount, readByCount, slotItems, stmtSlots,
+  SlotType, bindElem, callWants, childWants, elemKindOf, leafId, makeByCount, readByCount, slotItems,
   testOptions, typeOf, varType, writeByCount,
 } from './slotTypes'
+
+const isNodeExpr = (n: unknown): n is Exclude<Expr, string | number | boolean | null> => typeof n === 'object' && n !== null && 'op' in (n as object)
+const SLOT_TYPES: readonly SlotType[] = ['number', 'bool', 'text', 'piece', 'place', 'space', 'board', 'player', 'list', 'list:player', 'list:space', 'list:piece', 'amounts', 'any', 'unknown']
+
+/** The types a step's slots need, in the order of its children: a command's arguments; for the other steps their own parts. */
+function stepWants(s: { op: string } & Record<string, unknown>, env: Env): SlotType[] {
+  switch (s.op) {
+    case 'do': {
+      const args = (s.args as Arg[]) ?? []
+      const n = args.length
+      const fill = (...t: SlotType[]): SlotType[] => Array.from({ length: n }, (_, i) => t[i] ?? 'any')
+      switch (s.fn as string) {
+        case 'move': return fill('any', 'place', 'text')
+        case 'destroy': return fill('piece')
+        case 'shuffle': return fill('place')
+        case 'moveAmounts': return fill('place', 'place', 'amounts', 'text')
+        case 'create': return fill('text', 'place', 'number')
+        case 'goto': case 'enter': case 'log': return fill('text')
+        case 'endGame': return fill('list:player')
+        case 'prompt': return fill('player', 'text')
+        case 'hold': return fill('text')
+        default: return fill()
+      }
+    }
+    case 'assign': return ['any', typeOf(s.target as Expr, env)]
+    case 'var': return ['any']
+    case 'foreach': return ['list']
+    case 'if': return ['bool']
+    default: return []
+  }
+}
+/** One slot of a node: what it needs, what is in it, the names it can see, and how to put a new value in. */
+interface ChildSlot { want: SlotType; node: Arg; env: Env; put: (v: Arg) => Expr }
+/** The slots of an expression, in order. A part that is a lambda is its body, seen with the lambda's name bound. */
+function childSlots(n: Expr, env: Env): ChildSlot[] {
+  if (!isNodeExpr(n)) return []
+  const w = childWants(n, env)
+  switch (n.op) {
+    case 'get': return [{ want: w[0], node: n.target, env, put: v => ({ ...n, target: v as Expr }) }]
+    case 'binary': return [
+      { want: w[0], node: n.left, env, put: v => ({ ...n, left: v as Expr }) },
+      { want: w[1], node: n.right, env, put: v => ({ ...n, right: v as Expr }) },
+    ]
+    case 'unary': return [{ want: w[0], node: n.operand, env, put: v => ({ ...n, operand: v as Expr }) }]
+    case 'cond': return [
+      { want: w[0], node: n.if, env, put: v => ({ ...n, if: v as Expr }) },
+      { want: w[1], node: n.then, env, put: v => ({ ...n, then: v as Expr }) },
+      { want: w[2], node: n.else, env, put: v => ({ ...n, else: v as Expr }) },
+    ]
+    case 'list': return n.items.map((it, i) => ({ want: w[i], node: it, env, put: v => ({ ...n, items: n.items.map((x, j) => (j === i ? (v as Expr) : x)) }) }))
+    case 'call': {
+      const ek = elemKindOf(n.args[0], env)
+      return n.args.map((a, i) => {
+        if (isLambda(a)) {
+          const bound = bindElem(env, a.param, n.fn === 'distance' ? 'piece' : ek)
+          return { want: w[i], node: a.body, env: bound, put: (v: Arg) => ({ ...n, args: n.args.map((x, j) => (j === i ? ({ op: 'lambda', param: a.param, body: v as Expr } as Lambda) : x)) }) }
+        }
+        return { want: w[i], node: a, env, put: (v: Arg) => ({ ...n, args: n.args.map((x, j) => (j === i ? v : x)) }) }
+      })
+    }
+    default: return []
+  }
+}
+/** The slots of a step, and the lists of steps inside it. Names a step makes are seen by the steps after it. */
+function stmtSlots(s: Stmt, env: Env): { slots: ChildSlot[]; inner: { steps: Stmt[]; env: Env; put: (v: Stmt[]) => Stmt }[] } {
+  const w = stepWants(s as unknown as { op: string } & Record<string, unknown>, env)
+  const wrap = (f: (v: Expr) => Stmt) => (v: Arg): Expr => f(v as Expr) as unknown as Expr
+  switch (s.op) {
+    case 'do': return { slots: s.args.map((a, i) => ({ want: w[i], node: a, env, put: wrap(v => ({ ...s, args: s.args.map((x, j) => (j === i ? v : x)) })) })), inner: [] }
+    case 'assign': return { slots: [{ want: w[0], node: s.target, env, put: wrap(v => ({ ...s, target: v })) }, { want: w[1], node: s.value, env, put: wrap(v => ({ ...s, value: v })) }], inner: [] }
+    case 'var': return { slots: [{ want: w[0], node: s.value, env, put: wrap(v => ({ ...s, value: v })) }], inner: [] }
+    case 'foreach': return { slots: [{ want: w[0], node: s.in, env, put: wrap(v => ({ ...s, in: v })) }], inner: [{ steps: s.do, env: bindElem(env, s.var, elemKindOf(s.in, env)), put: v => ({ ...s, do: v }) }] }
+    case 'if': return {
+      slots: [{ want: w[0], node: s.cond, env, put: wrap(v => ({ ...s, cond: v })) }],
+      inner: [{ steps: s.then, env, put: v => ({ ...s, then: v }) }, ...(s.else ? [{ steps: s.else, env, put: (v: Stmt[]) => ({ ...s, else: v }) }] : [])],
+    }
+    default: return { slots: [], inner: [] }
+  }
+}
+/** What the steps after a step can see: a die roll or a remembered value is a number. */
+function afterStep(s: Stmt, env: Env): Env { return s.op === 'var' ? withNumber(env, s.name) : env }
 
 const examples = loadExamples()
 const pieces = examplePieces(examples)

@@ -1,11 +1,11 @@
 // What kind of thing each slot of a sentence needs (a number, a piece, a place...), what kind of thing a node gives, and the short,
 // typed menu a slot offers: only things of the right kind, the game's own words first.
 // Pure functions over the rule AST and an Env; the menus and steppers that show them live in Slots.tsx and Formula.tsx.
-import type { Expr, GameDefinition, Lambda, Stmt, VarDef } from '../../../../engine/types'
+import type { Expr, GameDefinition, VarDef } from '../../../../engine/types'
 import { Arg, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isRef, keyOf, lit, ref } from './ast'
 import { eventPhrase } from '../rules/events'
 import type { MakeSpec } from '../commands'
-import { Choice, Env, amountPicks, boardChoices, choicesFor, noPlayerHere, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withNumber, withPiece, withPlayer } from './env'
+import { Choice, Env, amountPicks, boardChoices, choicesFor, noPlayerHere, declaredChoices, isPlayerBoard, describe, knownProps, valueNameOf, listPicks, playerRange, playerish, withPiece, withPlayer } from './env'
 import { spaced } from './words'
 import { EnvParam, generalNoun, itemsOf, pickClass, walkItems } from './picks'
 import { bareWords, directWho, whoOf, withWho } from './who'
@@ -21,8 +21,6 @@ export type SlotType =
   | 'number' | 'bool' | 'text' | 'piece' | 'place' | 'space' | 'board' | 'player'
   | 'list' | 'list:player' | 'list:space' | 'list:piece' | 'amounts'
   | 'any' | 'unknown'
-
-export const SLOT_TYPES: readonly SlotType[] = ['number', 'bool', 'text', 'piece', 'place', 'space', 'board', 'player', 'list', 'list:player', 'list:space', 'list:piece', 'amounts', 'any', 'unknown']
 
 
 export type Elem = 'player' | 'place' | 'piece' | 'unknown'
@@ -288,34 +286,6 @@ export function callWants(fn: string, count: number, env: Env): SlotType[] {
   }
 }
 
-/** The types a step's slots need, in the order of its children: a command's arguments; for the other steps their own parts. */
-export function stepWants(s: { op: string } & Record<string, unknown>, env: Env): SlotType[] {
-  switch (s.op) {
-    case 'do': {
-      const args = (s.args as Arg[]) ?? []
-      const n = args.length
-      const fill = (...t: SlotType[]): SlotType[] => Array.from({ length: n }, (_, i) => t[i] ?? 'any')
-      switch (s.fn as string) {
-        case 'move': return fill('any', 'place', 'text')
-        case 'destroy': return fill('piece')
-        case 'shuffle': return fill('place')
-        case 'moveAmounts': return fill('place', 'place', 'amounts', 'text')
-        case 'create': return fill('text', 'place', 'number')
-        case 'goto': case 'enter': case 'log': return fill('text')
-        case 'endGame': return fill('list:player')
-        case 'prompt': return fill('player', 'text')
-        case 'hold': return fill('text')
-        default: return fill()
-      }
-    }
-    case 'assign': return ['any', typeOf(s.target as Expr, env)]
-    case 'var': return ['any']
-    case 'foreach': return ['list']
-    case 'if': return ['bool']
-    default: return []
-  }
-}
-
 /** The name a "for each" or "that match" gives each item, as the sentence will see it. */
 export function bindElem(env: Env, name: string, k: Elem): Env {
   if (k === 'player') return withPlayer(env, name)
@@ -323,60 +293,6 @@ export function bindElem(env: Env, name: string, k: Elem): Env {
   if (k === 'piece') return withPiece(env, name)
   return withPiece(withPlayer(env, name), name)
 }
-
-/** One slot of a node: what it needs, what is in it, the names it can see, and how to put a new value in. */
-export interface ChildSlot { want: SlotType; node: Arg; env: Env; put: (v: Arg) => Expr }
-
-/** The slots of an expression, in order. A part that is a lambda is its body, seen with the lambda's name bound. */
-export function childSlots(n: Expr, env: Env): ChildSlot[] {
-  if (!isNodeExpr(n)) return []
-  const w = childWants(n, env)
-  switch (n.op) {
-    case 'get': return [{ want: w[0], node: n.target, env, put: v => ({ ...n, target: v as Expr }) }]
-    case 'binary': return [
-      { want: w[0], node: n.left, env, put: v => ({ ...n, left: v as Expr }) },
-      { want: w[1], node: n.right, env, put: v => ({ ...n, right: v as Expr }) },
-    ]
-    case 'unary': return [{ want: w[0], node: n.operand, env, put: v => ({ ...n, operand: v as Expr }) }]
-    case 'cond': return [
-      { want: w[0], node: n.if, env, put: v => ({ ...n, if: v as Expr }) },
-      { want: w[1], node: n.then, env, put: v => ({ ...n, then: v as Expr }) },
-      { want: w[2], node: n.else, env, put: v => ({ ...n, else: v as Expr }) },
-    ]
-    case 'list': return n.items.map((it, i) => ({ want: w[i], node: it, env, put: v => ({ ...n, items: n.items.map((x, j) => (j === i ? (v as Expr) : x)) }) }))
-    case 'call': {
-      const ek = elemKindOf(n.args[0], env)
-      return n.args.map((a, i) => {
-        if (isLambda(a)) {
-          const bound = bindElem(env, a.param, n.fn === 'distance' ? 'piece' : ek)
-          return { want: w[i], node: a.body, env: bound, put: (v: Arg) => ({ ...n, args: n.args.map((x, j) => (j === i ? ({ op: 'lambda', param: a.param, body: v as Expr } as Lambda) : x)) }) }
-        }
-        return { want: w[i], node: a, env, put: (v: Arg) => ({ ...n, args: n.args.map((x, j) => (j === i ? v : x)) }) }
-      })
-    }
-    default: return []
-  }
-}
-
-/** The slots of a step, and the lists of steps inside it. Names a step makes are seen by the steps after it. */
-export function stmtSlots(s: Stmt, env: Env): { slots: ChildSlot[]; inner: { steps: Stmt[]; env: Env; put: (v: Stmt[]) => Stmt }[] } {
-  const w = stepWants(s as unknown as { op: string } & Record<string, unknown>, env)
-  const wrap = (f: (v: Expr) => Stmt) => (v: Arg): Expr => f(v as Expr) as unknown as Expr
-  switch (s.op) {
-    case 'do': return { slots: s.args.map((a, i) => ({ want: w[i], node: a, env, put: wrap(v => ({ ...s, args: s.args.map((x, j) => (j === i ? v : x)) })) })), inner: [] }
-    case 'assign': return { slots: [{ want: w[0], node: s.target, env, put: wrap(v => ({ ...s, target: v })) }, { want: w[1], node: s.value, env, put: wrap(v => ({ ...s, value: v })) }], inner: [] }
-    case 'var': return { slots: [{ want: w[0], node: s.value, env, put: wrap(v => ({ ...s, value: v })) }], inner: [] }
-    case 'foreach': return { slots: [{ want: w[0], node: s.in, env, put: wrap(v => ({ ...s, in: v })) }], inner: [{ steps: s.do, env: bindElem(env, s.var, elemKindOf(s.in, env)), put: v => ({ ...s, do: v }) }] }
-    case 'if': return {
-      slots: [{ want: w[0], node: s.cond, env, put: wrap(v => ({ ...s, cond: v })) }],
-      inner: [{ steps: s.then, env, put: v => ({ ...s, then: v }) }, ...(s.else ? [{ steps: s.else, env, put: (v: Stmt[]) => ({ ...s, else: v }) }] : [])],
-    }
-    default: return { slots: [], inner: [] }
-  }
-}
-
-/** What the steps after a step can see: a die roll or a remembered value is a number. */
-export function afterStep(s: Stmt, env: Env): Env { return s.op === 'var' ? withNumber(env, s.name) : env }
 
 // ── Number of players ────────────────────────────────────────────────────────
 

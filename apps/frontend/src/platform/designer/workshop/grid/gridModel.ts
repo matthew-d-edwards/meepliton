@@ -1,7 +1,7 @@
 // The Workshop's pure grid model (free-table plan steps 5.2-5.4, 5.7, 6.3, 6.4; contract section 23).
 // Every function takes a definition and returns a new one, or an error value. Nothing is mutated, so each successful
 // call is one undoable edit (restore the previous definition object). Only `table.widgets` changes, except where an
-// operation is defined to change a thing (takeOff, setCount, deleteWithThing, addWidget bringing a thing back).
+// operation is defined to change a thing (takeOff, setCount, addWidget bringing a thing back).
 import type { BoardDef, DisplayMode, GameDefinition, TableDef, WidgetDef, WidgetRect, WidgetSeat } from '../../../../engine/types'
 import { bottomOf, byReading, clampRect, inGrid, isNormalLayer, isRect, MAX_ROW, MAX_WIDGETS, overlaps } from '../../../../games/custom/widgets/grid'
 import type { LayoutName } from '../../../../games/custom/widgets/grid'
@@ -572,24 +572,6 @@ export function deleteWidget(def: GameDefinition, id: string): GridResult {
   const w = find(work.widgets, id)
   if (!w) return fail('unknown-widget', 'That widget is not on the table.', id)
   return ok(write(def, work, work.widgets.filter(x => x.id !== id)), `Deleted ${nameOf(w)}.`)
-}
-
-/**
- * Plan 5.4 "Delete" on a board, place or value: the thing leaves the game (same edit as `deleteThing` in `commands.ts`,
- * which is not imported because it pulls in React), with every widget that shows it and every `show` entry for it.
- * Any other widget is only removed. Whether rules still use the thing is the caller's question (`usesOf`).
- */
-export function deleteWithThing(def: GameDefinition, id: string): GridResult {
-  const work = open(def)
-  const w = find(work.widgets, id)
-  if (!w) return fail('unknown-widget', 'That widget is not on the table.', id)
-  if (!THING_TYPES.includes(w.type) || w.of === undefined || !thingExists(def, w.type, w.of)) return deleteWidget(def, id)
-  const of = w.of
-  const widgets = forgetThing(work.widgets.filter(x => !(x.type === w.type && x.of === of)), of)
-  const patch: Partial<GameDefinition> = w.type === 'board' ? { boards: (def.boards ?? []).filter(b => b.id !== of) }
-    : w.type === 'zone' ? { zones: def.zones.filter(z => z.id !== of) }
-    : { vars: def.vars.filter(v => v.id !== of) }
-  return ok(write(def, work, widgets, patch), `Deleted ${nameOf(w)}.`)
 }
 
 /**
