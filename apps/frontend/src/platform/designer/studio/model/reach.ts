@@ -1,6 +1,7 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
 import { call, get, lit, pathOf, ref, same, type Expr } from './ast'
+import { withCond } from './lineEdits'
 import type { Cmp, Cond, Do, Line, Test, Winners } from './lines'
 import { kindOf, pieceProps, rulesetName, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindFor, say, sayOne, sayOp, type At } from './words'
@@ -58,7 +59,7 @@ const root = (e: Entry) => pathOf(e.path)?.[0]
 const condOf = (line?: Line): Cond | null => (line?.kind === 'if' || line?.kind === 'refuse' ? line.cond : null)
 
 function editCond(line: Line | undefined, f: (c: Cond | null) => Cond): Line {
-  if (line?.kind === 'if' || line?.kind === 'refuse') return { ...line, cond: f(line.cond) }
+  if (line?.kind === 'if' || line?.kind === 'refuse') return withCond(line, f(line.cond))
   return { kind: 'if', cond: f(null), then: line?.kind === 'do' ? [line.do] : [] }
 }
 

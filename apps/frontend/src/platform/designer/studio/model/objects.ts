@@ -349,3 +349,63 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
   }
 }
 
+
+/** The place a method of a piece works from. */
+export function fromOf(action: ActionDef): string {
+  const from = action.params?.[0]?.from
+  return from === undefined ? '' : (pathOf(fromPlace(from))?.slice(-1)[0] ?? '')
+}
+
+export function setFrom(def: Def, { method, place }: { method: string; place: string }): Def {
+  const zone = def.zones.find(z => z.id === place)
+  if (!zone) return def
+  const from = zone.scope === 'player' ? get(ref('me'), zone.id) : ref(zone.id)
+  return sync({ ...def, actions: def.actions.map(a => (a.id === method && a.params?.[0] ? { ...a, params: [{ ...a.params[0], from }] } : a)) })
+}
+
+/** The starting value of a property of the game or a player, and whether the table shows it. */
+export function updateProperty(def: Def, { id, start, show }: { id: string; start?: number | string | boolean; show?: boolean }): Def {
+  return { ...def, vars: def.vars.map(v => (v.id === id ? { ...v, ...(start === undefined ? {} : { initial: start }), ...(show === undefined ? {} : { show }) } : v)) }
+}
+
+export const rowsOf = (def: Def, kind: string): Record<string, unknown>[] => def.components.find(c => c.id === kind)?.items?.map(i => i.props ?? {}) ?? []
+
+/** Cells copied from a spreadsheet, laid over the table from row `row`, column `col`. A first row of column names places them by name. */
+export function pasteRows(def: Def, { kind, cells, row, col }: { kind: string; cells: string[][]; row: number; col: number }): Def {
+  const cols = columns(def, kind)
+  const names = cells[0]?.map(x => x.trim().toLowerCase()) ?? []
+  const headed = names.length > 0 && names.every(n => cols.some(c => c.name.toLowerCase() === n))
+  const at = headed ? names.map(n => cols.find(c => c.name.toLowerCase() === n)!) : cols.slice(col)
+  const rows = rowsOf(def, kind).map(r => ({ ...r }))
+  ;(headed ? cells.slice(1) : cells).forEach((line, i) => {
+    const target = (rows[row + i] ??= {})
+    line.forEach((text, j) => {
+      const c = at[j]
+      if (c) target[c.id] = c.type === 'list' ? (c.values?.find(v => v.toLowerCase() === text.trim().toLowerCase()) ?? text.trim()) : text.trim()
+    })
+  })
+  return setRows(def, { kind, rows })
+}
+
+/** The object, and the ruleset if any, that a problem's path (`actions[0].effect[1]`) is about. */
+export function whereIs(def: Def, path: string): { object: ObjRef; ruleset?: RulesetRef } | null {
+  const m = /^\/?(\w+)(?:[[./](\d+))?/.exec(path)
+  if (!m) return null
+  const [, section, index] = m
+  const n = Number(index ?? -1)
+  if (section === 'setup') return { object: { on: 'game' }, ruleset: 'setup' }
+  if (section === 'actions') {
+    const a = def.actions[n]
+    if (!a) return null
+    const kind = kindOf(def, a)
+    return { object: kind ? { on: 'piece', id: kind } : { on: 'game' }, ruleset: `actions.${a.id}` }
+  }
+  if (section === 'procedures') {
+    const p = def.procedures?.[n]
+    return p ? { object: { on: 'game' }, ruleset: `procedures.${p.id}` } : null
+  }
+  if (section === 'components') return def.components[n] ? { object: { on: 'piece', id: def.components[n]!.id } } : null
+  if (section === 'zones') return def.zones[n] ? { object: { on: 'place', id: def.zones[n]!.id } } : null
+  if (section === 'vars') return def.vars[n] ? { object: { on: def.vars[n]!.scope === 'player' ? 'player' : 'game' } } : null
+  return null
+}
