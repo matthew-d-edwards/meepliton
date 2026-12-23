@@ -48,17 +48,19 @@ export function pressLines(d: GameDefinition, s: Settings): string[] {
 
 const block = (test: string, body: string): string => `if (${test}) {\n  ${body.trimEnd().replace(/\n/g, '\n  ')}\n}\n`
 
-/** The script of a press: the roll if it has one, what it does, then whose turn it is (not passed twice after a face that ended it). */
-export function pressScript(d: GameDefinition, p: ReturnType<typeof readPress>): string {
+/**
+ * The script of a press: the roll if it has one, what it does, then `after` (whose turn it is; a move's Roll goes on to move instead), which a
+ * face that ended the turn skips.
+ */
+export function pressScript(d: GameDefinition, p: ReturnType<typeof readPress>, after: string = turnLine(p.turn)): string {
   const face = p.die ? rollText(p.die) : ''
   const rolls = !p.die ? '' : p.die.many ? `foreach (d in ${p.die.zone}) {\n  d.face = random(1, ${p.die.sides});\n}\n` : `${face} = random(1, ${p.die.sides});\n`
   const said = p.die ? `log(me.name + " rolls " + str(${face}) + ".");\n` : `log(me.name + ${text(`: ${p.name}`)});\n`
   const under = branches(d, p.fx).map(b => ({ ...b, test: `${face} ${CMPS.find(c => c.value === (b.when.cmp ?? 'is'))?.op} ${b.when.shows}` }))
   const ends = under.filter(b => b.ends).map(b => b.test)
-  const pass = turnLine(p.turn)
   return rolls + said + writeRows(rowsOf(d, p.fx).filter(f => f.shows === undefined), face)
     + under.map(b => block(b.test, writeRows(b.rows, face) + (b.ends ? turnLine('ends') : ''))).join('')
-    + (pass === '' ? '' : ends.length > 0 ? block(`not (${ends.join(' or ')})`, pass) : pass)
+    + (after === '' ? '' : ends.length > 0 ? block(`not (${ends.join(' or ')})`, after) : after)
 }
 
 function generate(ctx: GenCtx, s: Settings): Output {

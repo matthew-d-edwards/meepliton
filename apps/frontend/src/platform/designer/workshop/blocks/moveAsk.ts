@@ -12,9 +12,9 @@ import { isRef } from '../sentence/ast'
 import { dieSets, rolledBy, type DieSet } from '../sentence/dice'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
-import { addBlock, mainAction, ownerOf } from './blockModel'
+import { addBlock, mainAction, ownerOf, removeBlock, statusOf } from './blockModel'
 import { commitBlock } from './commitBlock'
-import { type Turn, fxLines } from './mech/effects'
+import { type Fx, type Turn, fxLines, fxOfSettings } from './mech/effects'
 import { propsOf } from './mech/kit'
 import { PRESS, pressLines, rollAsk } from './mech/press'
 import { MOVE, isPlayer, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
@@ -60,14 +60,17 @@ export function offerInfo(def: GameDefinition, o: Offer, set: Settings): GoesOnI
   return { ...goesOnInfo(cur, o.moveId, o.moveId ? o.to : isPlayer(cur, m.from) ? undefined : m.to), hand: cur !== def }
 }
 
-/** For a button that only rolls this die: what else it does (not passing the turn), for the move's own roll to do. Else null. */
-function besideRoll(def: GameDefinition, a: GameDefinition['actions'][number], die: DieSet): Stmt[] | null {
+/**
+ * For a button that only rolls this die: what else it does, for the move's own Roll to do. A button the Workshop made is its block, with its
+ * rows (not passing the turn); one written by hand is its steps. Else null: the button stays.
+ */
+function besideRoll(def: GameDefinition, a: GameDefinition['actions'][number], die: DieSet): { block?: string; fx: Fx[]; steps: Stmt[] } | null {
+  const made = ownerOf(def, 'actions', a.id)
+  if (made?.kind === PRESS) return made.set.die === die.id && statusOf(def, made) === 'ok' ? { block: made.id, fx: fxOfSettings(made.set), steps: [] } : null
   if ((a.params ?? []).length > 0 || (a.require ?? []).length > 0) return null
-  if (typeof a.effect === 'string') return new RegExp(`^last\\(${die.zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim()) ? [] : null
+  if (typeof a.effect === 'string') return new RegExp(`^last\\(${die.zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim()) ? { fx: [], steps: [] } : null
   const [s, ...more] = a.effect
-  // A roll the Workshop made writes its own log line, which the move's Roll writes too.
-  const made = ownerOf(def, 'actions', a.id)?.kind === PRESS
-  return s && rolledBy(def, s)?.id === die.id ? more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current')) && !(made && x.op === 'do' && x.fn === 'log')) : null
+  return s && rolledBy(def, s)?.id === die.id ? { fx: [], steps: more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current'))) } : null
 }
 const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ...out, actions: out.actions.filter(a => !ids.has(a.id)), phases: out.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: p.actions.filter(x => !ids.has(x)) } : p)) })
 
@@ -122,7 +125,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     }
     // Moving by a roll needs a die, and a button that only rolls it becomes part of the move's own Roll.
     const track = trackOf(built, to)
-    let rollers: { a: GameDefinition['actions'][number]; beside: Stmt[] }[] = []
+    let rollers: ({ a: GameDefinition['actions'][number] } & NonNullable<ReturnType<typeof besideRoll>>)[] = []
     if (track && readMove(built, set).how === 'roll') {
       if (dieSets(built).length === 0) {
         const r = buildItem(built, 'dice', {})
@@ -133,16 +136,23 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       if (!set.die) set.die = dieSets(built)[0]?.id ?? ''
       const die = dieSets(built).find(x => x.id === set.die)
       const shown = new Set((d.table?.widgets ?? []).map(w => w.of))
-      if (die && readMove(built, set).rollFirst) rollers = d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(d, x, die); return beside ? [{ a: x, beside }] : [] })
-      set.rollAlso = rollers.flatMap(x => x.beside) as unknown as Settings[string]
+      if (die && readMove(built, set).rollFirst) rollers = d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(d, x, die); return beside ? [{ a: x, ...beside }] : [] })
+      set.rollAlso = rollers.flatMap(x => x.steps) as unknown as Settings[string]
+      if (rollers.some(x => x.fx.length > 0)) set.rollFx = rollers.flatMap(x => x.fx) as unknown as Settings[string]
+      // The buttons go first, so the move's Roll takes their place (and a block's goes with its block).
+      for (const x of rollers) {
+        const gone = x.block ? removeBlock(built, x.block) : { def: without(built, new Set([x.a.id])) }
+        if ('error' in gone) return gone
+        built = gone.def
+      }
     }
     const r = addBlock(built, MOVE, set)
     if ('error' in r) return r
-    const added = r.def.actions.filter(x => !d.actions.some(y => y.id === x.id))
+    const added = r.def.actions.filter(x => !built.actions.some(y => y.id === x.id))
     const made = mainAction(added)
     const moveId = made?.id ?? ''
     const m = readMove(r.def, set)
-    let out = without(r.def, new Set(rollers.map(x => x.a.id)))
+    let out = r.def
     if (track) {
       const word = pieceName(piece)
       also.push(trackLine(r.def, set))
@@ -152,7 +162,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       const start = startSpace(d, piece, to)
       if (start === undefined) { if (!from.includes('@')) also.push(`A ${word} off the track starts just before space 1`) }
       else if (m.land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
-      for (const x of rollers) also.push(`${x.a.label || x.a.id}: ${x.beside.length > 0 ? 'its other steps move into Roll' : 'this move rolls, so that button goes'}`)
+      for (const x of rollers) also.push(`${x.a.label || x.a.id}: ${x.steps.length + x.fx.length > 0 ? 'its other steps move into Roll' : 'this move rolls, so that button goes'}`)
     } else {
       const refill = held ? null : refillFor(d, from)
       if (refill && a.refill !== false) {

@@ -34,7 +34,7 @@ export interface MoveSet {
   empty: string
   turn: Turn
   // Along a track (`to` is one): how far, what happens past the end and on landing, and what the Roll does besides rolling.
-  how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; safeLast: boolean; rollAlso: Stmt[]
+  how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; safeLast: boolean; rollAlso: Stmt[]; rollFx: Fx[]
   // To painted squares of a grid or hex board (`to` is one).
   /** Squares the piece may go to, as (row, column) from the piece with up as -1; on a hex board, the link names. */
   offs: Offset[]; flag: string; flagOffs: Offset[]
@@ -78,7 +78,7 @@ export function readMove(d: GameDefinition, s: Settings): MoveSet {
     wildProp: matched ? str(s, 'wildProp') : '', wildIs: str(s, 'wildIs'), names: str(s, 'names'),
     onlyStuck: bool(s, 'onlyStuck', false), empty: held ? '' : str(s, 'empty'), turn: turnOf(s, many === 'fill' ? 'on' : 'ends'),
     how: oneOf(s.how, ['roll', 'exact', 'upto', 'any']), die: str(s, 'die'), rollFirst: bool(s, 'rollFirst', true), past: oneOf(s.past, ['stop', 'exact']),
-    land: oneOf(s.land, ['nothing', 'send', 'remove', 'block']), safeLast: bool(s, 'safeLast', true), rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [],
+    land: oneOf(s.land, ['nothing', 'send', 'remove', 'block']), safeLast: bool(s, 'safeLast', true), rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [], rollFx: Array.isArray(s.rollFx) ? (s.rollFx as unknown as Fx[]) : [],
     offs: asOffs(s.offs), flag: str(s, 'flag'), flagOffs: asOffs(s.flagOffs),
     slide: s.mode === 'slide', range: s.mode === 'slide' && typeof s.range === 'number' && s.range >= 2 ? Math.floor(s.range) : 0, onto: s.onto === 'foe' ? 'foe' : 'empty', jump: bool(s, 'jump', false),
     must: bool(s, 'must', true), chain: bool(s, 'chain', true), taken: str(s, 'taken'), mirror: bool(s, 'mirror', true),
@@ -195,6 +195,9 @@ function trackQuestions(d: GameDefinition, m: MoveSet): Question[] {
   if (m.how === 'roll') {
     if (dice.length > 1) q.push(choice('die', 'Die', dice.map(x => [x.id, spaced(x.id)]), m.die))
     q.push({ id: 'rollFirst', label: 'Rolls it first', kind: 'yesno', default: true })
+    const die = dice.find(x => x.id === m.die) ?? dice[0]
+    const rolled = m.rollFirst && die ? effectsQuestion(d, 'When rolled', m.rollFx, [{ value: '', label: '' }], die) : null
+    if (rolled) q.push({ ...rolled, id: 'rollFx' })
   }
   if (m.how === 'exact' || m.how === 'upto') q.push({ id: 'n', label: 'Spaces', kind: 'number', min: 1, max: 399, default: m.n })
   if (m.how !== 'any' && !loop) q.push(choice('past', 'Past the end', [['stop', 'Stops on the last space'], ['exact', 'Must land exactly']], m.past))

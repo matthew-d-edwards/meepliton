@@ -105,6 +105,80 @@
    ],
    "view": {}
   },
+  "race": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "die",
+     "zone": "dice",
+     "items": [
+      {
+       "id": "die1",
+       "props": {
+        "sides": 6
+       }
+      }
+     ],
+     "vars": [
+      {
+       "id": "face",
+       "initial": 0
+      }
+     ]
+    },
+    {
+     "id": "pawn",
+     "zone": "supply",
+     "scope": "player",
+     "count": 2
+    }
+   ],
+   "zones": [
+    {
+     "id": "dice",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "supply",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {},
+   "boards": [
+    {
+     "id": "track",
+     "generate": {
+      "kind": "track",
+      "count": 8,
+      "perRow": 8
+     }
+    }
+   ]
+  },
   "purse": {
    "schemaVersion": 5,
    "meta": {
@@ -2177,6 +2251,87 @@
      "do": "log(current.name + \" cannot move.\");\ncurrent = next(current);"
     }
    ]
+  },
+  "a roll taken into a track move, a 1 ends the turn": {
+   "base": "race",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [
+      {
+       "when": "not pawnRolled",
+       "message": "Move first."
+      }
+     ],
+     "effect": "last(dice).face = random(1, 6);\nlog(me.name + \" rolls \" + str(last(dice).face) + \".\");\nif (last(dice).face == 1) {\n  current = next(me);\n}\nif (not (last(dice).face == 1)) {\n  pawnRolled = true;\n  if (count(filter(pawnMine(me), c => pawnCanMove(c, last(dice).face))) == 0) {\n    log(me.name + \" cannot move.\");\n    pawnRolled = false;\n    current = next(me);\n  }\n}"
+    },
+    {
+     "id": "pawnMove",
+     "label": "Move a pawn",
+     "params": [
+      {
+       "name": "piece",
+       "label": "pawn",
+       "from": "filter(pawnMine(me), c => pawnCanMove(c, last(dice).face))"
+      }
+     ],
+     "input": {
+      "key": "m"
+     },
+     "require": [
+      {
+       "when": "pawnRolled",
+       "message": "Roll first."
+      }
+     ],
+     "effect": "var dest = space(track, str(pawnTo(piece, last(dice).face)));\nmove(piece, dest);\nlog(me.name + \" moves a pawn to \" + dest.label + \".\");\npawnRolled = false;\ncurrent = next(me);"
+    }
+   ],
+   "functions": [
+    {
+     "id": "pawnMine",
+     "params": [
+      "pl"
+     ],
+     "body": "flatten([pl.supply, filter(flatten(spaces(track)), x => x.owner == pl)])"
+    },
+    {
+     "id": "pawnAt",
+     "params": [
+      "c"
+     ],
+     "body": "spaceOf(c) == null ? -1 : spaceOf(c).index"
+    },
+    {
+     "id": "pawnTo",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "min(pawnAt(c) + k, count(spaces(track)) - 1)"
+    },
+    {
+     "id": "pawnCanMove",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "pawnAt(c) < count(spaces(track)) - 1"
+    }
+   ],
+   "vars": [
+    {
+     "id": "pawnRolled",
+     "label": "Has rolled",
+     "scope": "shared",
+     "type": "toggle",
+     "initial": false,
+     "show": false
+    }
+   ],
+   "rules": []
   }
  }
 }

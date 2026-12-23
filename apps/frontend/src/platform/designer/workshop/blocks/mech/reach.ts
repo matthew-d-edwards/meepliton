@@ -11,6 +11,7 @@ import { propsOf, tellingProp, text } from './kit'
 import { MoveSet, NO_MORE, Offset, at, boardKindOf, canBeHome, isPlayer, loops, matchTest, movesFrom, pieceName, readMove, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
 import { costTests, rowsOf, turnLine, writeRows } from './effects'
+import { pressScript } from './press'
 
 export interface Reach {
   id: string; label: string
@@ -211,11 +212,17 @@ export function reachTrack(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
   const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), lit(words))
   const canNow = call('filter', call(mine, ref('me')), lambda('c', picks ? bin('>', call('count', call(list, ref('c'), face)), 0) : call(can, ref('c'), face)))
   const none: Stmt[] = m.turn !== 'on' ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), passStep()] }] : []
+  // With rows of its own (from a button that rolled this die) the Roll is written as a button's is; a face that ends the turn lets nobody move.
+  const canText = picks ? `count(${list}(c, ${n})) > 0` : `${can}(c, ${n})`
+  const then = `${rolled} = true;\n${m.turn === 'on' ? '' : `if (count(filter(${mine}(me), c => ${canText})) == 0) {\n  log(me.name + " cannot move.");\n  ${rolled} = false;\n  ${PASS_TURN}\n}\n`}`
+  const effect = m.rollFx.length > 0
+    ? pressScript(def, { die, turn: 'on', fx: m.rollFx, name: 'Roll' }, then).trimEnd()
+    : [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), lit('.'))), ...none]
   return {
     ...parts,
     vars: [{ id: rolled, label: 'Has rolled', scope: 'shared', type: 'toggle', initial: false, show: false }],
     actions: move => [
-      { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }], effect: [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), lit('.'))), ...none] },
+      { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }, ...costTests(rowsOf(def, m.rollFx))], effect },
       move,
     ],
   }

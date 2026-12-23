@@ -192,6 +192,13 @@ function built([, base, kind, set, change]: Row): { def: GameDefinition; id: str
   if ('error' in c) throw new Error(c.error)
   return { def: c.def, id: r.blockId ?? '' }
 }
+/** Rows made by an offer rather than a block. */
+const absorbedRow = (): Written => {
+  const def = absorbed()
+  const [b] = blocksOf(def)
+  const of = (list: { id: string }[] | undefined, ids: string[] | undefined): unknown[] => (list ?? []).filter(x => ids?.includes(x.id))
+  return { base: 'race', actions: of(def.actions, b.owns.actions), functions: of(def.functions, b.owns.functions), vars: of(def.vars, b.owns.vars), rules: of(def.rules, b.owns.rules) }
+}
 /** Rows whose game may come to a state with nothing to do: nothing in them ends it or passes the turn. */
 const RUNS_OUT = [
   'two costs on one value', 'a move that leaves them finished',
@@ -215,8 +222,10 @@ describe('the shapes a block can write', () => {
   for (const [file, rows] of [['moves', ROWS], ['ends', ENDS]] as const) {
     it(`are the ones kept in __shapes__/${file}.json`, () => {
       const used = new Set(rows.map(r => r[1]))
-      const now = { bases: Object.fromEntries(Object.entries(BASES).filter(([k]) => used.has(k)).map(([k, v]) => [k, played(v)])), rows: Object.fromEntries(rows.map(r => [r[0], written(r)])) }
-      expect(Object.keys(now.rows)).toHaveLength(rows.length)
+      const extra = file === 'ends' ? [['a roll taken into a track move, a 1 ends the turn', absorbedRow()] as const] : []
+      if (extra.length > 0) used.add('race')
+      const now = { bases: Object.fromEntries(Object.entries(BASES).filter(([k]) => used.has(k)).map(([k, v]) => [k, played(v)])), rows: Object.fromEntries([...rows.map(r => [r[0], written(r)] as const), ...extra]) }
+      expect(Object.keys(now.rows)).toHaveLength(rows.length + extra.length)
       if (process.env.UPDATE_BUILT) {
         mkdirSync(dirname(FILE(file)), { recursive: true })
         writeFileSync(FILE(file), `${JSON.stringify(now, null, 1)}\n`)
@@ -265,9 +274,11 @@ describe('defects the architect found', () => {
   it.fails('4: a new round sends pieces back from their own places', () => {
     expect(text(of(ENDS.find(r => r[0] === 'new round, their own place')!).rules)).toContain('p.field')
   })
-  it.fails('5: an absorbed roll leaves no block without its action', () => {
+  it('5: an absorbed roll leaves no block without its action', () => {
     const def = absorbed()
     expect(blocksOf(def).map(b => b.kind)).toEqual(['move'])
+    expect(def.actions.map(a => a.id)).toEqual(['roll', 'pieceMove'].map(x => x.replace('piece', 'pawn')))
+    expect(action(def, 'roll').effect).toContain('not (last(dice).face == 1)')
   })
   it('6: drawing up to a number needs something to draw', () => {
     expect(text(of(draw('', { many: 'upto', n: 3 })).actions[0].require)).toContain('count(deck) > 0')
