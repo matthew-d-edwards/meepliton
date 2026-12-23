@@ -8,7 +8,7 @@ import type { Expr, GameDefinition, Lambda, Stmt } from '../../../../engine/type
 import { isToggleValue, valueNamed } from '../../../../engine/values'
 import { Arg, isLambda, isRef, keyOf, readEmptiness, readHasOneOf, readMatchTop } from './ast'
 import { type Env, knownProps } from './env'
-import { dieOfRoll } from './dice'
+import { dieOfRoll, rolledBy } from './dice'
 import { generalNoun, inNouns, itemsOf, pickClass, placeNoun, singular, tokensIn } from './picks'
 import { type Deal, Pattern, directionWord, readDealTo, readDraw, readFaceUp, readEachPainted, readPainted, readPattern, readTop } from './patterns'
 
@@ -367,6 +367,8 @@ function squeeze(text: string, head = 11, tail = 8): string {
   return open(a) || open(b) ? HAND : `${a} \u2026 ${b}`
 }
 
+const sayRoll = (e: Arg, cx: Cx): string | null => { const die = dieOfRoll(cx.env.def, e); return die ? `the roll of the ${spaced(die.id)}` : null }
+
 function say(e: Arg | undefined, cx: Cx): string {
   if (e === undefined) return 'something'
   if (typeof e === 'number') return String(e)
@@ -377,7 +379,7 @@ function say(e: Arg | undefined, cx: Cx): string {
   switch (e.op) {
     case 'lit': return q(e.value)
     case 'ref': return refPhrase(e.name, cx)
-    case 'get': return sayGet(e, cx)
+    case 'get': return sayRoll(e, cx) ?? sayGet(e, cx)
     case 'unary': return sayNot(e, cx)
     case 'binary': return sayBinary(e, cx)
     case 'cond': {
@@ -393,7 +395,7 @@ function say(e: Arg | undefined, cx: Cx): string {
       if (dirs.every(d => d !== null)) return dirs.join(', ')
       return fit(parts, () => `the list ${parts.join(', ')}`)
     }
-    case 'call': return sayPattern(e, cx) ?? sayCall(e, cx)
+    case 'call': return sayRoll(e, cx) ?? sayPattern(e, cx) ?? sayCall(e, cx)
   }
 }
 
@@ -427,8 +429,6 @@ function propWords(prop: string, cx: Cx, ownedByPlayer: boolean): string {
 function sayGet(e: Extract<Node, { op: 'get' }>, cx: Cx): string {
   const t = e.target
   const prop = e.prop
-  const die = dieOfRoll(cx.env.def, e)
-  if (die) return `the roll of the ${spaced(die.id)}`
   const sub = isNode(t) && t.op === 'ref' ? cx.env.subjects?.[t.name] : undefined
   if (sub) return `${sub.word}\u2019s ${spaced(prop)}`
   if (prop === 'index' && isNode(t)) {
@@ -981,8 +981,8 @@ function assignStep(s: Extract<Stmt, { op: 'assign' }>, cx: Cx): string {
     return v.operator === '+' ? `Add ${x(v.right)} to ${x(t)}` : `Take ${x(v.right)} away from ${x(t)}`
   }
   if (v === null) return `Clear ${x(t)}`
-  const die = dieOfRoll(cx.env.def, t)
-  if (die && isNode(v) && v.op === 'call' && v.fn === 'random') return `Roll the ${spaced(die.id)}`
+  const die = rolledBy(cx.env.def, s)
+  if (die) return `Roll the ${spaced(die.id)}`
   const val = x(v)
   const target = x(t)
   return `Set ${isHand(target) ? `something ${HAND}` : target} to ${val}`
@@ -1002,6 +1002,8 @@ function step(s: Stmt, cx: Cx, brief: boolean): string {
     }
     case 'assign': return assignStep(s, cx)
     case 'foreach': {
+      const die = rolledBy(cx.env.def, s)
+      if (die) return `Roll the ${spaced(die.id)}`
       const up = readFaceUp(s)
       if (up) return `Turn every ${generalNoun(cx.env.def)} in ${say(up, cx)} face up`
       const deal = readDealTo(s, cx.env.def, cx.env.atStart)

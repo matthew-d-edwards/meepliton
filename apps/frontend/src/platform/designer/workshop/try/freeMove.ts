@@ -14,14 +14,14 @@ import { propsOf, valuesOf } from '../blocks/mech/verbs'
 import { ORDER } from '../total'
 import type { Offer } from '../ask'
 import { passStep } from '../blocks/turn'
-import { call, cmd, ref, bin, isCall, isRef, keyOf } from '../sentence/ast'
+import { call, cmd, ref, bin, isRef } from '../sentence/ast'
 import { seedVerb } from '../blocks/verbSeed'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
 import type { Settings } from '../blocks/types'
 import { pieceName, readTrack, startSpace, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
-import { dieSets, rollOf, type DieSet } from '../sentence/dice'
+import { dieSets, rolledBy, type DieSet } from '../sentence/dice'
 
 const FREE = 'free__'
 export const freeType = (from: string, to: string): string => `${FREE}${from}__${to}`
@@ -146,12 +146,11 @@ function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefin
 }
 
 /** For a button that only rolls this die: what else it does (not passing the turn), for the move's own roll to do. Else null. */
-function besideRoll(a: GameDefinition['actions'][number], die: DieSet): Stmt[] | null {
+function besideRoll(def: GameDefinition, a: GameDefinition['actions'][number], die: DieSet): Stmt[] | null {
   if ((a.params ?? []).length > 0 || (a.require ?? []).length > 0) return null
   if (typeof a.effect === 'string') return new RegExp(`^last\\(${die.zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim()) ? [] : null
   const [s, ...more] = a.effect
-  const rolls = s?.op === 'assign' && keyOf(s.target) === keyOf(rollOf(die)) && isCall(s.value, 'random')
-  return rolls ? more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current'))) : null
+  return s && rolledBy(def, s)?.id === die.id ? more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current'))) : null
 }
 const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ...out, actions: out.actions.filter(a => !ids.has(a.id)), phases: out.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: p.actions.filter(x => !ids.has(x)) } : p)) })
 
@@ -169,7 +168,7 @@ function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: stri
   if (!set.die) set.die = dieSets(cur)[0]?.id ?? ''
   const die = dieSets(cur).find(x => x.id === set.die)
   const shown = new Set((d.table?.widgets ?? []).map(w => w.of))
-  const rollers = die && set.how === 'roll' && set.rollFirst !== false ? d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(x, die); return beside ? [{ a: x, beside }] : [] }) : []
+  const rollers = die && set.how === 'roll' && set.rollFirst !== false ? d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(d, x, die); return beside ? [{ a: x, beside }] : [] }) : []
   set.rollAlso = rollers.flatMap(x => x.beside) as unknown as Settings[string]
   const r = addBlock(cur, 'verb.move', set)
   if ('error' in r) return r

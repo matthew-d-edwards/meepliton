@@ -72,9 +72,10 @@ function tricks(steps = (d: GameDefinition): GameDefinition => d): GameDefinitio
   return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: 'win.most' })).def)
 }
 
-function pawns(count = 2): GameDefinition {
+function pawns(count = 2, dice = 0): GameDefinition {
   const track = make(blank(2, 4), 'track', { kind: 'track', a: { count: 20, perRow: 0, loop: false } })
-  const piece = make(track.def, 'piece', { kind: 'thing', a: { name: '', whose: 'player', n: count, sides: 6, start: '' } })
+  const rolled = dice ? make(track.def, 'dice', { kind: 'thing', a: { name: '', whose: 'shared', n: dice, sides: 6, start: '' } }).def : track.def
+  const piece = make(rolled, 'piece', { kind: 'thing', a: { name: '', whose: 'player', n: count, sides: 6, start: '' } })
   const zone = piece.def.components.find(c => c.id === piece.id)!.zone
   const d = move(piece.def, { from: zone, to: track.id, piece: piece.id }, { track: { land: 'send' } })
   return end(d, 'All of a player\u2019s pieces are on the last space of Track')
@@ -125,7 +126,7 @@ function war(): GameDefinition {
 }
 
 const BUILT: Record<string, () => GameDefinition> = {
-  war,
+  war, 'pawns-two-dice': () => pawns(2, 2),
   blackjack, tricks, 'pawn-dash': () => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing,
   'blackjack-25': raised, 'pawns-to-one': () => recount(pawns(2), 1), 'pawns-to-two': () => recount(pawns(1), 2),
 }

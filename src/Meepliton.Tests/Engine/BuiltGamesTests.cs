@@ -32,6 +32,15 @@ public class BuiltGamesTests
         }
     }
 
+    /// <summary>With two dice the roll is both of them added up: some rolls are more than one die can show.</summary>
+    [Fact]
+    public void Two_dice_are_both_rolled_and_added()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "pawns-two-dice.json")));
+        var r = GameEngine.Simulate(game, 2, 1, 1, CancellationToken.None);
+        Assert.Contains(r.SampleLog, line => System.Text.RegularExpressions.Regex.IsMatch(line.ToString()!, "rolls (7|8|9|1[0-2])\\."));
+    }
+
     /// <summary>With "Best total not over" raised to 25, a hit that lands on 22 to 25 does not put the player out.</summary>
     [Fact]
     public void A_raised_best_total_is_the_one_that_puts_a_player_out()

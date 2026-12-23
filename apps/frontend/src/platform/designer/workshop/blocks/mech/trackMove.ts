@@ -3,7 +3,7 @@
 import type { BoardDef, ComponentSet, Expr, GameDefinition, Stmt } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
 import { assign, bin, call, cmd, get, lambda, lit, ref } from '../../sentence/ast'
-import { dieSets, rollOf, rollStep } from '../../sentence/dice'
+import { dieSets, rollOf, rollStep, rollText } from '../../sentence/dice'
 import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import type { GenCtx, Output, Settings } from '../types'
@@ -91,7 +91,7 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   const [mine, at, to, can, list] = [f('Mine'), f('At'), f('To'), f('CanMove'), f('Targets')]
   const loop = loops(board)
   const picks = m.how === 'upto' || m.how === 'any'
-  const n = m.how === 'roll' ? `last(${die.zone}).face` : String(m.n)
+  const n = m.how === 'roll' ? rollText(die) : String(m.n)
   const space = (i: string): string => `space(${b}, str(${i}))`
   const last = `count(spaces(${b})) - 1`
   const block = owned && m.land === 'block' ? (sp: string): string => `not any(${sp}, x => x.owner != c.owner)` : null
