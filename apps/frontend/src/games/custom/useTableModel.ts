@@ -322,11 +322,14 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     else setNote(NOT_DROPPED)
   }
   /** With a piece chosen, a press on a shared place puts it there, as letting go of it there would. */
-  const clickPlace = (e: { target: EventTarget }): void => {
+  const clickPlace = (e: { target: EventTarget; stopPropagation: () => void }): void => {
     const el = e.target as Element
     const zone = el.closest('[data-drop]')?.getAttribute('data-drop')
     const held = picker.selected.length === 1 ? picker.selected[0].key : null
-    if (held && sources.has(held) && !el.closest('button') && view.zones.some(z => z.id === zone && z.owner === null)) dropOn(held, zone as string)
+    if (held && sources.has(held) && !el.closest('button') && view.zones.some(z => z.id === zone && z.owner === null)) {
+      e.stopPropagation() // the press was the move: nothing around the table reads it as anything else
+      dropOn(held, zone as string)
+    }
   }
   const drag = useDragInput({
     sources,
