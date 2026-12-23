@@ -1,6 +1,7 @@
 // The one question about a shared place that fills: asked when a card is first played into it, and from the place's "When…" list.
 import { useState } from 'react'
 import { Dialog } from '../ui'
+import { Also } from './Also'
 import { openAfterAll } from './ask'
 import { type FillAnswer, applyFill, highNumber, suitColumns } from './blocks/mech/fill'
 import { mine, shared } from './blocks/mech/kit'
@@ -53,7 +54,7 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
           </select></label>
         )}
         <label className="dz-mp-row"><input type="checkbox" checked={next} onChange={e => setNext(e.target.checked)} /> They play next</label>
-        {'error' in will ? <p role="alert">{will.error}</p> : <ul className="dz-mp-also" aria-label="Also">{will.also.map(x => <li key={x}><span aria-hidden="true">{'\u2611'} </span>{x}</li>)}</ul>}
+        {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
         <div className="dz-actions">
           <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Nothing yet</button>
           <button type="submit" className="btn btn-primary dz-tap" disabled={'error' in will}>Yes</button>

@@ -2,6 +2,7 @@
 // A deck: how many, and whether cards have a number. A hand or player area: whose, who sees it, its name.
 import { useState } from 'react'
 import { Dialog } from '../ui'
+import { Also, Choice } from './Also'
 import { DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
 import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
@@ -21,10 +22,6 @@ export function MakePrompt({ itemId, label, will, onDone, onCancel }: { itemId: 
       {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : itemId === 'track' ? <TrackForm onDone={onDone} /> : <PlaceForm itemId={itemId} will={will} onDone={onDone} />}
     </Dialog>
   )
-}
-
-function Also({ lines }: { lines: string[] }) {
-  return lines.length === 0 ? null : <ul className="dz-mp-also" aria-label="Also">{lines.map(x => <li key={x}><span aria-hidden="true">{'\u2611'} </span>{x}</li>)}</ul>
 }
 
 function Actions({ ok, onCancel }: { ok: string; onCancel?: () => void }) {
@@ -92,16 +89,8 @@ function PlaceForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
   const answer: MadeAnswer = { kind: 'place', a: { whose, seen, label } }
   return (
     <form onSubmit={e => { e.preventDefault(); onDone(answer, false) }} className="dz-mp">
-      <div role="radiogroup" aria-label="Whose" className="dz-mp-seg">
-        <span>Whose</span>
-        <button type="button" role="radio" aria-checked={whose === 'player'} className="dz-quiet" onClick={() => pick('player')}>Each player</button>
-        <button type="button" role="radio" aria-checked={whose === 'shared'} className="dz-quiet" onClick={() => pick('shared')}>Nobody {'\u2014'} one shared spot</button>
-      </div>
-      <div role="radiogroup" aria-label="Seen by" className="dz-mp-seg">
-        <span>Seen by</span>
-        <button type="button" role="radio" aria-checked={seen === 'public'} className="dz-quiet" onClick={() => setSeen('public')}>Everyone</button>
-        <button type="button" role="radio" aria-checked={seen === (whose === 'player' ? 'owner' : 'hidden')} className="dz-quiet" onClick={() => setSeen(whose === 'player' ? 'owner' : 'hidden')}>{whose === 'player' ? 'Only them' : 'No one'}</button>
-      </div>
+      <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', 'Nobody \u2014 one shared spot']]} onChange={pick} />
+      <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'No one']]} onChange={setSeen} />
       {whose === 'shared' && (
         <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name this spot" onChange={e => setLabel(e.target.value)} /></label>
       )}

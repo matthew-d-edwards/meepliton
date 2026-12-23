@@ -1,13 +1,10 @@
 /* The question about a move (OfferPrompt): in Try it, in a dialog and on a move’s panel. */
 .try-offer-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.try-offer-seg { display: inline-flex; align-items: center; gap: var(--space-2); }
-.try-offer [role='radio'][aria-checked='true'] { border-color: var(--accent); color: var(--accent); }
 .try-offer input[type='text'] { width: 9em; }
 .try-offer input[type='number'] { width: 5em; }
 .try-offer-over { display: inline-flex; align-items: center; gap: var(--space-2); }
 .try-offer-over input[type='checkbox'], .try-offer-which input[type='radio'] { width: auto; min-height: 0; flex: none; margin: 0; }
 .try-offer select { width: auto; }
-.try-offer-also { list-style: none; margin: 0; padding: 0; color: var(--text-primary); }
 .try-offer p { margin: 0; }
 .try-offer-which { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-1); }
 .try-offer-which label { display: block; min-height: var(--space-8); line-height: var(--space-8); font: inherit; color: var(--text-primary); }

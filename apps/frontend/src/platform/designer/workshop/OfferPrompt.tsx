@@ -2,12 +2,14 @@
 // always follows a move (whether the turn passes, what ends a go that carries on, who sees a new hand) and lists, before Yes, all it will write.
 import { ReactNode, useState } from 'react'
 import { Dialog } from '../ui'
+import { Also, Choice } from './Also'
 import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
 import { trackControls, trackDefaults } from './blocks/mech/trackMove'
 import type { Settings } from './blocks/types'
 import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, offerText, offered, pieceWord, trackOffer } from './try/freeMove'
+import './makePrompt.css'
 import './offer.css'
 
 export interface Ask { offer: Offer; text?: string; yes: (o: Offer, a: OfferAnswer) => void; no?: () => void }
@@ -68,11 +70,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
       {!offer.moveId && (
         <p className="try-offer-row">
           <label>Name <input type="text" value={name} placeholder="Name" onChange={e => setName(e.target.value)} /></label>
-          <span role="radiogroup" aria-label="Then their turn" className="try-offer-seg">
-            <span>then their turn</span>
-            <button type="button" role="radio" aria-checked={endsTurn} className="dz-quiet" onClick={() => setEndsTurn(true)}>ends</button>
-            <button type="button" role="radio" aria-checked={!endsTurn} className="dz-quiet" onClick={() => setEndsTurn(false)}>goes on</button>
-          </span>
+          <Choice label="Then their turn" said="then their turn" value={endsTurn} options={[[true, 'ends'], [false, 'goes on']]} onChange={setEndsTurn} />
         </p>
       )}
       {!endsTurn && (
@@ -97,14 +95,10 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
       )}
       {info.hand && (
         <p className="try-offer-row">
-          <span role="radiogroup" aria-label="Seen by" className="try-offer-seg">
-            <span>Their hand is seen by</span>
-            <button type="button" role="radio" aria-checked={seen === 'public'} className="dz-quiet" onClick={() => setSeen('public')}>everyone</button>
-            <button type="button" role="radio" aria-checked={seen === 'owner'} className="dz-quiet" onClick={() => setSeen('owner')}>only them</button>
-          </span>
+          <Choice label="Seen by" said="Their hand is seen by" value={seen} options={[['public', 'everyone'], ['owner', 'only them']]} onChange={setSeen} />
         </p>
       )}
-      {also.length > 0 && <ul className="try-offer-also" aria-label="Also">{also.map(x => <li key={x}><span aria-hidden="true">{'\u2611'} </span>{x}</li>)}</ul>}
+      <Also lines={also} />
       <p><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Yes</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>No</button></>}</p>
     </form>
   )
