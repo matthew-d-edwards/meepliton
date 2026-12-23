@@ -20,6 +20,7 @@ import { ToastProvider } from './admin/ToastContext'
 // The designer (and Blockly inside it) is lazy-loaded so it stays out of the main bundle.
 const DesignerListPage = lazy(() => import('./designer/DesignerListPage'))
 const DesignerEditorPage = lazy(() => import('./designer/DesignerEditorPage'))
+const StudioPage = lazy(() => import('./designer/studio/StudioPage'))
 
 function lazyPage(page: ReactNode) {
   return <Suspense fallback={<p className="dz-loading" aria-busy="true">Loading…</p>}>{page}</Suspense>
@@ -96,6 +97,7 @@ function AppRoutes() {
       <Route path="/join/:code" element={shell(<RoomPage join />)} />
       <Route path="/designer" element={shell(lazyPage(<DesignerListPage />))} />
       <Route path="/designer/:id" element={shell(lazyPage(<DesignerEditorPage />), true)} />
+      <Route path="/designer/:id/studio" element={shell(lazyPage(<StudioPage />), true)} />
       <Route path="/room-not-found" element={shell(<RoomNotFoundPage />)} />
 
       {/* Admin pages — requires Admin role */}

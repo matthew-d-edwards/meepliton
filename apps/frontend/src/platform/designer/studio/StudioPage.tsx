@@ -1,0 +1,110 @@
+// Studio: the objects of a game on the left, the selected one in the middle, Try it on the right (tabs on a narrow screen).
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import type { GameDefinition } from '../../../engine/types'
+import { useDefinitionEditor } from '../useDefinitionEditor'
+import { editKey, useHistory } from '../workshop/useHistory'
+import { remove, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { keyOfRef, ObjectList } from './ObjectList'
+import { ObjectPanel } from './ObjectPanel'
+import { TryIt } from './TryIt'
+import './studio.css'
+
+type Tab = 'objects' | 'edit' | 'try'
+const TABS: [Tab, string][] = [['objects', 'Objects'], ['edit', 'Edit'], ['try', 'Try it']]
+
+export default function StudioPage() {
+  const { id = '' } = useParams()
+  return <Studio key={id} id={id} />
+}
+
+function Studio({ id }: { id: string }) {
+  const editor = useDefinitionEditor(id)
+  const history = useHistory(editor.definition, `studio:${id}`)
+  const [selected, setSelected] = useState<ObjRef>({ on: 'game' })
+  const [open, setOpen] = useState<RulesetRef | null>(null)
+  const [tab, setTab] = useState<Tab>('edit')
+  const [used, setUsed] = useState<string[] | null>(null)
+  // The studio model and the engine's type describe the same JSON; the model is stricter about `builder`.
+  const def = editor.definition as unknown as Def | null
+  const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
+  const { push, undo, redo } = history
+
+  const commit = useCallback((label: string, next: Def, coalesce?: boolean) => {
+    if (readOnly || !editor.definition) return
+    const after = next as unknown as GameDefinition
+    push(label, after, coalesce ? editKey(label, editor.definition, after) : undefined)
+    setDefinition(() => after)
+    setUsed(null)
+  }, [readOnly, editor.definition, push, setDefinition])
+
+  const step = useCallback((back: boolean) => {
+    const entry = back ? undo() : redo()
+    if (entry) replaceDefinition(entry.def)
+  }, [undo, redo, replaceDefinition])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return
+      const key = e.key.toLowerCase()
+      if (key === 's') { e.preventDefault(); if (!readOnly) void save() }
+      else if ((key === 'z' || key === 'y') && !(e.target as HTMLElement).matches('input[type=text], textarea')) { e.preventDefault(); step(key === 'z' && !e.shiftKey) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [readOnly, save, step])
+
+  useEffect(() => {
+    if (!dirty) return undefined
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  if (editor.loadState !== 'ready' || !def)
+    return <p className="dz-loading" role="status">{editor.loadState === 'loading' || editor.loadState === 'ready' ? 'Loading…' : (editor.loadError ?? 'Could not load this game.')}</p>
+
+  const show = (object: ObjRef, ruleset?: RulesetRef) => { setSelected(object); setOpen(ruleset ?? null); setTab('edit'); setUsed(null) }
+  const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : def.zones).some(x => x.id === selected.id)
+  const object: ObjRef = exists ? selected : { on: 'game' }
+  const onRemove = (target: Target) => {
+    const result = remove(def, { target })
+    if ('uses' in result) setUsed(result.uses)
+    else commit('Delete', result.def)
+  }
+
+  return (
+    <div className="st-page" data-tab={tab}>
+      <header className="st-bar">
+        <Link to="/designer" className="st-link">← Games</Link>
+        <span className="st-game">{def.meta.name}</span>
+        <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : 'Saved'}</span>
+        {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
+        <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
+        <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>
+        <button type="button" className="btn btn-primary btn-sm" disabled={readOnly || !dirty} onClick={() => void save()}>Save</button>
+      </header>
+      <div className="st-tabs" role="group" aria-label="Show">
+        {TABS.map(([key, words]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{words}</button>)}
+      </div>
+      {used && (
+        <p className="st-msg" role="alert">
+          <strong>Still used by:</strong> {used.join(', ')} <button type="button" className="st-quiet" onClick={() => setUsed(null)}>OK</button>
+        </p>
+      )}
+      <div className="st-areas">
+        <div className="st-area st-area-objects">
+          <ObjectList def={def} selected={object} readOnly={readOnly} commit={commit} onSelect={o => show(o)} />
+        </div>
+        <main className="st-area st-area-edit" aria-label="Selected object">
+          <fieldset className="st-lock" disabled={readOnly}>
+            <ObjectPanel key={keyOfRef(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove} />
+          </fieldset>
+        </main>
+        <aside className="st-area st-area-try" aria-label="Try it">
+          <TryIt def={def} diagnostics={editor.diagnostics} onShow={show} />
+        </aside>
+      </div>
+    </div>
+  )
+}
