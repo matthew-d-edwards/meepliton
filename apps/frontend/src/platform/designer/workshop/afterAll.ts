@@ -8,7 +8,7 @@ import { kindOf } from './blocks/registry'
 import { chooseWinner } from './blocks/tileFix'
 import { zoneLabel } from './sentence/env'
 import { addKeep, keepSettings, selfPlayers } from './sentence/objectMenu'
-import { readTotal, withLimit } from './total'
+import { preferredNumber, readTotal, withLimit } from './total'
 import { capOf, countedWords, totalLimit } from './blocks/mech/winner'
 import { scores, wonPile } from './blocks/mech/fill'
 import type { Settings } from './blocks/types'
@@ -29,7 +29,9 @@ export function winChoices(def: GameDefinition): WinChoice[] {
   const left = blocksOf(def).some(b => b.kind === 'end.nobody' || b.kind === 'end.pile') ? kindOf('win.fewest')?.start(def) : undefined
   if (left && 'set' in left) {
     const what = countedWords(def, String(left.set.value))
-    return [{ kind: 'win.fewest', label: `Fewest ${what} wins`, set: left.set }, { kind: 'win.most', label: `Most ${what} wins`, set: left.set }, { kind: 'win.nobody', label: 'No winner' }]
+    // Cards with a number on them may be won on their total instead.
+    const total: WinChoice[] = preferredNumber(def) ? [{ kind: 'win.points', label: 'Highest total' }] : []
+    return [{ kind: 'win.fewest', label: `Fewest ${what} wins`, set: left.set }, { kind: 'win.most', label: `Most ${what} wins`, set: left.set }, ...total, { kind: 'win.nobody', label: 'No winner' }]
   }
   const beats = kindOf('win.beats')?.start(def)
   if (beats && 'set' in beats) {
