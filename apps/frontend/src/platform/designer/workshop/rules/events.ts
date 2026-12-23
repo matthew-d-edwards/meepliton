@@ -40,12 +40,6 @@ export interface EventRead extends EventChoice {
   rest: Expr | undefined
 }
 
-/** What the engine trigger of each event is, for the tests and for Fine-tune. */
-export const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
-  arrives: 'moved', leaves: 'moved', lands: 'moved', moves: 'moved', done: 'acted', changes: 'changed', turn: 'turn', clock: 'timer', always: 'always', refuse: 'check',
-  entered: 'entered', left: 'left', resumed: 'resumed', resolved: 'resolved', timeout: 'timeout',
-}
-
 /** The noun the game uses for its pieces: "card" for a card game, else "piece". */
 export const pieceNoun = (def: GameDefinition): string => generalNoun(def)
 

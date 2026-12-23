@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition } from '../../../engine/types'
-import { isBlankTemplate } from './recipes'
+import { isBlankTemplate } from './model'
 
 // What "New game" makes: a name, a player range and one empty stage.
 const blank = (): GameDefinition => ({

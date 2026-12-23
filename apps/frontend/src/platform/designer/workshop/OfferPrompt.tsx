@@ -39,7 +39,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const which = play.match.length === 0 ? 'any' : play.ifCan ? 'follow' : 'last'
   const whichSet = (w: string, col = suit): void => setPlay(p => ({ ...p, ...(w === 'follow' ? { match: [col], at: 'first' as const, ifCan: true } : w === 'last' ? { match: cols.slice(0, 2), at: 'last' as const, ifCan: false } : { match: [], at: 'last' as const, ifCan: false }) }))
   const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}), ...(along ? { track } : {}) }
-  const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Trick'
+  const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Played'
   const will = offered(o, a)(def)
   const also = 'error' in will ? [] : will.also
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id

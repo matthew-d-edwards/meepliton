@@ -277,10 +277,10 @@ export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, an
 }
 
 /** The same edit as a command, for the command palette (the thing it adds is selected afterwards). */
-export function addCmd(itemId: string, where: AddWhere = {}): C.Cmd {
+export function addCmd(itemId: string, where: AddWhere = {}, answer?: MadeAnswer): C.Cmd {
   return d => {
-    const r = addItem(d, itemId, where)
-    return r.ok ? { def: r.def, message: r.message, ...(r.select ? { select: r.select } : {}) } : null
+    const r = buildItem(d, itemId, where, answer)
+    return r.ok ? { def: r.def, message: r.also.length > 0 ? `${r.message} \u00B7 Also: ${r.also.join(' \u00B7 ')}` : r.message, ...(r.made.select ? { select: r.made.select } : {}) } : null
   }
 }
 

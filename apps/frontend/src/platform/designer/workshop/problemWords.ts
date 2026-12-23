@@ -313,9 +313,6 @@ export const CATALOGUE: Entry[] = [
   { code: 'whole-game', re: /^The definition |^The game could not be|^A game definition must be|^schemaVersion must be|^Written out in full/, say: () => say('The game could not be put together') },
 ]
 
-/** How many message templates the catalogue knows. */
-export const CODE_COUNT = CATALOGUE.length
-
 // ── Turning a server diagnostic into a problem ──────────────────────────────
 
 /** The message with names for ids, and `phase` said as `stage`: the fallback sentence. */
@@ -599,8 +596,6 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, phases: def.phases.map((s, j) => (j === i ? { ...s, actions: kept } : s)) }, select: p.target.thing, message: `Removed moves that no longer exist from ${p.thing}.` }
     }
     case 'rebuild': { const r = resetBlock(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
-    case 'addDraw': return null
-    case 'goesOn': return null
     case 'reshuffle': {
       const b = blocksOf(def).find(x => x.id === fix.arg)
       const play = blocksOf(def).find(x => x.kind === 'verb.play')
@@ -610,10 +605,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
     }
     case 'dropRule': return C.deleteThing(def, { kind: 'rule', id: fix.arg ?? '' })
     case 'addStage': return C.addStage(def)
-    case 'addMove': return null
-    case 'addEnd': return null
     case 'setLimit': return unlimitedTotals(def).some(u => u.id === fix.arg) ? { def: withLimit(def, fix.arg ?? '', DEFAULT_LIMIT), message: `Best total is now not over ${DEFAULT_LIMIT}.` } : null
-    case 'afterAll': return null
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)
     default: return null
   }

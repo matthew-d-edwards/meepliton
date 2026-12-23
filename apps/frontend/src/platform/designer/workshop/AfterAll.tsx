@@ -43,8 +43,11 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const hands = mode === 'hands' ? def.zones.find(z => z.id === (place ?? def.builder?.blocks?.find(b => b.kind === 'verb.play')?.set.from)) : undefined
   const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || mode === 'hands' || !taker ? { place: null } : null)
   const stop = Math.trunc(Number(n)) || DEFAULT_STOP
+  const [error, setError] = useState('')
   const commit = (win: string | null): void => {
     const a = { place: chosen?.place ?? null, hands: hands?.id, n: stop, end: mode !== 'wins', win, cap: cap === '' ? undefined : Number(cap) }
+    const tried = applyEnd(def, a)
+    if ('error' in tried) { setError(tried.error); return }
     ws.commit(a.hands ? `When every ${hands?.label} is empty` : a.end ? 'When everyone is finished' : 'Who wins', d => { const r = applyEnd(d, a); return 'error' in r ? null : r })
     onClose()
   }
@@ -72,6 +75,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
               {w.cap !== undefined && <label className="dz-mp-w">not over <input type="number" value={cap === '' ? String(w.cap) : cap} aria-label="Not over" onChange={e => setCap(e.target.value)} /><span>{'\u2014'} if it goes over, everyone not over wins</span></label>}
             </div>
           ))}
+          {error && <p role="alert">{error}</p>}
           <div className="dz-actions"><button type="button" className="dz-quiet" onClick={() => commit(null)}>Decide later</button></div>
         </div>
       )}

@@ -12,8 +12,7 @@ import { spaced } from '../sentence/words'
 import { StartOn, pieceTotal, startOn, startOns } from '../boardEdit/placing'
 import { SetupLine, Update, useSetup } from './Lines'
 import { Section } from './Section'
-import { addCmd } from '../palette/items'
-import { stay } from '../rules/addMove'
+import { makeThing } from '../MakePrompt'
 import { StartValue, currentStart, setStart, startOptions } from './startWith'
 
 export const objOf = (def: GameDefinition, t: Thing): { kind: ObjKind; id: string } => ({ kind: t.kind === 'piece' && dieSets(def).some(d => d.id === t.id) ? 'die' : (t.kind as ObjKind), id: t.id })
@@ -69,7 +68,7 @@ export function StartList({ update, thing, open, toggle }: { update: Update; thi
   const plus = {
     entries: entries.length > 0 ? entries : makes,
     run: (id: string) => {
-      if (id.startsWith('make:')) { ws.commit(`Add a ${id.slice(5)}`, stay(addCmd(id.slice(5)))); return }
+      if (id.startsWith('make:')) { makeThing(ws, id.slice(5), { keep: true }); return }
       if (id.startsWith('start:') && place) {
         const value = id.slice(6) as StartValue
         ws.commit('Change what it starts with', d => ({ def: setStart(d, steps, place.id, value, place.scope === 'player' ? 5 : 1), message: 'Changed what it starts with.' }))

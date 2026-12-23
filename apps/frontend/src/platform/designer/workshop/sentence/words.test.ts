@@ -6,7 +6,11 @@ import { loadExamples } from '../../../../../scripts/exampleGames'
 import fixture from './fixtures/example-asts.json'
 import { fixtureKey, piecesOf, type AstFixture, type Piece } from './exampleTexts'
 import { baseEnv } from './env'
-import { HAND, SUMMARY_WORDS, sayCond, sayCondBrief, sayExpr, sayLead, sayStep, sayStepBrief, spaced, summarise } from './words'
+import { HAND, SUMMARY_WORDS, sayCond, sayCondBrief, sayExpr, sayLead, sayStep, sayStepBrief, spaced } from './words'
+
+/** A script in one line, as the golden texts below were written: its lead step and how many more. */
+const summarise = (steps: Stmt[] | null, env: Parameters<typeof sayLead>[1]): string => (steps === null ? 'Shown as code.' : steps.length === 0 ? 'Does nothing yet.'
+  : `${sayLead(steps, env)}${steps.length > 1 ? `, and ${steps.length - 1} more step${steps.length === 2 ? '' : 's'}` : ''}`)
 
 const asts = fixture as unknown as AstFixture
 const examples = loadExamples()

@@ -2,6 +2,7 @@
 // asked for by name here and drawn by the one host that listens for that name.
 import { useEffect, useState } from 'react'
 import type { LayoutName } from './grid/gridModel'
+import type { MadeAnswer } from './makeModel'
 
 /** A move to ask about. `to` left out is the player's hand; `pick` lets the question choose from and to; `moveId` is a move already there, asked only what ends a go. */
 export interface Offer { from: string; to?: string; pick?: boolean; stage?: string; moveId?: string; /** The kind of piece being moved. */ piece?: string }
@@ -16,6 +17,8 @@ export interface Asks {
   addMove: { stage?: string; at: Point }
   addEnd: Point
   library: true
+  /** What a new thing asks; `done` makes it with the answers. */
+  make: { itemId: string; layout: LayoutName; done: (a: MadeAnswer) => void }
 }
 
 export function ask<K extends keyof Asks>(name: K, about: Asks[K]): void { window.dispatchEvent(new CustomEvent<Asks[K]>(`dz-ask-${name}`, { detail: about })) }

@@ -3,8 +3,7 @@ import { ReactNode, useContext, useMemo, useRef, useState } from 'react'
 import type { Expr, Lambda, Stmt } from '../../../../engine/types'
 import { Anchor, Picker } from '../Picker'
 import { fromStarters } from '../pickerModel'
-import { addCmd } from '../palette/items'
-import { addsLabel, stay } from '../rules/addMove'
+import { makeThing } from '../MakePrompt'
 import { WorkshopContext } from '../ctx'
 import {
   andJoin, andList, assign, bin, call, get, isBin, isCall, isGet, isLambda, isLit, isNot, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, orList, readEmptiness, ref,
@@ -732,7 +731,7 @@ export function StepList({ steps, env, onChange, ro, addLabel = 'Step', add = tr
   })
   // An entry that adds what it needs (a greyed verb), or that puts a piece on a space the move has no pick of yet: the pick is made first.
   const special = (st: Starter<Stmt>): boolean => {
-    if (st.adds) { ws?.commit(addsLabel(st.adds), stay(addCmd(st.adds))); return true }
+    if (st.adds) { if (ws) makeThing(ws, st.adds, { keep: true }); return true }
     if (st.run && ws) { const run = st.run; ws.commit(st.label, d => run(d)); return true }
     if (st.ensure && st.make && ws) { const ens = st.ensure; ws.commit('Done for this round', d => ({ def: ens(d), message: 'Added what it needs.' })); onChange([...steps, st.make(), ...(st.follow ?? [])]); return true }
     if (st.follow && st.make) { onChange([...steps, st.make(), ...st.follow]); return true }

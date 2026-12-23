@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest'
 import type { Expr, GameDefinition, RuleDef } from '../../../../engine/types'
 import { loadExamples } from '../../../../../scripts/exampleGames'
 import { bin, ref } from '../sentence/ast'
-import { EventChoice, TRIGGER_OF, choiceOf, eventPhrase, otherWords, pieceNoun, readEvent, retitled, ruleIdFor, writeEvent } from './events'
+import { EventChoice, EventId, choiceOf, eventPhrase, otherWords, pieceNoun, readEvent, retitled, ruleIdFor, writeEvent } from './events'
+
+/** What the engine trigger of each event is. */
+const TRIGGER_OF: Record<Exclude<EventId, 'other'>, string> = {
+  arrives: 'moved', leaves: 'moved', lands: 'moved', moves: 'moved', done: 'acted', changes: 'changed', turn: 'turn', clock: 'timer', always: 'always', refuse: 'check',
+  entered: 'entered', left: 'left', resumed: 'resumed', resolved: 'resolved', timeout: 'timeout',
+}
 
 const examples = loadExamples()
 const rules = [...examples].flatMap(([game, def]) => (def.rules ?? []).map(r => ({ game, def, r })))

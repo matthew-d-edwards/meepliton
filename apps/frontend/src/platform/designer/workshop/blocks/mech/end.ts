@@ -1,6 +1,6 @@
 // "Ends when" tiles. Each one writes whole rules that end the game: standing (`on: always`), or after a move (`on: acted`) for "becomes empty", which a place that starts empty must not trigger before anything was dealt.
 import type { GameDefinition } from '../../../../../engine/types'
-import type { Question } from '../../recipes'
+import type { Question } from '../types'
 import { andJoin, not } from '../../sentence/ast'
 import { findTotal } from '../../total'
 import { keepOf, KEEP, wantsMore } from './keepRule'

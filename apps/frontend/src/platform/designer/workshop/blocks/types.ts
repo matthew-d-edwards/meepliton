@@ -1,9 +1,14 @@
 // Builder blocks: the shapes shared by the registry, the model and the cards.
 // Plan: docs/ui-plans/workshop-make-by-doing.md, section 1. Format: docs/specs/engine-core-format.md, section 22.
 import type { ActionDef, Expr, FunctionDef, GameDefinition, Json, RuleDef, Stmt, VarDef } from '../../../../engine/types'
-import type { Question } from '../recipes'
 
 export type Settings = Record<string, Json>
+
+export type Question =
+  | { id: string; label: string; kind: 'choice'; options: { value: string; label: string }[]; default: string; hint?: string }
+  | { id: string; label: string; kind: 'number'; min: number; max: number; default: number; hint?: string }
+  | { id: string; label: string; kind: 'multi'; options: { value: string; label: string }[]; default: string[]; hint?: string }
+  | { id: string; label: string; kind: 'yesno'; default: boolean; hint?: string }
 
 /** What a block writes into the definition. The model adds ids to `setup` statements and records everything as owned. */
 export interface Output {

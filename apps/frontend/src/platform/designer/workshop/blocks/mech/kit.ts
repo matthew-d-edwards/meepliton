@@ -1,6 +1,6 @@
 // Small helpers the library mechanics share: reading settings, listing places and columns. Nothing here writes to a definition.
 import type { GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
-import type { Question } from '../../recipes'
+import type { Question } from '../types'
 import type { Settings } from '../types'
 import { propsOf } from './verbs'
 

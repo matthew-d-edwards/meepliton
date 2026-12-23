@@ -690,7 +690,6 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     }
     case 'first': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the bottom ${topNoun(args[0], cx)} of ${x}` : x === 'all players' ? 'the first player' : `the first of ${x}`)) }
     case 'last': { const x = a(0); const place = isPlace(args[0], cx); return wrap(x)(() => (place ? `the top ${topNoun(args[0], cx)} of ${x}` : x === 'all players' ? 'the last player' : `the last of ${x}`)) }
-    case 'first': if (args.length === 1 && isPlace(args[0], cx)) { const x = a(0); return wrap(x)(() => `the first ${topNoun(args[0], cx)} in ${x}`) } break
     case 'at': {
       const x = a(0); const i = a(1)
       const nextIn = ringNext(args[0], args[1])
@@ -1192,12 +1191,4 @@ export function sayCondBrief(e: Expr, env: Env): string {
     return op === '||' ? `one of ${n} things is true` : `all ${n} things are true`
   }
   return HAND
-}
-
-/** "Move your pawn 3 spaces along Track, and 2 more steps" for a script. */
-export function summarise(steps: Stmt[] | null, env: Env): string {
-  if (steps === null) return 'Shown as code.'
-  if (steps.length === 0) return 'Does nothing yet.'
-  const more = steps.length - 1
-  return `${sayLead(steps, env)}${more > 0 ? `, and ${more} more step${more === 1 ? '' : 's'}` : ''}`
 }

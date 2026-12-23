@@ -1,7 +1,7 @@
 // Move on a track (a kind of the Move block): choose a piece and move it along by a roll or a number. It is asked by the same question as a
 // card played from a hand (OfferPrompt), and the block's card shows the same answers again.
 import type { BoardDef, ComponentSet, Expr, GameDefinition, Stmt } from '../../../../../engine/types'
-import type { Question } from '../../recipes'
+import type { Question } from '../types'
 import { assign, bin, call, cmd, get, lambda, lit, ref } from '../../sentence/ast'
 import { dieSets, rollOf, rollStep, rollText } from '../../sentence/dice'
 import { singular } from '../../sentence/picks'
@@ -9,14 +9,14 @@ import { spaced } from '../../sentence/words'
 import type { GenCtx, Output, Settings } from '../types'
 import { PASS_TURN, passStep } from '../turn'
 
-export interface TrackSet { piece: string; board: string; which: 'choose' | 'only'; how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; n: number; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; endsTurn: boolean; safeLast: boolean; safe: number[]; rollAlso: Stmt[] }
+export interface TrackSet { piece: string; board: string; which: 'choose' | 'only'; how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; n: number; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; endsTurn: boolean; safeLast: boolean; rollAlso: Stmt[] }
 
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T => (list.includes(v as T) ? (v as T) : list[0])
 export function readTrack(s: Settings): TrackSet {
   return {
     piece: String(s.piece ?? ''), board: String(s.board ?? ''), which: oneOf(s.which, ['choose', 'only']), how: oneOf(s.how, ['roll', 'exact', 'upto', 'any']), die: String(s.die ?? ''),
     rollFirst: s.rollFirst !== false, n: Math.max(1, Math.trunc(Number(s.n)) || 1), past: oneOf(s.past, ['stop', 'exact']), land: oneOf(s.land, ['nothing', 'send', 'remove', 'block']), endsTurn: s.endsTurn !== false,
-    safeLast: s.safeLast !== false, safe: Array.isArray(s.safe) ? s.safe.map(Number) : [], rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [],
+    safeLast: s.safeLast !== false, rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [],
   }
 }
 
@@ -120,8 +120,7 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   if (picks) params.push({ name: 'to', label: 'Move to', from: `${list}(${who ? 'piece' : `first(${mine}(me))`}, ${n})` })
   const head = who ? '' : `var piece = first(${mine}(me));\n`
   const dest = picks ? 'to' : 'dest'
-  const safe = [...(m.safeLast && canBeHome(m, loop) ? [last] : []), ...m.safe.map(x => String(x - 1))]
-  const hit = `x.owner != me${safe.map(x => ` and ${dest}.index != ${x}`).join('')}` // not on a safe space
+  const hit = `x.owner != me${m.safeLast && canBeHome(m, loop) ? ` and ${dest}.index != ${last}` : ''}` // not on a safe space
   const landed = owned && (m.land === 'send' || m.land === 'remove')
     ? `foreach (x in filter(${dest}, x => ${hit})) {\n  ${m.land === 'send' ? `move(x, ${home('x.owner')});\n  log(me.name + " sends a ${word} of " + x.owner.name + " back.");` : `destroy(x);\n  log(me.name + " takes a ${word} out.");`}\n}\n` : ''
   const move = {
@@ -132,7 +131,9 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
     ],
     effect: `${head}${picks ? '' : `var dest = ${space(`${to}(piece, ${n})`)};\n`}${landed}move(piece, ${dest});\nlog(me.name + " moves a ${word} to " + ${dest}.label + ".");${rolls ? `\n${rolled} = false;` : ''}${pass}`,
   }
-  if (!rolls) return { functions, actions: [move] }
+  // A fixed number that may fit no piece (it must land exactly, or not on another's): a button passes the turn then.
+  const stuck = m.how === 'exact' && m.endsTurn && (m.past === 'exact' || block !== null)
+  if (!rolls) return { functions, actions: !stuck ? [move] : [move, { id: ctx.id('actions', `${comp.id}Pass`), label: 'Pass', params: [], require: [{ when: `count(${movable}) == 0`, message: `A ${word} can move.` }], effect: `log(me.name + " cannot move.");\n${PASS_TURN}` }] }
   // Nothing can move with this roll: the turn passes by itself, so nobody is left stuck.
   const face = rollOf(die)
   const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), lit(words))

@@ -112,7 +112,7 @@ export function matchColumns(def: GameDefinition): string[] {
   const cols = propsOf(set).filter(p => p !== ORDER && p !== 'points' && valuesOf(set, p).length > 1)
   return cols.sort((a, b) => Number(!/suit|colou?r/i.test(a)) - Number(!/suit|colou?r/i.test(b)))
 }
-export const defaultPlay = (def: GameDefinition, o: Offer): PlayAnswer => ({ onto: playOnto(def, o), spot: 'Trick', match: [], at: 'last', ifCan: false })
+export const defaultPlay = (def: GameDefinition, o: Offer): PlayAnswer => ({ onto: playOnto(def, o), spot: 'Played', match: [], at: 'last', ifCan: false })
 export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '', seen: 'owner', limit: null }
 
 /** What the question will ask: whether it makes the player's hand, and what already ends a go. */
@@ -130,7 +130,7 @@ function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefin
   let cur = d
   let onto = p.onto
   if (!onto) {
-    const name = p.spot.trim() || 'Trick'
+    const name = p.spot.trim() || 'Played'
     const r = buildItem(cur, 'row', {}, { kind: 'place', a: { whose: 'shared', seen: 'public', label: name } })
     if (!r.ok) return { error: r.message }
     cur = r.def

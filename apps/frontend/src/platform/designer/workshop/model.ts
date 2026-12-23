@@ -205,3 +205,8 @@ export function itemsOfKind(def: GameDefinition, kind: ThingKind): { id: string 
   const sec = sectionOf(kind)
   return sec ? listOf(def, sec.root) : []
 }
+
+/** True for the untouched game the list page makes for "New game": nothing in it. */
+export function isBlankTemplate(def: GameDefinition): boolean {
+  return def.actions.length === 0 && def.components.length === 0 && (def.zones ?? []).length === 0 && def.phases.every(p => (p.actions ?? []).length === 0) && !(def.meta.description ?? '').trim() && !def.extends
+}

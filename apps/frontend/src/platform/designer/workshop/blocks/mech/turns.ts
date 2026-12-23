@@ -1,7 +1,7 @@
 // Take turns: after the chosen actions the next player goes (clockwise or back), optionally skipping players with nothing left.
 // Writes one rule that fires after an action, and a Pass button when asked. It never edits an action the designer wrote.
 import type { ActionDef, GameDefinition, RuleDef } from '../../../../../engine/types'
-import type { Question } from '../../recipes'
+import type { Question } from '../types'
 import type { BlockKind, Output } from '../types'
 import { endsTurn } from '../turn'
 import { bool, choice, mine, opts, str, strs, text, yesno } from './kit'

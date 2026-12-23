@@ -9,8 +9,9 @@ import { Picker } from '../Picker'
 import type { PickNode } from '../pickerModel'
 import { baseEnv } from '../sentence/env'
 import { CanEntry, ObjKind, canDoOf, missingVerbs, objectsOf } from '../sentence/objectMenu'
+import { makeThing } from '../MakePrompt'
 import { ask, below, openOffer, useAsked } from '../ask'
-import { type AddWhere, addCmd, addItem } from '../palette/items'
+import { type AddWhere, addItem } from '../palette/items'
 import { dealAtStart } from '../drawer/startWith'
 import { doneAdded, doneStep, ensureDone, thenStep, withAlso } from '../blocks/turn'
 import { ref } from '../sentence/ast'
@@ -23,7 +24,7 @@ export const stay = (cmd: C.Cmd): C.Cmd => d => { const r = cmd(d); return r ? {
 export function runCan(ws: WorkshopCtx, e: CanEntry, stage: string | undefined, keep: boolean): void {
   if (e.id === 'deal-start') ws.commit('Deal', dealAtStart)
   else if (e.offer) openOffer({ ...e.offer, ...(stage ? { stage } : {}) })
-  else if (e.adds) ws.commit(addsLabel(e.adds), stay(addCmd(e.adds)))
+  else if (e.adds) makeThing(ws, e.adds, { keep: true })
   else if (e.verb) { const { kind, set } = e.verb; commitBlock(ws, `Add ${e.label}`, d => addBlock(d, kind, { ...set, ...(stage ? { stage } : {}) })) }
   else if (e.step) { const step = e.step; const make: C.Cmd = d => { const base = step.ensure ? step.ensure(d) : d; const r = C.addMoveWith(base, step, stage); return r ? { ...r, message: withAlso(r.message, doneAdded(d, base)) } : null }; ws.commit(`Add ${e.label}`, keep ? stay(make) : make) }
 }
@@ -83,13 +84,10 @@ export function addMoveNodes(def: Parameters<typeof canDoOf>[0]): PickNode<CanEn
   return out
 }
 
-/** What adding a missing thing is called in the history. */
-export const addsLabel = (adds: string): string => `Add ${adds === 'dice' ? 'a die' : `a ${adds}`}`
-
 /** One pick of the "What can players do?" list: a move is made, or a missing thing is added and the list opens again on its verb. */
 export function pickMove(ws: WorkshopCtx, n: PickNode<CanEntry | null>, stage: string | undefined, close: () => void, again: (word: string) => void): void {
   if (n.ghost) {
-    if (n.adds) { ws.commit(addsLabel(n.adds), stay(addCmd(n.adds))); again(n.label.split(' \u2014 ')[0].split(' or ')[0]) }
+    if (n.adds) makeThing(ws, n.adds, { keep: true, after: () => again(n.label.split(' \u2014 ')[0].split(' or ')[0]) })
     return
   }
   close()

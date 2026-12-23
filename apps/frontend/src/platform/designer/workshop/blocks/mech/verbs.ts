@@ -2,7 +2,7 @@
 // Plan: docs/ui-plans/workshop-make-by-doing.md, 3.1 to 3.3. The generated text reads like the example games (checkers, crazy-eights).
 import type { BoardDef, ComponentSet, GameDefinition, Json, ZoneDef } from '../../../../../engine/types'
 import { isToggleValue } from '../../../../../engine/values'
-import type { Question } from '../../recipes'
+import type { Question } from '../types'
 import { tokensIn } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import { readSheet } from '../../sheet/sheetModel'

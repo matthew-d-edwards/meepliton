@@ -1,7 +1,7 @@
 // One block as a card: icon, title, its settings inline, and what to do when it was edited by hand or is broken.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
-import type { Question } from '../recipes'
+import type { Question } from './types'
 import '../problems.css'
 import type { BlockKind, BlockStatus, Settings } from './types'
 

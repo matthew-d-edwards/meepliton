@@ -32,18 +32,18 @@ import { DragData, DropData, overText, planDrop } from './dnd'
 import { collision, makeKeyboardGetter } from './dndKit'
 import { gridPreview, materialise, resetPhone as resetPhoneLayout, tidy as tidyTable } from './grid/gridModel'
 import { addBoardShape } from './boardEdit/tools'
-import { PALETTE_ITEMS, addCmd } from './palette/items'
+import { PALETTE_ITEMS } from './palette/items'
 import { Inspector } from './Inspector'
-import { isBlankTemplate } from './recipes'
 import { UseList } from './UseList'
 import type { MenuEntry } from './menus'
 import { moveStage, removeStage } from './flow/flowModel'
-import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf } from './model'
+import { GAME, Thing, indexOfThing, itemsOfKind, nameOf, pathOfThing, problemsByThing, sectionOf, thingForPath, thingKey, usesOf, isBlankTemplate } from './model'
 import { FirstProblem, runFix } from './FirstProblem'
 import { AddMovePicker, openAddMove } from './rules/addMove'
 import { AddEndPicker } from './rules/addEnd'
 import { AfterAll } from './AfterAll'
 import { OfferHost } from './OfferPrompt'
+import { MakeHost, makeThing } from './MakePrompt'
 import { openButtonAsk, openOffer } from './ask'
 import { ButtonAsk } from './ButtonAsk'
 import { capChoices } from './capChoices'
@@ -982,7 +982,7 @@ export default function WorkshopPage() {
   const openArtIn = (r: ArtRequest): void => { if (sectionRef.current !== 'look') { focusOnSwitch.current = { how: 'none' }; goSection('look') } setArtReq(r) }
 
   const commands: PaletteCommand[] = [
-    ...PALETTE_ITEMS.map(it => ({ id: `add-${it.id}`, label: it.group === 'Table' ? `Add ${it.label} to the table` : `Add ${it.label}`, run: () => (it.id === 'button' ? openButtonAsk({ layout: 'wide' }) : commit(`Add ${it.label}`, addCmd(it.id))) })),
+    ...PALETTE_ITEMS.map(it => ({ id: `add-${it.id}`, label: it.group === 'Table' ? `Add ${it.label} to the table` : `Add ${it.label}`, run: () => (it.id === 'button' ? openButtonAsk({ layout: 'wide' }) : makeThing({ commit, readOnly }, it.id)) })),
     { id: 'value-choice', label: 'Add a value with choices', run: () => commit('Add a value with choices', d => C.addValue(d, 'shared', 'choice')) },
     { id: 'board-hex', label: 'Add a hex board', run: () => commit('Add hex board', d => { const r = addBoardShape(d, 'hex'); return r }) },
     { id: 'board-track', label: 'Add a track', run: () => commit('Add track', d => addBoardShape(d, 'track')) },
@@ -1163,6 +1163,7 @@ export default function WorkshopPage() {
             <AddEndPicker />
             <AfterAll />
             <OfferHost />
+            <MakeHost />
             <ButtonAsk />
             {paletteOpen && <CommandPalette commands={commands} onClose={() => setPaletteOpen(false)} />}
 

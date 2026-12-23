@@ -1,7 +1,7 @@
 // "Winner" tiles. Each one writes small functions: the first is `who wins` (a list of players, called by the end rules),
 // then a score for one player. When the game has no score of its own the same score becomes `result.score`.
 import type { GameDefinition } from '../../../../../engine/types'
-import type { Question } from '../../recipes'
+import type { Question } from '../types'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
 import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal, totalVar } from '../../total'
 import { optionsOf, playerPlaces, playerValues } from './end'

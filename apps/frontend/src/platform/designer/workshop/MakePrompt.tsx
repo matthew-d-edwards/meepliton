@@ -3,21 +3,41 @@
 import { useState } from 'react'
 import { Dialog } from '../ui'
 import { Also, Choice } from './Also'
-import { useWorkshop } from './ctx'
-import { DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
+import { ask, useAsked } from './ask'
+import { useWorkshop, type WorkshopCtx } from './ctx'
+import type { LayoutName } from './grid/gridModel'
+import { addCmd, buildItem, itemById } from './palette/items'
+import { stay } from './rules/addMove'
+import { ASKING, DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
 import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
 import './makePrompt.css'
 
-type Number3 = 'none' | 'face' | 'order' | 'own'
+type Number3 = 'none' | 'face' | 'order'
 
-type Done = (a: MadeAnswer, own: boolean) => void
+type Done = (a: MadeAnswer) => void
 /** What else Yes will write, in words. */
 type Will = (a: MadeAnswer) => string[]
 
-export function MakePrompt({ itemId, label, will, onDone, onCancel }: { itemId: string; label: string; will: Will; onDone: Done; onCancel: () => void }) {
+type Make = Pick<WorkshopCtx, 'commit' | 'readOnly'>
+
+/** The one way to add a thing from anywhere (a tile, the command list, a missing thing's row): it is asked its questions first when it has any. */
+export function makeThing(ws: Make, itemId: string, then: { keep?: boolean; after?: () => void; layout?: LayoutName; make?: (a?: MadeAnswer) => void } = {}): void {
+  const make = then.make ?? ((a?: MadeAnswer): void => { const cmd = addCmd(itemId, {}, a); ws.commit(`Add ${itemById(itemId)?.label ?? itemId}`, then.keep ? stay(cmd) : cmd); then.after?.() })
+  if (ASKING.includes(itemId) && !ws.readOnly) ask('make', { itemId, layout: then.layout ?? 'wide', done: make })
+  else make()
+}
+
+/** Mounted once in the Workshop. */
+export function MakeHost() {
+  const { def } = useWorkshop()
+  const [about, setAbout] = useAsked('make')
+  if (!about) return null
+  const { itemId, layout, done } = about
+  const will: Will = a => { const r = buildItem(def, itemId, { layout }, a); return r.ok ? r.also : [] }
+  const onDone: Done = a => { setAbout(null); done(a) }
   return (
-    <Dialog title={label} onClose={onCancel} initialFocusSelector="[data-initial]">
+    <Dialog title={itemById(itemId)?.label ?? itemId} onClose={() => setAbout(null)} initialFocusSelector="[data-initial]">
       {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : itemId === 'track' ? <TrackForm onDone={onDone} /> : <ThingForm itemId={itemId} will={will} onDone={onDone} />}
     </Dialog>
   )
@@ -47,7 +67,7 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
     if (bad) return
-    onDone(answer, mode === 'own')
+    onDone(answer)
   }
   const w = (label: string, value: string, set: (v: string) => void, of: Number3 = 'face') => (
     <label className="dz-mp-w">{label}
@@ -72,7 +92,6 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
         )}
         <label><input type="radio" name="mp-num" checked={order} onChange={() => setMode('order')} /> High card: 2 low {'\u2026'} Ace high</label>
         {order && <div className="dz-mp-ws">{w('A =', high, setHigh, 'order')}</div>}
-        <label><input type="radio" name="mp-num" checked={mode === 'own'} onChange={() => setMode('own')} /> My own{'\u2026'}</label>
       </fieldset>
       <Also lines={will(answer)} />
       <Actions ok="Add" />
@@ -94,7 +113,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
   const num = (name: string, value: string, set: (v: string) => void, min?: number) => <input type="number" min={min} value={value} aria-label={name} onChange={e => set(e.target.value)} />
   const named = itemId === 'piece' || itemId === 'value' || (place && whose === 'shared')
   return (
-    <form onSubmit={e => { e.preventDefault(); onDone(answer, false) }} className="dz-mp">
+    <form onSubmit={e => { e.preventDefault(); onDone(answer) }} className="dz-mp">
       {named && <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name" onChange={e => setLabel(e.target.value)} /></label>}
       {itemId === 'dice'
         ? <p className="dz-mp-row">{num('How many dice', n, setN, 1)} dice {'\u00B7'} {num('Sides', sides, setSides, 2)} sides</p>
@@ -124,7 +143,7 @@ function TrackForm({ onDone }: { onDone: Done }) {
   const n = Math.min(400, Math.max(3, Math.trunc(Number(count)) || 20))
   const row = Math.min(n, Math.max(1, Math.trunc(Number(perRow)) || 10))
   return (
-    <form onSubmit={e => { e.preventDefault(); onDone({ kind: 'track', a: { count: n, perRow: shape === 'line' ? 0 : row, loop: shape === 'loop' } }, false) }} className="dz-mp">
+    <form onSubmit={e => { e.preventDefault(); onDone({ kind: 'track', a: { count: n, perRow: shape === 'line' ? 0 : row, loop: shape === 'loop' } }) }} className="dz-mp">
       <label className="dz-mp-row"><input data-initial type="number" min={3} max={400} value={count} aria-label="How many spaces" onChange={e => setCount(e.target.value)} /> spaces</label>
       <fieldset className="dz-mp-set">
         <legend>Drawn as</legend>

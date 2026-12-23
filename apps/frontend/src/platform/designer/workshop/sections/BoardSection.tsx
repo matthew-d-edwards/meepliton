@@ -11,7 +11,7 @@ import { GAME } from '../model'
 import { Palette, PaletteIcon } from '../palette/Palette'
 import { openButtonAsk } from '../ask'
 import { SINGLE, buildItem, ghostSize, itemById } from '../palette/items'
-import { MakePrompt } from '../MakePrompt'
+import { makeThing } from '../MakePrompt'
 import { ASKING, type MadeAnswer } from '../makeModel'
 import type { AddOk } from '../palette/items'
 import type { TableZoom } from '../useStageScale'
@@ -64,10 +64,9 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
     return { def: r.def, message: r.message }
   }), [commit, announce])
 
-  const [asking, setAsking] = useState<{ itemId: string; at?: { x: number; y: number } } | null>(null)
   const add = (itemId: string, label: string, at?: { x: number; y: number }, answer?: MadeAnswer): void => {
     if (itemId === 'button' && !readOnly) { openButtonAsk({ layout, ...(at ? { at } : {}) }); return }
-    if (!answer && ASKING.includes(itemId) && !readOnly) { setAsking({ itemId, ...(at ? { at } : {}) }); return }
+    if (!answer && ASKING.includes(itemId) && !readOnly) { makeThing(ws, itemId, { layout, make: a => add(itemId, label, at, a) }); return }
     let made: AddOk | null = null
     const ok = commit(`Add ${label}`, d => {
       const b = buildItem(d, itemId, { layout, ...(at ? { at } : {}) }, answer)
@@ -207,10 +206,6 @@ export function BoardSection({ section, def, readOnly, commit, table, showProble
         </div>
       </div>
       {!rail && popOpen && phoneWidth && <Palette variant="sheet" {...pal} onClose={() => { setPopOpen(false); addBtn.current?.focus() }} />}
-      {asking && (
-        <MakePrompt will={a => { const b = buildItem(def, asking.itemId, { layout }, a); return b.ok ? b.also : [] }} itemId={asking.itemId} label={itemById(asking.itemId)?.label ?? asking.itemId} onCancel={() => setAsking(null)}
-          onDone={a => { const k = asking; setAsking(null); add(k.itemId, itemById(k.itemId)?.label ?? k.itemId, k.at, a) }} />
-      )}
     </>
   )
 }

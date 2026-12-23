@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { loadExamples } from '../../../../scripts/exampleGames'
 import type { Diagnostic, GameDefinition } from '../../../engine/types'
 import { appendAfter } from './flow/flowModel'
-import { CATALOGUE, CODE_COUNT, applyFix, blockWords, explain, groupProblems, humanId, ownProblems, plainRuntime, problemsOf } from './problemWords'
+import { CATALOGUE, applyFix, blockWords, explain, groupProblems, humanId, ownProblems, plainRuntime, problemsOf } from './problemWords'
 import { buildFlow } from './flow/flowModel'
 import { addBlock } from './blocks/blockModel'
 import { previewable } from './previewApi'
@@ -181,7 +181,7 @@ describe('every message the server can send becomes a sentence', () => {
   it('has a sample for every catalogue entry', () => {
     const used = new Set(SAMPLES.map(s => s.code))
     expect(CATALOGUE.filter(e => !used.has(e.code)).map(e => e.code)).toEqual([])
-    expect(CODE_COUNT).toBe(new Set(CATALOGUE.map(e => e.code)).size)
+    expect(CATALOGUE.length).toBe(new Set(CATALOGUE.map(e => e.code)).size)
   })
 
   for (const s of SAMPLES) {
