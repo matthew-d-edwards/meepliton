@@ -12,12 +12,12 @@ The game: 2 or 3 players, two workers each in front of them, three shared spots 
 |---|---|---|---|---|---|---|---|
 | 1 | A new game for 2 to 3 | "New game" dialog | **NEW GAME**, name, **Most players** 3, **CREATE**. Dialog: "New game · Name · Start from (Blank, …) · Players – · CANCEL · CREATE" | 2 | 2 | Game page | build-01 |
 | 2 | A Forest spot holding one | Board & pieces, **Area** prompt | **Board & pieces**, **Area**, **Nobody — shared**, name "Forest", **Add**, then **Limit** on ("Fits" is 1) | 5 | 1 | "Forest is full." is now the reason | build-02, 03 |
-| 3 | Quarry and Market | the same | **Area**, name, **Add**; twice. **Whose** is remembered and "Fits 1, like Forest" is already ticked | 6 | 2 | | build-04, 05 |
-| 4 | Wood, Stone and Score | **Value** prompt, three times | **Value**, name, **Each player**, **Add**. Prompt: "Value · Name · Whose (Each player, Nobody — shared) · Starts at · Cancel · Add" | 9 | 3 | Each starts at 0 | build-06 |
-| 5 | Two workers each, in front of them | **Pieces** prompt | **Pieces**, name "Worker", "How many" 2, **Start**: "in front of each player", **Add**. Prompt: "Pieces · Name · Whose · How many · Start (off the table, in front of each player) · ✓ 2 Workers for each player, in front of them, in Workers · Cancel · Add" | 3 | 2 | | build-07 |
-| 6 | Place a worker, and what each spot gives | Try it | **Try it**, **Edit**, drag a worker onto Forest; tick **Quarry** and **Market** under "or"; **+ add** on each spot (five lines), pick the value where the default is not it, type 2, 2, -2, -2, 3; **Add this move** | 13 | 5 | See below | build-08 to 11, build-prompt-move |
-| 7 | Rounds: workers home, four rounds | Header | **Done**, **Add an end rule**, **Game**, **A new round starts — the game ends after N rounds**, "Ends after round" 4 (blank until typed; the winner buttons wait for it) | 4 | 1 | "Nobody can do anything: a new round, ends after round 4" | build-12, 13 |
-| 8 | Highest Score wins | The same dialog | **Most Score** | 1 | 0 | Nothing left to sort out | build-14 |
+| 3 | Quarry and Market | the same | **Area**, name, **Add**; twice. **Whose** is remembered and "Fits 1, like Forest" is already ticked | 6 | 2 | | build-04 to 07 |
+| 4 | Wood, Stone and Score | **Value** prompt, three times | **Value**, name, **Each player**, **Add**. Prompt: "Value · Name · Whose (Each player, Nobody — shared) · Starts at · Cancel · Add" | 9 | 3 | Each starts at 0 | build-08 |
+| 5 | Two workers each, in front of them | **Pieces** prompt | **Pieces**, name "Worker", "How many" 2, **Start**: "in front of each player", **Add**. Prompt: "Pieces · Name · Whose · How many · Start (off the table, in front of each player) · ✓ 2 Workers for each player, in front of them, in Workers · Cancel · Add" | 3 | 2 | | build-09 |
+| 6 | Place a worker, and what each spot gives | Try it | **Try it**, **Edit**, drag a worker onto Forest; tick **Quarry** and **Market** under "or"; **+ add** on each spot (five lines), pick the value where the default is not it, type 2, 2, -2, -2, 3; **Add this move** | 13 | 5 | See below | build-10 to 14, build-prompt-move |
+| 7 | Rounds: workers home, four rounds | Header | **Done**, **Add an end rule**, **Game**, **A new round starts — the game ends after N rounds**, "Ends after round" 4 (blank until typed; the winner buttons wait for it) | 4 | 1 | "Nobody can do anything: a new round, ends after round 4" | build-15 to 17 |
+| 8 | Highest Score wins | The same dialog | **Most Score** | 1 | 0 | Nothing left to sort out | build-18 |
 | | **Totals** | | | **38** | **17** | | |
 
 The move prompt (step 6), before the lines are added:
