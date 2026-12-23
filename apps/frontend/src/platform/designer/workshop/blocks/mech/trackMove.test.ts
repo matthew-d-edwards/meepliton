@@ -35,6 +35,19 @@ describe('a piece moved along a track', () => {
     expect(made.def.actions[1].effect).toContain('move(x, space(track, "0"));')
     expect(made.also.join(' ')).toContain('returns to space 1')
   })
+  it('takes over what a roll button did besides rolling, and keeps pieces on the last space safe', () => {
+    const die = add(track(), 'dice')
+    const face = { op: 'get', target: { op: 'call', fn: 'last', args: [{ op: 'ref', name: 'dice' }] }, prop: 'face' }
+    const note = { op: 'do', fn: 'log', args: [{ op: 'lit', value: 'rolled' }] }
+    const roll = { id: 'action', label: 'Roll Die', params: [], require: [], effect: [{ op: 'assign', target: face, value: { op: 'call', fn: 'random', args: [1, 6] } }, note] }
+    const before = { ...die, actions: [roll], phases: [{ ...die.phases[0], actions: ['action'] }] } as unknown as GameDefinition
+    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null, track: { land: 'send' } })(before)
+    if ('error' in made) throw new Error(made.error)
+    expect(made.def.actions.map(a => a.id)).toEqual(['roll', 'pieceMove'])
+    expect(made.def.actions[0].effect).toContainEqual(note)
+    expect(made.also.join(' ')).toContain('Roll Die: its other steps move into Roll')
+    expect(made.def.actions[1].effect).toContain('dest.index != count(spaces(track)) - 1')
+  })
   it('a next step of the turn is a second stage, with a rule each way', () => {
     const made = thenStep(track(), 'play')!
     expect(made.def.phases.map(p => p.label)).toEqual(['Play', 'Then'])

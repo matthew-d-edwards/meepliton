@@ -1,14 +1,13 @@
 // The one or two questions that always follow making a thing, asked in the same small prompt with an answer already there.
-// A deck: how many, and whether cards have a number. A hand or player area: whose, who sees it, its name.
+// A deck: how many, and whether cards have a number. A hand, pieces, dice or a value: its name, whose it is, how many.
 import { useState } from 'react'
 import { Dialog } from '../ui'
 import { Also, Choice } from './Also'
+import { useWorkshop } from './ctx'
 import { DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
 import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
 import './makePrompt.css'
-
-export type { MadeAnswer }
 
 type Number3 = 'none' | 'face' | 'order' | 'own'
 
@@ -19,7 +18,7 @@ type Will = (a: MadeAnswer) => string[]
 export function MakePrompt({ itemId, label, will, onDone, onCancel }: { itemId: string; label: string; will: Will; onDone: Done; onCancel: () => void }) {
   return (
     <Dialog title={label} onClose={onCancel} initialFocusSelector="[data-initial]">
-      {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : itemId === 'track' ? <TrackForm onDone={onDone} /> : <PlaceForm itemId={itemId} will={will} onDone={onDone} />}
+      {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : itemId === 'track' ? <TrackForm onDone={onDone} /> : <ThingForm itemId={itemId} will={will} onDone={onDone} />}
     </Dialog>
   )
 }
@@ -81,19 +80,36 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   )
 }
 
-function PlaceForm({ itemId, will, onDone }: { itemId: string; will: Will; onDone: Done }) {
-  const [whose, setWhose] = useState<'player' | 'shared'>('player')
+function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDone: Done }) {
+  const { def } = useWorkshop()
+  const place = itemId === 'hand' || itemId === 'area'
+  const [whose, setWhose] = useState<'player' | 'shared'>(itemId === 'value' ? 'shared' : 'player')
   const [seen, setSeen] = useState<'public' | 'owner' | 'hidden'>(itemId === 'hand' ? 'owner' : 'public')
   const [label, setLabel] = useState('')
+  const [n, setN] = useState(itemId === 'value' ? '0' : '1')
+  const [sides, setSides] = useState('6')
+  const [start, setStart] = useState('')
   const pick = (w: 'player' | 'shared'): void => { setWhose(w); setSeen(w === 'player' && itemId === 'hand' ? 'owner' : 'public') }
-  const answer: MadeAnswer = { kind: 'place', a: { whose, seen, label } }
+  const answer: MadeAnswer = place ? { kind: 'place', a: { whose, seen, label } } : { kind: 'thing', a: { name: label, whose, n: Math.trunc(Number(n)) || 0, sides: Math.max(2, Math.trunc(Number(sides)) || 6), start } }
+  const num = (name: string, value: string, set: (v: string) => void, min?: number) => <input type="number" min={min} value={value} aria-label={name} onChange={e => set(e.target.value)} />
+  const named = itemId === 'piece' || itemId === 'value' || (place && whose === 'shared')
   return (
     <form onSubmit={e => { e.preventDefault(); onDone(answer, false) }} className="dz-mp">
-      <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', 'Nobody \u2014 one shared spot']]} onChange={pick} />
-      <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'No one']]} onChange={setSeen} />
-      {whose === 'shared' && (
-        <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name this spot" onChange={e => setLabel(e.target.value)} /></label>
+      {named && <label className="dz-mp-row">Name <input data-initial autoFocus type="text" value={label} placeholder="Name" onChange={e => setLabel(e.target.value)} /></label>}
+      {itemId === 'dice'
+        ? <p className="dz-mp-row">{num('How many dice', n, setN, 1)} dice {'\u00B7'} {num('Sides', sides, setSides, 2)} sides</p>
+        : <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', place ? 'Nobody \u2014 one shared spot' : itemId === 'value' ? 'One for the game' : 'Shared']]} onChange={pick} />}
+      {place && <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'No one']]} onChange={setSeen} />}
+      {itemId === 'piece' && (
+        <p className="dz-mp-row">
+          <label>How many {num('How many', n, setN, 1)}</label>
+          <label>Start <select value={start} onChange={e => setStart(e.target.value)}>
+            <option value="">off the table</option>
+            {(def.boards ?? []).map(b => <option key={b.id} value={b.id}>on {b.label || b.id}, first space</option>)}
+          </select></label>
+        </p>
       )}
+      {itemId === 'value' && <label className="dz-mp-row">Starts at {num('Starts at', n, setN)}</label>}
       <Also lines={will(answer)} />
       <Actions ok="Add" />
     </form>

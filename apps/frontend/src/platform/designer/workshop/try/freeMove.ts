@@ -1,7 +1,7 @@
 // Try it before there are rules: a piece dragged from one place to another is a designer-only move. It is a move like any other in the
 // recorded list (so it replays with the same shuffle), written as a hidden action that exists only in the copy of the game sent to the
 // preview. The saved game never holds it, and the table never lists it as something players can do.
-import type { GameDefinition } from '../../../../engine/types'
+import type { GameDefinition, Stmt } from '../../../../engine/types'
 import { PreviewResponse, previewable } from '../previewApi'
 import { addBlock } from '../blocks/blockModel'
 import { commitBlock } from '../blocks/commitBlock'
@@ -13,14 +13,14 @@ import { addCmd, buildItem } from '../palette/items'
 import { propsOf, valuesOf } from '../blocks/mech/verbs'
 import { ORDER } from '../total'
 import type { Offer } from '../ask'
-import { assign, call, cmd, ref, bin } from '../sentence/ast'
+import { assign, call, cmd, ref, bin, isCall, isRef, keyOf } from '../sentence/ast'
 import { seedVerb } from '../blocks/verbSeed'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
 import type { Settings } from '../blocks/types'
 import { pieceName, readTrack, startSpace, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
-import { dieSets } from '../sentence/dice'
+import { dieSets, rollOf, type DieSet } from '../sentence/dice'
 
 const FREE = 'free__'
 export const freeType = (from: string, to: string): string => `${FREE}${from}__${to}`
@@ -144,22 +144,15 @@ function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefin
   return { def: r.def, message: r.message, blockId: r.blockId ?? '', also }
 }
 
-/** A button that only rolls this die: a move that rolls it itself takes its place, so nobody rolls twice. */
-const rollsOnly = (a: GameDefinition['actions'][number], zone: string): boolean => {
-  if ((a.params ?? []).length > 0 || (a.require ?? []).length > 0) return false
-  if (typeof a.effect === 'string') return new RegExp(`^last\\(${zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim())
-  const [s, more] = a.effect
-  return !more && s?.op === 'assign' && JSON.stringify(s.target).includes(`"${zone}"`) && JSON.stringify(s.target).includes('"face"') && s.value !== null && typeof s.value === 'object' && !Array.isArray(s.value) && s.value.op === 'call' && s.value.fn === 'random'
+/** For a button that only rolls this die: what else it does (not passing the turn), for the move's own roll to do. Else null. */
+function besideRoll(a: GameDefinition['actions'][number], die: DieSet): Stmt[] | null {
+  if ((a.params ?? []).length > 0 || (a.require ?? []).length > 0) return null
+  if (typeof a.effect === 'string') return new RegExp(`^last\\(${die.zone}\\)\\.face = random\\(1, \\d+\\);?$`).test(a.effect.trim()) ? [] : null
+  const [s, ...more] = a.effect
+  const rolls = s?.op === 'assign' && keyOf(s.target) === keyOf(rollOf(die)) && isCall(s.value, 'random')
+  return rolls ? more.filter(x => !(x.op === 'assign' && isRef(x.target, 'current'))) : null
 }
-function withoutRollButtons(out: GameDefinition, before: GameDefinition, set: Settings, also: string[]): GameDefinition {
-  const zone = dieSets(out).find(d => d.id === set.die)?.zone
-  const shown = new Set((out.table?.widgets ?? []).map(w => w.of))
-  const gone = zone ? before.actions.filter(a => rollsOnly(a, zone) && !shown.has(a.id)) : []
-  if (gone.length === 0) return out
-  for (const a of gone) also.push(`${a.label || a.id}: this move rolls, so that button goes`)
-  const ids = new Set(gone.map(a => a.id))
-  return { ...out, actions: out.actions.filter(a => !ids.has(a.id)), phases: out.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: p.actions.filter(x => !ids.has(x)) } : p)) }
-}
+const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ...out, actions: out.actions.filter(a => !ids.has(a.id)), phases: out.phases.map(p => (Array.isArray(p.actions) ? { ...p, actions: p.actions.filter(x => !ids.has(x)) } : p)) })
 
 /** A piece along a track: the Move block with the answers, and the die when there is none to roll. */
 function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: string; board: string }): Offered {
@@ -173,6 +166,10 @@ function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: stri
     also.push('Die: one six-sided die')
   }
   if (!set.die) set.die = dieSets(cur)[0]?.id ?? ''
+  const die = dieSets(cur).find(x => x.id === set.die)
+  const shown = new Set((d.table?.widgets ?? []).map(w => w.of))
+  const rollers = die && set.how === 'roll' && set.rollFirst !== false ? d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(x, die); return beside ? [{ a: x, beside }] : [] }) : []
+  set.rollAlso = rollers.flatMap(x => x.beside) as unknown as Settings[string]
   const r = addBlock(cur, 'verb.move', set)
   if ('error' in r) return r
   const added = r.def.actions.filter(x => !d.actions.some(y => y.id === x.id))
@@ -185,7 +182,8 @@ function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: stri
   const start = startSpace(d, t.piece, t.board)
   if (start === undefined) { if (!d.components.find(c => c.id === t.piece)?.zone.includes('@')) also.push(`A ${word} off the track starts just before space 1`) }
   else if (readTrack(set).land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
-  let out = added.length > 1 ? withoutRollButtons(r.def, d, set, also) : r.def
+  for (const x of rollers) also.push(`${x.a.label || x.a.id}: ${x.beside.length > 0 ? 'its other steps move into Roll' : 'this move rolls, so that button goes'}`)
+  let out = without(r.def, new Set(rollers.map(x => x.a.id)))
   if (!a.endsTurn) { const g = applyGoesOn(out, moveId, r.blockId, undefined, a); out = g.def; also.push(...g.also) }
   return { def: out, message: `Added ${trackLine(out, set)}.`, blockId: r.blockId ?? '', also, moveId }
 }

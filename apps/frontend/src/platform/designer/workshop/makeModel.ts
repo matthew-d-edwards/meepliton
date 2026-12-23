@@ -1,15 +1,18 @@
 // What a tile asks when it is made, and what the answers write. Each answer is one thing the designer would otherwise have to find in a
 // panel afterwards; what is written on top (a total for each place the pieces can reach) is named in the same message.
-import type { ComponentSet, GameDefinition } from '../../../engine/types'
+import type { ComponentSet, GameDefinition, VarDef } from '../../../engine/types'
+import { startOn, startOns } from './boardEdit/placing'
+import { uniqueId } from '../fields'
+import { setPerPlayer } from './sheet/pieceFlags'
 import * as C from './commands'
 import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
-import { dieSets } from './sentence/dice'
+import { dieSets, rollOf } from './sentence/dice'
 import { readLabel } from './sheet/faceModel'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
-import { DEFAULT_LIMIT, ORDER, findTotal, hasAlternatives, totalVar, withLimit } from './total'
+import { DEFAULT_LIMIT, ORDER, findTotal, hasAlternatives, withLimit } from './total'
 
 /** The tiles that ask something when they are made. */
-export const ASKING: readonly string[] = ['deck', 'hand', 'area', 'track']
+export const ASKING: readonly string[] = ['deck', 'hand', 'area', 'track', 'piece', 'dice', 'value']
 
 export interface DeckAnswer {
   decks: number
@@ -27,7 +30,35 @@ export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q:
 export const ORDER_WORTH: Record<string, string> = { A: '14', J: '11', Q: '12', K: '13' }
 export const DEFAULT_DECK: DeckAnswer = { decks: 1, number: false, worth: DEFAULT_WORTH, limit: DEFAULT_LIMIT }
 
-export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer } | { kind: 'track'; a: TrackAnswer }
+export type MadeAnswer = { kind: 'deck'; a: DeckAnswer } | { kind: 'place'; a: PlaceAnswer } | { kind: 'track'; a: TrackAnswer } | { kind: 'thing'; a: ThingAnswer }
+
+/** Pieces, dice or a value: `n` is how many each gets, how many dice, or what the value starts at; `start` is a board, or '' for off the table. */
+export interface ThingAnswer { name: string; whose: 'player' | 'shared'; n: number; sides: number; start: string }
+/** A value by one of these names is what the die shows, not a second copy of it. */
+const ROLL_NAME = /^(the |last |die |dice )*roll(ed)?( of the (die|dice))?$/i
+
+export function thingMade(d: GameDefinition, kind: string, id: string, a: ThingAnswer): { def: GameDefinition; id: string; also: string[] } {
+  const die = dieSets(d)[0]
+  if (dieSets(d).some(x => x.id === id)) return { def: { ...d, components: d.components.map(c => (c.id === id ? { ...c, items: Array.from({ length: Math.max(1, a.n) }, (_, i) => ({ id: `die${i + 1}`, props: { sides: a.sides } })) } : c)) }, id, also: [] }
+  const name = a.name.trim()
+  const slug = name.replace(/[^A-Za-z0-9]+/g, '')
+  const to = /^[A-Za-z]/.test(slug) && slug !== id ? uniqueId(slug, [...d.components, ...d.vars].map(x => x.id)) : id
+  if (kind === 'value') {
+    const rolls = die !== undefined && ROLL_NAME.test(name)
+    const vars = d.vars.map((v): VarDef => (v.id !== id ? v : rolls
+      ? { id: to, label: name, scope: 'shared', show: true, compute: rollOf(die) } as VarDef
+      : { ...v, id: to, label: name || v.label, scope: a.whose, initial: a.n }))
+    const def = { ...d, vars, table: d.table && { ...d.table, widgets: d.table.widgets?.map(w => (w.type === 'value' && w.of === id ? { ...w, of: to } : w)) } }
+    return { def: !rolls && a.whose === 'player' ? tableAfterWho(def, to, 'player', 'value') : def, id: to, also: rolls ? ['It shows the roll of the die'] : [] }
+  }
+  let out = setPerPlayer({ ...d, components: d.components.map(c => (c.id === id ? { ...c, id: to, count: Math.max(1, a.n) } : c)) }, to, a.whose === 'player')
+  const on = startOns(out, to).find(s => s.board === a.start)
+  const placed = on && startOn(out, on)
+  if (placed && !('error' in placed)) out = placed.def
+  const zone = out.zones.find(z => z.id === out.components.find(c => c.id === to)?.zone)
+  const where = on ? `on ${out.boards?.find(b => b.id === on.board)?.label || on.board}, first space` : `off the table, in ${zone?.label || zone?.id}`
+  return { def: out, id: to, also: [`${Math.max(1, a.n)} ${name || to}${a.whose === 'player' ? ' for each player' : ', shared'}, ${where}`] }
+}
 
 /** `perRow` 0 is one line. */
 export interface TrackAnswer { count: number; perRow: number; loop: boolean }
@@ -108,4 +139,3 @@ export function placeMade(d: GameDefinition, placeId: string, a: PlaceAnswer): G
   if (name !== '') out = { ...out, zones: out.zones.map(x => (x.id === placeId ? { ...x, label: name } : x)) }
   return out
 }
-export { totalVar }

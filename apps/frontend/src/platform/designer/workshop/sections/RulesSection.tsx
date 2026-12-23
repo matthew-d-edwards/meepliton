@@ -249,7 +249,7 @@ export function RulesSection(props: SectionProps) {
   const whenTree = useMemo(() => whenMenu(def), [def])
   const whenPlus = { entries: whenTree.entries, run: (id: string) => { const w = whenTree.byId.get(id); if (w) ws.commit(w.phrase, w.run) } }
   const ended = hasEnd(def)
-  const endPlus = { entries: [], run: () => undefined, open: openAddEnd }
+  const endPlus = { entries: [], run: () => undefined, open: openAddEnd, name: 'Add an end rule' }
   const winnerBlock = blocksOf(def).find(b => kindOf(b.kind)?.group === 'winner')
   // Said by the end rule when there is no winner tile: "the player whose Hand is empty".
   const byEnd = [...new Set(blocksOf(def).map(b => kindOf(b.kind)?.winsBy?.(def, b.set)).filter((t): t is string => !!t))].join(' or ')
@@ -281,10 +281,9 @@ export function RulesSection(props: SectionProps) {
         <Section title="During the game" keys={ov.rules.filter(id => !endIds.includes(id) && !cardRules.has(id))} limit={Infinity} plus={whenPlus}
           line={k => { const r = (def.rules ?? []).find(x => x.id === k); const t: Thing = { kind: 'rule', id: k }; return r ? <RuleLine r={r} open={open === thingKey(t)} onToggle={() => toggle(thingKey(t), t)} update={update} chips /> : null }} />
 
-        <Section title="Game end" focus="pseudo:end" keys={[...endIds, ended ? 'winner' : 'noend', 'comfort']} limit={Infinity} plus={endPlus}
+        <Section title="Game end" focus="pseudo:end" keys={[...endIds, ...(ended ? ['winner'] : []), 'comfort']} limit={Infinity} plus={endPlus}
           line={k => {
             if (k === 'comfort') return <Line text="Take-backs and end turn" open={open === 'comfort'} onToggle={() => toggle('comfort')}><ComfortSettings def={def} update={update} /></Line>
-            if (k === 'noend') return <li><button type="button" className="dz-tr-more" aria-label="Add an end rule" disabled={readOnly} onClick={e => openAddEnd(e.currentTarget)}>No end yet {'\u2014'} +</button></li>
             if (k === 'winner') {
               return (
                 <Line text={`Winner: ${winnerText}`} open={open === 'winner'} onToggle={() => toggle('winner')}>

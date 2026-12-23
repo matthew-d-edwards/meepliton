@@ -97,7 +97,9 @@ export function MoveEditor({ id, update }: { id: string; update: Update }) {
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const o = ownerOf(def, id)
-  const block = o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined
+  const b = o?.kind.startsWith('verb.') ? blockById(def, o.blockId) : undefined
+  // A move's card is on its own line, not on its roll's.
+  const block = b && (b.owns.actions?.length ?? 0) > 1 && !def.actions.find(x => x.id === id)?.input ? undefined : b
   // Switching "Ends turn" off answers "goes on": what ends the go is asked right here, by the same question.
   const open = neverStops(def).find(x => x.moveId === id)
   return block ? <><VerbBlock block={block} />{open && !readOnly && <OfferPrompt key={id} offer={open} yes={(o, a) => { makeOffered(ws, o, a) }} />}</> : <MoveCard def={def} index={def.actions.findIndex(x => x.id === id)} update={update} readOnly={readOnly} />

@@ -1,24 +1,28 @@
 // Move on a track (a kind of the Move block): choose a piece and move it along by a roll or a number. It is asked by the same question as a
 // card played from a hand (OfferPrompt), and the block's card shows the same answers again.
-import type { BoardDef, ComponentSet, GameDefinition } from '../../../../../engine/types'
+import type { BoardDef, ComponentSet, Expr, GameDefinition, Stmt } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
-import { dieSets } from '../../sentence/dice'
+import { assign, bin, call, cmd, get, lambda, ref } from '../../sentence/ast'
+import { dieSets, rollOf, rollStep } from '../../sentence/dice'
 import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
 import type { GenCtx, Output, Settings } from '../types'
 
-export interface TrackSet { piece: string; board: string; which: 'choose' | 'only'; how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; n: number; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; endsTurn: boolean }
+export interface TrackSet { piece: string; board: string; which: 'choose' | 'only'; how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; n: number; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; endsTurn: boolean; safeLast: boolean; safe: number[]; rollAlso: Stmt[] }
 
 const oneOf = <T extends string>(v: unknown, list: readonly T[]): T => (list.includes(v as T) ? (v as T) : list[0])
 export function readTrack(s: Settings): TrackSet {
   return {
     piece: String(s.piece ?? ''), board: String(s.board ?? ''), which: oneOf(s.which, ['choose', 'only']), how: oneOf(s.how, ['roll', 'exact', 'upto', 'any']), die: String(s.die ?? ''),
     rollFirst: s.rollFirst !== false, n: Math.max(1, Math.trunc(Number(s.n)) || 1), past: oneOf(s.past, ['stop', 'exact']), land: oneOf(s.land, ['nothing', 'send', 'remove', 'block']), endsTurn: s.endsTurn !== false,
+    safeLast: s.safeLast !== false, safe: Array.isArray(s.safe) ? s.safe.map(Number) : [], rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [],
   }
 }
 
 export const trackOf = (d: GameDefinition, id: string): BoardDef | undefined => (d.boards ?? []).find(b => b.id === id && b.generate?.kind === 'track')
 const loops = (b: BoardDef | undefined): boolean => b?.generate?.kind === 'track' && b.generate.loop === true
+/** Whether "are pieces on the last space safe" is a question here. */
+const canBeHome = (m: TrackSet, loop: boolean): boolean => !loop && (m.land === 'send' || m.land === 'remove')
 /** The word for one piece of a kind: "pawn". */
 export const pieceName = (id: string): string => singular(spaced(id)).toLowerCase()
 
@@ -43,6 +47,7 @@ export function trackControls(d: GameDefinition, s: Settings): Question[] {
   if (m.how === 'exact' || m.how === 'upto') q.push({ id: 'n', label: 'Spaces', kind: 'number', min: 1, max: 399, default: m.n })
   if (m.how !== 'any' && !loop) q.push(choice('past', 'Past the end', [['stop', 'Stops on the last space'], ['exact', 'Must land exactly']], m.past))
   if (owned) q.push(choice('land', 'Landing on another player\u2019s piece', [['nothing', 'Nothing'], ['send', 'Sends it back to where it started'], ['remove', 'Takes it out of the game'], ['block', 'Not allowed']], m.land))
+  if (owned && canBeHome(m, loop)) q.push({ id: 'safeLast', label: 'Pieces on the last space are safe', kind: 'yesno', default: true })
   return q
 }
 
@@ -59,7 +64,8 @@ export function trackLine(d: GameDefinition, s: Settings): string {
   const land = { nothing: '', send: ' \u00B7 lands on another\u2019s: sent back', remove: ' \u00B7 lands on another\u2019s: taken out', block: ' \u00B7 not onto another\u2019s' }[m.land]
   const past = m.how === 'any' || loops(trackOf(d, m.board)) ? '' : m.past === 'stop' ? ' \u00B7 stops on the last space' : ' \u00B7 lands exactly'
   const what = m.which === 'choose' ? `a ${pieceName(m.piece)} they choose` : `their ${pieceName(m.piece)}`
-  return `Move ${what} along ${trackOf(d, m.board)?.label || m.board} ${far}${past}${land}`
+  const safe = m.safeLast && canBeHome(m, loops(trackOf(d, m.board))) ? ' \u00B7 safe on the last space' : ''
+  return `Move ${what} along ${trackOf(d, m.board)?.label || m.board} ${far}${past}${land}${safe}`
 }
 
 export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: string } {
@@ -113,8 +119,10 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   if (picks) params.push({ name: 'to', label: 'Move to', from: `${list}(${who ? 'piece' : `first(${mine}(me))`}, ${n})` })
   const head = who ? '' : `var piece = first(${mine}(me));\n`
   const dest = picks ? 'to' : 'dest'
+  const safe = [...(m.safeLast && canBeHome(m, loop) ? [last] : []), ...m.safe.map(x => String(x - 1))]
+  const hit = `x.owner != me${safe.map(x => ` and ${dest}.index != ${x}`).join('')}` // not on a safe space
   const landed = owned && (m.land === 'send' || m.land === 'remove')
-    ? `foreach (x in filter(${dest}, x => x.owner != me)) {\n  ${m.land === 'send' ? `move(x, ${home('x.owner')});\n  log(me.name + " sends a ${word} of " + x.owner.name + " back.");` : `destroy(x);\n  log(me.name + " takes a ${word} out.");`}\n}\n` : ''
+    ? `foreach (x in filter(${dest}, x => ${hit})) {\n  ${m.land === 'send' ? `move(x, ${home('x.owner')});\n  log(me.name + " sends a ${word} of " + x.owner.name + " back.");` : `destroy(x);\n  log(me.name + " takes a ${word} out.");`}\n}\n` : ''
   const move = {
     id: ctx.id('actions', `${comp.id}Move`), label: `Move a ${word}`, params, input: picks ? { drag: { piece: who ? 'piece' : 'to', to: 'to' } } : { key: 'm' },
     require: [
@@ -125,12 +133,15 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   }
   if (!rolls) return { functions, actions: [move] }
   // Nothing can move with this roll: the turn passes by itself, so nobody is left stuck.
-  const none = m.endsTurn ? `\nif (count(${movable}) == 0) {\n  log(me.name + " cannot move.");\n  ${rolled} = false;\n  current = next(me);\n}` : ''
+  const face = rollOf(die)
+  const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), words)
+  const canNow = call('filter', call(mine, ref('me')), lambda('c', picks ? bin('>', call('count', call(list, ref('c'), face)), 0) : call(can, ref('c'), face)))
+  const none: Stmt[] = m.endsTurn ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), assign(ref('current'), call('next', ref('me')))] }] : []
   return {
     functions,
     vars: [{ id: rolled, label: 'Has rolled', scope: 'shared', type: 'toggle', initial: false, show: false }],
     actions: [
-      { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }], effect: `last(${die.zone}).face = random(1, ${die.sides});\n${rolled} = true;\nlog(me.name + " rolls " + str(last(${die.zone}).face) + ".");${none}` },
+      { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }], effect: [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), '.')), ...none] },
       move,
     ],
   }

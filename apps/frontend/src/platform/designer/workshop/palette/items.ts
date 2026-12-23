@@ -1,7 +1,7 @@
 // The palette's items and what dropping each one does (free-table plan 5.2). Pure: a definition in, a definition out.
 // A game thing (board, place, value, pieces) is created and its widget is put on the table in the one edit, so one undo
 // step takes both back. A table part (title, turn, log...) is only a widget.
-import { deckMade, placeMade, trackMade, withTotals, type MadeAnswer } from '../makeModel'
+import { deckMade, placeMade, thingMade, trackMade, withTotals, type MadeAnswer } from '../makeModel'
 import type { GameDefinition, WidgetDef } from '../../../../engine/types'
 import { namesIn } from '../blocks/movesOf'
 import { neverDealt } from '../boardEdit/placing'
@@ -50,7 +50,7 @@ export const PALETTE_ITEMS: readonly PaletteItem[] = [
   { id: 'area', group: 'Game', label: 'Area', hint: 'A place for each player, seen by everyone.', icon: 'M3 5h18v14H3zM3 12h18' },
   { id: 'deck', group: 'Game', label: 'Deck', hint: 'A deck of 52 playing cards in a draw pile.', icon: 'M5 4h14v16H5zM12 8l3 4-3 4-3-4z' },
   { id: 'tokens', group: 'Game', label: 'Tokens', hint: 'A handful of identical tokens.', icon: 'M8 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM16 12a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
-  { id: 'dice', group: 'Game', label: 'Dice', hint: 'Two six-sided dice.', icon: 'M5 5h14v14H5zM9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01' },
+  { id: 'dice', group: 'Game', label: 'Dice', hint: 'Dice to roll.', icon: 'M5 5h14v14H5zM9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01' },
   { id: 'piece', group: 'Game', label: 'Pieces', hint: 'A new kind of piece to fill in.', icon: 'M12 3l7 9-7 9-7-9z' },
   { id: 'value', group: 'Game', label: 'Value', hint: 'A number everyone shares, such as the round.', icon: 'M9 4L7 20M17 4l-2 16M4 9h16M3 15h16' },
 ]
@@ -76,6 +76,7 @@ export interface AddWhere {
   at?: { x: number; y: number }
   /** A button: what it does (a move, or take back / end turn). */
   of?: string
+  fresh?: boolean // new even when an unused one like it is there
 }
 
 type Spec = Omit<WidgetDef, 'id' | 'wide' | 'phone' | 'when'>
@@ -221,7 +222,7 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
   const made = thingCmd(d, itemId)
   if (!made) return { ok: false, message: 'That is not something to add.' }
   // One of these already there and nothing done to it yet: it is selected, not added again.
-  const same = untouched(d, made.def, itemId)
+  const same = where.fresh ? null : untouched(d, made.def, itemId)
   if (same) return { ok: true, def, message: `${item.label} is already there.`, widgetId: same.widgetId, select: same.thing, pushed: [] }
   let out = made.def
   const specs: Spec[] = [
@@ -255,10 +256,15 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
 
 /** A tile with its answers, and what is written beside the thing itself: said in the prompt before Yes, and in the message after. */
 export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, answer?: MadeAnswer): { ok: false; message: string } | { ok: true; def: GameDefinition; message: string; also: string[]; made: AddOk } {
-  const r = addItem(d, itemId, where)
+  const r = addItem(d, itemId, { ...where, fresh: answer?.kind === 'thing' })
   if (!r.ok) return r
   let out = r.def
-  const pid = r.select?.id ?? ''
+  let pid = r.select?.id ?? ''
+  let extra: string[] = []
+  if (answer?.kind === 'thing' && r.select) {
+    const m = thingMade(out, r.select.kind, pid, answer.a)
+    out = m.def; pid = m.id; extra = m.also; r.select = { ...r.select, id: m.id }
+  }
   if (answer?.kind === 'deck' && r.select?.kind === 'piece') out = deckMade(out, pid, answer.a).def
   if (answer?.kind === 'place' && r.select?.kind === 'place') out = placeMade(out, pid, answer.a)
   if (answer?.kind === 'track' && r.select?.kind === 'board') out = trackMade(out, pid, answer.a)
@@ -267,7 +273,7 @@ export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, an
   const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined
   const message = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
   const shuffled = answer?.kind === 'deck' && JSON.stringify(t.def.setup) !== JSON.stringify(d.setup) ? ['Shuffled at the start'] : []
-  return { ok: true, def: t.def, message, also: [...shuffled, ...t.added], made: r }
+  return { ok: true, def: t.def, message, also: [...extra, ...shuffled, ...t.added], made: r }
 }
 
 /** The same edit as a command, for the command palette (the thing it adds is selected afterwards). */
