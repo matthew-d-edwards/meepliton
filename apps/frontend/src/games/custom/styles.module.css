@@ -122,7 +122,7 @@
   font-family: var(--g-f-display); font-size: .8rem;
   transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
 }
-.cardLabel { overflow-wrap: anywhere; }
+.cardLabel { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 .card:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
 /* Not playable right now: greyed whatever the card's colour, with a dashed edge. Text keeps full strength, so labels stay readable; playable pieces also carry an outline, so this never works alone. */
@@ -208,6 +208,8 @@
 }
 
 .zoneEmptyLine { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
+/* An empty shared place is a box a piece can be dropped in or pressed. */
+.zoneEmptyLine[data-drop] { min-height: 80px; min-width: calc(var(--space-10) * 2); border: 1px dashed var(--g-edge-strong); border-radius: var(--radius-md); padding: var(--space-2); }
 .showAll { align-self: flex-start; }
 .panelToggle { margin-left: auto; }
 .panelSummary { margin: 0; font-family: var(--g-f-mono); font-size: .72rem; color: var(--g-text); }
@@ -701,7 +703,7 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
 .framedArt { position: relative; flex: 1 1 0; min-height: 0; background: var(--g-raised); }
 .framedBand { flex: 0 0 auto; padding: 2px var(--space-1); border-top: 2px solid var(--pe); background: var(--pf); color: var(--pt); text-align: center; }
 .framedText {
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
   font-family: var(--g-f-display); font-weight: 700; line-height: 1.15; font-size: max(10px, calc(min(100cqw, 100cqh) * .1));
 }
 /* A face too small to hold a readable band shows just the picture; the name is still its accessible name. */

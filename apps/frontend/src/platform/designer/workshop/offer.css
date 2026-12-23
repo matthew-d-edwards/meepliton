@@ -6,3 +6,4 @@
 .try-offer-over input[type='checkbox'] { width: auto; min-height: 0; flex: none; margin: 0; }
 .try-offer select { width: auto; max-width: 100%; }
 .try-offer p { margin: 0; }
+.try-offer-go { position: sticky; bottom: calc(-1 * var(--space-5)); padding-block: var(--space-2); background: var(--surface-overlay); }

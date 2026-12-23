@@ -44,7 +44,7 @@ function Board({ view, myPlayerId, dispatch, rejection, embedded }: BoardProps) 
     <StyleContext.Provider value={artCtx}>
       <TableContext.Provider value={table}>
         <AboutProvider value={about.api}>
-          <div className={styles.stage} ref={stageRef} tabIndex={-1} data-has={theme.has || undefined} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
+          <div className={styles.stage} ref={stageRef} tabIndex={-1} onClick={m.clickPlace} data-has={theme.has || undefined} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
             {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
             <div className={free.root}>
               {drag.ghost}

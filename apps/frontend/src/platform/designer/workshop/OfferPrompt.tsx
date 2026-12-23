@@ -62,7 +62,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
         </p>
       )}
       <Also lines={also} />
-      <p><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Yes</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>No</button></>}</p>
+      <p className="try-offer-go"><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Add this move</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
     </form>
   )
 }

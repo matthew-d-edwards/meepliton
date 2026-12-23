@@ -178,26 +178,31 @@ function goingBack(d: GameDefinition): { back: string; home: string }[] {
 export const endNobody: BlockKind = {
   kind: 'end.nobody', group: 'end', title: 'Nobody can do anything', icon: '\u2298', tip: 'Anyone with no move is skipped', derived: true,
   askWinner: true,
-  line: (_d, s) => (s.again !== true ? 'Nobody can do anything' : `Nobody can do anything: a new round${s.count === false ? '' : `, ends after round ${int(s, 'rounds', 3)}`}`),
+  line: (_d, s) => (s.again !== true ? 'Nobody can do anything' : `Nobody can do anything: a new round${s.count === false || !int(s, 'rounds', 0) ? '' : `, ends after round ${int(s, 'rounds', 0)}`}`),
   start: () => ({ set: {} }),
   controls: (d, s): Question[] => {
     const again: Question = { id: 'again', label: 'Then', kind: 'choice', look: 'buttons', default: '', options: [{ value: '', label: 'The game ends', set: { again: false } }, { value: 'again', label: 'A new round starts', set: { again: true } }] }
     if (s.again !== true) return [again]
     const homes = goingBack(d).map(g => g.home).join(', ')
-    return [again, ...(homes ? [yesno('back', `Pieces go back to ${homes}`, true)] : []), yesno('count', 'Round goes up by 1', true), ...(s.count === false ? [] : [{ id: 'rounds', label: 'Ends after round', kind: 'number' as const, min: 1, max: 40, default: int(s, 'rounds', 3) }])]
+    return [again, ...(homes ? [yesno('back', `Pieces go back to ${homes}`, true)] : []), yesno('count', 'Round goes up by 1', true), ...(s.count === false ? [] : [{ id: 'rounds', label: 'Ends after round', kind: 'number' as const, min: 1, max: 40, default: int(s, 'rounds', 0) || null }])]
   },
   generate: (ctx, s) => {
     const nobody = 'not any(order, p => canAct(p))'
     const skip = { id: ctx.id('rules', 'skipWhoCannot'), on: 'always' as const, if: 'current != null and not canAct(current)', do: `log(current.name + ${text(' cannot move.')});\ncurrent = next(current);` }
     const over = (test: string) => ({ id: ctx.id('rules', 'nobodyCanAct'), on: 'always' as const, if: test, do: ending(ctx, `log(${text('Nobody can do anything.')});\n`, '[]') })
     if (s.again !== true) return { rules: [over(nobody), skip] }
-    const round = s.count === false ? null : ctx.id('vars', 'round')
+    // A number the designer already called Round is the counter: one counter, one box.
+    const own = ctx.def.vars.find(v => v.scope === 'shared' && /^round$/i.test(v.label || v.id))
+    const round = s.count === false ? null : own?.id ?? ctx.id('vars', 'round')
+    // Blank until typed: no last round yet.
+    const rounds = int(s, 'rounds', 0)
+    const last = rounds + Number(own?.initial ?? 1) - 1
     const back = s.back === false ? '' : goingBack(ctx.def).map(g => g.back).join('')
     return {
-      ...(round ? { vars: [{ id: round, label: 'Round', scope: 'shared' as const, initial: 1, show: true }] } : {}),
+      ...(round && !own ? { vars: [{ id: round, label: 'Round', scope: 'shared' as const, initial: 1, show: true }] } : {}),
       // The end comes first, or a new round would start after the last one.
       rules: [
-        ...(round ? [over(`${nobody} and ${round} >= ${int(s, 'rounds', 3)}`)] : []),
+        ...(round && rounds ? [over(`${nobody} and ${round} >= ${last}`)] : []),
         { id: ctx.id('rules', 'newRound'), on: 'always', if: nobody, do: `${back}${round ? `${round} += 1;\nlog("Round " + str(${round}) + ".");` : 'log("A new round.");'}` },
         skip,
       ],

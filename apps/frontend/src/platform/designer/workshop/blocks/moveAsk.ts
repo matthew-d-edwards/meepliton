@@ -15,7 +15,7 @@ import { spaced } from '../sentence/words'
 import { addBlock, mainAction } from './blockModel'
 import { commitBlock } from './commitBlock'
 import { propsOf } from './mech/kit'
-import { MOVE, isPlayer, numbersOf, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
+import { MOVE, type Fx, isPlayer, numbersOf, pieceName, readMove, seedMove, startSpace, trackLine, trackOf } from './mech/move'
 import type { Settings } from './types'
 
 /** What the person said when the move is made. `set` is what they answered of the move's own settings (and the name of a new row). */
@@ -69,6 +69,16 @@ const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ..
 
 /** The move (or, for a move already there, just what ends a go), with the answers, and each thing written beside it in words. */
 export type Offered = { error: string } | { def: GameDefinition; message: string; blockId: string; also: string[]; moveId: string }
+/** What arriving does, one line a place: "On Market: Wood -2, Score +3 \u00B7 only with at least 2 Wood". */
+export function fxLines(d: GameDefinition, fx: Fx[]): string[] {
+  const numbers = numbersOf(d)
+  return [...new Set(fx.map(f => f.to))].flatMap(to => {
+    const here = fx.flatMap(f => { const v = numbers.find(x => x.value === f.value); return f.to === to && v && f.n !== 0 ? [{ ...f, v }] : [] })
+    const needs = here.filter(f => f.n < 0 && f.need !== false).map(f => `${f.v.min - f.n} ${f.v.label}`)
+    return here.length === 0 ? [] : [`On ${zoneName(d, to)}: ${here.map(f => `${f.v.label} ${f.n > 0 ? '+' : ''}${f.n}`).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`]
+  })
+}
+
 export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offered {
   return d => {
     const also: string[] = []
@@ -138,10 +148,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
         out = addRefill(out, from)
         also.push(`When a card leaves ${zoneName(out, from)}: filled back to ${refill.n} from ${zoneName(out, refill.pile)}`)
       }
-      for (const f of m.fx) {
-        const v = numbersOf(out).find(x => x.value === f.value)
-        if (v && f.n !== 0) also.push(`On ${zoneName(out, f.to)}: ${v.label} ${f.n > 0 ? '+' : ''}${f.n}${f.n < 0 && f.need !== false ? `, only with at least ${v.min - f.n} ${v.label}` : ''}`)
-      }
+      also.push(...fxLines(out, m.fx))
       if (m.match.length > 0) also.push(`Only if it matches the ${m.match.join(' or ')} of the ${m.at} card in ${zoneName(out, m.to)}${m.ifCan ? ', when they can' : ''}`)
     }
     if (cur !== d && cur.zones.length > d.zones.length) {

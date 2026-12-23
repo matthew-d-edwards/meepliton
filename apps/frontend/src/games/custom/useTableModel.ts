@@ -136,6 +136,10 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
   ], describeCard), [view])
   const picker = useActionPicker(pickerLegal, targetIx, guarded)
 
+  // "Choose a worker", when everything that can be chosen is one kind of piece with a word for a name.
+  const names = new Set([...picker.selectable.keys()].map(k => targetLabels.get(k) ?? ''))
+  const [only = ''] = names
+  const noun = names.size === 1 && /^[A-Za-z][a-z ]{2,}$/.test(only) ? only.toLowerCase() : targetNoun
   const selectedLabel = picker.selected.map(s => targetLabels.get(s.key) ?? String(s.value)).join(', ')
   // A new view means the last action was accepted: nothing left to bring back on a rejection.
   useEffect(() => { picker.settle() }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -306,22 +310,31 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
   const inputLegal = useMemo(() => (inputsOn ? ordinary : []), [inputsOn, ordinary])
   const sources = useMemo(() => dragSources(inputLegal, targetIx), [inputLegal, targetIx])
   const gestures = useMemo(() => gestureKinds(inputLegal, targetIx), [inputLegal, targetIx])
+  /** A piece let go on a place: the move, the picks it starts, or (a place that will not take it) the question to the game that says why. */
+  const dropOn = (source: string, target: string): void => {
+    const r = dropAction(inputLegal, source, target, targetIx)
+    if (r.send) return picker.send(r.send)
+    if (r.select.length > 0) return picker.setSelection(r.select)
+    // Ask for the move anyway, so the game says why ("Forest is full.").
+    const a = inputLegal.find(x => x.input?.drag?.to !== undefined && keyOf(x.params[x.input.drag.piece], targetIx) === source)
+    const to = a?.input?.drag?.to
+    if (a && to && a.params[to] !== target && view.zones.some(z => z.id === target && z.owner === null)) picker.send({ ...a, params: { ...a.params, [to]: target } })
+    else setNote(NOT_DROPPED)
+  }
+  /** With a piece chosen, a press on a shared place puts it there, as letting go of it there would. */
+  const clickPlace = (e: { target: EventTarget }): void => {
+    const el = e.target as Element
+    const zone = el.closest('[data-drop]')?.getAttribute('data-drop')
+    const held = picker.selected.length === 1 ? picker.selected[0].key : null
+    if (held && sources.has(held) && !el.closest('button') && view.zones.some(z => z.id === zone && z.owner === null)) dropOn(held, zone as string)
+  }
   const drag = useDragInput({
     sources,
     dropsFor: key => dropTargets(inputLegal, key, targetIx),
     gestures,
     label: key => targetLabels.get(key) ?? key,
     announce: setNote,
-    onDrop: (source, target) => {
-      const r = dropAction(inputLegal, source, target, targetIx)
-      if (r.send) return picker.send(r.send)
-      if (r.select.length > 0) return picker.setSelection(r.select)
-      // A place that would not take it: ask for the move anyway, so the game says why ("Forest is full.").
-      const a = inputLegal.find(x => x.input?.drag?.to !== undefined && keyOf(x.params[x.input.drag.piece], targetIx) === source)
-      const to = a?.input?.drag?.to
-      if (a && to && a.params[to] !== target && view.zones.some(z => z.id === target && z.owner === null)) picker.send({ ...a, params: { ...a.params, [to]: target } })
-      else setNote(NOT_DROPPED)
-    },
+    onDrop: dropOn,
     onGesture: (key, kind) => {
       const r = gestureAction(inputLegal, kind, key, targetIx)
       if (r.send) { picker.send(r.send); return true }
@@ -378,7 +391,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     // turn
     turnText, waitingLine, waitingIds, waitingFor, hasControls, hasEndTurn,
     // legal actions, targets and the picker
-    ordinary, pickerLegal, picker, selectedLabel, targetLabels, targetIx, targetNoun, pickSel, pickKey,
+    ordinary, pickerLegal, picker, selectedLabel, targetLabels, targetIx, targetNoun: noun, pickSel, pickKey,
     // questions, "Do this?" and forms
     prompts, prompt, ask, firstChoice, promptClock, answer, answerAsk, openPromptForm,
     // undo and end turn
@@ -396,7 +409,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
     // about strip
     about, aboutAll, setAboutDock,
     // focus
-    actionsRef, stageRef, cancelPick,
+    actionsRef, stageRef, cancelPick, clickPlace,
   }
 }
 

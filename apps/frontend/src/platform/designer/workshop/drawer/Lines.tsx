@@ -16,6 +16,9 @@ import { OfferPrompt } from '../OfferPrompt'
 import { kindOf } from '../blocks/registry'
 import { makeOffered } from '../blocks/moveAsk'
 import { RuleSentenceView } from '../RuleCards'
+import { Also } from '../Also'
+import { fxLines } from '../blocks/moveAsk'
+import type { Fx } from '../blocks/mech/move'
 import { sayRule, useActionSummary, useRuleTitle, useSaidScript } from '../RuleCard'
 import { useSource } from '../sentence/Cards'
 import { baseEnv, envForRule } from '../sentence/env'
@@ -62,7 +65,7 @@ export function Mid({ text }: { text: string }) {
   return at < 0 ? <span className="dz-mid">{text}</span> : <span className="dz-mid">{text.slice(0, at)}<span className="dz-mid-only">{text.slice(at + 3)}</span></span>
 }
 
-export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, children }: LineProps) {
+export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, children, more }: LineProps & { more?: string[] }) {
   const ws = useWorkshop()
   const tools = open && thing && !ws.readOnly
   const name = text.split(' \u2014 ')[0]
@@ -84,6 +87,7 @@ export function Line({ text, open, onToggle, onJump, thing, chipsOf, stage, chil
         )}
         {open && onJump && <button type="button" className="dz-icon-btn dz-tr-jump" aria-label="Open in Rules" title="Open in Rules" onClick={onJump}>{'\u2197'}</button>}
       </div>
+      {more && <Also lines={more} />}
       {open && <div className="dz-tr-body dz-form">{children}</div>}
     </li>
   )
@@ -110,9 +114,10 @@ export function MoveLine({ a, open, onToggle, update, onJump, chips, stage }: Op
   const said = useActionSummary(def, a).line
   // A move made by the Move question says itself in the question's words, not its steps.
   const block = ownerOf(def, 'actions', a.id)
-  const summary = (block && a.input && kindOf(block.kind)?.line?.(def, block.set)) || said
+  const more = block && a.input ? fxLines(def, (block.set.fx ?? []) as unknown as Fx[]) : []
+  const summary = (block && a.input && kindOf(block.kind)?.line?.(def, block.set)) || (more.length > 0 ? '' : said)
   return (
-    <Line text={`${a.label || a.id} \u2014 ${summary}`} open={open} onToggle={onToggle} onJump={onJump} thing={{ kind: 'action', id: a.id }} chipsOf={chips ? a : undefined} stage={stage}>
+    <Line text={summary ? `${a.label || a.id} \u2014 ${summary}` : a.label || a.id} more={more.length > 0 ? more : undefined} open={open} onToggle={onToggle} onJump={onJump} thing={{ kind: 'action', id: a.id }} chipsOf={chips ? a : undefined} stage={stage}>
       <MoveEditor id={a.id} update={update} />
     </Line>
   )

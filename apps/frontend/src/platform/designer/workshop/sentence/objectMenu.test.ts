@@ -242,7 +242,7 @@ describe('what can end the game: one list from the objects', () => {
   const titles = (d: GameDefinition): string[] => endMenu(d).entries.flatMap(e => (e.children ?? []).map(c => c.label))
   it('offers each thing what can end it, and nothing a game lacks the parts for', () => {
     expect(titles(blank)).toEqual(['After 20 turns'])
-    expect(titles(game)).toEqual(['Draw pile is empty', 'A player\u2019s Hand is empty', 'Every Hand is empty', 'Score reaches 10', 'Nobody can do anything', 'After 20 turns'])
+    expect(titles(game)).toEqual(['Draw pile is empty', 'A player\u2019s Hand is empty', 'Every Hand is empty', 'Score reaches 10', 'Nobody can do anything', 'A new round starts — the game ends after N rounds', 'After 20 turns'])
   })
   it('a track ends on its last space, a grid on a line or when it is full', () => {
     const track = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition

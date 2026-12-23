@@ -98,6 +98,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const wins = chosen ? winChoices(after && !('error' in after) ? after.def : def) : []
   // "Nobody can do anything" may start a new round instead: the end's own settings, asked here too.
   const stuck = mode === 'wins' ? blocksOf(def).find(b => b.kind === 'end.nobody') : undefined
+  const unsaid = stuck?.set.again === true && stuck.set.count !== false && !stuck.set.rounds
   return (
     <Dialog key={chosen ? 'wins' : 'play'} title={(why ? `${why} \u2014 ` : '') + (mode === 'wins' ? (stuck ? 'When nobody can do anything' : 'Who wins?') : hands ? `When every ${hands.label || hands.id} is empty` : `When everyone is ${FINISHED}`)} onClose={onClose} initialFocusSelector="[data-initial]">
       {!chosen && taker && (
@@ -112,13 +113,13 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
         </div>
       )}
       {chosen && (
-        <div className="dz-mp">
+        <div className="dz-mp" tabIndex={-1} data-initial>
           {stuck && <Questions questions={kindOf(stuck.kind)?.controls(def, stuck.set) ?? []} values={stuck.set} disabled={ws.readOnly} onSet={(c, typing) => { commitBlock(ws, 'Change what happens next', d => changeSettings(d, stuck.id, { ...blocksOf(d).find(b => b.id === stuck.id)?.set, ...c }), typing ? `block:${stuck.id}` : undefined) }} />}
           {stuck && <p>Who wins at the end?</p>}
           {mode !== 'wins' && <p>{hands ? 'The game ends. Who wins?' : chosen.place ? `When ${who} stops: who wins?` : 'When the game ends: who wins?'}</p>}
           {wins.map(w => (
             <div key={w.kind} className="dz-mp-row">
-              <button type="button" className="btn btn-secondary dz-tap" data-initial={w === wins[0] ? '' : undefined} onClick={() => commit(w.kind)}>{w.label}</button>
+              <button type="button" className="btn btn-secondary dz-tap" disabled={unsaid} onClick={() => commit(w.kind)}>{w.label}</button>
               {w.cap !== undefined && <label className="dz-mp-w">not over <input type="number" value={cap === '' ? String(w.cap) : cap} aria-label="Not over" onChange={e => setCap(e.target.value)} /><span>{'\u2014'} if it goes over, everyone not over wins</span></label>}
             </div>
           ))}

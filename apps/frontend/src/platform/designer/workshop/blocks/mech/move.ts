@@ -247,7 +247,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
     : [{ id: 'name', label: 'Name', kind: 'text', default: '' }, { ...choice('turn', 'then their turn', [{ value: 'ends', label: 'ends', set: { endsTurn: true } }, { value: 'on', label: 'goes on', set: { endsTurn: false } }], 'ends'), look: 'buttons' }]
   const track = trackOf(d, m.to)
   const targets = [
-    ...(held && !card ? [{ value: '', label: 'A new shared row' }] : !card && mine(d).length === 0 ? [{ value: '', label: 'their Hand' }] : []),
+    ...(held && !card && propsOf(comp).length > 0 ? [{ value: '', label: 'A new shared row' }] : !card && mine(d).length === 0 ? [{ value: '', label: 'their Hand' }] : []),
     ...places.filter(p => p.value !== m.from), ...(card ? opts((d.boards ?? []).filter(b => trackOf(d, b.id))) : []),
   ]
   const to = choice('to', card ? 'To' : 'to', card ? [...targets, ...opts(stepBoards(d))] : targets, m.to)

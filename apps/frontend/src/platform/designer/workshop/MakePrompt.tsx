@@ -13,6 +13,7 @@ import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
 import { DeckStart, type DeckCards } from './sheet/DeckStart'
 import { listValues } from './sheet/presets'
+import { limitOf } from './drawer/placeModel'
 import './makePrompt.css'
 
 type Number3 = 'none' | 'face' | 'order'
@@ -106,17 +107,21 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   )
 }
 
+/** The last answer to "Whose", per kind of thing, for as long as the page is open. */
+const lastWhose: Record<string, 'player' | 'shared'> = {}
 function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDone: Done }) {
   const { def } = useWorkshop()
   const place = itemId === 'hand' || itemId === 'area'
-  const [whose, setWhose] = useState<'player' | 'shared'>(itemId === 'value' ? 'shared' : 'player')
+  const [whose, setWhose] = useState<'player' | 'shared'>(lastWhose[itemId] ?? (itemId === 'value' ? 'shared' : 'player'))
   const [seen, setSeen] = useState<'public' | 'owner' | 'hidden'>(itemId === 'hand' ? 'owner' : 'public')
   const [label, setLabel] = useState('')
   const [n, setN] = useState(itemId === 'value' ? '0' : '1')
   const [sides, setSides] = useState('6')
   const [start, setStart] = useState('')
-  const pick = (w: 'player' | 'shared'): void => { setWhose(w); setSeen(w === 'player' && itemId === 'hand' ? 'owner' : 'public') }
-  const answer: MadeAnswer = place ? { kind: 'place', a: { whose, seen, label } } : { kind: 'thing', a: { name: label, whose, n: Math.trunc(Number(n)) || 0, sides: Math.max(2, Math.trunc(Number(sides)) || 6), start } }
+  const like = itemId === 'area' && whose === 'shared' ? def.zones.filter(z => z.scope === 'shared' && limitOf(def, z.id)).pop() : undefined
+  const [same, setSame] = useState(true)
+  const pick = (w: 'player' | 'shared'): void => { lastWhose[itemId] = w; setWhose(w); setSeen(w === 'player' && itemId === 'hand' ? 'owner' : 'public') }
+  const answer: MadeAnswer = place ? { kind: 'place', a: { whose, seen, label, fits: like && same ? limitOf(def, like.id)?.max : undefined } } : { kind: 'thing', a: { name: label, whose, n: Math.trunc(Number(n)) || 0, sides: Math.max(2, Math.trunc(Number(sides)) || 6), start } }
   const num = (name: string, value: string, set: (v: string) => void, min?: number) => <input type="number" min={min} value={value} aria-label={name} onChange={e => set(e.target.value)} />
   const named = itemId === 'piece' || itemId === 'value' || (place && whose === 'shared')
   return (
@@ -126,6 +131,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
         ? <p className="dz-mp-row">{num('How many dice', n, setN, 1)} dice {'\u00B7'} {num('Sides', sides, setSides, 2)} sides</p>
         : <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', 'Nobody \u2014 shared']]} onChange={pick} />}
       {place && <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'Nobody']]} onChange={setSeen} />}
+      {like && <label className="dz-mp-row"><input type="checkbox" checked={same} onChange={e => setSame(e.target.checked)} /> Fits {limitOf(def, like.id)?.max}, like {like.label || like.id}</label>}
       {itemId === 'piece' && (
         <p className="dz-mp-row">
           <label>How many {num('How many', n, setN, 1)}</label>

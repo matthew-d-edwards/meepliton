@@ -52,10 +52,14 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
 
 /** "On Forest: Wood +2": the changes where it arrives, one line each, and for a cost the ticked "only with enough". */
 function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: 'effects' }>; fx: Fx[]; disabled: boolean; onChange: (fx: Fx[], typing?: boolean) => void }) {
+  const [open, setOpen] = useState('')
+  const short = (place: string): string => fx.flatMap(f => (f.to === place ? [`${q.values.find(v => v.value === f.value)?.label ?? f.value} ${f.n > 0 ? '+' : ''}${f.n}`] : [])).join(', ')
   return (
     <fieldset className="dz-bk-field dz-bk-multi" disabled={disabled}>
       <legend>{q.label}</legend>
-      {q.places.map(p => (
+      {q.places.map(p => (p.value !== open && short(p.value) ? (
+        <button key={p.value} type="button" className="dz-quiet dz-bk-fxs" aria-label={`Change what happens on ${p.label}`} onClick={() => setOpen(p.value)}>{p.label}: {short(p.value)} {'\u270E'}</button>
+      ) : (
         <div key={p.value} role="group" aria-label={`On ${p.label}`} className="dz-bk-fxs">
           <span>On {p.label}</span>
           {fx.map((f, i) => {
@@ -71,9 +75,9 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
               </span>
             )
           })}
-          <button type="button" className="dz-quiet" aria-label={`Add a change on ${p.label}`} onClick={() => onChange([...fx, { to: p.value, value: q.values[0].value, n: 1 }])}>+ add</button>
+          <button type="button" className="dz-quiet" aria-label={`Add a change on ${p.label}`} onClick={() => { setOpen(p.value); onChange([...fx, { to: p.value, value: (q.values.find(x => !fx.some(f => f.to === p.value && f.value === x.value)) ?? q.values[0]).value, n: 1 }]) }}>+ add</button>
         </div>
-      ))}
+      )))}
     </fieldset>
   )
 }

@@ -7,7 +7,7 @@ import { setPerPlayer } from './sheet/pieceFlags'
 import { namesIn } from './blocks/movesOf'
 import { dropWidgetsOf } from './grid/gridModel'
 import * as C from './commands'
-import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
+import { setLimit, setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
 import { dieSets, rollOf } from './sentence/dice'
 import { readLabel, writeLabel } from './sheet/faceModel'
 import type { DeckCards } from './sheet/DeckStart'
@@ -81,7 +81,7 @@ export function thingMade(d: GameDefinition, kind: string, id: string, a: ThingA
 export interface TrackAnswer { count: number; perRow: number; loop: boolean }
 export const trackMade = (d: GameDefinition, id: string, a: TrackAnswer): GameDefinition => ({ ...d, boards: (d.boards ?? []).map(b => (b.id === id ? { ...b, generate: { kind: 'track' as const, count: a.count, perRow: a.perRow || a.count, ...(a.loop ? { loop: true } : {}) } } : b)) })
 
-export interface PlaceAnswer { whose: 'player' | 'shared'; seen: 'public' | 'owner' | 'hidden'; label: string }
+export interface PlaceAnswer { whose: 'player' | 'shared'; seen: 'public' | 'owner' | 'hidden'; label: string; fits?: number }
 
 /** Where the pieces of a number column start: their totals are not shown there (a draw pile's total is not what anyone wants). */
 const startZones = (d: GameDefinition, prop: string): Set<string> =>
@@ -159,6 +159,7 @@ export function placeMade(d: GameDefinition, placeId: string, a: PlaceAnswer): G
   if (!z) return d
   if (z.scope !== a.whose) out = setWhose(out, placeId, a.whose)
   out = setSeen(out, placeId, a.seen)
+  if (a.fits) out = setLimit(out, placeId, a.fits)
   const name = a.label.trim()
   if (name !== '') out = { ...out, zones: out.zones.map(x => (x.id === placeId ? { ...x, label: name } : x)) }
   return out
