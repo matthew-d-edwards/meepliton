@@ -9,6 +9,7 @@ import { uniqueId } from '../../fields'
 import { relabelTotals } from '../total'
 import { scopeLimits } from '../drawer/placeModel'
 import { validBlocks } from './blockRead'
+import { MOVE } from './mech/move'
 import { kindOf } from './registry'
 import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
 
@@ -274,7 +275,7 @@ export function changeSettings(def: GameDefinition, blockId: string, set: Settin
   // A draw that keeps the turn may not take from an empty place: that test is written for the designer, so it is named.
   const was = blockById(def, blockId)
   const from = typeof set.from === 'string' ? (def.zones ?? []).find(z => z.id === set.from) : undefined
-  const also = was?.kind === 'verb.draw' && was.set.endsTurn !== false && set.endsTurn === false && from ? ` Also: Only if ${from.label || from.id} is not empty.` : ''
+  const also = was?.kind === MOVE && was.set.endsTurn !== false && set.endsTurn === false && from?.scope === 'shared' ? ` Also: Only if ${from.label || from.id} is not empty.` : ''
   return { ...r, def: reconcile(r.def), message: r.message + also }
 }
 

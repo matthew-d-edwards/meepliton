@@ -8,7 +8,7 @@ const add = (d: GameDefinition, id: string): GameDefinition => { const r = addIt
 
 describe('a move made by a block can be renamed', () => {
   const cards = ['deck', 'hand'].reduce(add, blank)
-  const draw = (): GameDefinition => { const r = addBlock(cards, 'verb.draw'); if ('error' in r) throw new Error(r.error); return r.def }
+  const draw = (): GameDefinition => { const r = addBlock(cards, 'move'); if ('error' in r) throw new Error(r.error); return r.def }
   const labels = (d: GameDefinition): string[] => d.actions.map(a => a.label)
 
   it('keeps its new name when its other settings change', () => {

@@ -1,5 +1,6 @@
 // The one question about the end of a round, asked where the designer is: when a shared place is first given cards (does it play by itself?), from the to-do
 // "Everyone is finished for this round", and from "Who wins?". Each answer writes its rules in one step and says what it wrote.
+import { MOVE, isPlayer } from './blocks/mech/move'
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { Dialog } from '../ui'
@@ -44,7 +45,7 @@ function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
   const block = blocksOf(def).find(b => b.id === draw)
   if (!block) return null
   const from = String(block.set.from)
-  const onto = blocksOf(def).find(b => b.kind === 'verb.play')?.set.onto
+  const onto = blocksOf(def).find(b => b.kind === MOVE && isPlayer(def, String(b.set.from)))?.set.to
   const into = def.zones.find(z => z.id === onto && z.scope === 'shared' && z.id !== from)
   const pile = zoneLabel(def, from)
   const answer = (change: (d: GameDefinition) => ModelResult): void => {
@@ -56,7 +57,7 @@ function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
   }
   const choices: [string, (d: GameDefinition) => ModelResult][] = [
     ['They can no longer draw (the game ends when nobody can do anything)', d => noMoreDraws(d, draw)],
-    ...(into ? [[`Shuffle ${into.label || into.id} back in, keeping its top card`, (d: GameDefinition) => changeSettings(d, draw, { ...block.set, refill: into.id })] as [string, (d: GameDefinition) => ModelResult]] : []),
+    ...(into ? [[`Shuffle ${into.label || into.id} back in, keeping its top card`, (d: GameDefinition) => changeSettings(d, draw, { ...block.set, empty: into.id })] as [string, (d: GameDefinition) => ModelResult]] : []),
     ['The game ends at once', d => addBlock(d, 'end.pile', { place: from })],
   ]
   return (
@@ -79,7 +80,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const [cap, setCap] = useState('')
   // "When every hand is empty" has nothing to decide but who wins.
   // No place named (a fill, the to-do): the hands are the ones cards are played from.
-  const hands = mode === 'hands' ? def.zones.find(z => z.id === (place ?? def.builder?.blocks?.find(b => b.kind === 'verb.play')?.set.from)) : undefined
+  const hands = mode === 'hands' ? def.zones.find(z => z.id === (place ?? def.builder?.blocks?.find(b => b.kind === MOVE && isPlayer(def, String(b.set.from)))?.set.from)) : undefined
   const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || mode === 'hands' || !taker ? { place: null } : null)
   const stop = Math.trunc(Number(n))
   const [error, setError] = useState('')

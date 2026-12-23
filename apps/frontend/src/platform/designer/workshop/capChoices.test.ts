@@ -25,13 +25,13 @@ describe('the Draw block taking up to some tokens', () => {
   it('asks how many, never more than the pile holds, and names the pieces', () => {
     const base = game('')
     base.actions = []; base.phases = [{ id: 'play', rules: [], actions: [] }] as never
-    const r = addBlock(base, 'verb.draw')
+    const r = addBlock(base, 'move')
     if ('error' in r) throw new Error(r.error)
     const b = blocksOf(r.def)[0]
     const one = r.def.actions.find(a => a.id === 'draw')!
     expect(String(one.effect)).toContain('Take tokens')
     expect(one.label).toBe('Take tokens')
-    const m = changeSettings(r.def, b.id, { ...b.set, most: 2 })
+    const m = changeSettings(r.def, b.id, { ...b.set, which: 'top', many: 'upto', n: 2 })
     if ('error' in m) throw new Error(m.error)
     const a = m.def.actions.find(x => x.id === 'draw')!
     expect(String(a.effect)).toContain('take(reverse(pile), howMany)')

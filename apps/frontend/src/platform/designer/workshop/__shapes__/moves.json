@@ -2094,7 +2094,7 @@
        "message": "deck is empty."
       }
      ],
-     "effect": "move(take(reverse(deck), 5 - count(me.hand)), me.hand);"
+     "effect": "move(take(reverse(deck), 5 - count(me.hand)), me.hand);\nlog(me.name + \": Draw up to 5\");"
     }
    ],
    "functions": [],

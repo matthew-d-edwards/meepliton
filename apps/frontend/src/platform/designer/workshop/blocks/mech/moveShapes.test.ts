@@ -53,9 +53,9 @@ const board = (kind: 'grid' | 'hex', shared = false): GameDefinition => {
   return add(add(d, 'place', { piece: 'man', owner: 'seat:1', board: 'board', at: ids.slice(-3) }), 'place', { piece: 'man', owner: 'seat:2', board: 'board', at: ids.slice(0, 3) })
 }
 
-const PLAY = { piece: 'cards', from: 'hand', onto: 'discard', match: ['suit', 'rank'], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', endsTurn: true }
+const PLAY = { piece: 'cards', from: 'hand', to: 'discard', which: 'choose', match: ['suit', 'rank'], any: 'any', at: 'last', ifCan: false, wildProp: '', wildIs: '', names: '', endsTurn: true }
 const BASES: Record<string, GameDefinition> = {
-  cards: cardTable, cardsPlay: add(cardTable, 'verb.play', PLAY), tokens: tokenTable,
+  cards: cardTable, cardsPlay: add(cardTable, 'move', PLAY), tokens: tokenTable,
   race: race(), loop: race({ loop: true }), dice2: race({ n: 2 }), started: race({ started: true }), sharedRace: race({ shared: true }), thrown: race({ face: 3 }),
   grid: board('grid'), hex: board('hex'), gridShared: board('grid', true),
 }
@@ -63,22 +63,22 @@ const BASES: Record<string, GameDefinition> = {
 BASES.gridMoved = add(BASES.grid, 'verb.move', { piece: 'man', board: 'board', offs: [[-1, 0]], mode: 'step', endsTurn: true })
 
 type Row = [name: string, base: string, kind: string, set: Settings]
-const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'verb.draw', { from: 'deck', to: 'hand', endsTurn: true, onlyStuck: false, refill: '', ...set }]
-const play = (name: string, set: Settings): Row => [name, 'cards', 'verb.play', { ...PLAY, ...set }]
+const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', endsTurn: true, ...set }]
+const play = (name: string, set: Settings): Row => [name, 'cards', 'move', { ...PLAY, ...set }]
 const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'verb.move', { piece: 'pawn', board: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', endsTurn: true, ...set }]
 const paint = (name: string, set: Settings, base = 'grid'): Row => [name, base, 'verb.move', { piece: 'man', board: 'board', offs: [[-1, 0], [-1, 1]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set }]
 
 export const ROWS: Row[] = [
   draw('draw, ends, passes when empty', {}),
   draw('draw, goes on', { endsTurn: false }),
-  draw('draw, goes on, shuffles back', { endsTurn: false, refill: 'discard' }),
-  draw('draw, goes on, stops when empty', { endsTurn: false, refill: 'stop' }),
-  draw('draw, ends, stops when empty', { refill: 'stop' }),
-  draw('draw, ends, shuffles back', { refill: 'discard' }),
-  draw('draw up to 3', { most: 3 }),
-  draw('draw up to 3, goes on', { most: 3, endsTurn: false }),
-  draw('draw one they choose', { from: 'market', which: 'pick' }),
-  draw('draw one they choose, goes on', { from: 'market', which: 'pick', endsTurn: false }),
+  draw('draw, goes on, shuffles back', { endsTurn: false, empty: 'discard' }),
+  draw('draw, goes on, stops when empty', { endsTurn: false, empty: 'stop' }),
+  draw('draw, ends, stops when empty', { empty: 'stop' }),
+  draw('draw, ends, shuffles back', { empty: 'discard' }),
+  draw('draw up to 3', { many: 'upto', n: 3 }),
+  draw('draw up to 3, goes on', { many: 'upto', n: 3, endsTurn: false }),
+  draw('draw one they choose', { from: 'market', which: 'choose' }),
+  draw('draw one they choose, goes on', { from: 'market', which: 'choose', endsTurn: false }),
   draw('draw all', { from: 'market', which: 'all' }),
   draw('draw only if stuck', { onlyStuck: true }, 'cardsPlay'),
   draw('draw tokens', { from: 'bank', to: 'purse' }, 'tokens'),
@@ -90,7 +90,7 @@ export const ROWS: Row[] = [
   play('play, wild', { wildProp: 'rank', wildIs: '7' }),
   play('play, wild that names', { wildProp: 'rank', wildIs: '7', names: 'suit' }),
   play('play, goes on', { endsTurn: false }),
-  ['draw up to 5', 'cards', 'mech.drawup', { from: 'deck', to: 'hand', n: 5 }],
+  draw('draw up to 5', { many: 'fill', n: 5, endsTurn: false }),
   track('track, choose, roll', {}),
   track('track, only, roll', { which: 'only' }),
   track('track, choose, exact, must land, blocked', { how: 'exact', past: 'exact', land: 'block' }),

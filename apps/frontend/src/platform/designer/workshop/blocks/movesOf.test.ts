@@ -79,7 +79,7 @@ describe('moves made by a tile are not listed twice', () => {
     const d = clone(get('crazy-eights'))
     d.actions = []
     d.phases = d.phases.map(p => ({ ...p, actions: [] }))
-    const r = addBlock(d, 'verb.draw')
+    const r = addBlock(d, 'move')
     expect('error' in r).toBe(false)
     if ('error' in r) return
     expect(blocksOf(r.def).length).toBe(1)
@@ -165,7 +165,7 @@ describe('touching: the two lists of a thing', () => {
 describe('a malformed builder', () => {
   it('is ignored on read', () => {
     const d = clone(get('crazy-eights'))
-    d.builder = { v: 1, blocks: [{ id: 'b1', kind: 'verb.draw', set: {} }, null, 'x', { id: 'b2' }] } as unknown as GameDefinition['builder']
+    d.builder = { v: 1, blocks: [{ id: 'b1', kind: 'move', set: {} }, null, 'x', { id: 'b2' }] } as unknown as GameDefinition['builder']
     expect(blocksOf(d)).toEqual([])
     expect(ownerOf(d, 'actions', 'draw')).toBeUndefined()
     d.builder = { v: 1, blocks: 'nope' } as unknown as GameDefinition['builder']

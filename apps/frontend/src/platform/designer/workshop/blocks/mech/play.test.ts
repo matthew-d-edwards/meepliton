@@ -13,15 +13,16 @@ function table(rename?: Record<string, string>): GameDefinition {
   })
   return { ...d, components, vars: [], functions: [], rules: [], actions: [], setup: '', prompts: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] }
 }
-const add = (def: GameDefinition, kind: string, set?: Record<string, never>): GameDefinition => {
-  const r = addBlock(def, kind, set)
+const PLAY = { from: 'hand', to: 'discard', piece: 'cards', which: 'choose', match: ['suit', 'rank'], any: 'any', at: 'last' }
+const add = (def: GameDefinition, kind: string, set?: Record<string, unknown>): GameDefinition => {
+  const r = addBlock(def, kind, set as never)
   if ('error' in r) throw new Error(r.error)
   return r.def
 }
 
 describe('Play as a compact editor', () => {
   it('writes the test into the move itself, with no helper calculation', () => {
-    const d = add(table(), 'verb.play')
+    const d = add(table(), 'move', PLAY)
     expect(d.functions ?? []).toHaveLength(0)
     const when = String(d.actions[0].require?.[0]?.when)
     expect(when).toMatch(/^count\(\w+\) == 0 or card\.\w+ == last\(\w+\)\.\w+ or card\.\w+ == last\(\w+\)\.\w+$/)
@@ -31,24 +32,24 @@ describe('Play as a compact editor', () => {
     const comp = (d.components ?? []).find(c => propsOf(c).includes('colour'))!
     expect(propsOf(comp)).toContain('colour')
     expect(propsOf(comp)).not.toContain('suit')
-    const made = add(d, 'verb.play')
+    const made = add(d, 'move', { ...PLAY, match: ['colour', 'rank'] })
     expect(String(made.actions[0].require?.[0]?.when)).toContain('.colour == last(')
   })
 })
 
 describe('Draw follows Play', () => {
   it('asks "nothing playable" with the same test, and is made again when Play changes', () => {
-    let d = add(table(), 'verb.play')
-    d = add(d, 'verb.draw')
-    const dr = (d.builder?.blocks ?? []).find(b => b.kind === 'verb.draw')!
+    let d = add(table(), 'move', PLAY)
+    d = add(d, 'move')
+    const dr = (d.builder?.blocks ?? []).find(b => b.set.from !== 'hand')!
     expect(dr.set.onlyStuck, 'a new Draw is a free choice').toBe(false)
-    expect(dr.set.refill, 'a new Draw does not reshuffle').toBe('')
+    expect(dr.set.empty, 'a new Draw does not reshuffle').toBe('')
     const on = changeSettings(d, dr.id, { ...dr.set, onlyStuck: true })
     if ('error' in on) throw new Error(on.error)
     d = on.def
     const draw = (x: GameDefinition): string => String(x.actions.find(a => a.id === 'draw')?.require?.map(r => r.when).join(' | '))
     expect(draw(d)).toMatch(/not any\(me\.\w+, c => count\(/)
-    const play = (d.builder?.blocks ?? []).find(b => b.kind === 'verb.play')!
+    const play = (d.builder?.blocks ?? []).find(b => b.set.from === 'hand')!
     const only = propsOf((d.components ?? []).find(c => propsOf(c).length > 0)!)[0]
     const r = changeSettings(d, play.id, { ...play.set, match: [only] })
     if ('error' in r) throw new Error(r.error)

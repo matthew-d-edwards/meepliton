@@ -24,6 +24,8 @@ const trick = (): GameDefinition => {
   return { ...d, vars: [{ id: 'score', label: 'Score', scope: 'player', initial: 0 }], zones: d.zones.filter(z => z.id !== 'discard').concat(d.zones.filter(z => z.id === 'discard')), components: d.components.map(c => ({ ...c, product: { ...(c.product ?? {}), strength: [1, 2] } })) }
 }
 
+// A move that fills a hand up to five.
+const FILL = { from: 'deck', to: 'hand', which: 'top', many: 'fill', n: 5 }
 const DUMP = process.env.MECH_DUMP
 function dump(name: string, d: GameDefinition): void {
   if (!DUMP) return
@@ -55,7 +57,7 @@ const actionIds = (d: GameDefinition): string[] => d.actions.map(a => a.id)
 describe('every mechanic: add, change a setting, remove', () => {
   it('Draw up to', () => {
     const before = table()
-    const a = add(before, 'mech.drawup')
+    const a = add(before, 'move', FILL)
     expect(actionIds(a.def)).toEqual(['drawUp'])
     expect(a.def.phases[0].actions).toEqual(['drawUp'])
     expect(a.def.actions[0].effect).toContain('move(take(reverse(deck), 5 - count(me.hand)), me.hand)')
@@ -90,7 +92,7 @@ describe('every mechanic: add, change a setting, remove', () => {
     dump('reveal', a.def)
   })
   it('Take turns', () => {
-    const base = add(table(), 'mech.drawup')
+    const base = add(table(), 'move', FILL)
     const before = base.def
     const a = add(before, 'mech.turns')
     expect(a.def.rules!.map(r => r.id)).toEqual(['nextTurn'])
@@ -150,7 +152,7 @@ describe('every mechanic: add, change a setting, remove', () => {
     dump('revealgame', r)
   })
   it('a block that is edited by hand says so and Reset writes it again', () => {
-    const a = add(table(), 'mech.drawup')
+    const a = add(table(), 'move', FILL)
     const hand = { ...a.def, actions: a.def.actions.map(x => ({ ...x, label: 'Mine' })) }
     expect(statusOf(hand, blocksOf(hand)[0])).toBe('edited')
     const r = resetBlock(hand, a.id)
@@ -159,7 +161,7 @@ describe('every mechanic: add, change a setting, remove', () => {
   it('add-ons have no values, places, boards or stages and still work', () => {
     const bare = { ...table() } as Partial<GameDefinition>
     delete bare.vars; delete bare.zones; delete bare.boards; delete bare.phases; delete bare.actions; delete bare.functions; delete bare.rules
-    for (const k of ['mech.drawup', 'mech.fill', 'mech.reveal', 'win.points']) {
+    for (const k of ['move', 'mech.fill', 'mech.reveal', 'win.points']) {
       const start = kindOf(k)?.start(bare as GameDefinition)
       expect(start && 'reason' in start).toBe(true)
     }
@@ -188,8 +190,7 @@ describe('a round played out', () => {
 })
 describe('following suit until the hands are empty', () => {
   it('is never called stuck', () => {
-    const start = kindOf('verb.play')!.start(trick()) as { set: Settings }
-    const d = add(add(trick(), 'verb.play', { ...start.set, from: 'hand', onto: 'table', match: ['suit'], at: 'first', ifCan: true }).def, 'end.hand', { place: 'hand', all: true }).def
+    const d = add(add(trick(), 'move', { piece: 'cards', from: 'hand', to: 'table', which: 'choose', match: ['suit'], at: 'first', ifCan: true }).def, 'end.hand', { place: 'hand', all: true }).def
     expect(ownProblems(d).filter(p => JSON.stringify(p).includes('stuck'))).toEqual([])
   })
 })

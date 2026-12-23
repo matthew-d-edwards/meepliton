@@ -427,12 +427,12 @@
      "to": "hand",
      "from": "deck",
      "name": "Hit",
-     "refill": "",
+     "empty": "",
      "endsTurn": false,
      "onlyStuck": false
     },
     "sig": "83003c5b",
-    "kind": "verb.draw",
+    "kind": "move",
     "owns": {
      "actions": [
       "draw"

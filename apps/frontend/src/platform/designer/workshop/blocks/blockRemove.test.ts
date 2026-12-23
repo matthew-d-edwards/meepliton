@@ -4,6 +4,8 @@ import type { GameDefinition, Stmt } from '../../../../engine/types'
 import type { Settings } from './types'
 import { addBlock, blocksOf, changeSettings, detachBlock, isSetupTextError, removalRisk, removeBlock } from './blockModel'
 
+// A move that fills a hand up to five.
+const FILL = { from: 'deck', to: 'hand', which: 'top', many: 'fill', n: 5 }
 function table(): GameDefinition {
   const d = structuredClone(loadExampleFiles().get('crazy-eights') as GameDefinition)
   return { ...d, vars: [], functions: [], rules: [], actions: [], setup: '', prompts: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] }
@@ -27,11 +29,11 @@ const add = (def: GameDefinition, kind: string, steps?: Stmt[], set?: Settings):
 
 describe('removing a block', () => {
   it('is one tap when nothing was edited and nothing else reads what it made', () => {
-    const a = add(table(), 'mech.drawup')
+    const a = add(table(), 'move', undefined, FILL)
     expect(removalRisk(a.def, blocksOf(a.def)[0])).toBeNull()
   })
   it('is not one tap for a block edited by hand', () => {
-    const a = add(table(), 'mech.drawup')
+    const a = add(table(), 'move', undefined, FILL)
     const edited = { ...a.def, actions: a.def.actions.map(x => ({ ...x, label: 'Mine' })) }
     expect(removalRisk(edited, blocksOf(edited)[0])).toBe('edited')
   })
@@ -52,7 +54,7 @@ describe('removing a block', () => {
 
 describe('changing a block keeps its move where it stood in the step', () => {
   it('between two hand-made moves it stays between them', () => {
-    const a = add(table(), 'mech.drawup')
+    const a = add(table(), 'move', undefined, FILL)
     const mine = blocksOf(a.def)[0].owns.actions as string[]
     const hand = (id: string): GameDefinition['actions'][number] => ({ id, label: id, params: [], require: [], effect: '' }) as unknown as GameDefinition['actions'][number]
     const def: GameDefinition = { ...a.def, actions: [hand('first'), ...a.def.actions, hand('last')], phases: [{ ...a.def.phases[0], actions: ['first', ...mine, 'last'] }] }
@@ -93,7 +95,7 @@ describe('block removal and detach: edges', () => {
   })
   it('Detach leaves the block list without that block and does not touch the others', () => {
     const a = add(trick(), 'mech.fill')
-    const b = add(a.def, 'mech.drawup')
+    const b = add(a.def, 'move', undefined, FILL)
     const r = detachBlock(b.def, a.id)
     if ('error' in r) throw new Error(r.error)
     expect(blocksOf(r.def).map(x => x.id)).toEqual([b.id])

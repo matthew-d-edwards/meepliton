@@ -2,7 +2,7 @@
 // play by itself first, then the game ends, and who wins. Nothing here is written until an answer is chosen, and the message names everything it wrote.
 import type { GameDefinition } from '../../../engine/types'
 import { addBlock, blocksOf, changeSettings, type ModelResult } from './blocks/blockModel'
-import { NO_MORE } from './blocks/mech/verbs'
+import { NO_MORE } from './blocks/mech/move'
 import { namesIn } from './blocks/movesOf'
 import { kindOf } from './blocks/registry'
 import { chooseWinner } from './blocks/tileFix'
@@ -54,7 +54,7 @@ export function winChoices(def: GameDefinition): WinChoice[] {
 export function noMoreDraws(def: GameDefinition, draw: string): ModelResult {
   const block = blocksOf(def).find(b => b.id === draw)
   if (!block) return { error: 'That move is not here any more.' }
-  const r = changeSettings(def, draw, { ...block.set, refill: NO_MORE })
+  const r = changeSettings(def, draw, { ...block.set, empty: NO_MORE })
   if ('error' in r || blocksOf(r.def).some(b => b.kind === 'end.nobody')) return r
   const e = addBlock(r.def, 'end.nobody')
   return 'error' in e ? e : { def: e.def, message: `${zoneLabel(def, String(block.set.from))}: they can no longer draw once it is empty. The game ends when nobody can do anything.` }

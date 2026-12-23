@@ -96,7 +96,7 @@ export function MoveEditor({ id, update }: { id: string; update: Update }) {
   const ws = useWorkshop()
   const { def, readOnly } = ws
   const o = ownerOf(def, 'actions', id)
-  const b = o?.kind.startsWith('verb.') ? o : undefined
+  const b = o && kindOf(o.kind)?.group === 'verb' ? o : undefined
   // A move's card is on its own line, not on its roll's.
   const block = b && (b.owns.actions?.length ?? 0) > 1 && !def.actions.find(x => x.id === id)?.input ? undefined : b
   // Switching "Ends turn" off answers "goes on": what ends the go is asked right here, by the same question.

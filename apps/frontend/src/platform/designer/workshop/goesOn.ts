@@ -6,6 +6,7 @@ import * as C from './commands'
 import { FINISHED, doneAdded, doneStep, endsTurn, ensureDone } from './blocks/turn'
 import { withTotals } from './makeModel'
 import { ref } from './sentence/ast'
+import { MOVE, isPlayer } from './blocks/mech/move'
 import { OVER } from './blocks/mech/over'
 import { readTotal, withLimit } from './total'
 
@@ -63,12 +64,13 @@ export function applyGoesOn(def: GameDefinition, moveId: string, blockId: string
   return { def: out, also }
 }
 
-/** Draws that keep the turn and still have nothing (or not yet everything) that ends it: each is asked again from the to-do list and on its panel. */
+/** Takes that keep the turn and still have nothing (or not yet everything) that ends it: each is asked again from the to-do list and on its panel. */
 export function neverStops(def: GameDefinition): { moveId: string; from: string; to: string }[] {
   return blocksOf(def).flatMap(b => {
     const moveId = moveOfBlock(def, b)?.id
     const { from, to } = b.set
-    if (b.kind !== 'verb.draw' || b.set.endsTurn !== false || b.set.onlyStuck === true || typeof from !== 'string' || typeof to !== 'string' || !moveId) return []
+    // A take that keeps the turn: from a shared place, one at a time (filling up stops by itself).
+    if (b.kind !== MOVE || b.set.endsTurn !== false || b.set.onlyStuck === true || b.set.many === 'fill' || typeof from !== 'string' || typeof to !== 'string' || isPlayer(def, from) || !moveId) return []
     const info = goesOnInfo(def, moveId, to)
     const stopped = info.total !== null && overRule(def, info.total.id)
     const open = (info.total !== null && !stopped && b.set.overAsked !== info.total.id) || (!info.other && !stopped)

@@ -139,7 +139,7 @@ function shedding(): GameDefinition {
   d = move(d, { from: hand }, { play: { onto: discard.id, spot: '', match: ['suit', 'rank'], at: 'last', ifCan: false } })
   d = move(d, { from: stock }, {})
   d = end(d, 'A player\u2019s Hand is empty')
-  d = commit(d, ok(noMoreDraws(d, blocksOf(d).find(b => b.kind === 'verb.draw')!.id)).def)
+  d = commit(d, ok(noMoreDraws(d, blocksOf(d).find(b => b.kind === 'move' && b.set.to !== discard.id)!.id)).def)
   return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winChoices(d)[0].kind })).def)
 }
 
@@ -208,7 +208,7 @@ describe('a market row', () => {
   it('a move deleted by hand takes its block with it, so nothing asks to rebuild it', () => {
     const d = market()
     const gone = commit(d, C.deleteThing(d, { kind: 'action', id: d.actions[0].id })!.def)
-    expect(blocksOf(gone).map(b => b.kind)).not.toContain('verb.draw')
+    expect(blocksOf(gone).map(b => b.kind)).not.toContain('move')
     expect(ownProblems(gone).map(p => p.code)).not.toContain('block-broken')
   })
 })

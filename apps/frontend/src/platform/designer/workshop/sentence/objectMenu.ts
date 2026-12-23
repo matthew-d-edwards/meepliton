@@ -24,6 +24,7 @@ import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
 import { seedVerb } from '../blocks/verbSeed'
+import { MOVE } from '../blocks/mech/move'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
@@ -924,19 +925,6 @@ export interface CanEntry {
   own?: boolean
 }
 
-/** A play worded from the place's side, or null when it is not about the place (a play onto the pile the cards live in, a draw to somewhere else). */
-function placeVerb(def: GameDefinition, kind: string, set: Settings, zone: string): { label: string; own: boolean } | null {
-  const word = (id: string): string => zoneLabel(def, id)
-  const piece = typeof set.piece === 'string' ? set.piece : ''
-  const noun = piece ? `a ${singular(spaced(piece)).toLowerCase()}` : 'a piece'
-  if (kind === 'verb.play') {
-    if (set.from === zone) return { label: `Play ${noun} from ${word(zone)}`, own: true }
-    const home = def.components.find(c => c.id === piece)?.zone
-    return set.onto === zone && home !== zone ? { label: `Play ${noun} onto ${word(zone)}`, own: false } : null
-  }
-  return { label: '', own: false }
-}
-
 const lowerFirst = (t: string): string => (t.length > 0 ? t[0].toLowerCase() + t.slice(1) : t)
 
 /** Words that find drawing and moving in any list. */
@@ -972,7 +960,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
   switch (obj.kind) {
     case 'piece':
       // A play or a draw belongs to the place it starts from, not to the kind of piece.
-      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string' && !(typeof set.board === 'string' && trackOf(def, set.board)) && !(typeof set.from === 'string' && ['verb.play', 'verb.draw'].includes(k.kind))) out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
+      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string' && !(typeof set.board === 'string' && trackOf(def, set.board))) out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
       { const home = def.components.find(c => c.id === obj.id)?.zone; if (home && stocks.includes(home)) asked([home]) }
       for (const b of def.boards ?? []) along(obj.id, b.id)
       break
@@ -982,12 +970,10 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
       if (z?.scope === 'shared' && !diceOnly(env, obj.id)) asked([obj.id])
       // A card played from a hand is asked too (where to, which cards): with no shared spot yet, the question makes one.
       if (z?.scope === 'player' && def.components.some(c => c.scope !== 'player' && !dieSets(def).some(d => d.id === c.id))) out.push({ id: 'verb.play', label: `Play a ${generalNoun(def)} from ${zoneLabel(def, z.id)}`, offer: { from: z.id }, same: `play:${z.id}`, own: true })
-      for (const k of kindsIn('verb').filter(k => k.kind !== 'verb.draw' && !(k.kind === 'verb.play' && z?.scope === 'player'))) {
-        const set = seedVerb(def, k.kind, { kind: 'place', id: obj.id })
-        if (typeof set === 'string') continue
-        const w = placeVerb(def, k.kind, set, obj.id)
-        if (w) out.push({ id: k.kind, label: w.label || k.title, ...(k.kind === 'verb.play' ? { offer: { from: String(set.from), to: obj.id } } : { verb: { kind: k.kind, set } }), same: `${k.kind}${JSON.stringify(set)}`, ...(w.own ? { own: true } : {}) })
-      }
+      // A play worded from the place's side, unless it is the place the pieces live in.
+      const hand = (def.zones.find(x => x.scope === 'player' && /hand/i.test(x.id)) ?? def.zones.find(x => x.scope === 'player'))?.id
+      const card = def.components.find(c => c.scope !== 'player' && !dieSets(def).some(d => d.id === c.id))
+      if (z?.scope === 'shared' && hand && card && card.zone !== z.id && !diceOnly(env, z.id)) out.push({ id: MOVE, label: `Play a ${singular(spaced(card.id)).toLowerCase()} onto ${zoneLabel(def, z.id)}`, offer: { from: hand, to: z.id }, same: `play:${hand}:${z.id}` })
       if (z?.scope === 'player') {
         asked(stocks, obj.id)
         // A shared place the game deals into (a market row) is taken from too: the same move as from that place.

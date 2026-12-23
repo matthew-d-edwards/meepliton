@@ -5,6 +5,7 @@
 // is one message template of `src/Meepliton.Engine` (`Validation/Binder*.cs`, `Model/DefinitionLoader*.cs`, the script parser...) with
 // the sentence it becomes. A message nobody has met yet falls back to the server's words with the names put in for the ids, and the
 // raw message is always kept in `details`.
+import { MOVE, isPlayer } from './blocks/mech/move'
 import { phaseScript, withPhaseScript } from '../../../engine/phaseRules'
 import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, RuleDef } from '../../../engine/types'
 import * as C from './commands'
@@ -393,7 +394,10 @@ export function turnNeverPasses(def: GameDefinition, ph: PhaseDef): boolean {
 export const hasEnd = (def: GameDefinition): boolean => def.result?.score !== undefined || namesIn([def.actions, def.rules, def.setup, def.phases, def.procedures, def.functions]).has('endGame')
 /** The fix of "No way to win yet": the one list of ways the game can end, when the game has any. */
 /** Cards are played out of the hands and nothing puts more back: the game is over when the hands are, so that is what is asked. */
-const playsOut = (def: GameDefinition): boolean => (def.builder?.blocks ?? []).some(b => b.kind === 'verb.play') && !(def.builder?.blocks ?? []).some(b => b.kind === 'verb.draw' || b.kind === 'mech.drawup')
+const playsOut = (def: GameDefinition): boolean => blocksOf(def).some(b => isPlay(def, b)) && !blocksOf(def).some(b => isTake(def, b))
+/** A move out of a player's place to a shared one, and one from a shared place into a player's. */
+const isPlay = (def: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && isPlayer(def, String(b.set.from)) && !isPlayer(def, String(b.set.to))
+const isTake = (def: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && !isPlayer(def, String(b.set.from)) && isPlayer(def, String(b.set.to))
 const endFix = (def: GameDefinition): ProblemFix | null => (playsOut(def) ? { kind: 'afterAll', label: 'Choose when it ends', arg: 'hands' } : endMenu(def).entries.length > 0 ? { kind: 'addEnd', label: 'Add an end rule' } : null)
 
 /** Does a piece's start on a board differ from what its settings would write now? */
@@ -414,9 +418,9 @@ function sameTree(a: unknown, b: unknown): boolean {
 function cardTodos(def: GameDefinition): Problem[] {
   const out: Problem[] = []
   const blocks = blocksOf(def)
-  const play = blocks.find(b => b.kind === 'verb.play')
+  const play = blocks.find(b => isPlay(def, b))
   if (!play) return out
-  const draws = blocks.filter(b => b.kind === 'verb.draw')
+  const draws = blocks.filter(b => isTake(def, b))
   const stage = typeof play.set.stage === 'string' ? play.set.stage : undefined
   const at = (b: BuilderBlock): string => `actions[${Math.max(0, def.actions.findIndex(a => a === moveOfBlock(def, b)))}]`
   const passes = def.actions.some(a => (endsTurn(a.effect) || /passes\./.test(JSON.stringify(a.effect))) && a !== moveOfBlock(def, play) && !draws.some(d => d.owns.actions?.includes(a.id)))
@@ -424,12 +428,12 @@ function cardTodos(def: GameDefinition): Problem[] {
   const free = !Array.isArray(play.set.match) || play.set.match.length === 0 || play.set.ifCan === true
   const runsOut = free && blocks.some(b => b.kind === 'end.hand' && b.set.place === play.set.from)
   if (draws.length === 0 && !passes && !runsOut) {
-    const canDraw = !('error' in addBlock(def, 'verb.draw'))
+    const canDraw = !('error' in addBlock(def, MOVE))
     out.push({ ...ownProblem(def, at(play), 'stuck', 'A player can get stuck with no move', 'can-get-stuck', canDraw ? { kind: 'addDraw', label: 'Add Draw', ...(stage ? { arg: stage } : {}) } : { kind: 'addMove', label: 'Add a button', ...(stage ? { arg: stage } : {}) }), severity: 'todo' })
   }
   for (const d of draws) {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
-    if (d.set.refill || !from || blocks.some(b => b.kind === 'end.pile' && b.set.place === from)) continue
+    if (d.set.empty || d.set.many === 'fill' || !from || blocks.some(b => b.kind === 'end.pile' && b.set.place === from)) continue
     out.push({ ...ownProblem(def, at(d), `runsOut:${d.id}`, `${labelOfId(def, from)} can be empty`, 'draw-can-run-out', { kind: 'runsOut', label: 'Choose what happens', arg: d.id }), severity: 'todo' })
   }
   return out

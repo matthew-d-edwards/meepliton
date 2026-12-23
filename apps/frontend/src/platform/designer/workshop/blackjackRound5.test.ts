@@ -12,7 +12,7 @@ import raw from './fixtures/twentyOneNewcomer.json'
 
 const mine = raw as unknown as GameDefinition
 /** The game before its dealer was finished: players can be done, and the dealer has nothing to do yet. */
-const early = (): GameDefinition => ({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, ...given, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'verb.draw') }, vars: mine.vars.filter(v => v.id !== 'total2') })
+const early = (): GameDefinition => ({ ...mine, rules: (mine.rules ?? []).slice(0, 2), builder: { v: 1, ...given, blocks: (mine.builder?.blocks ?? []).filter(b => b.kind === 'move') }, vars: mine.vars.filter(v => v.id !== 'total2') })
 const given = { totals: { cost: { limit: 21, stop: 17 } } }
 
 describe('everyone is finished for this round', () => {
