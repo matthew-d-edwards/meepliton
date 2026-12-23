@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { BuilderBlock, Json } from '../../../../engine/types'
 import type { Question } from './types'
-import type { Fx } from './mech/fx'
+import { type Fx, ROLL } from './mech/fx'
 import '../problems.css'
 import type { BlockKind, BlockStatus, Settings } from './types'
 import { Choice } from '../Also'
@@ -56,13 +56,13 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
   const word = (f: Fx): string => (f.set ? `= ${f.n}` : f.of ? q.amounts.find(o => o.value === f.of)?.label ?? f.of : `${f.n > 0 ? '+' : ''}${f.n}`)
   const short = (place: string): string => fx.flatMap(f => (f.to === place ? [`${q.values.find(v => v.value === f.value)?.label ?? f.value} ${word(f)}`] : [])).join(', ')
   return (
-    <fieldset className="dz-bk-field dz-bk-multi" disabled={disabled}>
+    <fieldset className="dz-bk-field dz-bk-multi dz-bk-effects" disabled={disabled}>
       <legend>{q.label}</legend>
       {q.places.map(p => (p.label && p.value !== open && short(p.value) ? (
         <button key={p.value} type="button" className="dz-quiet dz-bk-fxs" aria-label={`Change what happens on ${p.label}`} onClick={() => setOpen(p.value)}>{p.label}: {short(p.value)} {'\u270E'}</button>
       ) : (
-        <div key={p.value} role="group" aria-label={p.label || q.label} className="dz-bk-fxs">
-          {p.label && <span>{p.label}</span>}
+        <div key={p.value} role="group" aria-label={p.label ? `On ${p.label}` : q.label} className="dz-bk-fxs">
+          {p.label && <span>On {p.label}</span>}
           {fx.map((f, i) => {
             if (f.to !== p.value) return null
             const v = q.values.find(x => x.value === f.value)
@@ -79,7 +79,7 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
               </span>
             )
           })}
-          <button type="button" className="dz-quiet" aria-label={p.label ? `Add a change: ${p.label}` : 'Add a change'} onClick={() => { setOpen(p.value); onChange([...fx, { to: p.value, value: (q.values.find(x => !fx.some(f => f.to === p.value && f.value === x.value)) ?? q.values[0]).value, n: 1 }]) }}>+ add</button>
+          <button type="button" className="dz-quiet" aria-label={p.label ? `Add a change on ${p.label}` : 'Add a change'} onClick={() => { setOpen(p.value); onChange([...fx, { to: p.value, value: (q.values.find(x => !fx.some(f => f.to === p.value && f.value === x.value)) ?? q.values[0]).value, n: 1, ...(p.value === '' && q.amounts.some(o => o.value === ROLL) ? { of: ROLL } : {}) }]) }}>+ add</button>
         </div>
       )))}
     </fieldset>
@@ -112,7 +112,7 @@ export function Questions({ questions, values, disabled, onSet }: { questions: Q
   return (
     <div className="dz-bk-set">
       {questions.map(q => {
-        if (q.kind === 'effects') return <Effects key={q.id} q={q} fx={(values[q.id] as unknown as Fx[] | undefined) ?? q.default} disabled={disabled} onChange={(fx, typing) => onSet({ [q.id]: fx as unknown as Json }, typing)} />
+        if (q.kind === 'effects') return <Effects key={`${q.id}${q.places[0]?.value}`} q={q} fx={(values[q.id] as unknown as Fx[] | undefined) ?? q.default} disabled={disabled} onChange={(fx, typing) => onSet({ [q.id]: fx as unknown as Json }, typing)} />
         if (q.kind === 'number') return <NumberField key={q.id} q={q} value={(values[q.id] ?? q.default) === null ? null : Number(values[q.id] ?? q.default)} disabled={disabled} onCommit={(n, typing) => onSet({ [q.id]: n }, typing)} />
         if (q.kind === 'yesno') {
           return (

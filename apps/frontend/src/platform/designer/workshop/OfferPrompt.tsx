@@ -30,7 +30,7 @@ function PressPrompt({ offer, text, yes, no }: Ask) {
   const a: OfferAnswer = { ...DEFAULT_ANSWER, set: answers }
   const will = offered(offer, a)(def)
   const of = String(answers.of ?? '')
-  const there: Question[] = typeof offer.button !== 'object' ? [] : [{ id: 'of', label: 'Pressing it', kind: 'choice', default: '', options: [{ value: '', label: 'Something new' }, { value: '$undo', label: 'Take back' }, ...def.actions.map(x => ({ value: x.id, label: x.label || x.id }))] }]
+  const there: Question[] = typeof offer.button !== 'object' ? [] : [{ id: 'of', label: 'Button for', kind: 'choice', default: '', options: [{ value: '', label: 'Something new' }, { value: '$undo', label: 'Take back' }, ...def.actions.map(x => ({ value: x.id, label: x.label || x.id }))] }]
   return (
     <form className="try-msg try-offer" role="group" aria-label={die ? 'Add this roll' : 'Add this button'} onSubmit={e => { e.preventDefault(); yes(offer, a) }}
       onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>

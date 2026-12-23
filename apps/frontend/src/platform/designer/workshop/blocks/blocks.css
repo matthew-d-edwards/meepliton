@@ -25,6 +25,7 @@
 .dz-bk-check input { width: 1.25rem; height: 1.25rem; min-height: 0; }
 .dz-bk-multi { border: 0; padding: 0; margin: 0; flex-direction: row; flex-wrap: wrap; gap: var(--space-3); }
 .dz-bk-multi { align-items: center; }
+.dz-bk-effects { flex-basis: 100%; }
 .dz-bk-fxs, .dz-bk-fx { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); width: 100%; }
 .dz-bk-fx select { width: auto; }
 .dz-bk-multi legend { padding: 0; margin-bottom: var(--space-1); width: 100%; font-size: .875rem; }

@@ -42,6 +42,7 @@
 /* State messages */
 .dz-workshop .try-msg { border: 1px solid var(--edge-strong); border-radius: var(--radius-md); background: var(--surface-raised); padding: var(--space-3); color: var(--text-bright); display: flex; flex-direction: column; gap: var(--space-2); }
 .dz-workshop .try-msg p { margin: 0; }
+.dz-workshop span.try-msg { flex-direction: row; align-items: center; justify-content: space-between; }
 .dz-workshop .try-msg-bad { border-color: var(--status-error); }
 .dz-workshop .try-editing { flex-direction: row; align-items: center; justify-content: space-between; border-color: var(--accent); padding: var(--space-1) var(--space-3); }
 .dz-workshop .try-msg-over { border-color: var(--neon-cyan); }

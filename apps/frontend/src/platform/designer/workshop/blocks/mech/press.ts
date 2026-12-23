@@ -21,15 +21,13 @@ export function readPress(d: GameDefinition, s: Settings) {
 export function pressQuestions(d: GameDefinition, s: Settings, when: 'card' | 'ask'): Question[] {
   const p = readPress(d, s)
   const numbers = numbersOf(d)
-  const places = [{ value: '', label: '' }, ...(p.die ? [{ value: 'if', label: `If it shows ${p.shows}` }] : [])]
   const turns: Option[] = [{ value: 'ends', label: 'ends' }, { value: 'on', label: 'goes on' }, ...(p.die ? [] : [{ value: 'done', label: 'is finished for this round' }])]
   const amounts = [...(p.die ? [{ value: ROLL, label: 'add the roll' }] : []), ...numbers.map(v => ({ value: v.value, label: `add ${v.label}` }))]
-  const shows: Question[] = !p.die ? [] : [{ id: 'shows', label: 'If it shows', kind: 'number', min: 1, max: p.die.many ? 99 : p.die.sides, default: 1 }]
+  const rows = (to: string, label: string): Question[] => (numbers.length > 0 ? [{ id: 'fx', label, kind: 'effects', places: [{ value: to, label: '' }], values: numbers, amounts, default: p.fx }] : [])
   return [
     ...(when === 'ask' ? [{ id: 'name', label: 'Name', kind: 'text' as const, default: '' }] : []),
-    ...shows,
-    ...(numbers.length > 0 ? [{ id: 'fx', label: p.die ? 'What it does' : 'Pressing it', kind: 'effects' as const, places, values: numbers, amounts, default: p.fx }] : []),
-    ...(p.die ? [yesno('stop', `If it shows ${p.shows}: their turn ends`, false)] : []),
+    ...rows('', p.die ? 'What it does' : 'Pressing it'),
+    ...(p.die ? [{ id: 'shows', label: 'If it shows', kind: 'number' as const, min: 1, max: p.die.many ? 99 : p.die.sides, default: 1 }, ...rows('if', 'Then also'), yesno('stop', 'and their turn ends', false)] : []),
     { id: 'turn', label: when === 'ask' ? 'then their turn' : 'Then their turn', kind: 'choice', look: 'buttons', options: turns, default: p.turn },
   ]
 }
@@ -74,10 +72,10 @@ function generate(ctx: GenCtx, s: Settings): Output {
 }
 
 export const pressKind: BlockKind = {
-  kind: PRESS, group: 'verb', title: 'Button', icon: '\u25C9', tip: 'A button or a roll',
+  kind: PRESS, group: 'verb', title: 'Button or roll', icon: '\u25C9', tip: 'A button or a roll',
   start: () => ({ reason: 'Made from a button or a die' }),
   controls: (d, s) => pressQuestions(d, s, 'card'),
   generate,
 }
 /** "Roll Die": what the prompt asks for a die. */
-export const rollAsk = (die: DieSet): string => `Let players roll ${spaced(die.id)}?`
+export const rollAsk = (die: DieSet): string => `Let players roll ${spaced(die.id).replace(/^./, c => c.toUpperCase())}?`
