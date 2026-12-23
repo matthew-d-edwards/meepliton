@@ -4,6 +4,8 @@ import type { ComponentSet, GameDefinition, VarDef } from '../../../engine/types
 import { startOn, startOns } from './boardEdit/placing'
 import { uniqueId } from '../fields'
 import { setPerPlayer } from './sheet/pieceFlags'
+import { namesIn } from './blocks/movesOf'
+import { dropWidgetsOf } from './grid/gridModel'
 import * as C from './commands'
 import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
 import { dieSets, rollOf } from './sentence/dice'
@@ -60,6 +62,10 @@ export function thingMade(d: GameDefinition, kind: string, id: string, a: ThingA
   const on = startOns(out, to).find(s => s.board === a.start)
   const placed = on && startOn(out, on)
   if (placed && !('error' in placed)) out = placed.def
+  // The holding place for loose pieces (only the Workshop makes "table") goes once these have a place of their own.
+  if (d.components.find(c => c.id === id)?.zone === 'table' && !out.components.some(c => c.zone === 'table') && !namesIn([out.actions, out.rules, out.functions, out.setup]).has('table')) {
+    out = dropWidgetsOf({ ...out, zones: out.zones.filter(z => z.id !== 'table') }, 'zone', 'table')
+  }
   const zone = out.zones.find(z => z.id === out.components.find(c => c.id === to)?.zone)
   const where = on ? `on ${out.boards?.find(b => b.id === on.board)?.label || on.board}, first space` : `off the table, in ${zone?.label || zone?.id}`
   return { def: out, id: to, also: [`${Math.max(1, a.n)} ${name || to}${a.n > 1 && !/s$/i.test(name || to) ? 's' : ''}${a.whose === 'player' ? ' for each player' : ', shared'}, ${where}`] }
