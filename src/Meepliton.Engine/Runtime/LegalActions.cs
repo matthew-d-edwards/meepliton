@@ -74,15 +74,15 @@ internal sealed class LegalActions
     private readonly ListingNote? _note;
     private readonly List<RunnableAction> _result = [];
 
-    private LegalActions(CompiledGame game, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems, ListingNote? note = null)
+    private LegalActions(GameModel model, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems, ListingNote? note = null, Budget? budget = null)
     {
         _note = note;
-        _model = game.Model;
+        _model = model;
         _state = state;
         _player = player;
         _limits = limits;
         _problems = problems;
-        _budget = new Budget(limits);
+        _budget = budget ?? new Budget(limits);
         _evaluator = RuleEvaluators.Create(_model, state, _budget, player, allowRandom: false);
         _appearance = new CardAppearance(_model, state, _budget, player);
         _gate = new ActionGate(_model, state, _evaluator);
@@ -120,7 +120,7 @@ internal sealed class LegalActions
             problems?.Add((e.Message, e is RuleLimitException));
             return [];
         }
-        var lister = new LegalActions(game, state, playerId, limits, problems, note);
+        var lister = new LegalActions(game.Model, state, playerId, limits, problems, note);
         if (side is not null)
         {
             lister.ListAll(side);
@@ -130,6 +130,31 @@ internal sealed class LegalActions
         lister.ListEndTurn();
         lister._result.AddRange(Undo.Offer(game, state, playerId));
         return lister._result;
+    }
+
+    /// <summary>
+    /// <c>canAct(player)</c> (format reference, 13.7): would the player have a move in the current phase if they were to act? True too while
+    /// any question is open (someone still has something to do). Stops at the first legal move and charges the caller's step budget.
+    /// </summary>
+    public static bool CanAct(GameModel model, GameState state, string playerId, Budget budget)
+    {
+        if (budget.Probing) throw new RuleException("canAct() cannot be used in what decides whether a move is allowed.");
+        if (state.IsOver) return false;
+        if (state.Prompts.Count > 0 || state.Phase.Length == 0) return true; // a question is open, or play has not begun
+        var problems = new List<(string Message, bool IsLimit)>();
+        var lister = new LegalActions(model, state, playerId, budget.Limits with { MaxLegalActions = 1 }, problems, budget: budget);
+        budget.Probing = true;
+        try
+        {
+            foreach (var actionId in model.PhaseById[state.Phase].Actions)
+                lister.Enumerate(model.ActionById[actionId], 0, new Scope(null), []);
+        }
+        finally
+        {
+            budget.Probing = false;
+        }
+        if (lister._result.Count > 0) return true;
+        return problems.Count == 0 ? false : throw new RuleException(problems[0].Message);
     }
 
     /// <summary>A phase that lets the player end their turn early offers "End turn" among the choices.</summary>
@@ -405,7 +430,7 @@ internal sealed class LegalActions
     {
         if (action.Type == EvaluationCycle.AnswerAction) return PromptActions.Complete(game, state, playerId, action, below, limits);
         var def = game.Model.ActionById[action.Type];
-        var me = new LegalActions(game, state, playerId, limits, problems);
+        var me = new LegalActions(game.Model, state, playerId, limits, problems);
         var first = 0;
         while (first < def.Params.Count && def.Params[first].Kind == ParamKind.Pick) first++;
         for (var attempt = 0; attempt < RandomAttempts; attempt++)

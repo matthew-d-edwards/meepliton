@@ -1,9 +1,9 @@
 // "Winner" tiles. Each one writes small functions: the first is `who wins` (a list of players, called by the end rules),
 // then a score for one player. When the game has no score of its own the same score becomes `result.score`.
-import type { GameDefinition } from '../../../../../engine/types'
+import type { GameDefinition, VarDef } from '../../../../../engine/types'
 import type { Question } from '../types'
 import type { BlockKind, GenCtx, Output, Settings } from '../types'
-import { DEFAULT_LIMIT, findTotal, numberProps, preferredNumber, readTotal, totalVar } from '../../total'
+import { DEFAULT_LIMIT, findTotal, numberProps, pieces, preferredNumber, readTotal, totalVar, type Total } from '../../total'
 import { optionsOf, playerPlaces, playerValues } from './end'
 
 const str = (s: Settings, k: string): string => String(s[k] ?? '')
@@ -40,22 +40,50 @@ const tieQ = (d: GameDefinition, s: Settings): Question => ({
 const tieOk = (d: GameDefinition, t: string): boolean => t === '' || t === DRAW || hasValue(d, t)
 
 const valueQ = (d: GameDefinition, s: Settings, label: string): Question => ({ id: 'value', label, kind: 'choice', options: optionsOf(playerValues(d)), default: str(s, 'value') })
-const startValue = (d: GameDefinition): { set: Settings } | { reason: string } => {
-  const v = playerValues(d)
-  return v.length === 0 ? { reason: 'Add a value for each player first' } : { set: { value: (v.find(x => /score|point/i.test(x.id)) ?? v[0]).id, tie: '' } }
+
+/** "Most" and "Fewest" can also count what is in a player's place, without a value made by hand: `count:hand`. */
+const COUNT = 'count:'
+const placeOfCount = (d: GameDefinition, value: string): string | null => {
+  if (value.startsWith(COUNT)) return value.slice(COUNT.length)
+  const v = d.vars.find(x => x.id === value); const t = v ? readTotal(d, v) : null
+  return t && t.prop === '' ? t.place : null
+}
+/** "cards in Hand", or the value's own name. */
+export const countedWords = (d: GameDefinition, value: string): string => {
+  const place = placeOfCount(d, value)
+  return place === null ? optionsOf(playerValues(d)).find(v => v.value === value)?.label ?? value : `${pieces(d, place)} in ${optionsOf(playerPlaces(d)).find(z => z.value === place)?.label ?? place}`
+}
+/** The value that adds up `t`: the one there is, else one made (and shown on the table). */
+function totalOf(ctx: GenCtx, t: Total): { id: string; vars?: VarDef[] } {
+  const mine = findTotal(ctx.def, t)
+  if (mine) return { id: mine.id }
+  const id = ctx.id('vars', 'total')
+  return { id, vars: [totalVar(ctx.def, id, t)] }
 }
 const hasValue = (d: GameDefinition, id: string): boolean => d.vars.some(v => v.id === id && v.scope === 'player')
 
 /** "Most" and "Fewest" differ in one word: which end of the values wins. */
 const byValue = (kind: string, title: string, icon: string, tip: string, of: string, best: 'max' | 'min'): BlockKind => ({
   kind, group: 'winner', title, icon, tip,
-  start: startValue,
-  controls: (d, s): Question[] => [valueQ(d, s, `${of} of`), tieQ(d, s)],
+  start: d => {
+    const v = playerValues(d); const places = playerPlaces(d)
+    const hand = places.find(z => /hand/i.test(z.id)) ?? places[0]
+    const value = v.find(x => /score|point/i.test(x.id))?.id ?? (hand ? COUNT + hand.id : v[0]?.id)
+    return value ? { set: { value, tie: '' } } : { reason: 'Add a value for each player first' }
+  },
+  controls: (d, s): Question[] => {
+    const now = placeOfCount(d, str(s, 'value'))
+    const counts = playerPlaces(d).map(z => ({ value: COUNT + z.id, label: countedWords(d, COUNT + z.id) }))
+    const values = optionsOf(playerValues(d).filter(v => placeOfCount(d, v.id) === null))
+    return [{ id: 'value', label: `${of} of`, kind: 'choice', options: [...values, ...counts], default: now === null ? str(s, 'value') : COUNT + now }, tieQ(d, s)]
+  },
   generate(ctx, s): Output | { error: string } {
     const v = str(s, 'value'); const t = str(s, 'tie')
-    if (!hasValue(ctx.def, v)) return { error: 'Pick a value that exists.' }
+    const place = v.startsWith(COUNT) ? v.slice(COUNT.length) : null
+    if (place === null ? !hasValue(ctx.def, v) : !(ctx.def.zones ?? []).some(z => z.id === place && z.scope === 'player')) return { error: 'Pick a value that exists.' }
     if (!tieOk(ctx.def, t)) return { error: 'Pick a tie value that exists.' }
-    return build(ctx, 'playerScore', best, `p.${v}`, t)
+    const count = place === null ? null : totalOf(ctx, { place, prop: '' })
+    return { ...build(ctx, 'playerScore', best, `p.${count?.id ?? v}`, t), ...(count?.vars ? { vars: count.vars } : {}) }
   },
 })
 export const winMost = byValue('win.most', 'Most', '\u25B2', 'The player with the highest value wins', 'Most', 'max')
@@ -79,10 +107,8 @@ export const winPoints: BlockKind = {
     if (!tieOk(ctx.def, tie)) return { error: 'Pick a tie value that exists.' }
     // The running total is a value each player has, worked out from what they keep and shown on the table; the winner reads it like any value.
     // One the designer already made (the same place and number) is read as it is; otherwise this makes it.
-    const t = { place: z, prop }
-    const mine = findTotal(ctx.def, t)
-    const id = mine?.id ?? ctx.id('vars', 'total')
-    return { ...build(ctx, 'playerScore', 'max', `p.${id}`, tie), ...(mine ? {} : { vars: [totalVar(ctx.def, id, t)] }) }
+    const total = totalOf(ctx, { place: z, prop })
+    return { ...build(ctx, 'playerScore', 'max', `p.${total.id}`, tie), ...(total.vars ? { vars: total.vars } : {}) }
   },
 }
 
@@ -94,7 +120,7 @@ const outright = (kind: string, title: string, icon: string, tip: string, body: 
   generate: ctx => ({ functions: [{ id: ctx.id('functions', 'gameWinners'), params: [], body }] }),
 })
 export const winEnder = outright('win.ender', 'Whoever ends it', '\u2460', 'The player whose move ends the game wins', '[me]')
-export const winNobody = outright('win.nobody', 'Nobody', '\u2205', 'The game ends with no winner', 'filter(players, p => false)')
+export const winNobody = outright('win.nobody', 'No winner', '\u2205', 'The game ends with no winner', 'filter(players, p => false)')
 
 /** Numbers that belong to the whole game (not to each player): what players are judged against. */
 const sharedNumbers = (d: GameDefinition): { id: string; label?: string }[] => (d.vars ?? []).filter(v => v.scope === 'shared' && (v.type === undefined || v.type === 'number' || v.type === 'any'))

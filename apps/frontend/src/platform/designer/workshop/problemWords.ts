@@ -10,7 +10,7 @@ import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, Rul
 import * as C from './commands'
 import { buildFlow } from './flow/flowModel'
 import { withGoto } from './flow/nextModel'
-import { addBlock, blocksOf, changeSettings, ownerOf, resetBlock, statusOf, winnerUnset } from './blocks/blockModel'
+import { addBlock, blocksOf, ownerOf, resetBlock, statusOf, winnerUnset } from './blocks/blockModel'
 import { kindOf } from './blocks/registry'
 import { namesIn } from './blocks/movesOf'
 import { dealToEach } from './drawer/startWith'
@@ -26,7 +26,7 @@ import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'goesOn' | 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'reshuffle' | 'dropRule' | 'setWho' | 'afterAll' | 'setLimit'
+export type FixKind = 'goesOn' | 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'runsOut' | 'dropRule' | 'setWho' | 'afterAll' | 'setLimit'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -428,9 +428,8 @@ function cardTodos(def: GameDefinition): Problem[] {
   }
   for (const d of draws) {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
-    const into = typeof play.set.onto === 'string' ? play.set.onto : ''
-    if (d.set.refill || !from || !into || from === into || !def.zones.some(z => z.id === into)) continue
-    out.push({ ...ownProblem(def, at(d), `reshuffle:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'reshuffle', label: `Reshuffle ${labelOfId(def, into)} into ${labelOfId(def, from)}`, arg: d.id }), severity: 'todo' })
+    if (d.set.refill || !from || blocks.some(b => b.kind === 'end.pile' && b.set.place === from)) continue
+    out.push({ ...ownProblem(def, at(d), `runsOut:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'runsOut', label: 'Choose what happens', arg: d.id }), severity: 'todo' })
   }
   return out
 }
@@ -596,13 +595,6 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, phases: def.phases.map((s, j) => (j === i ? { ...s, actions: kept } : s)) }, select: p.target.thing, message: `Removed moves that no longer exist from ${p.thing}.` }
     }
     case 'rebuild': { const r = resetBlock(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
-    case 'reshuffle': {
-      const b = blocksOf(def).find(x => x.id === fix.arg)
-      const play = blocksOf(def).find(x => x.kind === 'verb.play')
-      if (!b || !play) return null
-      const r = changeSettings(def, b.id, { ...b.set, refill: play.set.onto })
-      return 'error' in r ? null : { def: r.def, select: b.owns.actions?.[0] ? { kind: 'action', id: b.owns.actions[0] } : undefined, message: `Added “shuffle ${labelOfId(def, String(play.set.onto))} back in when it runs out” to ${b.owns.actions?.[0] ? labelOfId(def, b.owns.actions[0]) : 'Draw'}.`, flash: (b.owns.actions ?? []).map(a => `action:${a}`) }
-    }
     case 'dropRule': return C.deleteThing(def, { kind: 'rule', id: fix.arg ?? '' })
     case 'addStage': return C.addStage(def)
     case 'setLimit': return unlimitedTotals(def).some(u => u.id === fix.arg) ? { def: withLimit(def, fix.arg ?? '', DEFAULT_LIMIT), message: `Best total is now not over ${DEFAULT_LIMIT}.` } : null

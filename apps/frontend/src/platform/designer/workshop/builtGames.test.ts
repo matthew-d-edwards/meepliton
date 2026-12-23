@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { GameDefinition, Stmt } from '../../../engine/types'
-import { applyEnd, winChoices } from './afterAll'
+import { applyEnd, noMoreDraws, winChoices } from './afterAll'
 import { blocksOf, settle, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/mech/fill'
 import { dealAtStart } from './drawer/startWith'
@@ -125,7 +125,23 @@ function war(): GameDefinition {
   return commit(d, ok(applyEnd(d, { place: null, hands: hand, n: 17, end: true, win: most.kind })).def)
 }
 
+/** Match suit or rank, or draw; no drawing once the pile is empty; an empty hand wins, else fewest cards when nobody can do anything. */
+function shedding(): GameDefinition {
+  const deck = make(blank(2, 4), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, number: true, order: true, worth: ORDER_WORTH } })
+  const stock = deck.def.components.find(c => c.id === deck.id)!.zone
+  const discard = make(deck.def, 'pile', { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Discard pile' } })
+  let d = commit(discard.def, dealAtStart(discard.def)!.def)
+  d = atStart(d, discard.id, 'dealUp-')
+  const hand = d.zones.find(z => z.scope === 'player')!.id
+  d = move(d, { from: hand }, { play: { onto: discard.id, spot: '', match: ['suit', 'rank'], at: 'last', ifCan: false } })
+  d = move(d, { from: stock }, {})
+  d = end(d, 'A player\u2019s Hand is empty')
+  d = commit(d, ok(noMoreDraws(d, blocksOf(d).find(b => b.kind === 'verb.draw')!.id)).def)
+  return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winChoices(d)[0].kind })).def)
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  shedding,
   war, 'pawns-two-dice': () => pawns(2, 2),
   blackjack, tricks, 'pawn-dash': () => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing,
   'blackjack-25': raised, 'pawns-to-one': () => recount(pawns(2), 1), 'pawns-to-two': () => recount(pawns(1), 2),
@@ -142,6 +158,16 @@ describe('games built by what the prompts call', () => {
       expect(summaries(name, def).filter(s => /worked out by hand|Not written in a way|not parsed/.test(s))).toEqual([])
     })
   }
+})
+
+describe('a shedding game', () => {
+  it('counts the cards in Hand under the card\u2019s name, offers fewest first and stops the draw at an empty pile', () => {
+    const d = shedding()
+    expect(winChoices(d).map(c => c.label)).toEqual(['Fewest cards in Hand wins', 'Most cards in Hand wins', 'No winner'])
+    expect(d.vars.map(v => v.label)).toEqual(['Cards'])
+    expect(d.actions.find(a => a.id === 'draw')!.require).toHaveLength(1)
+    expect(ownProblems(d).map(p => p.code)).toEqual([])
+  })
 })
 
 describe('one limit, one count', () => {

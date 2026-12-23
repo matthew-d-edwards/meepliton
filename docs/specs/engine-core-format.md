@@ -197,7 +197,7 @@ Lambdas are marked `x => …`.
 | Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass; `count(l) == 0` is "empty"), `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `flatten(lists)` (`flatten([a, b])` joins two), `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
 | Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)` / `sum(l, x => int or [int, …], limit)` (36.3), `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
-| Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`) |
+| Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.7) |
 | Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
 | Chance | `random(min, max)` — inclusive; **not allowed** in `require`, `from`, `view` or functions |
 
@@ -946,6 +946,20 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
   turn: 'current' was set to nothing`; `its 'active' names no player`. A game that is left so by `setup` cannot be set up.
 - The checker (`GameEngine.Simulate`, `tools/gamecheck`) counts each such game as a **dead end**, and lists
   `Dead end after '<action>': The game is stuck: …` with the cause.
+
+**When nobody can do anything: `canAct(p)`.** True when `p` would have at least one legal move among the current stage's
+actions if `p` were to act (every `require` and `check` rule is applied, whether or not `p` is active now). It is also true
+while any question is open, and before the first stage begins (during `setup`). Side moves, "End turn" and take-backs do
+not count. It stops at the first legal move and uses the step budget of the action being processed. It may not be used in
+what itself decides whether a move is allowed (`require`, `from`, a `check` rule): that is a rule error. Two standing rules
+skip whoever has no move and end a blocked game:
+
+```jsonc
+{ "id": "nobodyCanAct", "on": "always", "if": "not any(order, p => canAct(p))", "do": "endGame(…);" },
+{ "id": "skipWhoCannot", "on": "always", "if": "current != null and not canAct(current)", "do": "current = next(current);" }
+```
+
+The order matters: the end comes first, or the skip would go round until the firing limit.
 
 ### 13.6 Procedures, order, teams, derived and hidden values
 

@@ -32,7 +32,7 @@
 
   /* Edges */
   --edge-subtle:  #132030;
-  --edge-strong:  #1c3050;
+  --edge-strong:  #46668f;
 
   /* Text */
   --text-muted:   #3d5a78;
@@ -105,9 +105,9 @@
   --surface-overlay: #323d50;
 
   --edge-subtle:  #3a4a60;
-  --edge-strong:  #4a5e78;
+  --edge-strong:  #7890b0;
 
-  --text-muted:   #6a88a8;
+  --text-muted:   #94aeca;
   --text-primary: #b8d0e8;
   --text-bright:  #ddeeff;
 

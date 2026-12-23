@@ -374,6 +374,9 @@ export const playKind: BlockKind = {
 
 // ── Draw ─────────────────────────────────────────────────────────────────────
 
+/** "When empty": the draw stops being a move. */
+export const NO_MORE = 'stop'
+
 export const drawKind: BlockKind = {
   kind: 'verb.draw', group: 'verb', title: 'Draw', icon: '\u25BC', tip: 'Take the top piece of a place into a hand', derived: true,
   start(d) {
@@ -391,7 +394,7 @@ export const drawKind: BlockKind = {
     ]
     q.push({ id: 'most', label: 'Up to', kind: 'number', min: 1, max: 99, default: num(s, 'most', 1) })
     if (playFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', s, true))
-    q.push({ id: 'refill', label: 'When empty', kind: 'choice', options: [{ value: '', label: 'Pass' }, ...shared(d).filter(z => z.id !== str(s, 'from')).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], default: str(s, 'refill') })
+    q.push({ id: 'refill', label: 'When empty', kind: 'choice', options: [{ value: '', label: 'Pass' }, { value: NO_MORE, label: 'They can no longer draw' }, ...shared(d).filter(z => z.id !== str(s, 'from')).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], default: str(s, 'refill') })
     q.push(yesno('endsTurn', 'Ends turn', s, true))
     return q
   },
@@ -422,9 +425,9 @@ export const drawKind: BlockKind = {
     return {
       actions: [{
         id: ctx.id('actions', 'draw'), label: tokens ? `Take ${tokens}` : 'Draw', params: most > 1 ? [{ name: 'howMany', label: 'How many', kind: 'number', min: '1', max: `min(${most}, count(${from.id}))` }] as unknown as never[] : [], input: { key: tokens ? 't' : 'd' },
-        // When drawing ends the turn it is always allowed: with nothing to draw it simply passes, so nobody is left stuck.
+        // When drawing ends the turn it is allowed with nothing to draw (it passes), unless the designer says they can no longer draw.
         require: [
-          ...(ends ? [] : [{ when: need, message: `${from.label || from.id} is empty.` }]),
+          ...(ends && rid !== NO_MORE ? [] : [{ when: need, message: `${from.label || from.id} is empty.` }]),
           ...(stuck ? [{ when: `not any(me.${to.id}, c => ${stuck})`, message: 'You have a card you can play.' }] : []),
         ],
         effect: lines.join('\n'),

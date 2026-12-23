@@ -15,7 +15,7 @@ import './makePrompt.css'
 
 type Number3 = 'none' | 'face' | 'order'
 
-type Done = (a: MadeAnswer) => void
+type Done = (a: MadeAnswer | null) => void
 /** What else Yes will write, in words. */
 type Will = (a: MadeAnswer) => string[]
 
@@ -35,7 +35,7 @@ export function MakeHost() {
   if (!about) return null
   const { itemId, layout, done } = about
   const will: Will = a => { const r = buildItem(def, itemId, { layout }, a); return r.ok ? r.also : [] }
-  const onDone: Done = a => { setAbout(null); done(a) }
+  const onDone: Done = a => { setAbout(null); if (a) done(a) }
   return (
     <Dialog title={itemById(itemId)?.label ?? itemId} onClose={() => setAbout(null)} initialFocusSelector="[data-initial]">
       {itemId === 'deck' ? <DeckForm will={will} onDone={onDone} /> : itemId === 'track' ? <TrackForm onDone={onDone} /> : <ThingForm itemId={itemId} will={will} onDone={onDone} />}
@@ -43,10 +43,10 @@ export function MakeHost() {
   )
 }
 
-function Actions({ ok, onCancel }: { ok: string; onCancel?: () => void }) {
+function Actions({ ok, onCancel }: { ok: string; onCancel: () => void }) {
   return (
     <div className="dz-actions">
-      {onCancel && <button type="button" className="btn btn-secondary dz-tap" onClick={onCancel}>Cancel</button>}
+      <button type="button" className="btn btn-secondary dz-tap" onClick={onCancel}>Cancel</button>
       <button type="submit" className="btn btn-primary dz-tap">{ok}</button>
     </div>
   )
@@ -95,7 +95,7 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
       </fieldset>
       {bad && <p role="alert">Type a number, or two like 1 or 11.</p>}
       <Also lines={will(answer)} />
-      <Actions ok="Add" />
+      <Actions ok="Add" onCancel={() => onDone(null)} />
     </form>
   )
 }
@@ -119,7 +119,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
       {itemId === 'dice'
         ? <p className="dz-mp-row">{num('How many dice', n, setN, 1)} dice {'\u00B7'} {num('Sides', sides, setSides, 2)} sides</p>
         : <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', place ? 'Nobody \u2014 one shared spot' : itemId === 'value' ? 'One for the game' : 'Shared']]} onChange={pick} />}
-      {place && <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'No one']]} onChange={setSeen} />}
+      {place && <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'Nobody']]} onChange={setSeen} />}
       {itemId === 'piece' && (
         <p className="dz-mp-row">
           <label>How many {num('How many', n, setN, 1)}</label>
@@ -131,7 +131,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
       )}
       {itemId === 'value' && <label className="dz-mp-row">Starts at {num('Starts at', n, setN)}</label>}
       <Also lines={will(answer)} />
-      <Actions ok="Add" />
+      <Actions ok="Add" onCancel={() => onDone(null)} />
     </form>
   )
 }
@@ -153,7 +153,7 @@ function TrackForm({ onDone }: { onDone: Done }) {
         {shape === 'rows' && <div className="dz-mp-ws"><input type="number" min={1} max={n} value={perRow} aria-label="Spaces in a row" onChange={e => setPerRow(e.target.value)} /></div>}
         <label><input type="radio" name="mp-track" checked={shape === 'loop'} onChange={() => setShape('loop')} /> A loop</label>
       </fieldset>
-      <Actions ok="Add" />
+      <Actions ok="Add" onCancel={() => onDone(null)} />
     </form>
   )
 }

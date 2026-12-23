@@ -36,7 +36,7 @@ export function numberProps(d: GameDefinition): string[] {
 
 /** The number a new total should add up: one an existing total already uses, else one named like points, else the first. */
 export function preferredNumber(d: GameDefinition): string {
-  const list = numberProps(d)
+  const list = numberProps(d).filter(p => p !== ORDER)
   const used = (d.vars ?? []).map(v => readTotal(d, v)?.prop).find((p): p is string => !!p && list.includes(p))
   return used ?? list.find(p => /point|score|value/i.test(p)) ?? list[0] ?? ''
 }
@@ -69,9 +69,16 @@ export function unlimitedTotals(d: GameDefinition): { id: string; index: number 
 /** The value that already adds up exactly this, if there is one. */
 export const findTotal = (d: GameDefinition, t: Total): VarDef | undefined => d.vars.find(v => { const r = readTotal(d, v); return r !== null && r.place === t.place && r.prop === t.prop && (t.limit === undefined || r.limit === t.limit) })
 
+/** What is kept in a place, in the plural: the name of its kind of piece ("cards"), else "pieces". */
+export const pieces = (d: GameDefinition, place: string): string => {
+  const c = d.components.find(x => x.zone === place) ?? (d.components.length === 1 ? d.components[0] : undefined)
+  return (c?.id ?? 'pieces').replace(/_/g, ' ').replace(/([^s])$/, '$1s')
+}
+
 /** The name of a total: "Total of points", with the place when another total already has that name. */
 export function totalLabel(d: GameDefinition, t: Total): string {
-  const base = t.prop === '' ? 'Pieces' : `Total of ${t.prop.replace(/_/g, ' ')}`
+  const many = pieces(d, t.place)
+  const base = t.prop === '' ? many.charAt(0).toUpperCase() + many.slice(1) : `Total of ${t.prop.replace(/_/g, ' ')}`
   return d.vars.some(v => v.label === base) ? `${base} in ${d.zones.find(z => z.id === t.place)?.label || t.place}` : base
 }
 

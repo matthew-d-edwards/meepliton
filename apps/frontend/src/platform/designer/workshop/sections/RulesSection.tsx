@@ -99,7 +99,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
       <StepWho def={def} stageId={ph.id} update={update} readOnly={readOnly} />
       {!readOnly && (
         <div className="dz-ri-adds">
-          <button type="button" className="dz-quiet" onClick={() => openLibrary()}><span className="sr-only">Add a </span>Ready-made</button>
+          <button type="button" className="dz-quiet" onClick={() => openLibrary()}>Ready-made parts</button>
           {others.length > 0 && (
             <div className="dz-allow">
               <label htmlFor={selectId} className="sr-only">Allow an existing move here</label>

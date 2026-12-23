@@ -15,7 +15,7 @@ export const countsAfterWhose = (whose: Whose, counts: ValueVisibility): ValueVi
 export function SeenBy({ label = 'Seen by', name, seen, canOwn, disabled, onSeen }: { label?: string; name?: string; seen: ValueVisibility; canOwn: boolean; disabled?: boolean; onSeen: (v: ValueVisibility) => void }) {
   return (
     <Seg<ValueVisibility> label={label} name={name} value={seen} disabled={disabled}
-      options={[{ value: 'public', label: 'All' }, ...(canOwn || seen === 'owner' ? [{ value: 'owner' as const, label: 'Owner' }] : []), { value: 'hidden', label: 'None' }]}
+      options={[{ value: 'public', label: 'Everyone' }, ...(canOwn || seen === 'owner' ? [{ value: 'owner' as const, label: 'Only them' }] : []), { value: 'hidden', label: 'Nobody' }]}
       onChange={onSeen} />
   )
 }

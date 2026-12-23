@@ -22,6 +22,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
     /// <summary>The same context with <c>random</c> forbidden: this very interpreter when it already forbids it.</summary>
     private Interpreter Pure => AllowRandom ? _pure ??= new Interpreter(Model, State, _budget, Me, allowRandom: false) : this;
 
+    public bool CanAct(string playerId) => LegalActions.CanAct(Model, State, playerId, _budget);
+
     public GameModel Model { get; }
     public GameState State { get; }
     public string? Me { get; }

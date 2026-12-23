@@ -84,3 +84,7 @@
 .dz-workshop .try-hint { margin: 0 0 var(--space-2); font-size: .875rem; color: var(--text-primary); }
 .dz-workshop .try-btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: var(--surface-float); box-shadow: inset 0 -3px 0 var(--accent); }
 .dz-workshop .try-whosees { margin-left: var(--space-2); padding: 0 var(--space-2); min-height: 28px; }
+/* A question lies over the table, so the table keeps its size. */
+.dz-workshop .try-table { position: relative; }
+.dz-workshop .try-table > .try-offer { position: absolute; inset: auto 0 0; z-index: 5; max-height: 100%; overflow: auto; }
+.dz-workshop .dz-tr-head:has(button) { cursor: pointer; }

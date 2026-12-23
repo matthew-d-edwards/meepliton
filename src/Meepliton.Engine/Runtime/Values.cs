@@ -247,6 +247,9 @@ internal sealed class Budget
 
     public EngineLimits Limits => _limits;
 
+    /// <summary>True while <c>canAct</c> is looking for a move, so a requirement cannot ask it again.</summary>
+    public bool Probing { get; set; }
+
     /// <summary>Steps taken so far.</summary>
     public long Steps => _steps;
     public int PhaseChanges { get; private set; }

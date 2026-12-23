@@ -55,7 +55,7 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
         <label className="dz-mp-row"><input type="checkbox" checked={next} onChange={e => setNext(e.target.checked)} /> They play next</label>
         {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
         <div className="dz-actions">
-          <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Nothing yet</button>
+          <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Not now</button>
           <button type="submit" className="btn btn-primary dz-tap" disabled={'error' in will}>Yes</button>
         </div>
       </form>

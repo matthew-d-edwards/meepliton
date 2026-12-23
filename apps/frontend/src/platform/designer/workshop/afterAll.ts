@@ -1,7 +1,8 @@
 // What happens when every player is finished for this round, asked once, where the designer is: does a shared place (a dealer, a bank, a market)
 // play by itself first, then the game ends, and who wins. Nothing here is written until an answer is chosen, and the message names everything it wrote.
 import type { GameDefinition } from '../../../engine/types'
-import { addBlock, blocksOf, removeBlock, type ModelResult } from './blocks/blockModel'
+import { addBlock, blocksOf, changeSettings, removeBlock, type ModelResult } from './blocks/blockModel'
+import { NO_MORE } from './blocks/mech/verbs'
 import { KEEP } from './blocks/mech/keepRule'
 import { namesIn } from './blocks/movesOf'
 import { kindOf } from './blocks/registry'
@@ -9,7 +10,7 @@ import { chooseWinner } from './blocks/tileFix'
 import { zoneLabel } from './sentence/env'
 import { keepSettings, selfPlayers } from './sentence/objectMenu'
 import { readTotal, withLimit } from './total'
-import { capOf, totalLimit } from './blocks/mech/winner'
+import { capOf, countedWords, totalLimit } from './blocks/mech/winner'
 import { scores, wonPile } from './blocks/mech/fill'
 import type { Settings } from './blocks/types'
 import { numberColumns } from './makeModel'
@@ -26,6 +27,12 @@ export interface WinChoice { kind: string; label: string; cap?: number; set?: Se
 /** The ways to say who wins that this game can offer now; the first is "everyone who beats the shared total" when it has one, else the most of a score. */
 export function winChoices(def: GameDefinition): WinChoice[] {
   const out: WinChoice[] = []
+  // A game that ends with pieces still out is usually won by who has fewest (or most) left.
+  const left = blocksOf(def).some(b => b.kind === 'end.nobody' || b.kind === 'end.pile') ? kindOf('win.fewest')?.start(def) : undefined
+  if (left && 'set' in left) {
+    const what = countedWords(def, String(left.set.value))
+    return [{ kind: 'win.fewest', label: `Fewest ${what} wins`, set: left.set }, { kind: 'win.most', label: `Most ${what} wins`, set: left.set }, { kind: 'win.nobody', label: 'No winner' }]
+  }
   const beats = kindOf('win.beats')?.start(def)
   if (beats && 'set' in beats) {
     const against = def.vars.find(v => v.id === beats.set.against)
@@ -39,8 +46,18 @@ export function winChoices(def: GameDefinition): WinChoice[] {
   const points = numberColumns(def).length > 0 ? kindOf('win.points')?.start(def) : undefined
   if (won) out.unshift({ kind: 'win.points', label: `Most cards in ${zoneLabel(def, won)}`, set: { place: won, prop: '' } })
   else if (points && 'set' in points) out.push({ kind: 'win.points', label: 'Highest total' })
-  out.push({ kind: 'win.nobody', label: 'Nobody' })
+  out.push({ kind: 'win.nobody', label: 'No winner' })
   return out
+}
+
+/** "They can no longer draw": the draw stops being a move when its pile is empty, and the game ends when nobody can do anything. */
+export function noMoreDraws(def: GameDefinition, draw: string): ModelResult {
+  const block = blocksOf(def).find(b => b.id === draw)
+  if (!block) return { error: 'That move is not here any more.' }
+  const r = changeSettings(def, draw, { ...block.set, refill: NO_MORE })
+  if ('error' in r || blocksOf(r.def).some(b => b.kind === 'end.nobody')) return r
+  const e = addBlock(r.def, 'end.nobody')
+  return 'error' in e ? e : { def: e.def, message: `${zoneLabel(def, String(block.set.from))}: they can no longer draw once it is empty. The game ends when nobody can do anything.` }
 }
 
 export interface EndAnswer {

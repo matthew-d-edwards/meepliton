@@ -18,7 +18,7 @@ export const turns: BlockKind = {
     const list = eligible(d)
     if (list.length > 0) q.push({ id: 'actions', label: 'After', kind: 'multi', options: opts(list), default: strs(s, 'actions') })
     q.push(choice('dir', 'Order', [{ value: 'next', label: 'Clockwise' }, { value: 'prev', label: 'Back' }], str(s, 'dir', 'next')))
-    q.push(choice('skip', 'Skip players with nothing in', [{ value: '', label: 'No one' }, ...opts(mine(d))], str(s, 'skip')))
+    q.push(choice('skip', 'Skip players with nothing in', [{ value: '', label: 'Nobody' }, ...opts(mine(d))], str(s, 'skip')))
     q.push(yesno('pass', 'Pass button', bool(s, 'pass', false)))
     return q
   },

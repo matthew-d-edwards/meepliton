@@ -8,6 +8,8 @@ import { CATALOGUE, applyFix, blockWords, explain, groupProblems, humanId, ownPr
 import { buildFlow } from './flow/flowModel'
 import { addBlock } from './blocks/blockModel'
 import { previewable } from './previewApi'
+import { NO_MORE } from './blocks/mech/verbs'
+import { changeSettings } from './blocks/blockModel'
 
 const examples = loadExamples()
 const crazy = examples.get('crazy-eights') as GameDefinition
@@ -268,7 +270,7 @@ describe('a to-do is not an error', () => {
     expect(end?.fix).toEqual({ kind: 'addEnd', label: 'Add an end rule' })
     expect(applyFix(d, end!)).toBeNull() // it opens the one list of ends; nothing is made until a row is picked
   })
-  it('a card game with Play and no Draw can get stuck; Add Draw settles it; a Draw that can run out offers the reshuffle', () => {
+  it('a card game with Play and no Draw can get stuck; Add Draw settles it; a Draw that can run out asks what happens then', () => {
     let d = blank
     for (const t of ['deck', 'pile', 'hand']) { const r = addItem(d, t); if (!r.ok) throw new Error(r.message); d = r.def }
     const pl = addBlock(d, 'verb.play'); if ('error' in pl) throw new Error(pl.error); d = pl.def
@@ -279,9 +281,9 @@ describe('a to-do is not an error', () => {
     d = made.def
     expect(ownProblems(d).some(p => p.code === 'can-get-stuck')).toBe(false)
     const run = ownProblems(d).find(p => p.code === 'draw-can-run-out')
-    expect(run?.fix?.kind).toBe('reshuffle')
-    expect(run?.fix?.label).toMatch(/^Reshuffle .* into .*/)
-    d = applyFix(d, run!)!.def
+    expect(run?.fix?.kind).toBe('runsOut')
+    const draw = d.builder!.blocks!.find(b => b.kind === 'verb.draw')!
+    const stop = changeSettings(d, draw.id, { ...draw.set, refill: NO_MORE }); if ('error' in stop) throw new Error(stop.error); d = stop.def
     expect(ownProblems(d).some(p => p.code === 'draw-can-run-out')).toBe(false)
   })
   it('a rule with no steps is a to-do that can be removed', () => {

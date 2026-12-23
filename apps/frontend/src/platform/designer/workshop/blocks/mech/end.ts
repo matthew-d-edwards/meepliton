@@ -161,4 +161,18 @@ export const endAll: BlockKind = {
   },
 }
 
-export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone, endAll]
+/** Whoever has no move is skipped, and the game ends when nobody has one (`canAct`, format reference 13.7). */
+export const endNobody: BlockKind = {
+  kind: 'end.nobody', group: 'end', title: 'Nobody can do anything', icon: '\u2298', tip: 'Anyone with no move is skipped; the game ends when nobody has one', derived: true,
+  askWinner: true,
+  start: () => ({ set: {} }),
+  controls: (): Question[] => [],
+  generate: ctx => ({
+    rules: [
+      { id: ctx.id('rules', 'nobodyCanAct'), on: 'always', if: 'not any(order, p => canAct(p))', do: ending(ctx, `log(${text('Nobody can do anything.')});\n`, '[]') },
+      { id: ctx.id('rules', 'skipWhoCannot'), on: 'always', if: 'current != null and not canAct(current)', do: `log(current.name + ${text(' cannot move.')});\ncurrent = next(current);` },
+    ],
+  }),
+}
+
+export const END_KINDS: BlockKind[] = [endPile, endHand, endReach, endTurns, endKeep, endDone, endAll, endNobody]

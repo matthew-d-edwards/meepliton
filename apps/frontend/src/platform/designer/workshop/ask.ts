@@ -7,7 +7,7 @@ import type { MadeAnswer } from './makeModel'
 /** A move to ask about. `to` left out is the player's hand; `pick` lets the question choose from and to; `moveId` is a move already there, asked only what ends a go. */
 export interface Offer { from: string; to?: string; pick?: boolean; stage?: string; moveId?: string; /** The kind of piece being moved. */ piece?: string }
 export interface ButtonAt { layout: LayoutName; at?: { x: number; y: number } }
-export type AfterAllMode = 'deal' | 'todo' | 'wins' | 'fill' | 'hands'
+export type AfterAllMode = 'deal' | 'todo' | 'wins' | 'fill' | 'hands' | 'runsOut'
 export interface Point { x: number; y: number }
 
 export interface Asks {

@@ -218,6 +218,8 @@ internal static partial class Functions
                 (it, a, _) => Neighbour(it, a[0], +1)),
             new("prev", players, "The previous player in seat order, wrapping around.", [E("player")],
                 (it, a, _) => Neighbour(it, a[0], -1)),
+            new("canAct", players, "Whether the player would have a move right now if it were theirs to act.", [E("player")],
+                (it, a, _) => it.CanAct(Player(it, a[0], "canAct").Id)),
             new("seatColor", players, "A palette colour for the player's seat: red, blue, green, gold, dark, plain (then repeating).",
                 [E("player")],
                 (it, a, _) => SeatColors[Player(it, a[0], "seatColor").Seat % SeatColors.Length]),

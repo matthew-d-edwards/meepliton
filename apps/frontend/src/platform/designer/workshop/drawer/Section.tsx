@@ -44,7 +44,8 @@ export function Section({ title, keys, line, plus, limit = SHOWN, reveal, focus 
   const shown = all || (reveal != null && keys.indexOf(reveal) >= limit) ? keys : keys.slice(0, limit)
   return (
     <section className="dz-tr-list" aria-label={title} data-dz-focus={focus} tabIndex={focus ? -1 : undefined}>
-      <div className="dz-tr-head">
+      {/* The whole heading row presses the "+". */}
+      <div className="dz-tr-head" onClick={e => { const plusButton = e.currentTarget.querySelector('button'); if (plusButton && !plusButton.contains(e.target as Node)) plusButton.click() }}>
         <h3 className="dz-dr-head">{title}</h3>
         {!ws.readOnly && plus && (
           <button type="button" className="dz-icon-btn dz-tr-plus" aria-label={plus.name ?? `Add to ${title}`} aria-haspopup="listbox" aria-expanded={at !== null} title={plus.name ?? `Add to ${title}`}

@@ -18,6 +18,7 @@ import { Glyph } from './drawer/Glyph'
 import { AddMove } from './rules/addMove'
 import { type Ask, OfferPrompt } from './OfferPrompt'
 import { Thing, pieceTypeOfCard } from './model'
+import { whyNot } from './try/whyNot'
 
 const TRY_HOST: EditHost = { attrs: placeAttrs(''), playing: true }
 /** With Edit on, "+ action" sits with the action buttons: the same list every other "add a move" opens. */
@@ -307,12 +308,15 @@ export function TryTable({ def, t, view, fault, onJump, onStartOver, onShowProbl
   function askWhy(e: ReactMouseEvent): void {
     const at = placeOf(e.target as Element)
     if (at && !(e.target as HTMLElement).closest('[data-unplayable]')) onPlace(at)
-    if (!(e.target as HTMLElement).closest('[data-unplayable]')) return
+    const card = (e.target as HTMLElement).closest<HTMLElement>('[data-unplayable]')?.dataset.drop
+    if (!card || !view) return
     const no = mine.find(x => !x.available && x.kind !== 'notActive')
-    // A dimmed card always gets words, even when no rule gives a reason.
-    const text = no?.reason ?? 'That card cannot be played now.'
-    setWhy({ text, path: no?.path ?? null, ruleId: no?.ruleId ?? null })
-    ws.announce(text)
+    // The move's own condition says why; a dimmed card always gets words, even when no rule gives any.
+    void whyNot(def, view, card).then(said => {
+      const text = said ?? no?.reason ?? 'That card cannot be played now.'
+      setWhy({ text, path: no?.path ?? null, ruleId: no?.ruleId ?? null })
+      ws.announce(text)
+    })
   }
   /** What a press landed on: a button, a piece (its kind) or a place. */
   function thingAt(el: Element | null): Thing | null {

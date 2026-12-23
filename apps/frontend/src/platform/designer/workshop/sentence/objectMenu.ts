@@ -840,7 +840,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       const v = def.vars.find(x => x.id === obj.id)
       return v && v.scope === 'player' && varType(v) === 'number' ? [blockEnd('reach', 'Reaches a number', `${v.label || spaced(v.id)} reaches 10`, 'end.reach', { value: v.id, n: 10 }, 'they win')] : []
     }
-    case 'game': return [...(doneRuleOf(def) ? [everyoneDone(def, blockEnd('done', 'Everyone is finished for this round', 'Everyone is finished for this round', 'end.done', {}, 'the game ends'))] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
+    case 'game': return [...(def.actions.length > 0 ? [blockEnd('nobody', 'Nobody can do anything', 'Nobody can do anything', 'end.nobody', {}, 'the game ends')] : []), ...(doneRuleOf(def) ? [everyoneDone(def, blockEnd('done', 'Everyone is finished for this round', 'Everyone is finished for this round', 'end.done', {}, 'the game ends'))] : []), blockEnd('turns', 'After some turns', 'After 20 turns', 'end.turns', { n: 20 }, 'the game ends')]
     default: return []
   }
 }

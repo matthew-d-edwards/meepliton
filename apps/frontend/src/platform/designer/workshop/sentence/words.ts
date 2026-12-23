@@ -817,6 +817,7 @@ function sayCall(e: Extract<Node, { op: 'call' }>, cx: Cx): string {
     case 'next': { const x = a(0); return wrap(x)(() => (x === 'you' || x === 'the current player' ? `the next player` : `the player after ${x}`)) }
     case 'prev': { const x = a(0); return wrap(x)(() => (x === 'you' || x === 'the current player' ? `the previous player` : `the player before ${x}`)) }
     case 'seatColor': { const x = a(0); return wrap(x)(() => `the seat colour of ${x}`) }
+    case 'canAct': { const x = a(0); return wrap(x)(() => `${x} can do something`) }
     case 'opponents': { const x = a(0); return wrap(x)(() => (x === 'you' ? 'the other players' : `the opponents of ${x}`)) }
     case 'teammates': { const x = a(0); return wrap(x)(() => `the teammates of ${x}`) }
     // text, maths, maps, clocks, chance

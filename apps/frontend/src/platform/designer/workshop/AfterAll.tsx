@@ -4,8 +4,11 @@ import { ReactNode, useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { Dialog } from '../ui'
 import { useWorkshop } from './ctx'
-import { DEFAULT_STOP, FINISHED, applyEnd, askedAfter, selfPlayers, winChoices } from './afterAll'
-import { useAsked, type AfterAllMode } from './ask'
+import { DEFAULT_STOP, FINISHED, applyEnd, askedAfter, noMoreDraws, selfPlayers, winChoices } from './afterAll'
+import { openAfterAll, useAsked, type AfterAllMode } from './ask'
+import { addBlock, blocksOf, changeSettings, winnerUnset, type ModelResult } from './blocks/blockModel'
+import { commitBlock } from './blocks/commitBlock'
+import { zoneLabel } from './sentence/env'
 import { FillAsk } from './FillAsk'
 import { filledBy } from './blocks/mech/fill'
 import './makePrompt.css'
@@ -27,8 +30,41 @@ export function AfterAll(): ReactNode {
     const f = filledBy(was, ws.def)
     if (f && !asked.current.has(f)) { asked.current.add(f); setAsk({ mode: 'fill', place: f, why: `You added a move that plays into ${ws.def.zones.find(x => x.id === f)?.label || f}` }) }
   }, [ws.def, ws.readOnly, setAsk])
+  if (about?.mode === 'runsOut') return <RunsOut draw={about.place ?? ''} onClose={() => setAsk(null)} />
   if (about?.mode === 'fill') return <FillAsk place={about.place ?? ''} why={about.why} onClose={() => setAsk(null)} />
   return about ? <AfterAllDialog {...about} onClose={() => setAsk(null)} /> : null
+}
+
+/** The one question about a pile that is drawn from: what happens when it has nothing left. Nothing is chosen for the designer. */
+function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
+  const ws = useWorkshop()
+  const { def } = ws
+  const block = blocksOf(def).find(b => b.id === draw)
+  if (!block) return null
+  const from = String(block.set.from)
+  const onto = blocksOf(def).find(b => b.kind === 'verb.play')?.set.onto
+  const into = def.zones.find(z => z.id === onto && z.scope === 'shared' && z.id !== from)
+  const pile = zoneLabel(def, from)
+  const answer = (change: (d: GameDefinition) => ModelResult): void => {
+    const made = change(def)
+    const ok = commitBlock(ws, `When ${pile} runs out`, change)
+    onClose()
+    // A new way for the game to end asks who wins by it, unless that is already said.
+    if (ok && 'def' in made && winnerUnset(made.def)) openAfterAll('wins', undefined, `When ${made.def.builder?.blocks?.some(b => b.kind === 'end.nobody') ? 'nobody can do anything' : `${pile} runs out`}`)
+  }
+  const choices: [string, (d: GameDefinition) => ModelResult][] = [
+    ['They can no longer draw (the game ends when nobody can do anything)', d => noMoreDraws(d, draw)],
+    ...(into ? [[`Shuffle ${into.label || into.id} back in, keeping its top card`, (d: GameDefinition) => changeSettings(d, draw, { ...block.set, refill: into.id })] as [string, (d: GameDefinition) => ModelResult]] : []),
+    ['The game ends at once', d => addBlock(d, 'end.pile', { place: from })],
+  ]
+  return (
+    <Dialog title={`When ${pile} runs out`} onClose={onClose}>
+      <div className="dz-mp">
+        {choices.map(([words, change]) => <button key={words} type="button" className="btn btn-secondary dz-tap" onClick={() => answer(change)}>{words}</button>)}
+        <div className="dz-actions"><button type="button" className="dz-quiet" onClick={onClose}>Not now</button></div>
+      </div>
+    </Dialog>
+  )
 }
 
 function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; place?: string; why?: string; onClose: () => void }) {
@@ -61,6 +97,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
           <p>{mode === 'deal' ? `Does ${taker.label} play by itself after the players are finished?` : 'What happens next?'}</p>
           <label className="dz-mp-row">{mode === 'deal' ? 'If yes: turn' : `${taker.label}: turn`} its cards face up, then keep drawing until its total is at least <input type="number" value={n} aria-label="Draw until its total is at least" onChange={e => setN(e.target.value)} /></label>
           <div className="dz-actions">
+            <button type="button" className="dz-quiet" onClick={onClose}>Cancel</button>
             <button type="button" className="btn btn-primary dz-tap" data-initial onClick={() => setChosen({ place: taker.id })}>{mode === 'deal' ? 'Yes' : `${taker.label} plays, then the game ends`}</button>
             <button type="button" className="btn btn-secondary dz-tap" onClick={() => (mode === 'deal' ? onClose() : setChosen({ place: null }))}>{mode === 'deal' ? 'No' : 'The game ends'}</button>
           </div>
@@ -76,7 +113,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
             </div>
           ))}
           {error && <p role="alert">{error}</p>}
-          <div className="dz-actions"><button type="button" className="dz-quiet" onClick={() => commit(null)}>Decide later</button></div>
+          <div className="dz-actions"><button type="button" className="dz-quiet" onClick={() => commit(null)}>Choose the winner later</button></div>
         </div>
       )}
     </Dialog>
