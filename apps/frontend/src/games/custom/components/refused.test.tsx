@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import CustomGame from './CustomGame'
 import { FIXTURE_ME, crazyEights } from '../__fixtures__/views'
-import { buildActionBar } from '../useActionPicker'
+import { buildActionBar, pickTarget } from '../useActionPicker'
 import { collectTargets } from '../targets'
 import { describeCard } from './Cards'
 import type { CustomView, LegalAction, RefusedAction } from '../../../engine/types'
@@ -44,5 +44,15 @@ describe('refused choices', () => {
     const { index } = collectTargets(crazyEights, describeCard)
     const texts = (legal: LegalAction[], refused: RefusedAction[]) => buildActionBar(legal, [], index, refused).refused.map(r => r.text)
     expect(texts([go('a', 'Forest')], [no('a', 'Market'), no('b', 'Market'), no('b', 'Forest')])).toEqual(['Market'])
+  })
+
+  it('stop a click taking the only legal action while another is refused for that piece', () => {
+    const { index } = collectTargets(crazyEights, describeCard)
+    const card = crazyEights.zones.flatMap(z => z.cards ?? [])[0].id
+    const on = (type: string, id: string) => ({ type, label: type, params: { this: id }, paramLabels: {} })
+    const sent = (refused: RefusedAction[]) => pickTarget([on('spend', card)], [], card, index, refused).dispatch?.type ?? null
+    expect(sent([{ ...on('play', card), reason: 'Needs more coins' }])).toBeNull()
+    expect(sent([{ ...on('play', 'other'), reason: 'Needs more coins' }])).toBe('spend')
+    expect(sent([{ ...on('spend', card), reason: 'No.' }])).toBe('spend')
   })
 })

@@ -31,9 +31,28 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     // ---- statements ----
 
+    /// <summary>Set by <c>stop()</c>: the rest of the ruleset now running is skipped. Its changes are kept.</summary>
+    private bool _stopped;
+
+    public void Stop() => _stopped = true;
+
+    /// <summary>
+    /// Runs one ruleset (an effect, a rule, setup, a procedure, an ability). A <c>stop()</c> inside it ends here, so a caller
+    /// carries on.
+    /// </summary>
     public void Execute(IReadOnlyList<Stmt> script, Scope scope)
     {
-        foreach (var stmt in script) ExecuteStmt(stmt, scope);
+        Block(script, scope);
+        _stopped = false;
+    }
+
+    private void Block(IReadOnlyList<Stmt> statements, Scope scope)
+    {
+        foreach (var stmt in statements)
+        {
+            ExecuteStmt(stmt, scope);
+            if (_stopped) return;
+        }
     }
 
     private void ExecuteStmt(Stmt stmt, Scope scope)
@@ -50,9 +69,9 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 break;
             case IfStmt i:
                 if (Condition(Evaluate(i.Cond, scope), "if") )
-                    Execute(i.Then, new Scope(scope));
+                    Block(i.Then, new Scope(scope));
                 else if (i.Else is not null)
-                    Execute(i.Else, new Scope(scope));
+                    Block(i.Else, new Scope(scope));
                 break;
             case ForeachStmt f:
                 foreach (var item in AsList(Evaluate(f.In, scope)).ToArray())
@@ -60,7 +79,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     _budget.Tick();
                     var inner = new Scope(scope);
                     inner.Declare(f.Var, item);
-                    Execute(f.Do, inner);
+                    Block(f.Do, inner);
+                    if (_stopped) break;
                 }
                 break;
             case DoStmt d:

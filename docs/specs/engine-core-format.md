@@ -211,7 +211,8 @@ Lambdas are marked `x => …`.
 | `shuffle(zone)` | Fisher–Yates with the game's seeded generator |
 | `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `entered` rules then run |
 | `log(text)` | Append a public log line (the log keeps the last 50) |
-| `endGame(winners)` | End the game; `winners` is a list of players (empty = draw) |
+| `endGame(winners)` | End the game; `winners` is a list of players (empty = draw). It does not stop the script |
+| `stop()` | Leave the current ruleset (an action's effect, a rule's or setup script, an ability, a procedure), keeping its changes. Inside `if` or `foreach` it leaves the whole ruleset, not just the block; a procedure returns to its caller, which carries on |
 
 The **catalog** (`GameEngine.Catalog()`, served at `GET /api/designer/catalog`) lists every
 operator, built-in value, function and command with its parameters, and is the single source

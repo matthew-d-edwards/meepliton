@@ -56,7 +56,7 @@ export function selectableTargets(
 
 export interface PickResult {
   selected: Selection[]
-  /** Set when exactly one candidate remains: send it now. */
+  /** Set when exactly one candidate remains and no other action is refused for the same picks: send it now. */
   dispatch: LegalAction | null
 }
 
@@ -66,6 +66,7 @@ export function pickTarget(
   selected: Selection[],
   key: string,
   ix: TargetIndex,
+  refused: RefusedAction[] = [],
 ): PickResult {
   const existing = selected.findIndex(s => s.key === key)
   if (existing >= 0) return { selected: selected.slice(0, existing), dispatch: null }
@@ -74,7 +75,9 @@ export function pickTarget(
   if (param === undefined) return { selected, dispatch: null }
   const next = [...selected, { param, value: valueOfKey(key), key }]
   const remaining = narrowActions(legal, next)
-  return { selected: next, dispatch: remaining.length === 1 ? remaining[0] : null }
+  // Another action refused for this target: show the choices and the reason instead of taking the only legal one.
+  const sole = remaining.length === 1 && !narrowActions(refused, next).some(r => r.type !== remaining[0].type)
+  return { selected: next, dispatch: sole ? remaining[0] : null }
 }
 
 /** target key -> distinct labels of the candidate actions it could take part in (for accessible names). */
@@ -316,10 +319,10 @@ export function useActionPicker(
       setValue(input.name, toggleValue(input, cur, cand.value))
       return
     }
-    const r = pickTarget(legal, selected, target, ix)
+    const r = pickTarget(legal, selected, target, ix, refused)
     if (r.dispatch) send(r.dispatch)
     else setState({ key, items: r.selected, form: null })
-  }, [form, activeInput, ix, setValue, legal, selected, send, key])
+  }, [form, activeInput, ix, setValue, legal, selected, send, key, refused])
 
   /** Sends the form. Returns false (and sends nothing) while an input is incomplete. */
   const confirm = useCallback((): boolean => {
