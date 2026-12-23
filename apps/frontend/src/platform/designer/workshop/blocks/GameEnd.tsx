@@ -32,7 +32,7 @@ export function EndBlockCard({ ruleId }: { ruleId: string }) {
   if (!b || !k) return null
   const run = (label: string, fn: (d: typeof def) => ModelResult, coalesce?: string): void => { commitBlock(ws, label, fn, coalesce) }
   return (
-    <BlockCard block={b} kind={k} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
+    <BlockCard block={b} kind={{ ...k, title: k.line?.(def, b.set) ?? k.title }} status={statusOf(def, b)} risk={removalRisk(def, b)} questions={k.controls(def, b.set)} readOnly={readOnly}
       onChange={(set, typing) => run(`Change ${k.title}`, d => changeSettings(d, b.id, set), typing ? `block:${b.id}` : undefined)}
       onRemove={() => run(`Remove ${k.title}`, d => removeBlock(d, b.id))}
       onDetach={() => run('Edits kept as plain rules', d => detachBlock(d, b.id))}

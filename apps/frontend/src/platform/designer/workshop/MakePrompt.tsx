@@ -11,6 +11,8 @@ import { stay } from './rules/addMove'
 import { ASKING, DEFAULT_DECK, DEFAULT_WORTH, ORDER_WORTH } from './makeModel'
 import type { MadeAnswer } from './makeModel'
 import { parseWorth } from './sheet/sheetModel'
+import { DeckStart, type DeckCards } from './sheet/DeckStart'
+import { listValues } from './sheet/presets'
 import './makePrompt.css'
 
 type Number3 = 'none' | 'face' | 'order'
@@ -53,6 +55,8 @@ function Actions({ ok, onCancel }: { ok: string; onCancel: () => void }) {
 }
 
 function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
+  const [cards, setCards] = useState<DeckCards>({ id: 'deck52', input: {} })
+  const standard = cards.id === 'deck52'
   const [decks, setDecks] = useState('1')
   const [mode, setMode] = useState<Number3>('none')
   const [faces, setFaces] = useState(DEFAULT_WORTH.J)
@@ -61,12 +65,13 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   const order = mode === 'order'
   const worth: Record<string, string> = order ? { ...ORDER_WORTH, A: high } : { A: ace, J: faces, Q: faces, K: faces }
   const [limit, setLimit] = useState('21')
-  const bad = mode === 'face' ? parseWorth(faces) === null || parseWorth(ace) === null : order && parseWorth(high) === null
+  const empty = cards.id === 'list' && listValues(cards.input.list ?? '').length === 0
+  const bad = standard && (mode === 'face' ? parseWorth(faces) === null || parseWorth(ace) === null : order && parseWorth(high) === null)
   const alt = Array.isArray(parseWorth(ace))
-  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face' || order, order, worth, limit: Math.trunc(Number(limit)) || 21 } }
+  const answer: MadeAnswer = { kind: 'deck', a: { ...DEFAULT_DECK, decks: Math.max(1, Math.trunc(Number(decks)) || 1), number: mode === 'face' || order, order, worth, limit: Math.trunc(Number(limit)) || 21, ...(standard ? {} : { cards }) } }
   const submit = (e: React.FormEvent): void => {
     e.preventDefault()
-    if (bad) return
+    if (bad || empty) return
     onDone(answer)
   }
   const w = (label: string, value: string, set: (v: string) => void, of: Number3 = 'face') => (
@@ -77,10 +82,11 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
   )
   return (
     <form onSubmit={submit} className="dz-mp">
-      <label className="dz-mp-row">
+      <DeckStart value={cards} onChange={setCards} />
+      {standard && <label className="dz-mp-row">
         <input data-initial type="number" min={1} max={20} value={decks} aria-label="How many decks" onChange={e => setDecks(e.target.value)} /> {Number(decks) === 1 ? 'deck' : 'decks'}
-      </label>
-      <fieldset className="dz-mp-set">
+      </label>}
+      {standard && <fieldset className="dz-mp-set">
         <legend>Give cards a number</legend>
         <label><input type="radio" name="mp-num" checked={mode === 'none'} onChange={() => setMode('none')} /> None</label>
         <label><input type="radio" name="mp-num" checked={mode === 'face'} onChange={() => setMode('face')} /> Number cards count their number</label>
@@ -92,9 +98,9 @@ function DeckForm({ will, onDone }: { will: Will; onDone: Done }) {
         )}
         <label><input type="radio" name="mp-num" checked={order} onChange={() => setMode('order')} /> High card: 2 low {'\u2026'} Ace high</label>
         {order && <div className="dz-mp-ws">{w('A =', high, setHigh, 'order')}</div>}
-      </fieldset>
+      </fieldset>}
       {bad && <p role="alert">Type a number, or two like 1 or 11.</p>}
-      <Also lines={will(answer)} />
+      <Also lines={empty ? [] : will(answer)} />
       <Actions ok="Add" onCancel={() => onDone(null)} />
     </form>
   )
@@ -118,7 +124,7 @@ function ThingForm({ itemId, will, onDone }: { itemId: string; will: Will; onDon
       {named && <label className="dz-mp-row">Name <input data-initial type="text" value={label} placeholder="Name" onChange={e => setLabel(e.target.value)} /></label>}
       {itemId === 'dice'
         ? <p className="dz-mp-row">{num('How many dice', n, setN, 1)} dice {'\u00B7'} {num('Sides', sides, setSides, 2)} sides</p>
-        : <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', place ? 'Nobody \u2014 one shared spot' : itemId === 'value' ? 'One for the game' : 'Shared']]} onChange={pick} />}
+        : <Choice label="Whose" value={whose} options={[['player', 'Each player'], ['shared', 'Nobody \u2014 shared']]} onChange={pick} />}
       {place && <Choice label="Seen by" value={seen} options={[['public', 'Everyone'], whose === 'player' ? ['owner', 'Only them'] : ['hidden', 'Nobody']]} onChange={setSeen} />}
       {itemId === 'piece' && (
         <p className="dz-mp-row">

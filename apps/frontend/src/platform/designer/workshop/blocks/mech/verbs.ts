@@ -374,6 +374,9 @@ export const playKind: BlockKind = {
 
 // ── Draw ─────────────────────────────────────────────────────────────────────
 
+/** Which of the place's pieces a take moves. */
+export const WHICH = [{ value: 'top', label: 'the top one' }, { value: 'pick', label: 'one they choose' }, { value: 'all', label: 'all' }]
+
 /** "When empty": the draw stops being a move. */
 export const NO_MORE = 'stop'
 
@@ -392,7 +395,8 @@ export const drawKind: BlockKind = {
       { id: 'from', label: 'From', kind: 'choice', options: opts(shared(d)), default: str(s, 'from') },
       { id: 'to', label: 'Into', kind: 'choice', options: opts(mine(d)), default: to },
     ]
-    q.push({ id: 'most', label: 'Up to', kind: 'number', min: 1, max: 99, default: num(s, 'most', 1) })
+    q.push({ id: 'which', label: 'Which', kind: 'choice', options: WHICH, default: str(s, 'which', 'top') })
+    if (str(s, 'which', 'top') === 'top') q.push({ id: 'most', label: 'Up to', kind: 'number', min: 1, max: 99, default: num(s, 'most', 1) })
     if (playFor(d, to)) q.push(yesno('onlyStuck', 'Only if nothing can be played', s, true))
     q.push({ id: 'refill', label: 'When empty', kind: 'choice', options: [{ value: '', label: 'Pass' }, { value: NO_MORE, label: 'They can no longer draw' }, ...shared(d).filter(z => z.id !== str(s, 'from')).map(z => ({ value: z.id, label: `Shuffle ${z.label || z.id} back in` }))], default: str(s, 'refill') })
     q.push(yesno('endsTurn', 'Ends turn', s, true))
@@ -415,16 +419,19 @@ export const drawKind: BlockKind = {
     // Pieces that are all alike and counted (tokens) are taken, not drawn: the move and its button are named from the piece.
     const tokens = tokensIn(def, from.id)
     const one = plural.replace(/s$/, '')
-    const most = Math.max(1, num(s, 'most', 1))
+    const which = str(s, 'which', 'top')
+    const most = which === 'top' ? Math.max(1, num(s, 'most', 1)) : 1
+    const what = which === 'pick' ? 'card' : which === 'all' ? from.id : null
     const amount = most > 1 ? 'howMany' : '1'
     // The move itself comes first, in the plainest form (a draw from an empty pile takes nothing); the pile is filled again as soon as it runs out.
-    lines.push(`move(take(reverse(${from.id}), ${amount}), me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(`: ${str(s, 'name') || (tokens ? `Take ${tokens}` : 'Draw')}`)});`)
+    const called = str(s, 'name') || (tokens ? `Take ${tokens}` : what ? 'Take' : 'Draw')
+    lines.push(`move(${what ?? `take(reverse(${from.id}), ${amount})`}, me.${to.id});\nlog(me.name + ${most > 1 ? `" takes " + str(howMany) + (howMany == 1 ? ${text(` ${one}.`)} : ${text(` ${plural}.`)})` : text(`: ${called}`)});`)
     if (refill) lines.push(`if (count(${from.id}) == 0 and count(${refill}) > 1) {\n  var keep = last(${refill});\n  move(${refill}, ${from.id});\n  move(keep, ${refill});\n  shuffle(${from.id});\n}`)
     if (ends) lines.push(PASS_TURN)
     const need = refill ? `count(${from.id}) > 0 or count(${refill}) > 1` : `count(${from.id}) > 0`
     return {
       actions: [{
-        id: ctx.id('actions', 'draw'), label: tokens ? `Take ${tokens}` : 'Draw', params: most > 1 ? [{ name: 'howMany', label: 'How many', kind: 'number', min: '1', max: `min(${most}, count(${from.id}))` }] as unknown as never[] : [], input: { key: tokens ? 't' : 'd' },
+        id: ctx.id('actions', 'draw'), label: called, params: (which === 'pick' ? [{ name: 'card', label: 'Card', kind: 'pick', from: from.id }] : most > 1 ? [{ name: 'howMany', label: 'How many', kind: 'number', min: '1', max: `min(${most}, count(${from.id}))` }] : []) as unknown as never[], input: { key: tokens ? 't' : 'd' },
         // When drawing ends the turn it is allowed with nothing to draw (it passes), unless the designer says they can no longer draw.
         require: [
           ...(ends && rid !== NO_MORE ? [] : [{ when: need, message: `${from.label || from.id} is empty.` }]),

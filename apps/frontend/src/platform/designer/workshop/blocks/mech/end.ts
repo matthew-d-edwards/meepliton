@@ -27,8 +27,9 @@ function ending(ctx: GenCtx, lead: string, fallback: string): string {
 const pick = (_d: GameDefinition, list: { id: string }[], pref: RegExp): string => (list.find(x => pref.test(x.id)) ?? list[0])?.id ?? ''
 
 export const endPile: BlockKind = {
-  kind: 'end.pile', group: 'end', title: 'Pile empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', derived: true,
+  kind: 'end.pile', group: 'end', title: 'Is empty', icon: '\u25A4', tip: 'The game ends when a shared place has no pieces left', derived: true,
   askWinner: true,
+  line: (d, s) => `${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
   start: d => (sharedPlaces(d).length === 0 ? { reason: 'Add a shared place first' } : { set: { place: pick(d, sharedPlaces(d), /deck|draw|pile|stock/i) } }),
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(sharedPlaces(d)), default: str(s, 'place') }],
   generate(ctx, s): Output | { error: string } {
@@ -40,7 +41,8 @@ export const endPile: BlockKind = {
 }
 
 export const endHand: BlockKind = {
-  kind: 'end.hand', group: 'end', title: 'Hand empty', icon: '\u25AD', tip: 'The game ends when a player (or every player) has nothing left in a place of their own', derived: true,
+  kind: 'end.hand', group: 'end', title: 'Is empty', icon: '\u25AD', tip: 'The game ends when a player (or every player) has nothing left in a place of their own', derived: true,
+  line: (d, s) => `${s.all === true ? 'Every' : 'A player\u2019s'} ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`,
   winsBy: (d, s) => (s.all === true ? '' : `the player whose ${labelOf(d.zones ?? [], str(s, 'place'))} is empty`),
   start: d => (playerPlaces(d).length === 0 ? { reason: 'Add a place for each player first' } : { set: { place: pick(d, playerPlaces(d), /hand/i) } }),
   controls: (d, s): Question[] => [{ id: 'place', label: 'Place', kind: 'choice', options: optionsOf(playerPlaces(d)), default: str(s, 'place') }, { id: 'all', label: 'Every player\u2019s is empty', kind: 'yesno', default: s.all === true }],

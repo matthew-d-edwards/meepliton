@@ -4,7 +4,7 @@ import type { BlockKind, Output } from '../types'
 import { choice, hasZone, int, labelOf, mine, number, opts, pickZone, shared, str } from './kit'
 
 export const drawUp: BlockKind = {
-  kind: 'mech.drawup', group: 'mech', lib: 'cards', title: 'Draw up to', icon: '\u25BD', tip: 'An action that fills a hand up to a number from a pile',
+  kind: 'mech.drawup', group: 'mech', lib: 'cards', title: 'Draw up to', icon: '\u25BD', tip: 'A move that fills a hand up to a number from a pile',
   start: d => {
     if (shared(d).length === 0 || mine(d).length === 0) return { reason: 'Add a hand and a pile first' }
     return { set: { from: pickZone(shared(d), /deck|draw|pile|stock/i), to: pickZone(mine(d), /hand/i), n: 5 } }

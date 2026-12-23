@@ -9,6 +9,8 @@ import { applyEnd, noMoreDraws, winChoices } from './afterAll'
 import { blocksOf, settle, statusOf } from './blocks/blockModel'
 import { applyFill } from './blocks/mech/fill'
 import { dealAtStart } from './drawer/startWith'
+import { chooseWinner } from './blocks/tileFix'
+import { setLimit } from './drawer/placeModel'
 import { ownProblems } from './problemWords'
 import { DEFAULT_DECK, ORDER_WORTH, type MadeAnswer } from './makeModel'
 import { buildItem } from './palette/items'
@@ -140,7 +142,20 @@ function shedding(): GameDefinition {
   return commit(d, ok(applyEnd(d, { place: null, n: 17, end: false, win: winChoices(d)[0].kind })).def)
 }
 
+/** Market row: numbers 1\u201310, three of each; four face up, take the one you want, refilled; the highest total wins when the row is empty. */
+function market(): GameDefinition {
+  const deck = make(blank(2, 4), 'deck', { kind: 'deck', a: { ...DEFAULT_DECK, cards: { id: 'numbers', input: { from: 1, to: 10, each: 3 } } } })
+  const row = make(deck.def, 'row', { kind: 'place', a: { whose: 'shared', seen: 'public', label: 'Market' } })
+  let d = commit(row.def, setLimit(row.def, row.id, 4))
+  d = atStart(d, row.id, 'dealUp-', 4)
+  const mine = make(d, 'row', { kind: 'place', a: { whose: 'player', seen: 'public', label: 'Collection' } })
+  d = move(mine.def, { from: row.id, pick: true }, { name: 'Take a card' })
+  d = end(d, 'Market is empty')
+  return commit(d, ok(chooseWinner(d, 'win.points')).def)
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  market,
   shedding,
   war, 'pawns-two-dice': () => pawns(2, 2),
   blackjack, tricks, 'pawn-dash': () => pawns(), 'turns-tricks': () => tricks(twoSteps), 'turns-finish': finishing,
@@ -167,6 +182,23 @@ describe('a shedding game', () => {
     expect(d.vars.map(v => v.label)).toEqual(['Cards'])
     expect(d.actions.find(a => a.id === 'draw')!.require).toHaveLength(1)
     expect(ownProblems(d).map(p => p.code)).toEqual([])
+  })
+})
+
+describe('a market row', () => {
+  it('limits only what adds to the row, keeps it topped up, and takes the one they choose', () => {
+    const d = market()
+    const limit = d.rules!.find(r => r.on === 'check')!
+    expect([limit.if, limit.action, limit.deny]).toEqual(['count(row) >= 4 and contains([], action)', undefined, 'Market is full.'])
+    expect(d.rules!.some(r => r.id === 'whenACardLeavesMarket' && r.do === 'move(take(reverse(deck), 4 - count(row)), row);')).toBe(true)
+    expect(d.actions[0].params).toEqual([{ name: 'card', label: 'Card', kind: 'pick', from: 'row' }])
+    expect(d.components[0].count).toBe(3)
+  })
+  it('a move deleted by hand takes its block with it, so nothing asks to rebuild it', () => {
+    const d = market()
+    const gone = commit(d, C.deleteThing(d, { kind: 'action', id: d.actions[0].id })!.def)
+    expect(blocksOf(gone).map(b => b.kind)).not.toContain('verb.draw')
+    expect(ownProblems(gone).map(p => p.code)).not.toContain('block-broken')
   })
 })
 

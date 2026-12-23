@@ -41,6 +41,26 @@ public class BuiltGamesTests
         Assert.Contains(r.SampleLog, line => System.Text.RegularExpressions.Regex.IsMatch(line.ToString()!, "rolls (7|8|9|1[0-2])\\."));
     }
 
+    /// <summary>The market row: any of the face-up cards may be taken, the row is refilled, and all thirty cards end up counted.</summary>
+    [Fact]
+    public void A_market_row_is_taken_from_until_it_is_empty()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "market.json")));
+        var state = TestKit.Start(game, 2, 1);
+        var takes = 0;
+        for (; state.RootElement.GetProperty("result").ValueKind != JsonValueKind.Object; takes++)
+        {
+            var current = state.RootElement.GetProperty("current").GetString()!;
+            var legal = GameEngine.GetLegalActions(game, state.RootElement, current);
+            Assert.Equal(Math.Min(4, 30 - takes), legal.Count);
+            var pick = legal[^1];
+            state = GameEngine.Apply(game, state.RootElement, current, JsonSerializer.SerializeToElement(new { type = pick.Type, @params = pick.Params })).NewState!;
+        }
+        var view = GameEngine.Project(game, state.RootElement, state.RootElement.GetProperty("order")[0].GetString()!).RootElement;
+        var total = view.GetProperty("players").EnumerateArray().Sum(p => p.GetProperty("vars").EnumerateArray().Single(v => v.GetProperty("id").GetString() == "total").GetProperty("value").GetInt32());
+        Assert.Equal((30, 165), (takes, total));
+    }
+
     /// <summary>With "Best total not over" raised to 25, a hit that lands on 22 to 25 does not put the player out.</summary>
     [Fact]
     public void A_raised_best_total_is_the_one_that_puts_a_player_out()

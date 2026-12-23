@@ -11,7 +11,7 @@ const PASS_EFFECT = 'log(me.name + " passes.");'
 const eligible = (d: GameDefinition): ActionDef[] => (d.actions ?? []).filter(a => !endsTurn(a.effect) && a.effect !== PASS_EFFECT)
 
 export const turns: BlockKind = {
-  kind: 'mech.turns', group: 'mech', lib: 'turns', title: 'Take turns', icon: '\u21BB', tip: 'After an action the next player goes',
+  kind: 'mech.turns', group: 'mech', lib: 'turns', title: 'Take turns', icon: '\u21BB', tip: 'After a move the next player goes',
   start: d => ({ set: { actions: eligible(d).map(a => a.id), dir: 'next', skip: '', pass: eligible(d).length === 0 } }),
   controls: (d, s): Question[] => {
     const q: Question[] = []

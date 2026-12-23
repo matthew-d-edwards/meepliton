@@ -14,6 +14,7 @@ import { openAddMove, stay } from './rules/addMove'
 export function runFix(commit: (label: string, cmd: Cmd) => boolean, def: GameDefinition, p: Problem, button: HTMLElement): void {
   if (p.fix?.kind === 'addMove') openAddMove(p.fix.arg, button)
   else if (p.fix?.kind === 'addEnd') openAddEnd(button)
+  else if (p.fix?.kind === 'afterAll' && p.fix.arg?.startsWith('fill:')) openAfterAll('fill', p.fix.arg.slice(5))
   else if (p.fix?.kind === 'afterAll') openAfterAll(p.fix.arg === 'wins' || p.fix.arg === 'hands' ? p.fix.arg : 'todo')
   else if (p.fix?.kind === 'runsOut') openAfterAll('runsOut', p.fix.arg)
   else if (p.fix?.kind === 'addDraw') { const start = kindOf('verb.draw')?.start(def); if (start && !('reason' in start)) openOffer({ from: String(start.set.from), ...(p.fix.arg ? { stage: p.fix.arg } : {}) }) }

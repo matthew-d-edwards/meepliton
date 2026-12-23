@@ -41,8 +41,8 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
     }, 0)
   }
   const problemIcon = problems.hasError ? '\u25B2' : problems.total > 0 ? '\u25B3' : problems.todo > 0 ? '\u25CB' : problems.checking ? '\u21BB' : '\u2713'
-  const shown = problems.total > 0 ? problems.total : problems.todo
-  const problemLabel = problems.total > 0 ? `${problems.total} problem${problems.total === 1 ? '' : 's'}, open list` : problems.todo > 0 ? `${problems.todo} to do, open list` : problems.checking ? 'Checking for problems' : 'No problems'
+  const shown = problems.total + problems.todo
+  const problemLabel = shown > 0 ? `${shown} to sort out, open list` : problems.checking ? 'Checking for problems' : 'No problems'
   return (
     <header className="dz-bar" role="banner">
       <Link to="/designer" className="dz-icon-btn dz-tap dz-bar-back" aria-label="Back to all games" title="Back to all games" onClick={onBack}><Icon name="back" /></Link>
@@ -63,7 +63,7 @@ export function WorkshopBar({ name, addOnOf, chip, onMakeCopy, readOnly, save, u
       <div className="dz-popwrap">
         <button type="button" ref={problems.buttonRef} className={`dz-quiet dz-problems-btn${problems.total > 0 ? ' dz-has-problems' : ''}${problems.total === 0 && problems.todo > 0 ? ' dz-has-todo' : ''}`} aria-expanded={problems.open} aria-controls="dz-problems-pop" aria-label={problemLabel}
           title={problemLabel} onClick={problems.toggle}>
-          <span aria-hidden="true">{problemIcon}{shown > 0 ? ` ${shown} ${problems.total > 0 ? 'to fix' : 'to do'}` : ''}</span>
+          <span aria-hidden="true">{problemIcon}{shown > 0 ? ` ${shown}` : ''}{shown > 0 && <span className="dz-sort-word"> to sort out</span>}</span>
         </button>
         {problems.popover}
       </div>

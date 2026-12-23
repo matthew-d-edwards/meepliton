@@ -35,7 +35,7 @@ export function WhoSees({ whose, seen, counts, disabled, onWhose, onSeen, onCoun
 }) {
   return (
     <Group title="Who sees">
-      <Seg label="Whose" value={whose} disabled={disabled} options={[{ value: 'shared', label: 'Shared' }, { value: 'player', label: 'Each player' }]} onChange={onWhose} />
+      <Seg label="Whose" value={whose} disabled={disabled} options={[{ value: 'shared', label: 'Nobody \u2014 shared' }, { value: 'player', label: 'Each player' }]} onChange={onWhose} />
       <SeenSeg name={name} whose={whose} seen={seen} disabled={disabled} onSeen={onSeen} />
       {onCounts && <SeenBy label="Who sees how many" seen={counts ?? 'public'} canOwn={whose === 'player'} disabled={disabled} onSeen={onCounts} />}
       {children}

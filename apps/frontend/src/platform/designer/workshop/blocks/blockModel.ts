@@ -7,6 +7,7 @@
 import type { ActionDef, BuilderBlock, BuilderMeta, GameDefinition, Json, Stmt } from '../../../../engine/types'
 import { uniqueId } from '../../fields'
 import { relabelTotals } from '../total'
+import { scopeLimits } from '../drawer/placeModel'
 import { validBlocks } from './blockRead'
 import { kindOf } from './registry'
 import type { BlockKind, BlockStatus, GenCtx, Output, Settings } from './types'
@@ -217,8 +218,22 @@ export function reconcile(def: GameDefinition): GameDefinition {
   return cur
 }
 
-/** The one thing every change to the definition goes through: names that follow a rename, then the derived blocks. */
-export const settle = (prev: GameDefinition, next: GameDefinition): GameDefinition => reconcile(relabelTotals(prev, next))
+/** The one thing every change to the definition goes through: names that follow a rename, the derived blocks, then the limits. */
+export const settle = (prev: GameDefinition, next: GameDefinition): GameDefinition => scopeLimits(reconcile(dropGone(prev, relabelTotals(prev, next))))
+
+/** Every move and rule a block made was deleted by hand: the block goes too, so nothing asks to "rebuild" what was thrown away. */
+function dropGone(prev: GameDefinition, next: GameDefinition): GameDefinition {
+  const things = (d: GameDefinition): Set<string> => new Set([...(d.actions ?? []).map(a => `a:${a.id}`), ...(d.rules ?? []).map(r => `r:${r.id}`)])
+  const before = things(prev)
+  const after = things(next)
+  if (after.size >= before.size) return next
+  return blocksOf(next).reduce((cur, b) => {
+    const made = [...(b.owns.actions ?? []).map(id => `a:${id}`), ...(b.owns.rules ?? []).map(id => `r:${id}`)]
+    if (made.length === 0 || made.some(id => after.has(id)) || !made.some(id => before.has(id))) return cur
+    const r = removeBlock(cur, b.id)
+    return 'error' in r ? cur : r.def
+  }, next)
+}
 
 /** Make a regenerated copy of one block. `force` skips the check that nothing was edited by hand (used by Reset). */
 function regenerate(def: GameDefinition, blockId: string, set: Settings, force: boolean): ModelResult {
@@ -241,7 +256,7 @@ export function addBlock(def: GameDefinition, kind: string, set?: Settings): Mod
   const r = build(def, fresh, k, start.set, {}, false)
   if ('error' in r) return r
   const next = withBlocks(r.def, [...blocksOf(r.def), r.block])
-  return { def: reconcile(next), message: `Added ${k.title}.`, blockId: fresh }
+  return { def: reconcile(next), message: `Added ${k.line?.(def, start.set) ?? k.title}.`, blockId: fresh }
 }
 
 function nextId(def: GameDefinition): string {

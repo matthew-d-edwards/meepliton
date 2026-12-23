@@ -392,3 +392,4 @@ button.dz-chip:hover { border-color: var(--neon-cyan); background: var(--surface
 
 /* A placeholder never looks like a value that was filled in. */
 .dz-workshop input::placeholder, .dz-workshop textarea::placeholder, .dz-dialog input::placeholder { color: var(--text-primary); font-style: italic; opacity: .75; }
+@media (max-width: 699px) { .dz-sort-word { display: none; } }

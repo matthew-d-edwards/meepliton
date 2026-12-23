@@ -78,6 +78,10 @@ export function TrySection({
   const [offer, setOffer] = useState<Offer | null>(null)
   const question = useMemo(() => (offer ? askFor(def, offer) : null), [def, offer])
   useEffect(() => setOffer(null), [t.seed])
+  // A pressed pile that asks nothing still leads to its "At start\u2026" (the deal), without turning Edit on.
+  const [pileAt, setPileAt] = useState<string | null>(null)
+  useEffect(() => setPileAt(null), [t.seed, t.moves.length])
+  const pile = def.zones.find(z => z.id === pileAt)
   // The question appears above the table without taking the focus, so it is said.
   useEffect(() => { if (offer && question) ws.announce(question) }, [offer]) // eslint-disable-line react-hooks/exhaustive-deps
   // A piece dragged where no move allows it is done anyway (the designer's own move), and the question follows.
@@ -200,7 +204,9 @@ export function TrySection({
       </SectionHeader>
       <div className="try-stage" onClick={e => { if (edit && e.target === e.currentTarget) setEdit(false) }}>
         <TryTable def={def} t={t} view={view} fault={trying.fault} onJump={jump} onStartOver={startOver} onShowProblems={showProblems} zoom={zoom} edit={edit} onEdit={(th, down) => { select(th); setFacedown(down && th.kind === 'place' ? th.id : null) }}
-          top={moved && !zone ? (
+          top={pile && !edit ? (
+            <div className="try-msg"><p><button type="button" className="dz-quiet" onClick={() => { select({ kind: 'place', id: pile.id }); setPileAt(null) }}>{pile.label || pile.id}: At start{'\u2026'}</button></p></div>
+          ) : moved && !zone ? (
             <div className="try-msg"><p>Now showing {moved}, whose turn it is. <button type="button" className="dz-link-btn" onClick={() => { setMoved(null); setFollowing(false) }}>Stay on one seat</button></p></div>
           ) : zone && (
             <div ref={whoBox} className="try-msg" role="group" aria-label="Who sees these cards?" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWho() } }}>
@@ -208,7 +214,7 @@ export function TrySection({
               <SeenSeg name={zone.label || zone.id} whose={zone.scope} seen={zone.visibility} disabled={ws.readOnly} onSeen={v => editDef.set('Change who sees it', d => setSeen(d, zone.id, v))} />
               <p><button type="button" className="dz-quiet" onClick={closeWho}>Close</button></p>
             </div>
-          )} onFree={free} onWhoSees={askWho} onPlace={from => { if (!edit && !offer) setOffer({ from }) }}
+          )} onFree={free} onWhoSees={askWho} onPlace={from => { if (edit || offer) return; if (askFor(def, { from })) setOffer({ from }); else if (def.zones.find(z => z.id === from)?.layout === 'pile') setPileAt(from) }}
           ask={offer && question ? { offer, text: question, yes, no: () => setOffer(null) } : null} />
         {panelOpen && wide && !phone && (
           <aside id="try-panel" className="try-panel" aria-label="What happened">

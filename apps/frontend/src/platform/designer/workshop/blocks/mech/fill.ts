@@ -69,7 +69,7 @@ export const fill: BlockKind = {
         `  var winner = maxBy(players, p => ${key});`,
         ...(take ? [`  move(${place}, winner.${to});`] : [`  winner.${str(s, 'value')} += ${int(s, 'points', 1)};`, `  move(${place}, ${to});`]),
         `  foreach (p in players) {\n    p.${played} = null;\n  }`,
-        `  log(winner.name + " wins the round.");`,
+        `  log(winner.name + " wins it.");`,
         ...(bool(s, 'next', true) ? ['  current = winner;'] : []),
         '}',
       ].join('\n'),
@@ -100,7 +100,7 @@ export function applyFill(def: GameDefinition, a: FillAnswer): { def: GameDefini
   const also: string[] = []
   const label = (id: string): string => labelOf(cur.zones, id)
   const set: Settings = { ...a, value: '' }
-  also.push(`The highest ${a.number}${a.suit ? ` of the first card\u2019s ${a.suit}` : ''} wins it (a tie: the first seat)`)
+  also.push(`The highest ${a.number === ORDER ? 'rank' : a.number}${a.suit ? ` of the first card\u2019s ${a.suit}` : ''} wins it (a tie: the first seat)`)
   /** A new pile of this name, or the reason it cannot be made. */
   const pile = (whose: 'shared' | 'player', name: string): string | { error: string } => {
     const r = buildItem(cur, 'pile', {}, { kind: 'place', a: { whose, seen: 'public', label: name } })

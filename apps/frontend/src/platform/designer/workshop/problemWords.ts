@@ -23,6 +23,7 @@ import { changesTurn, doneRuleOf, endsTurn } from './blocks/turn'
 import { DEFAULT_LIMIT, unlimitedTotals, withLimit } from './total'
 import { GAME, Thing, nameOf, thingForPath, thingKey } from './model'
 import { SECTION_META, SectionId, sectionForPath } from './sectionMap'
+import { filledBy } from './blocks/mech/fill'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
@@ -429,7 +430,7 @@ function cardTodos(def: GameDefinition): Problem[] {
   for (const d of draws) {
     const from = typeof d.set.from === 'string' ? d.set.from : ''
     if (d.set.refill || !from || blocks.some(b => b.kind === 'end.pile' && b.set.place === from)) continue
-    out.push({ ...ownProblem(def, at(d), `runsOut:${d.id}`, `${labelOfId(def, from)} can run out`, 'draw-can-run-out', { kind: 'runsOut', label: 'Choose what happens', arg: d.id }), severity: 'todo' })
+    out.push({ ...ownProblem(def, at(d), `runsOut:${d.id}`, `${labelOfId(def, from)} can be empty`, 'draw-can-run-out', { kind: 'runsOut', label: 'Choose what happens', arg: d.id }), severity: 'todo' })
   }
   return out
 }
@@ -456,6 +457,9 @@ export function ownProblems(def: GameDefinition): Problem[] {
   else if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
   if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Nobody can win yet', 'no-winner', { kind: 'afterAll', label: 'Choose who wins', arg: 'wins' }), thing: 'Game end', sentence: 'Game end \u00B7 nobody can win yet', severity: 'todo' })
   out.push(...cardTodos(def))
+  // The question about a place that fills, when it was put off ("Not now").
+  const filling = filledBy({ ...def, builder: undefined }, def)
+  if (filling) out.push({ ...ownProblem(def, `zones[${def.zones.findIndex(z => z.id === filling)}]`, filling, 'When every player has put one card in \u2026', 'fill-unasked', { kind: 'afterAll', label: 'Choose what happens', arg: `fill:${filling}` }), severity: 'todo' })
   // A draw that keeps the turn and has nothing (or not yet the total) to end it: the same question, from the list.
   for (const s of neverStops(def)) out.push({ ...ownProblem(def, `actions[${def.actions.findIndex(a => a.id === s.moveId)}]`, s.moveId, 'never stops', 'never-stops', { kind: 'goesOn', label: 'Ask', arg: s.moveId }), thing: labelOfId(def, s.moveId), sentence: `${labelOfId(def, s.moveId)} never stops`, severity: 'todo' })
   for (const u of unlimitedTotals(def)) out.push({ ...ownProblem(def, `vars[${u.index}]`, u.id, 'Best total not over \u2026', 'total-limit', { kind: 'setLimit', label: `Not over ${DEFAULT_LIMIT}`, arg: u.id }), severity: 'todo' })
@@ -502,7 +506,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
       const cur = String(b.set[qn.id] ?? qn.default)
       if (cur === '' || qn.options.some(o => o.value === cur)) continue
       const text = `Uses ${q(humanId(cur))}, which no longer exists`
-      out.push({ id: `b:${b.id}:${qn.id}`, code: 'block-missing-thing', severity: 'warning', thing: k.title, text, count: 1, sentence: `${k.title} \u00B7 ${text}`, ...at(), fix: null, details: text, source: 'block' })
+      out.push({ id: `b:${b.id}:${qn.id}`, code: 'block-missing-thing', severity: 'warning', thing: k.line?.(def, b.set) ?? k.title, text, count: 1, sentence: `${k.line?.(def, b.set) ?? k.title} \u00B7 ${text}`, ...at(), fix: null, details: text, source: 'block' })
     }
   }
   return out
@@ -512,7 +516,7 @@ export function ownProblems(def: GameDefinition): Problem[] {
 export function blockWords(def: GameDefinition, b: BuilderBlock): { status: 'edited' | 'broken' | 'unknown'; title: string; text: string } | null {
   const status = statusOf(def, b)
   if (status === 'ok') return null
-  const title = kindOf(b.kind)?.title ?? 'A block'
+  const title = kindOf(b.kind)?.line?.(def, b.set) ?? kindOf(b.kind)?.title ?? 'A block'
   const text = status === 'edited' ? 'Edited by hand \u00B7 keep or reset' : status === 'broken' ? 'Something it made is gone \u00B7 rebuild' : 'Made by a newer version of the Workshop'
   return { status, title, text }
 }

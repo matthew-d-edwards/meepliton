@@ -78,12 +78,3 @@ export function buildPreset(id: string, input: PresetInput = {}): PresetResult {
       return { model: { origin: 'product', columns: [], rows: [{ id: '' }], count: Math.max(1, Math.min(n, 500)) } }
   }
 }
-
-/** Is this the standard 52 as it was added, with nothing changed? (Saved games may list the columns in another order.) */
-export function isStandardDeck(m: SheetModel): boolean {
-  const std = buildPreset('deck52').model
-  const key = (r: ItemDef): string => `${r.props?.suit}|${r.props?.rank}`
-  const have = new Set(m.rows.map(key))
-  return m.rows.length === std.rows.length && [...m.columns].sort().join() === [...std.columns].sort().join()
-    && m.rows.every(r => r.id === '' && r.count === undefined) && std.rows.every(r => have.has(key(r)))
-}

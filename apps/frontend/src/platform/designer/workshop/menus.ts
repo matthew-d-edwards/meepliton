@@ -88,7 +88,7 @@ function stateEntries(def: GameDefinition, kind: 'piece' | 'place' | 'board', id
 }
 
 function placeChoices(def: GameDefinition, play: 'any' | 'player' | 'shared', run: (placeId: string) => C.Cmd): MenuEntry[] {
-  return def.zones.filter(z => play === 'any' || z.scope === play).map(z => E(`place-${z.id}`, z.label || z.id, 'add', { run: run(z.id), description: z.scope === 'player' ? 'One for each player' : 'Shared' }))
+  return def.zones.filter(z => play === 'any' || z.scope === play).map(z => E(`place-${z.id}`, z.label || z.id, 'add', { run: run(z.id), description: z.scope === 'player' ? 'One for each player' : 'Nobody \u2014 shared' }))
 }
 
 export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}): MenuEntry[] {
@@ -116,8 +116,8 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       const z = def.zones.find(x => x.id === id)
       return [
         ...whenEntries(def, t),
-        // A pile is drawn from (asked, like every draw); a face-up place lets the player choose which one they take.
-        E('take', 'Players can take from here', 'add', { detail: TAKE_WORDS, ...(z?.scope === 'shared' && z.visibility !== undefined && z.visibility !== 'public' ? { ui: 'offer' as const } : { run: d => C.takeFromHere(d, id, ctx.stage), description: 'Adds an action that moves a piece from here into a hand.' }) }),
+        // Taking is asked, like every move: the question has which piece and where to.
+        ...(z?.scope === 'shared' ? [E('take', 'Players can take from here', 'add', { detail: TAKE_WORDS, ui: 'offer' })] : []),
         E('put', 'Players can put things here', 'add', { run: d => C.putInHere(d, id, ctx.stage) }),
         E('hide', z?.scope === 'player' ? 'Hide it from other players' : 'Hide what is here from everyone',
           'add', { run: d => C.setPlace(d, id, { visibility: z?.scope === 'player' ? 'owner' : 'hidden' }, `${id} is now hidden.`) }),
@@ -309,7 +309,7 @@ export function buildMenu(def: GameDefinition, t: Thing, ctx: MenuContext = {}):
       }),
       ...(def.extends ? [] : [E('addon', 'Make an add-on for this game', 'add', { ui: 'addon' as const, description: 'A new game that adds to this one, or takes parts out, without changing it.' })]),
       E('watch', 'When a count or calculation changes...', 'add', {
-        description: 'For example when the draw pile runs out.',
+        description: 'For example when the draw pile is empty.',
         children: [
           ...def.zones.filter(z => z.scope === 'shared').map(z => E(`watch-${z.id}`, `The number of pieces in ${z.label || z.id}`, 'add', { run: d => addEventRule(d, { id: 'changes', of: `count(${z.id})` }) })),
           E('watch-players', 'The number of players', 'add', { run: d => addEventRule(d, { id: 'changes', of: 'count(players)' }) }),

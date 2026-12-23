@@ -19,6 +19,7 @@ import { seedVerb } from '../blocks/verbSeed'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
+import { addRefill, refillFor } from '../drawer/startWith'
 import type { Settings } from '../blocks/types'
 import { pieceName, readTrack, startSpace, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
 import { dieSets, rolledBy, type DieSet } from '../sentence/dice'
@@ -95,6 +96,9 @@ export interface OfferAnswer {
   limit: number | null
   /** A card played from a hand: where to, and which cards may be played. */
   play?: PlayAnswer
+  /** A move into a player's place: which card moves, and whether the shared place it left is topped up again. */
+  which?: string
+  refill?: boolean
   /** A piece moved along a track: which, how far, past the end, landing on another's. */
   track?: Settings
 }
@@ -114,6 +118,15 @@ export function matchColumns(def: GameDefinition): string[] {
 }
 export const defaultPlay = (def: GameDefinition, o: Offer): PlayAnswer => ({ onto: playOnto(def, o), spot: 'Played', match: [], at: 'last', ifCan: false })
 export const DEFAULT_ANSWER: OfferAnswer = { endsTurn: true, name: '', finish: '', seen: 'owner', limit: null }
+
+/** For a move that takes into a player's place: which card unless said (one they choose when the cards lie face up), and what a refill would be. */
+export function takeInfo(def: GameDefinition, o: Offer): { which: string; refill: { pile: string; n: number } | null } | null {
+  if (o.moveId || trackOffer(def, o) || isHand(def, o.from)) return null
+  const plan = planFor(withHand(def, o), o)
+  if (plan?.kind !== 'verb.draw') return null
+  const z = def.zones.find(x => x.id === o.from)
+  return { which: z?.visibility === 'public' && z.layout !== 'pile' ? 'pick' : 'top', refill: refillFor(def, o.from) }
+}
 
 /** What the question will ask: whether it makes the player's hand, and what already ends a go. */
 export function offerInfo(def: GameDefinition, o: Offer): GoesOnInfo & { hand: boolean } {
@@ -135,7 +148,7 @@ function playMove(d: GameDefinition, o: Offer, a: OfferAnswer): { def: GameDefin
     if (!r.ok) return { error: r.message }
     cur = r.def
     onto = cur.zones.find(z => !d.zones.some(x => x.id === z.id))?.id ?? ''
-    also.push(`${name}: a new shared spot everyone sees`)
+    also.push(`${name}: a new shared row everyone sees`)
   }
   const seed = seedVerb(cur, 'verb.play', { kind: 'place', id: o.from })
   if (typeof seed === 'string') return { error: seed }
@@ -214,10 +227,15 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     if (played) {
       out = played.def; message = played.message; blockId = played.blockId; also.push(...played.also)
     } else if ('set' in plan) {
-      const set: Settings = { ...plan.set, ...('endsTurn' in plan.set ? { endsTurn: a.endsTurn } : {}), ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
+      const take = takeInfo(d, o)
+      const set: Settings = { ...plan.set, ...(take ? { which: a.which ?? take.which } : {}), ...('endsTurn' in plan.set ? { endsTurn: a.endsTurn } : {}), ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
       const r = addBlock(cur, plan.kind, set)
       if ('error' in r) return r
       out = r.def; message = r.message; blockId = r.blockId
+      if (take?.refill && a.refill !== false) {
+        out = addRefill(out, o.from)
+        also.push(`When a card leaves ${zoneName(out, o.from)}: filled back to ${take.refill.n} from ${zoneName(out, take.refill.pile)}`)
+      }
     } else {
       const label = a.name.trim() || `Move to ${zoneName(cur, plan.to)}`
       const target = isHand(cur, plan.to) ? `me.${plan.to}` : plan.to

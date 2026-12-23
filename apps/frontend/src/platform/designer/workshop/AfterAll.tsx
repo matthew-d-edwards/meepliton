@@ -47,10 +47,10 @@ function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
   const pile = zoneLabel(def, from)
   const answer = (change: (d: GameDefinition) => ModelResult): void => {
     const made = change(def)
-    const ok = commitBlock(ws, `When ${pile} runs out`, change)
+    const ok = commitBlock(ws, `When ${pile} is empty`, change)
     onClose()
     // A new way for the game to end asks who wins by it, unless that is already said.
-    if (ok && 'def' in made && winnerUnset(made.def)) openAfterAll('wins', undefined, `When ${made.def.builder?.blocks?.some(b => b.kind === 'end.nobody') ? 'nobody can do anything' : `${pile} runs out`}`)
+    if (ok && 'def' in made && winnerUnset(made.def)) openAfterAll('wins', undefined, `When ${made.def.builder?.blocks?.some(b => b.kind === 'end.nobody') ? 'nobody can do anything' : `${pile} is empty`}`)
   }
   const choices: [string, (d: GameDefinition) => ModelResult][] = [
     ['They can no longer draw (the game ends when nobody can do anything)', d => noMoreDraws(d, draw)],
@@ -58,7 +58,7 @@ function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
     ['The game ends at once', d => addBlock(d, 'end.pile', { place: from })],
   ]
   return (
-    <Dialog title={`When ${pile} runs out`} onClose={onClose}>
+    <Dialog title={`When ${pile} is empty`} onClose={onClose}>
       <div className="dz-mp">
         {choices.map(([words, change]) => <button key={words} type="button" className="btn btn-secondary dz-tap" onClick={() => answer(change)}>{words}</button>)}
         <div className="dz-actions"><button type="button" className="dz-quiet" onClick={onClose}>Not now</button></div>

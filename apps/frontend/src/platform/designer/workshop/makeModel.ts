@@ -7,7 +7,9 @@ import { setPerPlayer } from './sheet/pieceFlags'
 import * as C from './commands'
 import { setSeen, setWhose, tableAfterWho } from './drawer/placeModel'
 import { dieSets, rollOf } from './sentence/dice'
-import { readLabel } from './sheet/faceModel'
+import { readLabel, writeLabel } from './sheet/faceModel'
+import type { DeckCards } from './sheet/DeckStart'
+import { buildPreset } from './sheet/presets'
 import { addColumn, fillFrom, namingColumns, parseWorth, readSheet, writeSheet } from './sheet/sheetModel'
 import { DEFAULT_LIMIT, ORDER, findTotal, hasAlternatives, withLimit } from './total'
 
@@ -24,6 +26,8 @@ export interface DeckAnswer {
   worth: Record<string, string>
   /** "Best total not over", used when a card can count as one of several numbers. */
   limit: number
+  /** What the cards are, when not the standard 52. */
+  cards?: DeckCards
 }
 
 export const DEFAULT_WORTH: Record<string, string> = { A: '1 or 11', J: '10', Q: '10', K: '10' }
@@ -57,7 +61,7 @@ export function thingMade(d: GameDefinition, kind: string, id: string, a: ThingA
   if (placed && !('error' in placed)) out = placed.def
   const zone = out.zones.find(z => z.id === out.components.find(c => c.id === to)?.zone)
   const where = on ? `on ${out.boards?.find(b => b.id === on.board)?.label || on.board}, first space` : `off the table, in ${zone?.label || zone?.id}`
-  return { def: out, id: to, also: [`${Math.max(1, a.n)} ${name || to}${a.whose === 'player' ? ' for each player' : ', shared'}, ${where}`] }
+  return { def: out, id: to, also: [`${Math.max(1, a.n)} ${name || to}${a.n > 1 && !/s$/i.test(name || to) ? 's' : ''}${a.whose === 'player' ? ' for each player' : ', shared'}, ${where}`] }
 }
 
 /** `perRow` 0 is one line. */
@@ -105,6 +109,12 @@ export function deckMade(d: GameDefinition, pieceId: string, a: DeckAnswer): { d
   const i = d.components.findIndex(c => c.id === pieceId)
   if (i < 0) return { def: d, added: [] }
   let set: ComponentSet = d.components[i]
+  if (a.cards && a.cards.id !== 'deck52') {
+    const res = buildPreset(a.cards.id, a.cards.input)
+    const made = { ...d, components: d.components.map((c, j) => (j === i ? writeSheet(set, res.model) : c)) }
+    const t = withTotals(writeLabel(made, pieceId, res.face?.shows ?? [], []))
+    return { def: t.def, added: t.added }
+  }
   let model = readSheet(set, namingColumns({ rows: set.items ?? [] }, (() => { const l = readLabel(d, set.id); return l.kind === 'cols' ? l.cols : undefined })()))
   if (!model) return { def: d, added: [] }
   const added: string[] = []

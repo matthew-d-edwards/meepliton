@@ -14,7 +14,7 @@ export interface Limit { ruleId: string; max: number }
 
 /** The "holds at most N" check rule of a place, or null. */
 export function limitOf(def: GameDefinition, placeId: string): Limit | null {
-  const re = new RegExp(`^\\s*count\\(${escape(placeId)}\\)\\s*>=\\s*(\\d+)\\s*$`)
+  const re = new RegExp(`^\\s*count\\(${escape(placeId)}\\)\\s*>=\\s*(\\d+)\\s*(?:and contains\\(\\[.*\\], action\\)\\s*)?$`)
   for (const r of def.rules ?? []) {
     if (r.on !== 'check' || typeof r.if !== 'string') continue
     const m = re.exec(r.if)
@@ -28,7 +28,35 @@ export function setLimit(def: GameDefinition, placeId: string, max: number | nul
   if (max === null) return had ? { ...def, rules: (def.rules ?? []).filter(r => r.id !== had.ruleId) } : def
   if (!had) return C.limitPlace(def, placeId, Math.max(1, max)).def
   const n = Math.max(1, Math.min(999, Math.round(max)))
-  return { ...def, rules: (def.rules ?? []).map((r: RuleDef) => (r.id === had.ruleId ? { ...r, if: `count(${placeId}) >= ${n}` } : r)) }
+  return { ...def, rules: (def.rules ?? []).map((r: RuleDef) => (r.id === had.ruleId ? { ...r, if: String(r.if).replace(/>=\s*\d+/, `>= ${n}`) } : r)) }
+}
+
+/** Whether a move puts something into a place: the place (or a player's) is where one of its `move` steps lands. */
+function addsTo(effect: Script | undefined, place: string): boolean {
+  if (typeof effect === 'string') return new RegExp(`\\bmove\\([^;\\n]*,\\s*(?:\\w+\\.)?${escape(place)}\\s*\\)\\s*;`).test(effect)
+  const walk = (x: unknown): boolean => {
+    if (!x || typeof x !== 'object') return false
+    const o = x as { fn?: string; args?: unknown[] }
+    return (o.fn === 'move' && JSON.stringify(o.args?.[1] ?? null).includes(`"${place}"`)) || Object.values(x).some(walk)
+  }
+  return walk(effect)
+}
+
+/** A limit refuses only the moves that add to its place (never, say, the move that takes from it). Kept true after every change. */
+export function scopeLimits(def: GameDefinition): GameDefinition {
+  let changed = false
+  const rules = (def.rules ?? []).map(r => {
+    const z = def.zones.find(x => r.id === `${x.id}Limit`)
+    const max = z && limitOf({ ...def, rules: [r] }, z.id)?.max
+    if (!z || max === undefined) return r
+    const ids = def.actions.filter(a => addsTo(a.effect, z.id)).map(a => JSON.stringify(a.id))
+    const next: RuleDef = { ...r, if: `count(${z.id}) >= ${max} and contains([${ids.join(', ')}], action)`, deny: `${z.label || z.id} is full.` }
+    delete next.action
+    if (next.if === r.if && next.deny === r.deny && !r.action) return r
+    changed = true
+    return next
+  })
+  return changed ? { ...def, rules } : def
 }
 
 // ── Shuffle when the game starts ─────────────────────────────────────────────

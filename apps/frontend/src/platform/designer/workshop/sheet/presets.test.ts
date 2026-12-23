@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPreset, isStandardDeck, listValues } from './presets'
+import { buildPreset, listValues } from './presets'
 import { parseTsv } from './paste'
 import { pasteTable, readSheet, setText, writeSheet } from './sheetModel'
 
@@ -38,13 +38,6 @@ describe('paste', () => {
 })
 
 describe('a new deck', () => {
-  it('is known as the standard 52 until something changes, whatever order its columns were saved in', () => {
-    const m = buildPreset('deck52').model
-    expect(isStandardDeck(m)).toBe(true)
-    const saved = readSheet(writeSheet({ id: 'cards', zone: 'deck' }, m))
-    expect(saved && isStandardDeck({ ...saved, columns: [...saved.columns].reverse() })).toBe(true)
-    expect(isStandardDeck(setText(m, 0, { k: 'prop', name: 'rank' }, '2'))).toBe(false)
-  })
   it('keeps names made up from the columns following them when a cell changes', () => {
     const edited = setText(buildPreset('deck24').model, 0, { k: 'prop', name: 'rank' }, '2')
     const set = writeSheet({ id: 'cards', zone: 'deck' }, edited)

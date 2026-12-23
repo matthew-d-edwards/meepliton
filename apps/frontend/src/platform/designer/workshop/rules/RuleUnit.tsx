@@ -93,8 +93,8 @@ function WhenRow({ path: p, def, rule: r, ev, noun, phase, readOnly, onPick, onR
             onClose={() => setAt(null)} />
         )}
         {isPhaseEvent(ev.id) && !phase && (
-          <select className="dz-sl" aria-label="Which stage" disabled={readOnly} value={r.phase ?? ''} onChange={e => { const n = { ...r }; if (e.target.value) n.phase = e.target.value; else delete n.phase; onRule(n) }}>
-            <option value="">Any stage</option>
+          <select className="dz-sl" aria-label="Which step" disabled={readOnly} value={r.phase ?? ''} onChange={e => { const n = { ...r }; if (e.target.value) n.phase = e.target.value; else delete n.phase; onRule(n) }}>
+            <option value="">Any step</option>
             {def.phases.map(x => <option key={x.id} value={x.id}>{x.label || x.id}</option>)}
           </select>
         )}

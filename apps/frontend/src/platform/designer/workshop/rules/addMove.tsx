@@ -34,7 +34,7 @@ export const BUTTON_LABEL = 'A button'
 const BUTTON_WORDS = 'stand, pass, skip, fold'
 const BUTTONS: CanEntry[] = [
   { id: 'button-turn', label: 'Ends your turn', step: C.END_TURN_STEP },
-  { id: 'button-done', label: 'You are finished for this round', step: { id: 'done', label: 'Finish', make: () => doneStep(ref('me')), ensure: ensureDone } },
+  { id: 'button-done', label: 'You are finished for this round', step: { id: 'done', label: 'Done', make: () => doneStep(ref('me')), ensure: ensureDone } },
 ]
 export const buttonEntry = (): MenuEntry => ({ id: 'button', label: BUTTON_LABEL, detail: BUTTON_WORDS, group: 'add', children: BUTTONS.map(b => ({ id: b.id, label: b.label, detail: BUTTON_WORDS, group: 'add' })) })
 export const buttonMove = (id: string): CanEntry | undefined => BUTTONS.find(b => b.id === id)

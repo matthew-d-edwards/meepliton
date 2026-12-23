@@ -833,8 +833,8 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
       if (!z || !(def.components.some(c => c.zone === z.id && !dice.includes(c.id)) || (!dice.some(d => def.components.find(c => c.id === d)?.zone === z.id) && namesIn([def.actions, def.rules, def.setup]).has(z.id)))) return gathered
       const name = z.label || spaced(z.id)
       return z.scope === 'shared'
-        ? [blockEnd('pile', 'Runs out', `${name} runs out`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
-        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'All are empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: () => { openAfterAll('hands', z.id); return null } }]
+        ? [blockEnd('pile', 'Is empty', `${name} is empty`, 'end.pile', { place: z.id }, 'the game ends'), ...(keepOf(def, z.id)?.set.when === 'done' ? [blockEnd('stops', 'Stops drawing', `${name} stops drawing`, 'end.keep', { place: z.id }, 'the game ends')] : []), ...gathered]
+        : [blockEnd('hand', 'Is empty', `A player\u2019s ${name} is empty`, 'end.hand', { place: z.id }, 'they win'), { id: 'hands', label: 'Every one is empty', phrase: `Every ${name} is empty`, then: 'the game ends', run: () => { openAfterAll('hands', z.id); return null } }]
     }
     case 'value': {
       const v = def.vars.find(x => x.id === obj.id)

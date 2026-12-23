@@ -76,7 +76,7 @@ describe('a game with a deck, tokens, a hand and a score', () => {
   })
   it('lists events of the places, the move, the value and the players', () => {
     const tree = eventTree(game).map(x => [x.obj.label, x.entries.map(e => e.label)])
-    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Runs out', 'Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Is empty', 'All are empty', 'Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes', 'Reaches a number']], ['Players', ['Turn starts', 'Everyone is finished for this round']]]))
+    expect(tree).toEqual(expect.arrayContaining([['Draw pile', ['Is empty', 'Arrives', 'Leaves', 'Becomes empty']], ['Hand', ['Is empty', 'Every one is empty', 'Arrives', 'Leaves', 'Becomes empty']], ['Play', ['Is done', 'Is tried']], ['Score', ['Changes', 'Reaches a number']], ['Players', ['Turn starts', 'Everyone is finished for this round']]]))
   })
 })
 
@@ -100,7 +100,7 @@ describe('what a thing offers to start a move or a rule from', () => {
     expect(eventsOf(game, { kind: 'piece', id: 'cards' }).map(e => e.label)).toEqual(['Moves'])
   })
   it('a player\u2019s place becomes empty when any player has none left in it', () => {
-    expect(eventsOf(game, { kind: 'place', id: 'hand' }).map(e => e.label)).toEqual(['Is empty', 'All are empty', 'Arrives', 'Leaves', 'Becomes empty'])
+    expect(eventsOf(game, { kind: 'place', id: 'hand' }).map(e => e.label)).toEqual(['Is empty', 'Every one is empty', 'Arrives', 'Leaves', 'Becomes empty'])
   })
   it('a hand\u2019s first When is the whole rule that ends the game and says who wins', () => {
     const [first] = eventsOf(game, { kind: 'place', id: 'hand' })
@@ -242,7 +242,7 @@ describe('what can end the game: one list from the objects', () => {
   const titles = (d: GameDefinition): string[] => endMenu(d).entries.flatMap(e => (e.children ?? []).map(c => c.label))
   it('offers each thing what can end it, and nothing a game lacks the parts for', () => {
     expect(titles(blank)).toEqual(['After 20 turns'])
-    expect(titles(game)).toEqual(['Draw pile runs out', 'A player\u2019s Hand is empty', 'Every Hand is empty', 'Score reaches 10', 'Nobody can do anything', 'After 20 turns'])
+    expect(titles(game)).toEqual(['Draw pile is empty', 'A player\u2019s Hand is empty', 'Every Hand is empty', 'Score reaches 10', 'Nobody can do anything', 'After 20 turns'])
   })
   it('a track ends on its last space, a grid on a line or when it is full', () => {
     const track = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition

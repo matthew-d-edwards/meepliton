@@ -12,7 +12,9 @@ import { ruleTitle } from './rules/events'
 export const CHECK_GAMES = 30
 const SETTLE_MS = 2500
 
-export interface CheckRun { players: number; report: SimulationReport }
+export interface CheckRun { players: number; report: SimulationReport; why?: Refused[] }
+/** A move the stuck position refuses, in the words "Why can't I...?" uses. `never`: it was refused before anybody had moved. */
+export interface Refused { move: string; label: string; reason: string; never: boolean }
 export interface StuckCheck {
   state: 'idle' | 'waiting' | 'running' | 'done' | 'skipped' | 'unavailable'
   runs: CheckRun[]
@@ -44,14 +46,18 @@ export function culprit(def: GameDefinition | null | undefined, message: string)
 export function checkEntries(check: StuckCheck, def?: GameDefinition | null): CheckEntry[] {
   const out: CheckEntry[] = []
   const several = new Set(check.runs.map(r => r.players)).size > 1
-  for (const { players, report } of check.runs) {
+  for (const { players, report, why } of check.runs) {
     const who = several ? ` with ${players} players` : ''
     const messages = report.ruleErrors ?? []
     const ranOnly = messages.length > 0 && messages.every(m => /did not finish within/i.test(m))
     const stuck = ranOnly ? 0 : report.deadEnds
     const limit = report.limitHits + (ranOnly ? report.deadEnds : 0)
     // A game with no way to end is stuck at the end of every game: "No way to win yet" is listed, with its fix, and says it.
-    if (stuck > 0 && !(def && !hasEnd(def))) out.push({ id: `stuck-${players}`, kind: 'stuck', players, text: `${stuck} of ${report.games} test games${who} got stuck \u2014 nobody could move.` })
+    if (stuck > 0 && !(def && !hasEnd(def))) {
+      const no = why?.[0]
+      const said = no ? ` ${no.label} is ${no.never ? 'never' : 'not'} allowed: ${no.reason}` : ''
+      out.push({ id: `stuck-${players}`, kind: 'stuck', players, text: `${stuck} of ${report.games} test games${who} got stuck \u2014 nobody could move.${said}`, ...(no ? { rule: { id: no.move, title: no.label } } : {}) })
+    }
     // Games that never finish usually have a known gap (no way to win, a turn that never passes): that gap is already listed, with its fix, so the limit is not listed again.
     const known = def ? problemsOf(def, []).length > 0 : false
     if (limit > 0 && !known) out.push({ id: `limit-${players}`, kind: 'limit', players, text: `${limit} of ${report.games} test games${who} hit a limit and never finished. They may go on for ever.` })
@@ -93,7 +99,7 @@ export function useStuckCheck(def: GameDefinition | null, variant: Variant, enab
             setCheck({ state: out.status === 400 ? 'skipped' : 'unavailable', runs: [] })
             return
           }
-          runs.push({ players: n, report: out.report })
+          runs.push({ players: n, report: out.report, ...(out.report.deadEnds > 0 ? { why: await whyStuck(def, n, variant, c.signal) } : {}) })
         }
         setCheck({ state: 'done', runs })
       } catch (e) {
@@ -163,6 +169,21 @@ export async function findStuckGame(
     }
   }
   return null
+}
+
+/** What the stuck position refuses the player whose turn it is: the start when nobody can move there, else one stuck game found by play. */
+export async function whyStuck(def: GameDefinition, players: number, variant: Variant, signal: AbortSignal): Promise<Refused[]> {
+  const at = (seed: number, actions: PlayedMove[]) => fetchPreview({ content: def, seed, players, actions, ...variantBody(variant) }, signal)
+  let out = await at(1, [])
+  const never = out.ok && randomMove(out.response, false) === 'stuck'
+  if (!never) {
+    const found = await findStuckGame(def, players, variant, signal)
+    if (!found) return []
+    out = await at(found.seed, found.moves)
+  }
+  if (!out.ok) return []
+  const mine = Object.entries(out.response.views).find(([s, v]) => v.activePlayerIds.includes(`seat-${s}`))?.[0] ?? '0'
+  return (out.response.explain ?? []).filter(e => !e.available && String(e.seat) === mine).map(e => ({ move: e.action, label: e.label, reason: e.reason ?? e.text, never }))
 }
 
 /** Plays random legal moves from where the game is, to the end. `over` is false when it stopped short (stuck, refused, or too long). */

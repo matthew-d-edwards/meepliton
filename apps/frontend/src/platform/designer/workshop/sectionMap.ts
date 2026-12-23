@@ -23,7 +23,7 @@ export interface SectionMeta {
 export const SECTION_META: Record<SectionId, SectionMeta> = {
   start: { id: 'start', short: 'Game', label: 'Game', icon: 'start', shortcut: 1, blurb: 'Name, description and players' },
   board: { id: 'board', short: 'Board', label: 'Board & pieces', icon: 'board', shortcut: 2, blurb: 'The table: pieces, places and boards' },
-  rules: { id: 'rules', short: 'Rules', label: 'Rules', icon: 'rules', shortcut: 3, blurb: 'Stages, actions, rules, values and questions' },
+  rules: { id: 'rules', short: 'Rules', label: 'Rules', icon: 'rules', shortcut: 3, blurb: 'Steps, moves, rules, values and questions' },
   look: { id: 'look', short: 'Look', label: 'Look', icon: 'look', shortcut: 4, blurb: 'Pictures, colours and icons' },
   try: { id: 'try', short: 'Try it', label: 'Try it', icon: 'try', shortcut: 5, blurb: 'Play the game from every seat to test it' },
   share: { id: 'share', short: 'Share', label: 'Share', icon: 'share', shortcut: 6, blurb: 'Who can see it, options and add-ons' },

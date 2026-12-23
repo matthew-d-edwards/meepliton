@@ -42,7 +42,7 @@ export function applyGoesOn(def: GameDefinition, moveId: string, blockId: string
   const info = goesOnInfo(def, moveId, to)
   const also: string[] = []
   let out = def
-  const finish = a.finish.trim() || (info.other ? '' : 'Finish')
+  const finish = a.finish.trim() || (info.other ? '' : 'Done')
   if (!info.button && finish) {
     const base = ensureDone(out)
     const b = C.addMoveWith(base, { label: finish, make: () => doneStep(ref('me')) }, def.phases.find(p => p.actions?.includes(moveId))?.id)

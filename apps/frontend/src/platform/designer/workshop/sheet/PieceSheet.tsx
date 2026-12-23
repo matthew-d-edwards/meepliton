@@ -11,8 +11,7 @@ import { Dialog } from '../../ui'
 import { FaceControls } from './FaceControls'
 import { isSuitColumn, readColour, withSeatColour, readLabel, writeColour, writeLabel } from './faceModel'
 import { parseTsv, toTsv } from './paste'
-import { DeckStart } from './DeckStart'
-import { buildPreset, isStandardDeck, SHEET_PRESETS } from './presets'
+import { buildPreset, SHEET_PRESETS } from './presets'
 import type { PresetInput } from './presets'
 import { PresetForm } from './PresetForm'
 import { FillFrom } from './FillFrom'
@@ -234,7 +233,6 @@ function SheetBody({ def, index, update, readOnly, base, shown }: { def: GameDef
   )
   return (
     <div className="dz-ps" data-readonly={readOnly || undefined}>
-      {!readOnly && isStandardDeck(model) && <DeckStart onPick={addPreset} />}
       <FaceControls def={def} set={set} model={model} row={Math.max(0, active.r)} update={update} readOnly={readOnly} />
 
       <div className="dz-ps-bar" role="toolbar" aria-label="Sheet tools">

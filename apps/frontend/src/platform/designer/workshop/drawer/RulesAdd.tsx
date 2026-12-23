@@ -33,7 +33,7 @@ export function RulesAdd() {
     { label: 'Move', title: 'Something players can do', run: () => { if (btn.current) openAddMove(ws.stageHint, btn.current) } },
     ...(dealAtStart(ws.def) ? [{ label: 'Deal', title: 'Cards go to players when the game starts', run: () => ws.commit('Deal', dealAtStart) }] : []),
     {
-      label: 'Stage', title: 'A part of a turn',
+      label: 'Step', title: 'A part of a turn',
       run: () => ws.commit('Add a step', d => {
         // After the last step in the turn's order, so nothing is left that play never reaches; the first step goes in as it is.
         const order = buildFlow(d).order

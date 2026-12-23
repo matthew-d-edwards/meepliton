@@ -107,7 +107,7 @@ export function MoveCard({ def, index: i, update, readOnly }: { def: GameDefinit
   return (
     <FineScope><div className="dz-ru">
       <TextField path={`${p}.label`} label="Name" value={a.label} onChange={v => upd({ ...a, label: v })} />
-      {stageIdx.length === 0 && <p className="dz-ru-note">In no stage yet</p>}
+      {stageIdx.length === 0 && <p className="dz-ru-note">In no step yet</p>}
 
       <section className="dz-card dz-ru-picks" aria-label="Player chooses">
         <h4 className="dz-card-label">Player chooses</h4>

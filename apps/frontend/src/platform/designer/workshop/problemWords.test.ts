@@ -407,8 +407,8 @@ describe('what the Workshop works out itself', () => {
     const b = { id: 'b1', kind: 'end.hand', set: { place: 'hand' }, owns: { rules: ['gone'] }, sig: 'x' }
     const d = { ...clone(crazy), builder: { blocks: [b] } } as unknown as GameDefinition
     const w = blockWords(d, b)
-    expect(w).toEqual({ status: 'broken', title: 'Hand empty', text: 'Something it made is gone \u00B7 rebuild' })
-    expect(ownProblems(d).map(p => p.sentence)).toEqual(['Hand empty \u00B7 Something it made is gone \u00B7 rebuild'])
+    expect(w).toEqual({ status: 'broken', title: 'A player\u2019s Hand is empty', text: 'Something it made is gone \u00B7 rebuild' })
+    expect(ownProblems(d).map(p => p.sentence)).toEqual(['A player\u2019s Hand is empty \u00B7 Something it made is gone \u00B7 rebuild'])
     expect(blockWords(d, { ...b, kind: 'nope' })?.status).toBe('unknown')
   })
 })

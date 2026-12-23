@@ -8,7 +8,8 @@ import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
 import { trackControls, trackDefaults } from './blocks/mech/trackMove'
 import type { Settings } from './blocks/types'
-import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, offerText, offered, pieceWord, trackOffer } from './try/freeMove'
+import { WHICH } from './blocks/mech/verbs'
+import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, takeInfo, offerText, offered, pieceWord, trackOffer } from './try/freeMove'
 import './makePrompt.css'
 import './offer.css'
 
@@ -24,6 +25,9 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const [finish, setFinish] = useState('')
   const [seen, setSeen] = useState<OfferAnswer['seen']>(DEFAULT_ANSWER.seen)
   const info = offerInfo(def, o)
+  const take = takeInfo(def, o)
+  const [whichCard, setWhichCard] = useState<string | null>(null)
+  const [refill, setRefill] = useState(true)
   const total = info.total
   const [over, setOver] = useState(true)
   const [typed, setTyped] = useState<string | null>(null)
@@ -38,7 +42,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const [suit, setSuit] = useState(cols[0] ?? '')
   const which = play.match.length === 0 ? 'any' : play.ifCan ? 'follow' : 'last'
   const whichSet = (w: string, col = suit): void => setPlay(p => ({ ...p, ...(w === 'follow' ? { match: [col], at: 'first' as const, ifCan: true } : w === 'last' ? { match: cols.slice(0, 2), at: 'last' as const, ifCan: false } : { match: [], at: 'last' as const, ifCan: false }) }))
-  const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}), ...(along ? { track } : {}) }
+  const a: OfferAnswer = { endsTurn, name, finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, ...(playing ? { play } : {}), ...(along ? { track } : {}), ...(take ? { which: whichCard ?? take.which, refill } : {}) }
   const spot = play.onto ? def.zones.find(z => z.id === play.onto)?.label || play.onto : play.spot.trim() || 'Played'
   const will = offered(o, a)(def)
   const also = 'error' in will ? [] : will.also
@@ -51,10 +55,10 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
       {playing && (
         <p className="try-offer-row">
           <label>to <select value={play.onto} aria-label="Play to" onChange={e => setPlay(p => ({ ...p, onto: e.target.value }))}>
-            <option value="">A new shared spot</option>
+            <option value="">A new shared row</option>
             {def.zones.filter(z => z.scope === 'shared' && z.id !== 'table').map(z => <option key={z.id} value={z.id}>{label(z.id)}</option>)}
           </select></label>
-          {!play.onto && <label>called <input type="text" value={play.spot} aria-label="Name of the new spot" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label>}
+          {!play.onto && <label>called <input type="text" value={play.spot} aria-label="Name of the new row" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label>}
         </p>
       )}
       {along && <Questions questions={trackControls(def, track)} values={track} disabled={readOnly} onSet={(id, v) => setTrack(s => ({ ...s, [id]: v }))} />}
@@ -68,6 +72,12 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
           </select></label>
         </p>
       )}
+      {take && (
+        <p className="try-offer-row">
+          <Choice label="Which" said="Which card" value={whichCard ?? take.which} options={WHICH.map(w => [w.value, w.label] as [string, string])} onChange={setWhichCard} />
+          {take.refill && <label className="try-offer-over"><input type="checkbox" checked={refill} onChange={e => setRefill(e.target.checked)} /> refill {label(from)} from {label(take.refill.pile)} after each take</label>}
+        </p>
+      )}
       {!offer.moveId && (
         <p className="try-offer-row">
           <label>Name <input type="text" value={name} placeholder="Name" onChange={e => setName(e.target.value)} /></label>
@@ -78,7 +88,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
         <p className="try-offer-row">
           {info.button
             ? <span>{'\u2026'}until they press {info.button}</span>
-            : <label>{'\u2026'}until they press <input type="text" value={finish} placeholder={info.other ? 'no button' : 'Finish'} onChange={e => setFinish(e.target.value)} /></label>}
+            : <label>{'\u2026'}until they press <input type="text" value={finish} placeholder={info.other ? 'no button' : 'Done'} onChange={e => setFinish(e.target.value)} /></label>}
           {total && (
             <span className="try-offer-over"><label className="try-offer-over">or <input type="checkbox" checked={over} onChange={e => setOver(e.target.checked)} /> their {total.label} goes over</label> <input type="number" className="try-offer-n" value={limit} disabled={!over} aria-label={`${total.label} limit`} onChange={e => setTyped(e.target.value)} /></span>
           )}

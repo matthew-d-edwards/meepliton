@@ -7,7 +7,7 @@ import { type FillAnswer, applyFill, highNumber, suitColumns } from './blocks/me
 import { shared } from './blocks/mech/kit'
 import { useWorkshop } from './ctx'
 import { hasEnd } from './problemWords'
-import { numberProps } from './total'
+import { ORDER, numberProps } from './total'
 import './makePrompt.css'
 
 export function FillAsk({ place, why, onClose }: { place: string; why?: string; onClose: () => void }) {
@@ -36,7 +36,7 @@ export function FillAsk({ place, why, onClose }: { place: string; why?: string; 
   return (
     <Dialog title={`${why ? `${why} \u2014 w` : 'W'}hen every player has put one card in ${label}`} onClose={onClose} initialFocusSelector="[data-initial]">
       <form className="dz-mp" onSubmit={yes}>
-        <label className="dz-mp-row">The highest <select data-initial value={num} aria-label="Highest what" onChange={e => setNum(e.target.value)}>{numberProps(def).map(p => <option key={p} value={p}>{p}</option>)}</select> wins it</label>
+        <label className="dz-mp-row">The highest <select data-initial value={num} aria-label="Highest what" onChange={e => setNum(e.target.value)}>{numberProps(def).map(p => <option key={p} value={p}>{p === ORDER ? 'rank' : p}</option>)}</select> wins it</label>
         {cols.length > 0 && (
           <label className="dz-mp-row"><input type="checkbox" checked={follow} onChange={e => setFollow(e.target.checked)} /> of the first card’s{' '}
             <select value={suit} aria-label="Of the first card's" disabled={!follow} onChange={e => setSuit(e.target.value)}>{cols.map(c => <option key={c} value={c}>{c}</option>)}</select></label>

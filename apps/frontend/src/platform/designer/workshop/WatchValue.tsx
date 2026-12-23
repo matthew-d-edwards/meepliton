@@ -51,7 +51,7 @@ export function WatchValue<R extends RuleDef | PieceRuleDef>({ path, def, rule: 
       {cur === CALC && (
         mode === 'sentence'
           ? <NumberCard path={`${path}.of`} label="Watch this count or calculation" env={baseEnv(def)} ro={false}
-            hint="The rule fires when its answer changes, such as when a pile runs out. In the steps the old and new answers are there."
+            hint="The rule fires when its answer changes, such as when a pile becomes empty. In the steps the old and new answers are there."
             value={(r as { of?: string }).of} onChange={v => onChange({ ...r, of: typeof v === 'string' ? v : undefined } as R)} />
           : <ExprSlot path={`${path}.of`} label="Watch this count or calculation" value={(r as { of?: string }).of} hint="For example count(deck). The rule fires when the answer changes."
             onChange={v => onChange({ ...r, of: typeof v === 'string' ? v : undefined } as R)} />

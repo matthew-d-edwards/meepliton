@@ -11,7 +11,7 @@ import type { LayoutName } from '../grid/gridModel'
 import type { Thing } from '../model'
 import { defaultSize } from '../../../../games/custom/widgets/inventory'
 import { buildPreset } from '../sheet/presets'
-import { writeSheet } from '../sheet/sheetModel'
+import { readSheet, writeSheet } from '../sheet/sheetModel'
 import { FACE } from '../sentence/dice'
 import { writeLabel } from '../sheet/faceModel'
 
@@ -254,6 +254,8 @@ export function addItem(def: GameDefinition, itemId: string, where: AddWhere = {
   return { ok: true, def: G.growPanels(out), message: made.message, widgetId, ...(made.select ? { select: made.select } : {}), pushed }
 }
 
+const cardsIn = (d: GameDefinition, id: string): number => { const c = d.components.find(x => x.id === id); const m = c && readSheet(c); return m ? m.rows.reduce((n, r) => n + (r.count ?? m.count), 0) : 0 }
+
 /** A tile with its answers, and what is written beside the thing itself: said in the prompt before Yes, and in the message after. */
 export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, answer?: MadeAnswer): { ok: false; message: string } | { ok: true; def: GameDefinition; message: string; also: string[]; made: AddOk } {
   const r = addItem(d, itemId, { ...where, fresh: answer?.kind === 'thing' })
@@ -271,7 +273,7 @@ export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, an
   // Every place the numbered pieces can reach shows its total.
   const t = withTotals(out)
   const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined
-  const message = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'thing' && answer.a.name.trim() ? `Added ${answer.a.name.trim()}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
+  const message = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'thing' && answer.a.name.trim() ? `Added ${answer.a.name.trim()}.` : answer?.kind === 'deck' ? `Added ${cardsIn(t.def, pid)} cards.` : r.message
   const shuffled = answer?.kind === 'deck' && JSON.stringify(t.def.setup) !== JSON.stringify(d.setup) ? ['Shuffled at the start'] : []
   return { ok: true, def: t.def, message, also: [...extra, ...shuffled, ...t.added], made: r }
 }

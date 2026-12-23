@@ -253,13 +253,11 @@ export function hidePiece(def: GameDefinition, pieceId: string): CmdResult {
   }, `hide${cap(pieceId)}`, `Added a rule: ${pieceId} are hidden from other players once they move. Their owner can still see them.`, 'if')
 }
 
-/** "Limit how many fit": a check rule that refuses an action that would add to a full place. */
+/** "Limit how many fit": a check rule that refuses a move that would add to a full place. Which moves those are is filled in by `scopeLimits`. */
 export function limitPlace(def: GameDefinition, placeId: string, max = 5): CmdResult {
   const label = def.zones.find(z => z.id === placeId)?.label || placeId
-  const word = new RegExp(`(^|[^A-Za-z0-9_])${placeId}([^A-Za-z0-9_]|$)`)
-  const filler = def.actions.find(a => typeof a.effect === 'string' && word.test(a.effect))
-  return addRule(def, { on: 'check', ...(filler ? { action: filler.id } : {}), if: `count(${placeId}) >= ${max}`, deny: `${label} is full.`, do: [] },
-    `${placeId}Limit`, `Added a limit: ${label} holds at most ${max}${filler ? `, checked when someone does ${filler.label || filler.id}` : ''}. Change the number if you like.`, 'if')
+  return addRule(def, { on: 'check', if: `count(${placeId}) >= ${max} and contains([], action)`, deny: `${label} is full.`, do: [] },
+    `${placeId}Limit`, `Added a limit: ${label} holds at most ${max}. Change the number if you like.`, 'if')
 }
 
 /** A total of what is kept in a place (a player's, if the place is each player's): the one that adds up the same thing, else a new one, shown on the table. */
@@ -385,15 +383,6 @@ export function addDeclaredValue(def: GameDefinition, thing: Thing, kind: (typeo
 }
 
 // ── Places, values, stages ───────────────────────────────────────────────────
-
-export function takeFromHere(def: GameDefinition, placeId: string, stageId?: string): CmdResult | null {
-  const hand = withZone(def, 'hand')
-  if (hand.zone.id === placeId) return null
-  const actionId = uniqueId(`takeFrom${cap(placeId)}`, ids(hand.def.actions))
-  const action: ActionDef = { id: actionId, label: `Take from ${placeId}`, params: [{ name: 'piece', label: ucfirst(generalNoun(def)), from: placeId }], require: [], effect: `move(piece, me.${hand.zone.id});` }
-  const put = putActionInStage(hand.def, action, stageId)
-  return { def: put.def, select: { kind: 'action', id: actionId }, focus: `actions[${hand.def.actions.length}].label`, message: `Added action: players can take from ${nameOf(def, { kind: 'place', id: placeId })} into ${nameOf(def, { kind: 'place', id: hand.zone.id })}.` }
-}
 
 export function putInHere(def: GameDefinition, placeId: string, stageId?: string): CmdResult | null {
   const hand = withZone(def, 'hand')
@@ -580,6 +569,7 @@ export function deleteThing(def: GameDefinition, t: Thing): CmdResult | null {
   if (t.kind === 'board') next = dropWidgetsOf(next, 'board', t.id)
   else if (t.kind === 'place') {
     next = dropWidgetsOf(next, 'zone', t.id)
+    next = { ...next, rules: (next.rules ?? []).filter(r => r.id !== `${t.id}Limit`) }
     // What started in it starts in another shared place, so no piece is left starting nowhere.
     const to = def.zones.find(z => z.scope === 'shared' && z.id !== t.id)?.id
     if (to) for (const c of def.components.filter(x => x.zone === t.id)) next = startHere(next, c.id, to)?.def ?? next
