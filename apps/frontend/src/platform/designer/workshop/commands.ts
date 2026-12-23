@@ -96,8 +96,8 @@ export function addPiece(def: GameDefinition, preset: string, startPlace?: strin
         d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel(own.label, d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
       }
     } else {
-      // Not among the dice: a place of their own is made when the only shared place holds them.
-      const free = d.zones.find(z => z.scope === 'shared' && !dieSets(d).some(x => x.zone === z.id))
+      // Off the table: in the holding place for loose pieces, made when there is none. Never in a place the designer added for something else.
+      const free = d.zones.find(z => z.id === 'table' && z.scope === 'shared' && !dieSets(d).some(x => x.zone === z.id))
       zone = free?.id ?? uniqueId('table', ids(d.zones))
       if (!free) d = { ...d, zones: [...d.zones, { id: zone, label: uniqueLabel('Table', d.zones.map(z => z.label)), scope: 'shared', visibility: 'public', layout: 'row' }] }
     }
