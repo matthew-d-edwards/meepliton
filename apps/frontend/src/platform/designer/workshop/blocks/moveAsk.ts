@@ -179,7 +179,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       const start = startSpace(d, piece, to)
       if (start === undefined) { if (!from.includes('@')) also.push(`A ${word} off the track starts just before space 1`) }
       else if (m.land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
-      also.push(...fxLines(out, m.fx))
+      also.push(...fxLines(out, [...m.rollFx.filter(f => f.shows !== undefined), ...m.fx]))
       if (ends) {
         const e = addBlock(out, 'end.all', { piece, place: to, one: true, all: true })
         if ('error' in e) return e

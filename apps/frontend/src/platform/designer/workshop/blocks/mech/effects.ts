@@ -146,7 +146,7 @@ export function fxLines(d: GameDefinition, fx: Fx[]): string[] {
     const here = rows.filter(f => whenKey(f) === key)
     const { at } = here[0]
     const needs = costsOf(here).map(f => `${f.least} ${f.v.label}`)
-    const where = onSpace(here[0]) ? spaceWords(here[0]) : `on ${[...d.zones, ...(d.boards ?? [])].find(z => z.id === at)?.label || at}`
-    return `O${where.slice(1)}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
+    const where = here[0].shows !== undefined ? showsWords(here[0]) : onSpace(here[0]) ? spaceWords(here[0]) : `on ${[...d.zones, ...(d.boards ?? [])].find(z => z.id === at)?.label || at}`
+    return `${where[0].toUpperCase()}${where.slice(1)}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
   })
 }
