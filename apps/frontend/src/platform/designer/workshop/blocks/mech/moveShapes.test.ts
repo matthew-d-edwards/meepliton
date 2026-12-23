@@ -9,6 +9,7 @@ import type { GameDefinition, Json } from '../../../../../engine/types'
 import { resolveSpaces } from '../../boardEdit/tools'
 import { addBlock, blockById, blocksOf, changeSettings } from '../blockModel'
 import { offered } from '../moveAsk'
+import { winAnswers } from './winner'
 import { ensureDone } from '../turn'
 import type { Settings } from '../types'
 
@@ -69,14 +70,14 @@ const BASES: Record<string, GameDefinition> = {
 BASES.gridMoved = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', turn: 'ends' })
 
 BASES.purse = game({ ...workerTable, vars: [num('wood', 1), num('score', 0)], zones: [zone('forest', 'shared'), zone('mine', 'shared'), zone('supply', 'player')] })
-BASES.die = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [num('total', 0, 'shared'), num('score', 0)] })
+BASES.die = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [num('total', 0, 'shared'), { ...num('score', 0), scope: 'player' as const }] })
 BASES.ended = add(add(BASES.purse, 'move', { piece: 'worker', from: 'supply', to: 'forest', which: 'choose', also: ['mine'] }), 'press', {})
 BASES.finishing = add(ensureDone(BASES.ended), 'end.done', {})
 BASES.donable = add(ensureDone(BASES.die), 'end.done', {})
 BASES.limited = { ...cardTable, rules: [{ id: 'discardLimit', on: 'check', if: 'count(discard) >= 3 and contains([], action)', deny: 'Discard is full.' }] } as GameDefinition
 BASES.floored = game({ components: [dice(1)], zones: [zone('dice', 'shared')], vars: [{ ...num('purse', 2), min: 0 }] })
-BASES.scored = game({ ...cardTable, vars: [num('score', 0)] })
-BASES.paid = add(game({ ...cardTable, vars: [num('score', 0)] }), 'move', { ...PLAY, also: ['kept'], fx: [{ at: 'kept', value: 'score', how: 'add', n: -1 }] })
+BASES.scored = game({ ...cardTable, vars: [{ ...num('score', 0), scope: 'player' as const }] })
+BASES.paid = add(game({ ...cardTable, vars: [{ ...num('score', 0), scope: 'player' as const }] }), 'move', { ...PLAY, also: ['kept'], fx: [{ at: 'kept', value: 'score', how: 'add', n: -1 }] })
 BASES.boardRound = add(BASES.grid, 'move', { piece: 'man', from: 'bag', to: 'board', offs: [[-1, 0]], mode: 'step', turn: 'ends' })
 BASES.ownRound = add(game({ components: [{ id: 'worker', zone: 'supply', scope: 'player', count: 2 }], zones: [zone('field', 'player'), zone('supply', 'player')] }), 'move', { piece: 'worker', from: 'supply', to: 'field', which: 'choose' })
 BASES.rounds = add(BASES.ownRound, 'round', { when: 'nobody', back: true })
@@ -257,6 +258,9 @@ function absorbed(): GameDefinition {
 }
 
 describe('defects the architect found', () => {
+  it('the round counter is not a total to beat', () => {
+    expect(winAnswers({ ...BASES.rounds, vars: [...BASES.rounds.vars, { ...num('score', 0), scope: 'player' as const }] }).map(a => a.label).join()).not.toContain('beats')
+  })
   const action = (def: GameDefinition, id: string) => def.actions.find(a => a.id === id)!
   const of = (r: Row) => built(r).def
   const text = (x: unknown): string => JSON.stringify(x)

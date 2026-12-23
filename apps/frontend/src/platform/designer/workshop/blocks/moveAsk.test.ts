@@ -29,6 +29,10 @@ describe('the prompt\u2019s questions', () => {
     let d = add(BLANK, 'track', { kind: 'track', a: { count: 10, perRow: 0, loop: false } })
     d = add(d, 'piece', { kind: 'thing', a: { name: '', whose: 'player', n: 2, sides: 6, start: '' } })
     expect(ids(d, d.components[0].zone, 'track', 'ask')).toEqual(['which', 'how', 'rollFirst', 'past', 'land', 'name', 'turn'])
+    // What a face does is changed on the card: asked here it would show empty over the die's own button.
+    d = add(d, 'dice')
+    expect(ids(d, d.components[0].zone, 'track', 'card')).toContain('rollFx')
+    expect(ids(d, d.components[0].zone, 'track', 'ask')).not.toContain('rollFx')
   })
   it('writes match, which card and "if they can" with one answer', () => {
     const d = cards()

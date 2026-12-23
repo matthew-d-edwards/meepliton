@@ -250,7 +250,8 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
     ...(others.length > 0 && (held || when !== 'ask') ? [{ id: 'also', label: 'or', kind: 'multi' as const, options: others, default: m.also }] : []),
     ...(arrives ? [arrives] : []),
   ]
-  if (track) return [...(card ? [to] : []), ...trackQuestions(d, m), ...last]
+  // What the die's faces do comes with its button when the move is made, and is changed on the card.
+  if (track) return [...(card ? [to] : []), ...trackQuestions(d, m).filter(q => card || q.id !== 'rollFx'), ...last]
   if (card && stepBoards(d).some(b => b.id === m.to)) {
     const owned = comp?.scope === 'player'
     const q: Question[] = [choice('piece', 'Piece', opts(d.components), m.piece), to]

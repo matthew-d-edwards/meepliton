@@ -77,7 +77,7 @@ const usualOf = (d: GameDefinition): string | undefined => {
 function beatsStart(d: GameDefinition): { set: Settings } | { reason: string } {
   const theirs = playerValues(d)
   // A counter a block keeps (the round) is not something to beat.
-  const against = sharedNumbers(d).filter(v => !validBlocks(d).some(b => b.kind.startsWith('end.') && b.owns.vars?.includes(v.id)))
+  const against = sharedNumbers(d).filter(v => !validBlocks(d).some(b => (b.kind === 'round' || b.kind.startsWith('end.')) && b.owns.vars?.includes(v.id)))
   if (theirs.length === 0) return { reason: 'Add a value for each player first' }
   if (against.length === 0) return { reason: 'Add a total for a shared place first' }
   const value = theirs.find(x => /total|score|point/i.test(x.id)) ?? theirs[0]
