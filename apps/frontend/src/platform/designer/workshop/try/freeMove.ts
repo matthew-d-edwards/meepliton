@@ -10,7 +10,7 @@ import { GoesOnInfo, applyGoesOn, goesOnInfo } from '../goesOn'
 import { withTotals } from '../makeModel'
 import { addCmd, buildItem } from '../palette/items'
 import { propsOf } from '../blocks/mech/kit'
-import { MOVE, seedMove, spotFor, valuesOf } from '../blocks/mech/move'
+import { MOVE, pieceName, readMove, seedMove, spotFor, startSpace, trackLine, trackOf, valuesOf } from '../blocks/mech/move'
 import { ORDER } from '../total'
 import type { Offer } from '../ask'
 import { isRef } from '../sentence/ast'
@@ -19,7 +19,6 @@ import { spaced } from '../sentence/words'
 import { setSeen } from '../drawer/placeModel'
 import { addRefill, refillFor } from '../drawer/startWith'
 import type { Settings } from '../blocks/types'
-import { pieceName, readTrack, startSpace, trackDefaults, trackLine, trackOf } from '../blocks/mech/trackMove'
 import { dieSets, rolledBy, type DieSet } from '../sentence/dice'
 
 const FREE = 'free__'
@@ -132,7 +131,7 @@ const without = (out: GameDefinition, ids: Set<string>): GameDefinition => ({ ..
 function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: string; board: string }): Offered {
   const also: string[] = []
   let cur = d
-  const set: Settings = { ...trackDefaults(d, t.piece, t.board), ...a.track, endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
+  const set: Settings = { ...seedMove(d, { to: t.board, piece: t.piece }), ...a.track, endsTurn: a.endsTurn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}) }
   if (set.how === 'roll' && dieSets(cur).length === 0) {
     const r = buildItem(cur, 'dice', {})
     if (!r.ok) return { error: r.message }
@@ -144,18 +143,18 @@ function trackMove(d: GameDefinition, o: Offer, a: OfferAnswer, t: { piece: stri
   const shown = new Set((d.table?.widgets ?? []).map(w => w.of))
   const rollers = die && set.how === 'roll' && set.rollFirst !== false ? d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(d, x, die); return beside ? [{ a: x, beside }] : [] }) : []
   set.rollAlso = rollers.flatMap(x => x.beside) as unknown as Settings[string]
-  const r = addBlock(cur, 'verb.move', set)
+  const r = addBlock(cur, MOVE, set)
   if ('error' in r) return r
   const added = r.def.actions.filter(x => !d.actions.some(y => y.id === x.id))
   const moveId = mainAction(added)?.id ?? ''
   const word = pieceName(t.piece)
   also.push(trackLine(r.def, set))
   if (added.length > 1) also.push('Roll: a button to press before moving', ...(a.endsTurn ? [`If no ${word} can move, the turn passes`] : []))
-  if (set.which !== 'only') also.push(`They click the ${word} to move`)
+  if (set.which === 'choose') also.push(`They click the ${word} to move`)
   // What is true of pieces that are off the track depends on where this game starts them.
   const start = startSpace(d, t.piece, t.board)
   if (start === undefined) { if (!d.components.find(c => c.id === t.piece)?.zone.includes('@')) also.push(`A ${word} off the track starts just before space 1`) }
-  else if (readTrack(set).land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
+  else if (readMove(cur, set).land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
   for (const x of rollers) also.push(`${x.a.label || x.a.id}: ${x.beside.length > 0 ? 'its other steps move into Roll' : 'this move rolls, so that button goes'}`)
   let out = without(r.def, new Set(rollers.map(x => x.a.id)))
   if (!a.endsTurn) { const g = applyGoesOn(out, moveId, r.blockId, undefined, a); out = g.def; also.push(...g.also) }
@@ -226,7 +225,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
 /** The words Try it asks with after a move on the table, or null when nothing can be made for it or a move like it is there already. */
 export function askFor(def: GameDefinition, o: Offer): string | null {
   const t = trackOffer(def, o)
-  if (t) return (def.builder?.blocks ?? []).some(b => b.set.piece === t.piece && b.set.board === t.board) ? null : offerText(def, o)
+  if (t) return (def.builder?.blocks ?? []).some(b => b.set.piece === t.piece && b.set.to === t.board) ? null : offerText(def, o)
   const cur = withHand(def, o)
   if ((def.builder?.blocks ?? []).some(x => x.set.from === o.from && (!o.to || x.set.to === o.to))) return null
   if (o.to && !isHand(cur, o.from)) return `Top ${pieceWord(def, o.from)} of ${zoneName(def, o.from)} \u2192 ${zoneName(def, o.to)}. Players can do this on their turn?`

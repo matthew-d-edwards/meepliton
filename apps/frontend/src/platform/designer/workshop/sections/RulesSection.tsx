@@ -37,7 +37,7 @@ import '../problems.css'
 import { overviewOf } from './overviewModel'
 import { SectionHeader } from './SectionHeader'
 import { DONE } from '../blocks/turn'
-import { trackOf } from '../blocks/mech/trackMove'
+import { MOVE, trackOf } from '../blocks/mech/move'
 import { StepNext, StepWho, whoOf } from './StepPanel'
 import type { SectionProps } from './index'
 import './rules.css'
@@ -125,7 +125,7 @@ function StepSettings({ s, ph, i, last }: { s: Shared; ph: PhaseDef; i: number; 
 }
 
 /** A move made together with its "Roll": the two come one after the other, not instead of each other. */
-const inTurn = (d: GameDefinition, id: string): boolean => { const o = ownerOf(d, 'actions', id); return !!o && (o.owns.actions?.length ?? 0) > 1 && o.kind === 'verb.move' && !!trackOf(d, String(o.set.board)) }
+const inTurn = (d: GameDefinition, id: string): boolean => { const o = ownerOf(d, 'actions', id); return !!o && (o.owns.actions?.length ?? 0) > 1 && o.kind === MOVE && !!trackOf(d, String(o.set.to)) }
 
 /** One step of the turn: its line (a place to drop a move), then its moves. */
 function Step({ s, ph, moves: moveIds, n, last, stuck }: { s: Shared; ph: PhaseDef; moves: string[]; n: number; last: boolean; stuck: string | null }) {

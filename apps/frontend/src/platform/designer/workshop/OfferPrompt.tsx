@@ -7,9 +7,8 @@ import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
 import { matchQuestion, turnQuestion } from './blocks/moveAsk'
-import { trackControls, trackDefaults } from './blocks/mech/trackMove'
 import type { Settings } from './blocks/types'
-import { WHICH, placesOf } from './blocks/mech/move'
+import { WHICH, placesOf, seedMove, trackQuestions } from './blocks/mech/move'
 import { DEFAULT_ANSWER, defaultPlay, type OfferAnswer, type PlayAnswer, makeOffered, matchColumns, offerInfo, takeInfo, offerText, offered, pieceWord, trackOffer } from './try/freeMove'
 import './makePrompt.css'
 import './offer.css'
@@ -36,7 +35,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
   const n = Math.trunc(Number(limit))
   // A piece along a track asks the Move block's own questions; a card played from a hand asks where to and which cards.
   const along = offer.moveId ? null : trackOffer(def, o)
-  const [track, setTrack] = useState<Settings>(() => (along ? trackDefaults(def, along.piece, along.board) : {}))
+  const [track, setTrack] = useState<Settings>(() => (along ? seedMove(def, { to: along.board, piece: along.piece }) : {}))
   const held = def.zones.some(z => z.id === o.from && z.scope === 'player')
   const playing = !offer.moveId && !along && held
   const cols = matchColumns(def, o.from)
@@ -61,7 +60,7 @@ export function OfferPrompt({ offer, text, yes, no }: Ask) {
         </p>
       )}
       {playing && !(offer.pick ? to || play.onto : play.onto) && <p className="try-offer-row"><label>called <input type="text" value={play.spot} aria-label="Name of the new row" onChange={e => setPlay(p => ({ ...p, spot: e.target.value }))} /></label></p>}
-      {along && <Questions questions={trackControls(def, track)} values={track} disabled={readOnly} onSet={c => setTrack(s => ({ ...s, ...c }))} />}
+      {along && <Questions questions={trackQuestions(def, track)} values={track} disabled={readOnly} onSet={c => setTrack(s => ({ ...s, ...c }))} />}
       {offer.pick && (
         <p className="try-offer-row">
           <label>Move a {pieceWord(def, from)} from <select value={from} onChange={e => { setFrom(e.target.value); if (e.target.value === to) setTo('') }}>{places.map(z => <option key={z.value} value={z.value}>{z.label}</option>)}</select></label>

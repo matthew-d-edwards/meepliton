@@ -5,6 +5,7 @@ import { startOn, startOns } from '../../boardEdit/placing'
 import { thenStep } from '../turn'
 import { setPerPlayer } from '../../sheet/pieceFlags'
 import { offered } from '../../try/freeMove'
+import { changeSettings } from '../blockModel'
 
 const blank = { schemaVersion: 5, meta: { name: 'T', description: '', minPlayers: 2, maxPlayers: 4 }, components: [], zones: [], vars: [], actions: [], phases: [{ id: 'play', label: 'Play', active: 'current', actions: [] }] } as unknown as GameDefinition
 const add = (d: GameDefinition, id: string): GameDefinition => { const r = addItem(d, id); if (!r.ok) throw new Error(r.message); return r.def }
@@ -54,5 +55,21 @@ describe('a piece moved along a track', () => {
     const made = thenStep(track(), 'play')!
     expect(made.def.phases.map(p => p.label)).toEqual(['Play', 'Then'])
     expect(made.def.rules).toHaveLength(2)
+  })
+})
+
+describe('"To" changed on the card of a move', () => {
+  it('from a track to a place and back keeps nothing that does not apply', () => {
+    const made = offered({ from: 'piece', to: 'track', piece: 'piece' }, { endsTurn: true, name: '', finish: '', seen: 'public', limit: null, track: { land: 'send' } })(track())
+    if ('error' in made) throw new Error(made.error)
+    const spot = add(made.def, 'row')
+    const b = spot.builder!.blocks!.find(x => x.id === made.blockId)!
+    const away = changeSettings(spot, b.id, { ...b.set, to: spot.zones[spot.zones.length - 1].id })
+    if ('error' in away) throw new Error(away.error)
+    expect(away.def.actions.map(a => a.id)).toEqual(['piecePlay'])
+    expect(away.def.vars.map(v => v.id)).not.toContain('pieceRolled')
+    const back = changeSettings(away.def, b.id, { ...b.set })
+    if ('error' in back) throw new Error(back.error)
+    expect(back.def.actions.map(a => a.id)).toEqual(['roll', 'pieceMove'])
   })
 })

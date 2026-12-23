@@ -1,7 +1,7 @@
 // "When every player has put one card in a shared place": the best card wins, its player scores (or takes the cards), and plays next. A trick,
 // a round of War, a sealed bid: any move may have put the card there. One standing rule after each move, and one value that remembers each
 // player's card.
-import { MOVE, isPlayer } from './move'
+import { isPlay } from './move'
 import type { GameDefinition, RuleDef, VarDef } from '../../../../../engine/types'
 import { namesIn } from '../movesOf'
 import { validBlocks } from '../blockRead'
@@ -81,7 +81,7 @@ export const wonPile = (d: GameDefinition): string | undefined => { const to = v
 /** A shared place a card was just first played into, with no rule yet about it filling: the moment to ask. */
 export function filledBy(prev: GameDefinition, next: GameDefinition): string | null {
   const was = new Set(validBlocks(prev).map(b => b.id))
-  const made = validBlocks(next).find(b => b.kind === MOVE && !was.has(b.id) && isPlayer(next, String(b.set.from)))
+  const made = validBlocks(next).find(b => !was.has(b.id) && isPlay(next, b))
   const onto = made?.set.to
   // A card that must match the last one there goes on a discard pile: nothing there fills up and is won.
   if (made?.set.at === 'last' && Array.isArray(made.set.match) && made.set.match.length > 0) return null

@@ -1,6 +1,6 @@
 // The one question about the end of a round, asked where the designer is: when a shared place is first given cards (does it play by itself?), from the to-do
 // "Everyone is finished for this round", and from "Who wins?". Each answer writes its rules in one step and says what it wrote.
-import { MOVE, isPlayer } from './blocks/mech/move'
+import { isPlay } from './blocks/mech/move'
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import { Dialog } from '../ui'
@@ -45,7 +45,7 @@ function RunsOut({ draw, onClose }: { draw: string; onClose: () => void }) {
   const block = blocksOf(def).find(b => b.id === draw)
   if (!block) return null
   const from = String(block.set.from)
-  const onto = blocksOf(def).find(b => b.kind === MOVE && isPlayer(def, String(b.set.from)))?.set.to
+  const onto = blocksOf(def).find(b => isPlay(def, b))?.set.to
   const into = def.zones.find(z => z.id === onto && z.scope === 'shared' && z.id !== from)
   const pile = zoneLabel(def, from)
   const answer = (change: (d: GameDefinition) => ModelResult): void => {
@@ -80,7 +80,7 @@ function AfterAllDialog({ mode, place, why, onClose }: { mode: AfterAllMode; pla
   const [cap, setCap] = useState('')
   // "When every hand is empty" has nothing to decide but who wins.
   // No place named (a fill, the to-do): the hands are the ones cards are played from.
-  const hands = mode === 'hands' ? def.zones.find(z => z.id === (place ?? def.builder?.blocks?.find(b => b.kind === MOVE && isPlayer(def, String(b.set.from)))?.set.from)) : undefined
+  const hands = mode === 'hands' ? def.zones.find(z => z.id === (place ?? def.builder?.blocks?.find(b => isPlay(def, b))?.set.from)) : undefined
   const [chosen, setChosen] = useState<{ place: string | null } | null>(mode === 'wins' || mode === 'hands' || !taker ? { place: null } : null)
   const stop = Math.trunc(Number(n))
   const [error, setError] = useState('')

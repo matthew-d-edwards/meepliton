@@ -1,13 +1,15 @@
 // The one move block: a piece goes from a place to a place. A draw, a card played, a worker placed and a pile filled up to a number differ
 // only in their settings and in whose the two places are; reach.ts turns those into the move's parts and `generateMove` writes it.
 // Plan: docs/ui-plans/one-move-block-plan.md.
-import type { ActionDef, ComponentSet, GameDefinition, ZoneDef } from '../../../../../engine/types'
+import type { ActionDef, BoardDef, BuilderBlock, ComponentSet, GameDefinition, Stmt, ZoneDef } from '../../../../../engine/types'
 import { dieSets } from '../../sentence/dice'
+import { singular } from '../../sentence/picks'
+import { spaced } from '../../sentence/words'
 import { validBlocks } from '../blockRead'
 import { PASS_TURN } from '../turn'
 import type { BlockKind, GenCtx, Output, Question, Settings } from '../types'
 import { bool, int, mine, opts, propsOf, shared, str, strs, text, yesno } from './kit'
-import { reachPlace } from './reach'
+import { reachPlace, reachTrack } from './reach'
 
 export const MOVE = 'move'
 /** "When empty": taking from the place stops being a move. */
@@ -27,6 +29,8 @@ export interface MoveSet {
   /** `from` is empty: '' the turn passes, `NO_MORE`, or a place shuffled back in. */
   empty: string
   endsTurn: boolean
+  // Along a track (`to` is one): how far, what happens past the end and on landing, and what the Roll does besides rolling.
+  how: 'roll' | 'exact' | 'upto' | 'any'; die: string; rollFirst: boolean; past: 'stop' | 'exact'; land: 'nothing' | 'send' | 'remove' | 'block'; safeLast: boolean; rollAlso: Stmt[]
 }
 
 export const isPlayer = (d: GameDefinition, id: string): boolean => d.zones.some(z => z.id === id && z.scope === 'player')
@@ -46,10 +50,27 @@ export function readMove(d: GameDefinition, s: Settings): MoveSet {
     match: matched ? strs(s, 'match') : [], at: s.at === 'first' ? 'first' : 'last', any: s.any !== 'all', ifCan: matched && bool(s, 'ifCan', false),
     wildProp: matched ? str(s, 'wildProp') : '', wildIs: str(s, 'wildIs'), names: str(s, 'names'),
     onlyStuck: bool(s, 'onlyStuck', false), empty: held ? '' : str(s, 'empty'), endsTurn: bool(s, 'endsTurn', many !== 'fill'),
+    how: oneOf(s.how, ['roll', 'exact', 'upto', 'any']), die: str(s, 'die'), rollFirst: bool(s, 'rollFirst', true), past: oneOf(s.past, ['stop', 'exact']),
+    land: oneOf(s.land, ['nothing', 'send', 'remove', 'block']), safeLast: bool(s, 'safeLast', true), rollAlso: Array.isArray(s.rollAlso) ? (s.rollAlso as unknown as Stmt[]) : [],
   }
 }
 
-export const movesFrom = (d: GameDefinition, place: string) => validBlocks(d).filter(b => b.kind === MOVE && b.set.from === place)
+export const trackOf = (d: GameDefinition, id: string): BoardDef | undefined => (d.boards ?? []).find(b => b.id === id && b.generate?.kind === 'track')
+export const loops = (b: BoardDef | undefined): boolean => b?.generate?.kind === 'track' && b.generate.loop === true
+/** Whether "are pieces on the last space safe" is a question here. */
+export const canBeHome = (m: MoveSet, loop: boolean): boolean => !loop && (m.land === 'send' || m.land === 'remove')
+/** The word for one piece of a kind: "pawn". */
+export const pieceName = (id: string): string => singular(spaced(id)).toLowerCase()
+
+/** The one space these pieces start on, when the game puts them all on the same one of this board. */
+export const startSpace = (d: GameDefinition, piece: string, board: string): string | undefined => {
+  const at = new Set(validBlocks(d).flatMap(x => (x.kind === 'place' && x.set.piece === piece && x.set.board === board && Array.isArray(x.set.at) ? x.set.at.map(String) : [])))
+  return at.size === 1 ? [...at][0] : undefined
+}
+
+export const movesFrom = (d: GameDefinition, place: string) => validBlocks(d).filter(b => b.kind === MOVE && b.set.from === place && d.zones.some(z => z.id === b.set.to))
+/** A card played: from a player's place to a shared one. */
+export const isPlay = (d: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && isPlayer(d, String(b.set.from)) && d.zones.some(z => z.id === b.set.to && z.scope === 'shared')
 /** The first move out of a place, with the name of the value it keeps what was called in, so a draw can ask "is anything playable?". */
 export function moveOut(d: GameDefinition, place: string): { m: MoveSet; named: string } | null {
   const b = movesFrom(d, place)[0]
@@ -99,6 +120,10 @@ export const handOf = (d: GameDefinition): string | undefined => (mine(d).find(z
 export function seedMove(d: GameDefinition, o: { from?: string; to?: string; piece?: string } = {}): Settings {
   const dice = dieSets(d).map(x => x.id)
   const comps = d.components.filter(c => !dice.includes(c.id))
+  if (o.to && trackOf(d, o.to)) {
+    const c = comps.find(x => x.id === o.piece) ?? comps.find(x => x.zone === o.from) ?? comps.find(x => x.scope === 'player')
+    return { piece: c?.id ?? '', from: c?.zone ?? '', to: o.to, which: (c?.count ?? 1) > 1 ? 'choose' : 'top', how: 'roll', die: dice[0] ?? '', rollFirst: true, n: 1, past: 'stop', land: 'nothing', endsTurn: true }
+  }
   const stock = comps.find(c => c.scope !== 'player' && shared(d).some(z => z.id === c.zone))?.zone ?? shared(d)[0]?.id ?? ''
   const from = o.from ?? stock
   const held = isPlayer(d, from)
@@ -116,8 +141,43 @@ export function placesOf(d: GameDefinition): { value: string; label: string; zon
   return d.zones.filter(z => z.id !== 'table' && !dice.includes(z.id)).map(z => ({ value: z.id, label: z.scope === 'player' ? `their ${z.label || z.id}` : z.label || z.id, zone: z }))
 }
 
+export function trackQuestions(d: GameDefinition, s: Settings): Question[] {
+  const m = readMove(d, s)
+  const loop = loops(trackOf(d, m.to))
+  const owned = d.components.find(c => c.id === m.piece)?.scope === 'player'
+  const choice = (id: string, label: string, options: [string, string][], def: string): Question => ({ id, label, kind: 'choice', options: options.map(([value, l]) => ({ value, label: l })), default: def })
+  const dice = dieSets(d)
+  const q: Question[] = [
+    choice('which', 'Which', [['choose', 'One of theirs, they choose'], ['top', 'Their only one']], m.which),
+    choice('how', 'How far', [['roll', `The roll of ${dice.length > 1 ? 'a die' : 'the die'}`], ['exact', 'Exactly a number'], ['upto', 'Up to a number'], ['any', 'Anywhere']], m.how),
+  ]
+  if (m.how === 'roll') {
+    if (dice.length > 1) q.push(choice('die', 'Die', dice.map(x => [x.id, spaced(x.id)]), m.die))
+    q.push({ id: 'rollFirst', label: 'Rolls it first', kind: 'yesno', default: true })
+  }
+  if (m.how === 'exact' || m.how === 'upto') q.push({ id: 'n', label: 'Spaces', kind: 'number', min: 1, max: 399, default: m.n })
+  if (m.how !== 'any' && !loop) q.push(choice('past', 'Past the end', [['stop', 'Stops on the last space'], ['exact', 'Must land exactly']], m.past))
+  if (owned) q.push(choice('land', 'Landing on another player\u2019s piece', [['nothing', 'Nothing'], ['send', 'Sends it back to where it started'], ['remove', 'Takes it out of the game'], ['block', 'Not allowed']], m.land))
+  if (owned && canBeHome(m, loop)) q.push({ id: 'safeLast', label: 'Pieces on the last space are safe', kind: 'yesno', default: true })
+  return q
+}
+
+/** The move in one line, as the Rules page and the prompt say it. */
+export function trackLine(d: GameDefinition, s: Settings): string {
+  const m = readMove(d, s)
+  const far = m.how === 'roll' ? 'by the roll' : m.how === 'exact' ? `${m.n} space${m.n === 1 ? '' : 's'}` : m.how === 'upto' ? `up to ${m.n} spaces` : 'to any space'
+  const land = { nothing: '', send: ' \u00B7 lands on another\u2019s: sent back', remove: ' \u00B7 lands on another\u2019s: taken out', block: ' \u00B7 not onto another\u2019s' }[m.land]
+  const past = m.how === 'any' || loops(trackOf(d, m.to)) ? '' : m.past === 'stop' ? ' \u00B7 stops on the last space' : ' \u00B7 lands exactly'
+  const what = m.which === 'choose' ? `a ${pieceName(m.piece)} they choose` : `their ${pieceName(m.piece)}`
+  const safe = m.safeLast && canBeHome(m, loops(trackOf(d, m.to))) ? ' \u00B7 safe on the last space' : ''
+  return `Move ${what} along ${trackOf(d, m.to)?.label || m.to} ${far}${past}${land}${safe}`
+}
+
+/** What a move's card asks: where from and to, and whatever applies to those two. */
 export function moveControls(d: GameDefinition, s: Settings): Question[] {
   const m = readMove(d, s)
+  const to: Question = { id: 'to', label: 'To', kind: 'choice', default: m.to, options: [...placesOf(d).filter(p => p.value !== m.from), ...opts((d.boards ?? []).filter(b => trackOf(d, b.id)))] }
+  if (trackOf(d, m.to)) return [to, ...trackQuestions(d, s), yesno('endsTurn', 'Ends turn', m.endsTurn)]
   const held = isPlayer(d, m.from)
   const comp = d.components.find(c => c.id === m.piece)
   const props = propsOf(comp)
@@ -125,7 +185,7 @@ export function moveControls(d: GameDefinition, s: Settings): Question[] {
   const choice = (id: string, label: string, options: { value: string; label: string }[], def: string): Question => ({ id, label, kind: 'choice', options, default: def })
   const q: Question[] = []
   if (held && d.components.length > 1) q.push(choice('piece', 'Piece', opts(d.components), m.piece))
-  q.push(choice('from', 'From', places, m.from), choice('to', 'To', places.filter(p => p.value !== m.from), m.to))
+  q.push(choice('from', 'From', places, m.from), to)
   if (!held) {
     q.push(choice('which', 'Which', WHICH, m.which))
     if (m.which === 'top') {
@@ -150,20 +210,21 @@ export function moveControls(d: GameDefinition, s: Settings): Question[] {
 
 export function generateMove(ctx: GenCtx, s: Settings): Output | { error: string } {
   const m = readMove(ctx.def, s)
-  const r = reachPlace(ctx, m, str(s, 'name').trim())
+  const r = trackOf(ctx.def, m.to) ? reachTrack(ctx, m) : reachPlace(ctx, m, str(s, 'name').trim())
   if ('error' in r) return r
   const pass = m.endsTurn ? `\n${PASS_TURN}` : ''
   const main: ActionDef = {
     id: ctx.id('actions', r.id), label: r.label, params: r.params, ...(r.input ? { input: r.input } : {}), require: r.require,
-    effect: `move(${r.what}, ${r.dest});\n${r.then}log(me.name + ${r.log});${r.after}${pass}`,
+    effect: `${r.head}move(${r.what}, ${r.dest});\n${r.then}log(me.name + ${r.log});${r.after}${pass}`,
   }
-  return { vars: r.vars, actions: [main, ...r.more(pass)] }
+  return { functions: r.functions, vars: r.vars, actions: r.actions(main, pass) }
 }
 
 export const moveKind: BlockKind = {
   kind: MOVE, group: 'verb', title: 'Move', icon: '\u2197', tip: 'A piece goes from a place to a place',
   // What it writes reads other moves (a draw asks whether anything can be played).
   derived: true,
+  line: (d, s) => (trackOf(d, str(s, 'to')) ? trackLine(d, s) : null),
   start: d => (mine(d).length === 0 || shared(d).length === 0 ? { reason: 'Add a hand and a pile first' } : { set: seedMove(d) }),
   controls: moveControls,
   generate: generateMove,

@@ -66,7 +66,7 @@ BASES.gridMoved = add(BASES.grid, 'verb.move', { piece: 'man', board: 'board', o
 type Row = [name: string, base: string, kind: string, set: Settings]
 const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', endsTurn: true, ...set }]
 const play = (name: string, set: Settings): Row => [name, 'cards', 'move', { ...PLAY, ...set }]
-const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'verb.move', { piece: 'pawn', board: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', endsTurn: true, ...set }]
+const track = (name: string, set: Settings, base = 'race'): Row => [name, base, 'move', { piece: 'pawn', from: 'supply', to: 'track', which: 'choose', how: 'roll', die: 'die', rollFirst: true, n: 2, past: 'stop', land: 'nothing', endsTurn: true, ...set }]
 const paint = (name: string, set: Settings, base = 'grid'): Row => [name, base, 'verb.move', { piece: 'man', board: 'board', offs: [[-1, 0], [-1, 1]], flag: '', flagOffs: [], mode: 'step', onto: 'empty', capture: 'none', must: true, chain: true, taken: 'out', endsTurn: true, mirror: true, ...set }]
 
 export const ROWS: Row[] = [
@@ -97,20 +97,20 @@ export const ROWS: Row[] = [
   draw('shared to shared, the top one', { from: 'deck', to: 'discard' }),
   draw('shared to shared, they choose, goes on', { from: 'market', to: 'discard', which: 'choose', endsTurn: false }),
   track('track, choose, roll', {}),
-  track('track, only, roll', { which: 'only' }),
+  track('track, only, roll', { which: 'top' }),
   track('track, choose, exact, must land, blocked', { how: 'exact', past: 'exact', land: 'block' }),
-  track('track, only, exact', { which: 'only', how: 'exact' }),
+  track('track, only, exact', { which: 'top', how: 'exact' }),
   track('track, choose, up to', { how: 'upto' }),
-  track('track, only, up to', { which: 'only', how: 'upto' }),
+  track('track, only, up to', { which: 'top', how: 'upto' }),
   track('track, choose, anywhere', { how: 'any' }),
-  track('track, only, anywhere', { which: 'only', how: 'any' }),
+  track('track, only, anywhere', { which: 'top', how: 'any' }),
   track('track, the die is thrown elsewhere, sends back', { land: 'send', rollFirst: false }, 'thrown'),
   track('track, removes, last space not safe', { land: 'remove', safeLast: false }),
   track('track, loop', { land: 'send' }, 'loop'),
   track('track, two dice', {}, 'dice2'),
   track('track, pieces start on it', { land: 'send' }, 'started'),
   track('track, roll, goes on', { endsTurn: false }),
-  track('track, a shared piece', { which: 'only' }, 'sharedRace'),
+  track('track, a shared piece', { which: 'top' }, 'sharedRace'),
   paint('paint, step', {}),
   paint('paint, step, takes', { onto: 'foe' }),
   paint('paint, jump, must, keeps going', { capture: 'jump' }),

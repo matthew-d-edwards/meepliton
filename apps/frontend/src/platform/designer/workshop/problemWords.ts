@@ -5,7 +5,7 @@
 // is one message template of `src/Meepliton.Engine` (`Validation/Binder*.cs`, `Model/DefinitionLoader*.cs`, the script parser...) with
 // the sentence it becomes. A message nobody has met yet falls back to the server's words with the names put in for the ids, and the
 // raw message is always kept in `details`.
-import { MOVE, isPlayer } from './blocks/mech/move'
+import { MOVE, isPlay, isPlayer } from './blocks/mech/move'
 import { phaseScript, withPhaseScript } from '../../../engine/phaseRules'
 import type { ActionDef, BuilderBlock, Diagnostic, GameDefinition, PhaseDef, RuleDef } from '../../../engine/types'
 import * as C from './commands'
@@ -395,8 +395,7 @@ export const hasEnd = (def: GameDefinition): boolean => def.result?.score !== un
 /** The fix of "No way to win yet": the one list of ways the game can end, when the game has any. */
 /** Cards are played out of the hands and nothing puts more back: the game is over when the hands are, so that is what is asked. */
 const playsOut = (def: GameDefinition): boolean => blocksOf(def).some(b => isPlay(def, b)) && !blocksOf(def).some(b => isTake(def, b))
-/** A move out of a player's place to a shared one, and one from a shared place into a player's. */
-const isPlay = (def: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && isPlayer(def, String(b.set.from)) && !isPlayer(def, String(b.set.to))
+/** A take: from a shared place into a player's. */
 const isTake = (def: GameDefinition, b: BuilderBlock): boolean => b.kind === MOVE && !isPlayer(def, String(b.set.from)) && isPlayer(def, String(b.set.to))
 const endFix = (def: GameDefinition): ProblemFix | null => (playsOut(def) ? { kind: 'afterAll', label: 'Choose when it ends', arg: 'hands' } : endMenu(def).entries.length > 0 ? { kind: 'addEnd', label: 'Add an end rule' } : null)
 

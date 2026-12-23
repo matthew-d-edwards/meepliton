@@ -2,7 +2,6 @@
 // players, stages, the game) and shows what each one can do (steps), be asked (tests) and raise (events). Nothing is listed that no object
 // of the game provides; what the designer adds later (picks, remembered values, rules) extends the same lists.
 // Docs: docs/ui-plans/rules-menu-audit.md section 5.
-import { pieceName, trackOf } from '../blocks/mech/trackMove'
 import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import * as C from '../commands'
 import type { MenuEntry } from '../menus'
@@ -24,7 +23,7 @@ import { bindElem, elemKindOf, listChoices, typeOf, varType } from './slotTypes'
 import { formulaCondition } from './Formula'
 import { plainWords } from './plainText'
 import { seedVerb } from '../blocks/verbSeed'
-import { MOVE } from '../blocks/mech/move'
+import { MOVE, pieceName, trackOf } from '../blocks/mech/move'
 import { kindOf, kindsIn } from '../blocks/registry'
 import { namesIn } from '../blocks/movesOf'
 import type { Settings } from '../blocks/types'
@@ -966,7 +965,7 @@ export function canDoOf(def: GameDefinition, obj: { kind: ObjKind; id: string })
   switch (obj.kind) {
     case 'piece':
       // A play or a draw belongs to the place it starts from, not to the kind of piece.
-      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string' && !(typeof set.board === 'string' && trackOf(def, set.board))) out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
+      for (const k of kindsIn('verb')) { const set = seedVerb(def, k.kind, { kind: 'piece', id: obj.id }); if (typeof set !== 'string') out.push({ id: k.kind, label: k.title, verb: { kind: k.kind, set } }) }
       { const home = def.components.find(c => c.id === obj.id)?.zone; if (home && stocks.includes(home)) asked([home]); else if (home) theirs(home) }
       for (const b of def.boards ?? []) along(obj.id, b.id)
       break

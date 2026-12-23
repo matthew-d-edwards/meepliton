@@ -70,7 +70,7 @@ export function neverStops(def: GameDefinition): { moveId: string; from: string;
     const moveId = moveOfBlock(def, b)?.id
     const { from, to } = b.set
     // A take that keeps the turn: from a shared place, one at a time (filling up stops by itself).
-    if (b.kind !== MOVE || b.set.endsTurn !== false || b.set.onlyStuck === true || b.set.many === 'fill' || typeof from !== 'string' || typeof to !== 'string' || isPlayer(def, from) || !moveId) return []
+    if (b.kind !== MOVE || b.set.endsTurn !== false || b.set.onlyStuck === true || b.set.many === 'fill' || typeof from !== 'string' || typeof to !== 'string' || isPlayer(def, from) || !def.zones.some(z => z.id === to) || !moveId) return []
     const info = goesOnInfo(def, moveId, to)
     const stopped = info.total !== null && overRule(def, info.total.id)
     const open = (info.total !== null && !stopped && b.set.overAsked !== info.total.id) || (!info.other && !stopped)
