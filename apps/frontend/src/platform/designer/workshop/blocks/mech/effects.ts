@@ -9,8 +9,9 @@ import type { DieSet } from '../../sentence/dice'
 
 export type Cmp = 'is' | 'atLeast' | 'atMost'
 export const CMPS: { value: Cmp; label: string; op: string; words: string }[] = [{ value: 'is', label: 'exactly', op: '==', words: '' }, { value: 'atLeast', label: 'at least', op: '>=', words: ' or more' }, { value: 'atMost', label: 'at most', op: '<=', words: ' or less' }]
-/** When a row happens: always, where a piece arrives (`at`), or when the die `shows` a number. */
-export interface When { at?: string; shows?: number; cmp?: Cmp }
+/** When a row happens: always, where a piece arrives (`at`; only `on` spaces numbered from 1, a painted `kind` or the `last`), or when the die `shows`. */
+export interface When { at?: string; shows?: number; cmp?: Cmp; on?: number[]; kind?: string; last?: boolean }
+export const onSpace = (f: When): boolean => f.on !== undefined || f.kind !== undefined || !!f.last
 /** `how`: '' not chosen yet, `add` or `set` the number `n`, the die (`ROLL`) or another value added, or `END` (their turn ends; no `value`). */
 export interface Fx extends When { value: string; how: string; n: number; need?: boolean; each?: Each }
 /** "for each": `n` times as many pieces of a kind ('' any) as are next to the space it lands on (`next`, or `around` with corners) or in a place. */
@@ -46,8 +47,14 @@ export const ROLL = '$roll'
 export const END = 'end'
 
 export const fxOfSettings = (s: Settings): Fx[] => (Array.isArray(s.fx) ? (s.fx as unknown as Fx[]) : [])
-export const whenKey = (f: When): string => f.at ?? (f.shows === undefined ? '' : `${f.cmp ?? 'is'}:${f.shows}`)
+export const whenKey = (f: When): string => [f.at, f.shows === undefined ? '' : `${f.cmp ?? 'is'}:${f.shows}`, f.on && `on${f.on.join()}`, f.kind, f.last].join('|')
 export const showsWords = (f: When): string => `If the roll is ${f.shows}${CMPS.find(c => c.value === f.cmp)?.words ?? ''}`
+export const spaceWords = (f: When): string => (f.last ? 'on the last space' : f.kind ? `on a ${f.kind.split(':')[1]} space` : `on space ${f.on?.join(', ') || '\u2026'}`)
+const spaceTest = (f: When, board: string, dest: string): string => {
+  const [prop, value] = f.kind?.split(':') ?? []
+  return f.on ? `contains([${f.on.map(n => n - 1).join(', ')}], ${dest}.index)` : f.kind ? `${dest}.${prop} == ${JSON.stringify(value)}` : f.last ? `${dest}.index == count(spaces(${board})) - 1` : ''
+}
+export const under = (test: string, body: string): string => `if (${test}) {\n  ${body.trimEnd().replace(/\n/g, '\n  ')}\n}\n`
 
 /** The numbers that can be changed, with the smallest each may be (`floor`: the game says so, so going under it is refused). */
 export const numbersOf = (d: GameDefinition): { value: string; label: string; min: number; floor: boolean; mine: boolean }[] =>
@@ -66,14 +73,14 @@ export function rowsOf(d: GameDefinition, fx: Fx[]) {
     const v = of(f.value)
     const does = f.how === 'set' || f.how === ROLL || (f.how === 'add' ? f.n !== 0 : !!of(f.how))
     const times = f.each && f.how === 'add' ? countOf(d, f.each, f.at) : ''
-    return v && does && !(f.each && !times) ? [{ ...f, v, ref: by(f.value), from: of(f.how) ? by(f.how) : '', times, words: `${rowWords(f, v.label, of(f.how)?.label)}${f.each ? eachWords(d, f.each) : ''}` }] : []
+    return v && does && !(f.each && !times) && f.on?.length !== 0 ? [{ ...f, v, ref: by(f.value), from: of(f.how) ? by(f.how) : '', times, words: `${rowWords(f, v.label, of(f.how)?.label)}${f.each ? eachWords(d, f.each) : ''}` }] : []
   })
 }
 type Row = ReturnType<typeof rowsOf>[number]
 
 const isCost = (f: Fx): boolean => f.how === 'add' && f.n < 0
 /** A cost is paid only with enough, unless the designer unticked it. What a die decides cannot be asked before the roll, so it is never one. */
-const asked = (f: Fx): boolean => isCost(f) && f.need !== false && f.shows === undefined && !f.each
+const asked = (f: Fx): boolean => isCost(f) && f.need !== false && f.shows === undefined && !f.each && !onSpace(f)
 /** All that the rows paid at one time take of one value, or 0: what there has to be is this much above its smallest. */
 export const paid = (fx: Fx[], f: Fx): number => fx.filter(x => asked(x) && x.value === f.value && x.at === f.at).reduce((n, x) => n - x.n, 0)
 
@@ -94,6 +101,15 @@ export function writeRows(rows: Row[], roll = ''): string {
   }).join('')
 }
 
+/** Rows that happen on arriving: the plain ones, then those of each kind of space under a test of the space landed on (`dest`). */
+export function writeArrival(rows: Row[], board: string, dest: string): string {
+  return [...new Set(rows.map(whenKey))].map(key => {
+    const here = rows.filter(f => whenKey(f) === key)
+    const test = spaceTest(here[0], board, dest)
+    return test ? under(test, writeRows(here)) : writeRows(here)
+  }).join('')
+}
+
 // ── Whose turn it is ─────────────────────────────────────────────────────────
 
 export type Turn = 'ends' | 'on' | 'done'
@@ -107,23 +123,30 @@ export function effectsQuestion(d: GameDefinition, label: string, fx: Fx[], plac
   const values = numbersOf(d)
   if (values.length === 0 && !die) return null
   const hows = [{ value: 'add', label: 'add' }, { value: 'set', label: 'set to' }, ...values.map(v => ({ value: v.value, label: `add ${v.label}` })), ...(die ? [{ value: ROLL, label: 'add the roll' }] : [])]
+  // A board arrived at: rows may be for some of its spaces only.
+  const board = places.length === 1 ? d.boards?.find(b => b.id === places[0].value) : undefined
+  const track = board?.generate?.kind === 'track'
+  const kinds = [...new Set((board?.spaces ?? []).flatMap(s => Object.entries(s.props ?? {}).flatMap(([k, v]) => (k === 'index' || typeof v !== 'string' ? [] : [`${k}:${v}`]))))]
+  const spaces = board && (track || kinds.length > 0) ? { kinds: kinds.map(value => ({ value, label: spaceWords({ kind: value }) })), count: track ? (board.generate as { count: number }).count : 0 } : undefined
   // "for each" counts what is next to the space landed on, or what is in a place.
   const where = [
-    ...(places.some(p => d.boards?.some(b => b.id === p.value)) ? [{ value: 'next', label: places.some(p => d.boards?.find(b => b.id === p.value)?.generate?.kind === 'grid') ? 'next to it (4 sides)' : 'next to it' }] : []),
+    ...(places.some(p => d.boards?.some(b => b.id === p.value && b.generate?.kind !== 'track')) ? [{ value: 'next', label: places.some(p => d.boards?.find(b => b.id === p.value)?.generate?.kind === 'grid') ? 'next to it (4 sides)' : 'next to it' }] : []),
     ...(places.some(p => d.boards?.find(b => b.id === p.value)?.generate?.kind === 'grid') ? [{ value: 'around', label: 'around it (all 8)' }] : []),
     ...d.zones.filter(z => z.id !== 'table' && z.id !== die?.zone).map(z => ({ value: z.id, label: z.scope === 'player' ? `in their ${z.label || z.id}` : `in ${z.label || z.id}` })),
   ]
   const pieces = d.components.filter(c => c.id !== die?.id && !c.items?.some(i => i.props?.sides !== undefined))
   const each = where.length > 0 && pieces.length > 0 ? { where, pieces: [...pieces.map(c => ({ value: c.id, label: singular(spaced(c.id)) })), { value: '', label: 'piece' }], own: pieces[0].scope === 'player' } : undefined
-  return { id: 'fx', label, kind: 'effects', places, values, hows, each, ...(die ? { faces: die.many ? 99 : die.sides } : {}), default: fx }
+  return { id: 'fx', label, kind: 'effects', places, values, hows, each, spaces, ...(die ? { faces: die.many ? 99 : die.sides } : {}), default: fx }
 }
 
 /** What arriving does, one line a place: "On Market: Wood -2, Score +3 · only with at least 2 Wood". */
 export function fxLines(d: GameDefinition, fx: Fx[]): string[] {
   const rows = rowsOf(d, fx)
-  return [...new Set(rows.map(f => f.at ?? ''))].map(at => {
-    const here = rows.filter(f => (f.at ?? '') === at)
+  return [...new Set(rows.map(whenKey))].map(key => {
+    const here = rows.filter(f => whenKey(f) === key)
+    const { at } = here[0]
     const needs = costsOf(here).map(f => `${f.least} ${f.v.label}`)
-    return `On ${[...d.zones, ...(d.boards ?? [])].find(z => z.id === at)?.label || at}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
+    const where = onSpace(here[0]) ? spaceWords(here[0]) : `on ${[...d.zones, ...(d.boards ?? [])].find(z => z.id === at)?.label || at}`
+    return `O${where.slice(1)}: ${here.map(f => f.words).join(', ')}${needs.length > 0 ? `, only with at least ${needs.join(' and ')}` : ''}`
   })
 }

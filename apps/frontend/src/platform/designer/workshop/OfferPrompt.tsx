@@ -6,10 +6,10 @@ import { Also, Choice } from './Also'
 import { useWorkshop } from './ctx'
 import { useAsked, type Offer } from './ask'
 import { Questions } from './blocks/BlockCard'
-import { moveQuestions, seedMove } from './blocks/mech/move'
+import { moveQuestions, readMove, seedMove } from './blocks/mech/move'
 import { turnOf } from './blocks/mech/effects'
 import { pressQuestions, rollAsk } from './blocks/mech/press'
-import { DEFAULT_ANSWER, type OfferAnswer, dieAsked, makeOffered, offerInfo, offerText, offered, trackOffer } from './blocks/moveAsk'
+import { DEFAULT_ANSWER, type OfferAnswer, dieAsked, makeOffered, movedAlready, offerInfo, offerText, offered, trackOffer } from './blocks/moveAsk'
 import type { Question, Settings } from './blocks/types'
 import { refillFor } from './drawer/startWith'
 import './makePrompt.css'
@@ -44,7 +44,7 @@ function PressPrompt({ offer, text, yes, no }: Ask) {
 }
 
 function MovePrompt({ offer, text, yes, no }: Ask) {
-  const { def, readOnly } = useWorkshop()
+  const ws = useWorkshop(), { def, readOnly } = ws
   // What has been answered of the move's own settings; the rest is as a new move starts.
   const [answers, setAnswers] = useState<Settings>({})
   const [finish, setFinish] = useState('')
@@ -62,13 +62,15 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
   const turn = turnOf(answers, offer.moveId ? 'on' : 'ends')
   const a: OfferAnswer = { turn, name: String(answers.name ?? ''), finish, seen, limit: total && over && Number.isFinite(n) && limit !== '' ? n : null, refill, set: answers }
   const will = offered(offer, a)(def)
+  const m = readMove(def, set)
+  const there = offer.moveId ? null : movedAlready(def, offer, m.from, m.to, m.piece)
   const held = def.zones.some(z => z.id === from && z.scope === 'player')
   const top = offer.moveId || along || held ? null : refillFor(def, from)
   const label = (id: string): string => def.zones.find(z => z.id === id)?.label || id
   // A new "from" asks "to" afresh.
   const answer = (change: Settings): void => setAnswers(({ to, ...rest }) => ({ ...rest, ...('from' in change || to === undefined ? {} : { to }), ...change }))
   return (
-    <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); yes(offer, a) }}
+    <form className="try-msg try-offer" role="group" aria-label="Add this move" onSubmit={e => { e.preventDefault(); if (!there) yes(offer, a) }}
       onKeyDown={e => { if (e.key === 'Escape' && no) { e.preventDefault(); e.stopPropagation(); no() } }}>
       {!offer.moveId && <p>{text ?? offerText(def, offer)}</p>}
       {!offer.moveId && <Questions questions={moveQuestions(def, set, offer.pick ? 'pick' : 'ask')} values={{ ...set, turn }} disabled={readOnly} onSet={answer} />}
@@ -89,7 +91,9 @@ function MovePrompt({ offer, text, yes, no }: Ask) {
         </p>
       )}
       {'error' in will ? <p role="alert">{will.error}</p> : <Also lines={will.also} />}
-      <p className="try-offer-go"><button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Add this move</button>{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
+      <p className="try-offer-go">{there
+        ? <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => { no?.(); ws.select(there.thing); ws.goSection('rules') }}>Change {there.name}?</button>
+        : <button type="submit" className="btn btn-primary btn-sm dz-tap" disabled={readOnly || 'error' in will}>Add this move</button>}{no && <>{' '}<button type="button" className="dz-quiet" onClick={no}>Not now</button></>}</p>
     </form>
   )
 }

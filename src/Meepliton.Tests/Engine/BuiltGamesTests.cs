@@ -32,6 +32,48 @@ public class BuiltGamesTests
         }
     }
 
+    /// <summary>Roll and move with reward spaces: 3 Coins on spaces 5, 10 and 15, 1 for a 6, 2 for the last space, which ends it; most Coins wins.</summary>
+    [Fact]
+    public void A_trail_pays_on_its_coin_spaces_and_a_six_and_most_coins_wins_whoever_finishes()
+    {
+        var game = TestKit.Compile(File.ReadAllText(Path.Combine(Dir(), "trail.json")));
+        var (paid, sixes, finisherLost) = (0, 0, 0);
+        for (var seed = 1; seed <= 40; seed++)
+        {
+            var state = TestKit.Start(game, 2, (ulong)seed);
+            var at = new Dictionary<string, int>();
+            var coins = new Dictionary<string, int>();
+            var (mover, face) = ("", 0);
+            while (state.RootElement.GetProperty("result").ValueKind != JsonValueKind.Object)
+            {
+                mover = state.RootElement.GetProperty("current").GetString()!;
+                var pick = GameEngine.GetLegalActions(game, state.RootElement, mover)[0];
+                state = GameEngine.Apply(game, state.RootElement, mover, JsonSerializer.SerializeToElement(new { type = pick.Type, @params = pick.Params })).NewState!;
+                var gain = 0;
+                if (pick.Type == "roll")
+                {
+                    face = int.Parse(System.Text.RegularExpressions.Regex.Matches(state.RootElement.GetProperty("log").GetRawText(), "rolls (\\d)")[^1].Groups[1].Value);
+                    if (face == 6) { gain = 1; sixes++; }
+                }
+                else
+                {
+                    var to = at[mover] = Math.Min(at.GetValueOrDefault(mover) + face, 19);
+                    // Spaces are numbered from 1: 5, 10 and 15 are the fifth, tenth and fifteenth.
+                    if (to + 1 is 5 or 10 or 15) { gain = 3; paid++; }
+                    if (to == 19) gain = 2;
+                }
+                var before = coins.GetValueOrDefault(mover);
+                coins[mover] = state.RootElement.GetProperty("vars").GetProperty("p").GetProperty(mover).GetProperty("Coins").GetInt32();
+                Assert.Equal(before + gain, coins[mover]);
+            }
+            var winners = state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).Order().ToArray();
+            Assert.Equal(19, at[mover]);
+            Assert.Equal(coins.Where(c => c.Value == coins.Values.Max()).Select(c => c.Key).Order(), winners);
+            if (!winners.Contains(mover)) finisherLost++;
+        }
+        Assert.True(paid > 0 && sixes > 0 && finisherLost > 0);
+    }
+
     /// <summary>With two dice the roll is both of them added up: some rolls are more than one die can show.</summary>
     [Fact]
     public void Two_dice_are_both_rolled_and_added()

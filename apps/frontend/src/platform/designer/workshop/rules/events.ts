@@ -49,6 +49,12 @@ export function lastSpaceOf(def: GameDefinition, boardId: string): string | unde
   return g?.kind === 'track' && !g.loop && g.count > 0 ? String(g.count - 1) : undefined
 }
 
+/** A space in the designer's words: its own name, else on a track "space 5" (numbered from 1; the engine's ids start at 0). */
+export function spaceName(def: GameDefinition, boardId: string, sid: string): string {
+  const b = (def.boards ?? []).find(x => x.id === boardId)
+  return b?.spaces?.find(x => x.id === sid)?.label || (b?.generate?.kind === 'track' && /^\d+$/.test(sid) ? `space ${Number(sid) + 1}` : sid)
+}
+
 /** An event as a short sentence in the game's own words ("A card is played onto Pile"): the button of a rule's When row, and the rule's title. */
 export function eventPhrase(def: GameDefinition, c: EventChoice): string {
   const noun = pieceNoun(def)
@@ -57,7 +63,7 @@ export function eventPhrase(def: GameDefinition, c: EventChoice): string {
     case 'arrives': {
       const [bid, sid] = (c.place ?? '').split('@')
       if (sid && lastSpaceOf(def, bid) === sid) return `A ${noun} reaches the last space of ${(def.boards ?? []).find(b => b.id === bid)?.label || bid}`
-      if (sid) return `A ${noun} lands on ${(def.boards ?? []).find(b => b.id === bid)?.spaces?.find(x => x.id === sid)?.label || sid}`
+      if (sid) return `A ${noun} lands on ${spaceName(def, bid, sid)}`
       return noun === 'card' ? `A card is played onto ${zone(c.place)}` : `A ${noun} arrives at ${zone(c.place)}`
     }
     case 'leaves': return `A ${noun} leaves ${zone(c.place)}`

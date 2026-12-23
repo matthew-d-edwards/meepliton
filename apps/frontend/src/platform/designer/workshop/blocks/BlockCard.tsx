@@ -6,7 +6,7 @@ import { commitBlock } from './commitBlock'
 import { changeSettings, detachBlock, removeBlock, removalRisk, resetBlock, statusOf, type ModelResult } from './blockModel'
 import { kindOf } from './registry'
 import type { Question } from './types'
-import { CMPS, END, WHOSE, type Cmp, type Fx, type When, paid, rowWords, showsWords, whenKey } from './mech/effects'
+import { CMPS, END, WHOSE, type Cmp, type Fx, type When, onSpace, paid, rowWords, showsWords, spaceWords, whenKey } from './mech/effects'
 import '../problems.css'
 import type { BlockStatus, Settings } from './types'
 import { Choice } from '../Also'
@@ -45,6 +45,19 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
   )
 }
 
+/** Space numbers as typed ("5, 10, 15"). */
+function SpaceList({ on, count, onChange }: { on: number[]; count: number; onChange: (on: number[]) => void }) {
+  const id = useId()
+  const [draft, setDraft] = useState(on.join(', '))
+  const read = (text: string): number[] => [...new Set((text.match(/\d+/g) ?? []).map(Number))].filter(n => n >= 1 && n <= count)
+  return (
+    <span className="dz-bk-field">
+      <label htmlFor={id}>Space numbers</label>
+      <input id={id} type="text" inputMode="numeric" value={draft} placeholder={`1 to ${count}`} onChange={e => { setDraft(e.target.value); onChange(read(e.target.value)) }} onBlur={() => setDraft(read(draft).join(', '))} />
+    </span>
+  )
+}
+
 /**
  * "On Forest: Wood +2": the rows, one line each, and for a cost the ticked "only with enough". A move has a list for each place it arrives at; a
  * roll has one that always happens and one for each "If the roll is".
@@ -52,7 +65,7 @@ function NumberField({ q, value, disabled, onCommit }: { q: Extract<Question, { 
 function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: 'effects' }>; fx: Fx[]; disabled: boolean; onChange: (fx: Fx[], typing?: boolean) => void }) {
   const [open, setOpen] = useState('')
   const label = (id: string): string => q.values.find(v => v.value === id)?.label ?? id
-  const short = (place: string): string => fx.flatMap(f => (f.at === place && f.how ? [rowWords(f, label(f.value), label(f.how))] : [])).join(', ')
+  const short = (place: string): string => fx.flatMap(f => (f.at === place && !onSpace(f) && f.how ? [rowWords(f, label(f.value), label(f.how))] : [])).join(', ')
   const blank = (when: When): Fx => ({ ...when, value: (q.values.find(v => !fx.some(f => whenKey(f) === whenKey(when) && f.value === v.value)) ?? q.values[0])?.value ?? '', how: '', n: 0 })
   const rows = (when: When, name: string, add: string) => (
     <>
@@ -61,7 +74,7 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
         const v = q.values.find(x => x.value === f.value)
         const set = (change: Partial<Fx>, typing?: boolean): void => onChange(fx.map((x, j) => (j === i ? { ...x, ...change } : x)), typing)
         // What the box says there has to be: all the ticked costs of this value here, or with this one ticked too.
-        const least = v && f.shows === undefined && f.how === 'add' && f.n < 0 ? paid(fx, f) - (f.need === false ? f.n : 0) : null
+        const least = v && !q.noNeed && f.shows === undefined && !onSpace(f) && f.how === 'add' && f.n < 0 ? paid(fx, f) - (f.need === false ? f.n : 0) : null
         return (
           <span key={i} className="dz-bk-fx">
             <select aria-label="Value to change" value={f.value} onChange={e => set({ value: e.target.value })}>{q.values.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
@@ -81,7 +94,7 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
       {q.values.length > 0 && <button type="button" className="dz-quiet" aria-label={name} onClick={() => { setOpen(when.at ?? ''); onChange([...fx, blank(when)]) }}>{add}</button>}
     </>
   )
-  const conds = q.faces ? [...new Map(fx.filter(f => f.shows !== undefined).map(f => [whenKey(f), f])).values()] : []
+  const conds = [...new Map(fx.filter(f => (q.faces && f.shows !== undefined) || (q.spaces && onSpace(f))).map(f => [whenKey(f), f])).values()]
   const free = [...Array(q.faces ?? 0).keys()].map(i => i + 1).find(n => !conds.some(c => c.shows === n)) ?? 1
   return (
     // Takes the focus when the row or the closed line that had it goes.
@@ -99,17 +112,35 @@ function Effects({ q, fx, disabled, onChange }: { q: Extract<Question, { kind: '
         const mine = (f: Fx): boolean => whenKey(f) === whenKey(c)
         const move = (change: Partial<When>, typing?: boolean): void => onChange(fx.map(f => (mine(f) ? { ...f, ...change } : f)), typing)
         const ends = fx.some(f => mine(f) && f.how === END)
+        const at = { at: c.at, shows: c.shows, cmp: c.cmp, on: c.on, kind: c.kind, last: c.last }
+        const drop = (e: React.MouseEvent<HTMLButtonElement>): void => { e.currentTarget.closest('fieldset')?.focus(); onChange(fx.filter(f => !mine(f))) }
+        if (onSpace(c) && q.spaces) {
+          const kind = c.last ? 'last' : c.kind ?? 'on'
+          return (
+            <div key={k} role="group" aria-label={spaceWords(c)} className="dz-bk-fxs">
+              <select aria-label="Which spaces" value={kind} onChange={e => move({ on: e.target.value === 'on' ? [] : undefined, kind: e.target.value.includes(':') ? e.target.value : undefined, last: e.target.value === 'last' || undefined })}>
+                {q.spaces.count > 0 && <option value="on">on space(s)</option>}
+                {q.spaces.kinds.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                {q.spaces.count > 0 && <option value="last">on the last space</option>}
+              </select>
+              {c.on && <SpaceList on={c.on} count={q.spaces.count} onChange={on => move({ on }, true)} />}
+              <button type="button" className="dz-quiet" aria-label={`Remove: ${spaceWords(c)}`} onClick={drop}>{'\u00D7'}</button>
+              {rows(at, `Add a change: ${spaceWords(c)}`, '+ add')}
+            </div>
+          )
+        }
         return (
           <div key={k} role="group" aria-label={showsWords(c)} className="dz-bk-fxs">
             <NumberField q={{ kind: 'number', id: 'shows', label: 'If the roll is', min: 1, max: q.faces ?? 1, default: null }} value={c.shows ?? 1} disabled={disabled} onCommit={(n, typing) => move({ shows: n }, typing)} />
             <select aria-label="Exactly, at least or at most" value={c.cmp ?? 'is'} onChange={e => move({ cmp: e.target.value as Cmp })}>{CMPS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-            <button type="button" className="dz-quiet" aria-label={`Remove: ${showsWords(c)}`} onClick={e => { e.currentTarget.closest('fieldset')?.focus(); onChange(fx.filter(f => !mine(f))) }}>{'\u00D7'}</button>
-            {rows({ shows: c.shows, cmp: c.cmp }, `Add a change: ${showsWords(c)}`, '+ add')}
-            <label className="dz-bk-check"><input type="checkbox" checked={ends} onChange={e => onChange(e.target.checked ? [...fx, { shows: c.shows, cmp: c.cmp, value: '', how: END, n: 0 }] : fx.flatMap(f => (!mine(f) || f.how !== END ? [f] : fx.some(x => mine(x) && x.how !== END) ? [] : [blank({ shows: c.shows, cmp: c.cmp })])))} /><span>and their turn ends</span></label>
+            <button type="button" className="dz-quiet" aria-label={`Remove: ${showsWords(c)}`} onClick={drop}>{'\u00D7'}</button>
+            {rows(at, `Add a change: ${showsWords(c)}`, '+ add')}
+            <label className="dz-bk-check"><input type="checkbox" checked={ends} onChange={e => onChange(e.target.checked ? [...fx, { ...at, value: '', how: END, n: 0 }] : fx.flatMap(f => (!mine(f) || f.how !== END ? [f] : fx.some(x => mine(x) && x.how !== END) ? [] : [blank(at)])))} /><span>and their turn ends</span></label>
           </div>
         )
       })}
       {q.faces !== undefined && <button type="button" className="dz-quiet" onClick={() => onChange([...fx, blank({ shows: free, cmp: 'is' })])}>+ if the roll is{'\u2026'}</button>}
+      {q.spaces && <button type="button" className="dz-quiet" onClick={() => onChange([...fx, blank({ at: q.places[0].value, ...(q.spaces!.count > 0 ? { on: [] } : { kind: q.spaces!.kinds[0].value }) })])}>+ on some spaces{'\u2026'}</button>}
     </fieldset>
   )
 }

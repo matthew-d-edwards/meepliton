@@ -258,7 +258,9 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
   const to = choice('to', card ? 'To' : 'to', targets, m.to)
   // A move between places may offer several, and do something where it arrives.
   const others = places.filter(p => p.value !== m.from && p.value !== m.to)
-  const arrives = effectsQuestion(d, 'When it arrives', m.fx, spots ? opts([spots]) : places.filter(p => p.value === m.to || m.also.includes(p.value)))
+  const onBoard = !spots && (d.boards ?? []).some(b => b.id === m.to)
+  const rows = effectsQuestion(d, 'When it arrives', m.fx, spots ? opts([spots]) : onBoard ? [{ value: m.to, label: '' }] : places.filter(p => p.value === m.to || m.also.includes(p.value)))
+  const arrives = rows && (onBoard ? { ...rows, noNeed: true } : rows)
   const on: Question[] = spots ? [
     choice('where', 'on', (Object.keys(WHERE) as (keyof typeof WHERE)[]).map(value => ({ value, label: whereWords(value, m.one) })), m.where),
     yesno('one', 'Only one piece per space', m.one),
@@ -269,7 +271,12 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
     ...(arrives ? [arrives] : []),
   ]
   // What the die's faces do comes with its button when the move is made, and is changed on the card.
-  if (track) return [...(when !== 'ask' ? [to] : []), ...trackQuestions(d, m).filter(q => card || q.id !== 'rollFx'), ...last]
+  if (track) {
+    // Reaching the last space may end the game: asked while the move is made, where the game has no such end yet.
+    const open = !card && comp?.scope === 'player' && !loops(track) && !validBlocks(d).some(b => b.kind === 'end.all' && b.set.place === m.to)
+    const ends: Question[] = open ? [{ id: 'ends', label: 'Reaching the last space', kind: 'choice', look: 'buttons', options: [{ value: '', label: 'Nothing more' }, { value: 'yes', label: 'Ends the game' }], default: '' }] : []
+    return [...(when !== 'ask' ? [to] : []), ...trackQuestions(d, m), ...(arrives ? [arrives] : []), ...ends, ...last]
+  }
   if (card && !spots && stepBoards(d).some(b => b.id === m.to)) {
     const owned = comp?.scope === 'player'
     const q: Question[] = [choice('piece', 'Piece', opts(d.components), m.piece), to]
@@ -285,7 +292,7 @@ export function moveQuestions(d: GameDefinition, s: Settings, when: 'card' | 'as
     }
     const tg = togglesOf(comp)
     if (tg.length > 0) q.push({ id: 'flag', label: 'Second pattern when', kind: 'choice', options: [{ value: '', label: 'Never' }, ...tg.map(t => ({ value: t, label: t }))], default: m.flag })
-    return [...q, ...last]
+    return [...q, ...(arrives ? [arrives] : []), ...last]
   }
   const q: Question[] = []
   if (card && held && d.components.length > 1) q.push(choice('piece', 'Piece', opts(d.components), m.piece))

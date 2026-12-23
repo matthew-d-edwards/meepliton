@@ -16,7 +16,7 @@ export type Question = { id: string; label: string; hint?: string; look?: 'butto
   | { kind: 'yesno'; default: boolean }
   | { kind: 'text'; default: string }
   /** What a move does at each place it arrives at, or a button or roll does (`faces`: the die's, so "if it shows" can be added). */
-  | { kind: 'effects'; places: Option[]; values: { value: string; label: string; min: number }[]; hows: Option[]; faces?: number; each?: { where: Option[]; pieces: Option[]; own: boolean }; default: Fx[] }
+  | { kind: 'effects'; places: Option[]; values: { value: string; label: string; min: number }[]; hows: Option[]; faces?: number; spaces?: { kinds: Option[]; count: number }; noNeed?: boolean; each?: { where: Option[]; pieces: Option[]; own: boolean }; default: Fx[] }
 )
 
 /** What a block writes into the definition. The model adds ids to `setup` statements and records everything as owned. */

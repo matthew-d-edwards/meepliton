@@ -6,7 +6,7 @@ import type { Expr, GameDefinition, Stmt } from '../../../../engine/types'
 import * as C from '../commands'
 import type { MenuEntry } from '../menus'
 import { addEventRule } from '../rules/addWhen'
-import { EventChoice, eventPhrase, eventWords, lastSpaceOf, spaceProps } from '../rules/events'
+import { EventChoice, eventPhrase, eventWords, lastSpaceOf, spaceName, spaceProps } from '../rules/events'
 import { valueIds } from '../../../../engine/values'
 import { assign, bin, call, cmd, get, hasOneOfYours, isGet, isNothing, isRef, isSomething, keyOf, lambda, lit, not, orJoin, ref } from './ast'
 import { HOOKS, dealFromTop, directionsOfBoard, faceUpStep, nextDealN, readDealTo, startPattern, writeDeal, writePattern, writeTrack } from './patterns'
@@ -291,7 +291,7 @@ function stageActions(env: Env): Starter<Stmt>[] {
 
 function gameActions(env: Env): Starter<Stmt>[] {
   return [
-    { id: 'end', label: 'End the game', description: 'You win. Change who wins afterwards.', make: mk(() => cmd('endGame', { op: 'list', items: [noPlayerHere(env) ? call('first', ref('players')) : ref('me')] })) },
+    { id: 'end', label: 'End the game', description: 'You win. Change who wins afterwards.', make: mk(() => cmd('endGame', { op: 'list', items: [env.pieceVars.includes('piece') ? get(ref('piece'), 'owner') : noPlayerHere(env) ? call('first', ref('players')) : ref(env.noMe ? 'current' : 'me')] })) },
     { id: 'log', label: 'Write in the log', make: mk(() => cmd('log', lit('Something happened.'))) },
     ...env.procedures.map(p => ({ id: `proc-${p.id}`, label: `Run ${spaced(p.id)}`, make: mk(() => cmd(p.id, ...p.params.map(() => 0 as Expr))) }) as Starter<Stmt>),
   ]
@@ -731,7 +731,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       break
     }
     case 'space': {
-      const s = obj.id.split('@')[1]
+      const s = spaceName(def, obj.id.split('@')[0], obj.id.split('@')[1])
       out.push(ofChoice(def, 'arrives', 'Lands on', { id: 'arrives', place: obj.id }, undefined, `Added rule: when a piece lands on ${s}. Choose what happens.`), ofChoice(def, 'leaves', 'Leaves', { id: 'leaves', place: obj.id }))
       break
     }
@@ -750,7 +750,7 @@ export function eventsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }
       out.push(ofChoice(def, 'lands', 'Lands on', { id: 'lands', board: obj.id }))
       for (const prop of spaceProps(def)) out.push(ofChoice(def, `lands-${prop}`, `Lands on ${spaced(prop)}`, { id: 'lands', prop }))
       // The spaces somebody placed by name are reachable here too (a board painted as a grid has no names to list).
-      for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? [])) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${sp.label || sp.id}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
+      for (const sp of ((def.boards ?? []).find(b => b.id === obj.id)?.spaces ?? [])) out.push(ofChoice(def, `space-${sp.id}`, `Lands on ${spaceName(def, obj.id, sp.id)}`, { id: 'arrives', place: `${obj.id}@${sp.id}` }))
       out.push(...changesOf(def, obj))
       break
     case 'value': {
@@ -822,7 +822,7 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
     const c = def.components.find(x => x.id === obj.id)
     if (!c) return []
     const on = new Set([...placementsOf(def).filter(p => p.piece === c.id).map(p => p.board), ...(def.boards ?? []).filter(b => c.scope === 'player' && trackOf(def, b.id)).map(b => b.id)])
-    return [...on].flatMap(id => endsOf(def, { kind: 'board', id }).filter(e => e.id === 'reaches-last' || e.id === `all-${c.id}`))
+    return [...on].flatMap(id => endsOf(def, { kind: 'board', id }).filter(e => e.id === `last-${c.id}` || e.id === `all-${c.id}`))
   }
   const blockEnd = (id: string, label: string, phrase: string, kind: string, set: Settings, then: string): WhenEntry => ({
     id, label, phrase, then,
@@ -832,17 +832,8 @@ export function endsOf(def: GameDefinition, obj: { kind: ObjKind; id: string }):
   switch (obj.kind) {
     case 'board': {
       const out: WhenEntry[] = []
-      const last = lastSpaceOf(def, obj.id)
-      if (last !== undefined) {
-        const choice: EventChoice = { id: 'arrives', place: `${obj.id}@${last}` }
-        out.push({ id: 'reaches-last', label: 'Reaches the last space', phrase: eventPhrase(def, choice), choice, run: d => {
-          const r = addEventRule(d, choice)
-          const rule = r.def.rules?.[r.def.rules.length - 1]
-          return rule ? { ...r, def: { ...r.def, rules: [...(r.def.rules ?? []).slice(0, -1), { ...rule, do: [cmd('endGame', { op: 'list', items: [get(ref('piece'), 'owner')] })] }] } } : r
-        } })
-      }
       const name = (def.boards ?? []).find(b => b.id === obj.id)?.label || spaced(obj.id)
-      if (trackOf(def, obj.id) && last !== undefined) for (const c of def.components.filter(c => c.scope === 'player')) out.push(blockEnd(`all-${c.id}`, 'All get there', `All of a player\u2019s ${pieceName(c.id)}s are on the last space of ${name}`, 'end.all', { piece: c.id, place: obj.id }, 'they win'))
+      if (trackOf(def, obj.id) && lastSpaceOf(def, obj.id) !== undefined) for (const c of def.components.filter(c => c.scope === 'player')) out.push(blockEnd(`last-${c.id}`, 'Reaches the last space', `A ${pieceName(c.id)} reaches the last space of ${name}`, 'end.all', { piece: c.id, place: obj.id, one: true, all: true }, ''), blockEnd(`all-${c.id}`, 'All get there', `All of a player\u2019s ${pieceName(c.id)}s are on the last space of ${name}`, 'end.all', { piece: c.id, place: obj.id }, 'they win'))
       if (lineBoards(def).some(b => b.id === obj.id)) {
         if (def.components.some(c => c.scope === 'player')) out.push(blockEnd('line', 'Gets in a row', `Someone gets 3 in a row on ${name}`, 'end.line', { board: obj.id, n: 3 }, ''))
         out.push(blockEnd('full', 'Is full', `${name} is full`, 'end.full', { board: obj.id }, ''))

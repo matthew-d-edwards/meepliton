@@ -88,6 +88,12 @@ BASES.ownRound = add(game({ components: [{ id: 'worker', zone: 'supply', scope: 
 BASES.rounds = add(BASES.ownRound, 'round', { when: 'nobody', back: true })
 BASES.kept = add(BASES.cardsPlay, 'mech.keep', { from: 'deck', to: 'market', prop: '', n: 6, when: 'done' })
 
+/** A board with some spaces painted a kind, and a value to change on arriving. */
+const marked = (d: GameDefinition, ids: string[]): GameDefinition => ({ ...d, vars: [num('score', 0)], boards: d.boards!.map(b => ({ ...b, spaces: ids.map(id => ({ id, props: { shade: 'Coin' } })) })) }) as unknown as GameDefinition
+BASES.marked = marked(BASES.race, ['2'])
+BASES.markedGrid = marked(BASES.grid, ['2,2'])
+const gain = (when: object, n = 1) => ({ at: 'track', value: 'score', how: 'add', n, ...when })
+
 /** A row: the block added to the base, then (`change`) its settings changed, as on its card. */
 type Row = [name: string, base: string, kind: string, set: Settings, change?: Settings]
 const draw = (name: string, set: Settings, base = 'cards'): Row => [name, base, 'move', { from: 'deck', to: 'hand', turn: 'ends', ...set }]
@@ -149,6 +155,13 @@ export const ROWS: Row[] = [
   paint('paint, a shared piece', {}, 'gridShared'),
   paint('paint, hex step', { offs: ['nw', 'ne'] }, 'hex'),
   paint('paint, hex jump', { offs: ['nw', 'ne', 'w'], jump: true }, 'hex'),
+  track('track, on arriving: always', { fx: [gain({})] }, 'marked'),
+  track('track, on arriving: on spaces', { fx: [gain({ on: [3, 6] }, 3)] }, 'marked'),
+  track('track, on arriving: on a painted kind', { fx: [gain({ kind: 'shade:Coin' })] }, 'marked'),
+  track('track, on arriving: on the last space, up to', { how: 'upto', fx: [gain({ last: true }, 2)] }, 'marked'),
+  track('track, on arriving: a cost takes what there is', { fx: [gain({}, -2)] }, 'marked'),
+  paint('paint, on arriving: a painted kind, jumps too', { jump: true, fx: [{ at: 'board', value: 'score', how: 'add', n: 1, kind: 'shade:Coin' }] }, 'markedGrid'),
+  ['spot, on arriving: a painted kind', 'markedGrid', 'move', { piece: 'man', from: 'bag', to: 'board', turn: 'ends', fx: [{ at: 'board', value: 'score', how: 'add', n: 1, kind: 'shade:Coin' }] }],
   ['promote', 'gridMoved', 'verb.promote', { piece: 'man', board: 'board', flag: 'king' }],
   play('play, two places', { match: [], also: ['kept'] }),
   play('play, wild in a full place', { wildProp: 'rank', wildIs: '7', also: [] }),
@@ -198,6 +211,7 @@ export const ENDS: Row[] = [
   ['end, stops drawing', 'kept', 'end.finished', { first: 'market' }],
   ['end, everyone is finished', 'ended', 'end.finished', {}],
   ['end, all pieces there', 'ended', 'end.all', { piece: 'worker', place: 'forest' }],
+  ['end, one piece gets there', 'ended', 'end.all', { piece: 'worker', place: 'forest', one: true, all: true }],
   ['end, in a row', 'boardRound', 'end.line', { board: 'board', n: 3 }],
   ['end, a board is full', 'boardRound', 'end.full', { board: 'board' }],
   ['end, nobody can do anything', 'cardsPlay', 'end.nobody', {}],
@@ -235,7 +249,7 @@ const RUNS_OUT = [
   'end, every hand is empty', 'end, in a row', 'end, stops drawing', 'paint, a shared piece', 'paint, hex jump', 'paint, hex step', 'paint, jump, free, one', 'paint, jump, goes on', 'paint, jump, must, keeps going',
   'paint, not mirrored', 'paint, second pattern', 'paint, slide', 'paint, slide to 2, takes', 'paint, step', 'paint, step, takes', 'play, any card', 'play, follow the first',
   'play, from a hand to their own place', 'play, goes on', 'play, match all of the last', 'play, match any of the last', 'play, two places', 'play, wild', 'play, wild in a full place',
-  'play, wild that names', 'promote', 'shared to shared, they choose, goes on', 'track, choose, up to', 'track, only, exact', 'track, only, up to', 'track, roll, goes on', 'worker from their supply to a spot',
+  'play, wild that names', 'paint, on arriving: a painted kind, jumps too', 'spot, on arriving: a painted kind', 'promote', 'shared to shared, they choose, goes on', 'track, choose, up to', 'track, only, exact', 'track, only, up to', 'track, on arriving: on the last space, up to', 'track, roll, goes on', 'worker from their supply to a spot',
 ]
 function written(row: Row): Written {
   const { def, id } = built(row)

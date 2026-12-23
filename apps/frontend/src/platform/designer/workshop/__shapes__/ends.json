@@ -1755,6 +1755,20 @@
     }
    ]
   },
+  "end, one piece gets there": {
+   "base": "ended",
+   "actions": [],
+   "functions": [],
+   "vars": [],
+   "rules": [
+    {
+     "id": "getsThere",
+     "on": "always",
+     "if": "any(players, p => count(forest, x => x.owner == p) > 0)",
+     "do": "var there = filter(players, p => count(forest, x => x.owner == p) > 0);\nlog(first(there).name + \" gets a worker there.\");\nendGame(there);"
+    }
+   ]
+  },
   "end, in a row": {
    "base": "boardRound",
    "runsOut": true,

@@ -103,6 +103,8 @@ export function winAnswers(d: GameDefinition): WinAnswer[] {
     // Fewest comes first only for pieces left over, never for a score.
     return [...(placeOfCount(d, left) === null ? two.reverse() : two), ...total, nobody, ender]
   }
+  // Where a piece getting somewhere ends it, that player may simply win.
+  const there: WinAnswer[] = validBlocks(d).some(b => b.kind === 'end.all' && b.set.one === true) ? [{ label: 'The player who gets there', set: { who: 'there' } }] : []
   const beats = beatsStart(d)
   if ('set' in beats) {
     const against = d.vars.find(v => v.id === beats.set.against)
@@ -117,11 +119,11 @@ export function winAnswers(d: GameDefinition): WinAnswer[] {
   else if (!won && total.length === 0) out.push({ label: 'Most score', set: best(usualOf(d)) })
   if (won) out.unshift({ label: `Most cards in ${zoneLabel(d, won)}`, set: best(`${COUNT}${won}`) })
   else out.push(...total)
-  return [...out, nobody, ender]
+  return [...out, ...there, nobody, ender]
 }
 
 /** The words a chosen way to win goes by on its card and in messages. */
-const winTitle = (d: GameDefinition, s: Settings): string => (s.who === 'beats' ? 'Beats a total' : s.who === 'ender' ? 'Whoever ends it' : s.who === 'nobody' ? 'No winner' : str(s, 'of').startsWith(SUM) && s.best !== 'fewest' ? 'Highest total' : `${s.best === 'fewest' ? 'Fewest' : 'Most'} ${countedWords(d, str(s, 'of'))}`)
+const winTitle = (d: GameDefinition, s: Settings): string => (s.who === 'beats' ? 'Beats a total' : s.who === 'there' ? 'The player who gets there' : s.who === 'ender' ? 'Whoever ends it' : s.who === 'nobody' ? 'No winner' : str(s, 'of').startsWith(SUM) && s.best !== 'fewest' ? 'Highest total' : `${s.best === 'fewest' ? 'Fewest' : 'Most'} ${countedWords(d, str(s, 'of'))}`)
 
 export const winKind: BlockKind = {
   kind: 'win', group: 'winner', title: 'Winner', icon: '\u2605', tip: 'Who wins when the game ends', derived: true,
@@ -156,6 +158,8 @@ export const winKind: BlockKind = {
   generate(ctx, s): Output | { error: string } {
     const who = (body: string): Output => ({ functions: [{ id: ctx.id('functions', 'gameWinners'), params: [], body }] })
     if (s.who === 'ender') return who('[me]')
+    // The end rule names them itself.
+    if (s.who === 'there') return {}
     if (s.who === 'nobody') return who('filter(players, p => false)')
     const of = str(s, 'of'); const tie = str(s, 'tie')
     if (s.who === 'beats') {

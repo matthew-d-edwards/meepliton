@@ -210,18 +210,17 @@ describe('a race on a track', () => {
     components: [{ id: 'piece', zone: 'supply', count: 1, scope: 'player' }],
     boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }],
   } as unknown as GameDefinition
-  it('the board offers "reaches the last space", which makes a rule that ends the game for its owner', () => {
-    const e = eventsOf(race, { kind: 'board', id: 'track' }).find(x => x.id === 'reaches-last')
-    expect(e?.phrase).toBe('A piece reaches the last space of Track')
-    const r = e?.run(race)
-    const rule = r?.def.rules?.[0]
-    expect(JSON.stringify(rule?.do)).toContain('endGame')
-    expect(JSON.stringify(rule?.do)).toContain('owner')
-    expect(sayStep((rule?.do as Stmt[])[0], envForRule(r!.def, rule!))).toBe('End the game: its owner wins')
+  it('the piece and the board offer "reaches the last space": one end block, which asks who wins', () => {
+    const e = endsOf(race, { kind: 'piece', id: 'piece' }).find(x => x.id === 'last-piece')!
+    expect(e.phrase).toBe('A piece reaches the last space of Track')
+    const r = e.run(race)!
+    expect(r.ask).toEqual({ mode: 'wins' })
+    expect(r.def.builder?.blocks?.map(b => [b.kind, b.set.one])).toEqual([['end.all', true]])
+    expect(r.def.rules?.[0].if).toContain('> 0')
   })
   it('a ring has no last space', () => {
     const ring = { ...race, boards: [{ id: 'track', label: 'Ring', generate: { kind: 'track', count: 10, loop: true } }] } as unknown as GameDefinition
-    expect(eventsOf(ring, { kind: 'board', id: 'track' }).some(x => x.id === 'reaches-last')).toBe(false)
+    expect(endsOf(ring, { kind: 'piece', id: 'piece' })).toEqual([])
   })
   it('a node reads the same whatever order the server wrote its keys in', () => {
     expect(keyOf({ op: 'get', target: { op: 'ref', name: 'a' }, prop: 'x' })).toBe(keyOf({ prop: 'x', target: { name: 'a', op: 'ref' }, op: 'get' }))
@@ -245,8 +244,8 @@ describe('what can end the game: one list from the objects', () => {
     expect(titles(game)).toEqual(['Draw pile is empty', 'A player\u2019s Hand is empty', 'Every Hand is empty', 'Score reaches 10', 'Nobody can do anything', 'A new round starts — the game ends after N rounds', 'After 20 turns'])
   })
   it('a track ends on its last space, a grid on a line or when it is full', () => {
-    const track = { ...blank, boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition
-    expect(titles(track)).toEqual(['A piece reaches the last space of Track', 'After 20 turns'])
+    const track = { ...blank, components: [{ id: 'pawn', zone: 'draw', scope: 'player', count: 1 }], boards: [{ id: 'track', label: 'Track', generate: { kind: 'track', count: 10 } }] } as unknown as GameDefinition
+    expect(titles(track)).toEqual(['A pawn reaches the last space of Track', 'All of a player\u2019s pawns are on the last space of Track', 'After 20 turns'])
     const grid = { ...blank, components: [{ id: 'mark', zone: 'draw', scope: 'player', count: 1 }], boards: [{ id: 'board', label: 'Board', generate: { kind: 'grid', rows: 3, cols: 3 } }] } as unknown as GameDefinition
     expect(titles(grid)).toEqual(['Someone gets 3 in a row on Board', 'Board is full', 'After 20 turns'])
   })

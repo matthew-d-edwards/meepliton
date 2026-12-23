@@ -2,6 +2,7 @@
 // (the When rules), then the end. A line is a move, rule or start-up step as the sentence the thing's panel shows; clicking it opens the same
 // editor in place. Values, questions and calculations are listed last. The Add button in the header makes new ones.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { ruleTitle } from '../rules/events'
 import { useDroppable } from '@dnd-kit/core'
 import { phaseScript } from '../../../../engine/phaseRules'
 import type { Expr, GameDefinition, PhaseDef } from '../../../../engine/types'
@@ -246,6 +247,12 @@ export function RulesSection(props: SectionProps) {
   // A rule a library or end card made is shown by its card, once.
   const cardRules = new Set(blocksOf(def).filter(b => kindOf(b.kind)?.lib || kindOf(b.kind)?.group === 'end').flatMap(b => b.owns.rules ?? []))
   const endIds = (def.rules ?? []).filter(r => namesIn(r.do).has('endGame')).map(r => r.id)
+  // A rule is listed by what it does, so one that starts or stops ending the game moves: said, not silent.
+  const listed = useRef(new Map<string, boolean>())
+  useEffect(() => {
+    for (const r of def.rules ?? []) if (listed.current.get(r.id) === !endIds.includes(r.id)) ws.announce(`${ruleTitle(def, r.id)}: moved to ${endIds.includes(r.id) ? 'Game end' : 'During the game'}`)
+    listed.current = new Map((def.rules ?? []).map(r => [r.id, endIds.includes(r.id)]))
+  })
   const whenTree = useMemo(() => whenMenu(def), [def])
   const whenPlus = { entries: whenTree.entries, run: (id: string) => { const w = whenTree.byId.get(id); if (w) ws.commit(w.phrase, w.run) } }
   const ended = hasEnd(def)

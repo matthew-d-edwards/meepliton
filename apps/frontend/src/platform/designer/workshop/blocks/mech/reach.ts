@@ -10,7 +10,7 @@ import { PASS_TURN, passStep } from '../turn'
 import { propsOf, tellingProp, text } from './kit'
 import { MoveSet, NO_MORE, Offset, at, boardKindOf, stepBoards, canBeHome, isPlayer, loops, matchTest, movesFrom, pieceName, readMove, startSpace, togglesOf, trackOf, valuesOf } from './move'
 import { kindTest } from './promote'
-import { around, costTests, rowsOf, turnLine, writeRows } from './effects'
+import { around, costTests, rowsOf, turnLine, under, writeArrival } from './effects'
 import { pressScript } from './press'
 
 export interface Reach {
@@ -85,8 +85,8 @@ export function reachPlace(ctx: GenCtx, m: MoveSet, name: string): Reach | { err
   const free = spots ? [...(m.one ? ['count(s) == 0'] : []), ...(m.where === 'any' ? [] : [`any(${around(def, spots.id, 's')}, n => ${m.where === 'own' ? 'any(n, x => x.owner == me)' : 'count(n) > 0'})`])].join(' and ') : ''
   const fx = rowsOf(def, m.fx)
   const effects = dests.map(d => {
-    const lines = writeRows(fx.filter(f => f.at === d))
-    return !many || lines === '' ? lines : `if (to == ${at(def, d)}) {\n  ${lines.trimEnd().replace(/\n/g, '\n  ')}\n}\n`
+    const lines = writeArrival(fx.filter(f => f.at === d), d, D)
+    return !many || lines === '' ? lines : under(`to == ${at(def, d)}`, lines)
   }).join('')
   // One card, or how many of them; the place's own limit rule already refuses one more where there is one destination.
   const amount = m.which === 'all' ? `count(${F})` : m.many === 'upto' ? 'howMany' : many ? '1' : null
@@ -198,13 +198,15 @@ export function reachTrack(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
   const hit = `x.owner != me${m.safeLast && canBeHome(m, loop) ? ` and ${dest}.index != ${last}` : ''}` // not on a safe space
   const landed = owned && (m.land === 'send' || m.land === 'remove')
     ? `foreach (x in filter(${dest}, x => ${hit})) {\n  ${m.land === 'send' ? `move(x, ${home('x.owner')});\n  log(me.name + " sends a ${word} of " + x.owner.name + " back.");` : `destroy(x);\n  log(me.name + " takes a ${word} out.");`}\n}\n` : ''
+  // What arriving does; a cost takes what there is, so a roll never leaves anyone with no move.
+  const then = writeArrival(rowsOf(def, m.fx.map(f => ({ ...f, need: false }))), b, dest)
   const parts: Omit<Reach, 'vars' | 'actions'> = {
     id: `${comp.id}Move`, label: `Move a ${word}`, params: params as ActionDef['params'], input: picks && who ? { drag: { piece: 'piece', to: 'to' } } : { key: 'm' },
     require: [
       ...(rolls ? [{ when: rolled, message: 'Roll first.' }] : []),
       ...(!who && !picks ? [{ when: `count(${movable}) > 0`, message: `Your ${word} cannot move.` }] : []),
     ],
-    head: `${head}${picks ? '' : `var dest = ${space(`${to}(piece, ${n})`)};\n`}${landed}`, what: 'piece', dest, then: '',
+    head: `${head}${picks ? '' : `var dest = ${space(`${to}(piece, ${n})`)};\n`}${landed}`, what: 'piece', dest, then,
     log: `" moves a ${word} to " + ${dest}.label + "."`, after: rolls ? `\n${rolled} = false;` : '', functions,
   }
   // A fixed number that may fit no piece (it must land exactly, or not on another's): a button passes the turn then.
@@ -217,9 +219,9 @@ export function reachTrack(ctx: GenCtx, m: MoveSet): Reach | { error: string } {
   const none: Stmt[] = m.turn !== 'on' ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), passStep()] }] : []
   // With rows of its own (from a button that rolled this die) the Roll is written as a button's is; a face that ends the turn lets nobody move.
   const canText = picks ? `count(${list}(c, ${n})) > 0` : `${can}(c, ${n})`
-  const then = `${rolled} = true;\n${m.turn === 'on' ? '' : `if (count(filter(${mine}(me), c => ${canText})) == 0) {\n  log(me.name + " cannot move.");\n  ${rolled} = false;\n  ${PASS_TURN}\n}\n`}`
+  const rest = `${rolled} = true;\n${m.turn === 'on' ? '' : `if (count(filter(${mine}(me), c => ${canText})) == 0) {\n  log(me.name + " cannot move.");\n  ${rolled} = false;\n  ${PASS_TURN}\n}\n`}`
   const effect = m.rollFx.length > 0
-    ? pressScript(def, { die, turn: 'on', fx: m.rollFx, name: 'Roll' }, then).trimEnd()
+    ? pressScript(def, { die, turn: 'on', fx: m.rollFx, name: 'Roll' }, rest).trimEnd()
     : [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), lit('.'))), ...none]
   return {
     ...parts,
@@ -292,6 +294,7 @@ export function reachPainted(ctx: GenCtx, m: MoveSet): Reach | { error: string }
   const word = def.actions.some(a => a.label === 'Move') ? `Move ${p}` : 'Move'
   const drag = { drag: { piece: 'piece', to: 'to' } }
 
+  const then = writeArrival(rowsOf(def, m.fx.map(f => ({ ...f, need: false }))), board.id, 'to')
   const stepFrom = must ? `${anyJump}(me) ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
     : chain ? `${chainId} != null ? [] : filter(${own}(me), c => count(${steps}(c)) > 0)`
       : `filter(${own}(me), c => count(${steps}(c)) > 0)`
@@ -307,13 +310,13 @@ export function reachPainted(ctx: GenCtx, m: MoveSet): Reach | { error: string }
         { name: 'to', label: 'Land on', from: `${jumps}(piece)` },
       ],
       input: drag, require: [],
-      effect: `var start = spaceOf(piece);\nvar dir = first(filter(${dirs}(piece), d => ${land}(piece, d) == to));\nmove(last(${nb}(start, dir)), ${m.taken});\nmove(piece, to);\nlog(me.name + " jumps to " + to.label + " and captures a piece.");${after}`,
+      effect: `var start = spaceOf(piece);\nvar dir = first(filter(${dirs}(piece), d => ${land}(piece, d) == to));\nmove(last(${nb}(start, dir)), ${m.taken});\nmove(piece, to);\n${then}log(me.name + " jumps to " + to.label + " and captures a piece.");${after}`,
     }
   }
   return {
     id: `${p}Move`, label: word,
     params: [{ name: 'piece', label: 'Piece', from: stepFrom }, { name: 'to', label: 'Move to', from: `${steps}(piece)` }],
-    input: drag, require: [], head: grab, what: 'piece', dest: 'to', then: '', log: `" moves to " + to.label + "."`, after: '', functions, vars,
+    input: drag, require: [], head: grab, what: 'piece', dest: 'to', then, log: `" moves to " + to.label + "."`, after: '', functions, vars,
     actions: main => (jump ? [main, jumpAction(m.turn === 'on' ? '' : `\n${turnLine(m.turn)}`)] : [main]),
   }
 }

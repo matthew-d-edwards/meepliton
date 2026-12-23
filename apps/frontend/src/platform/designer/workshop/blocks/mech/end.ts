@@ -126,14 +126,15 @@ const playerPieces = (d: GameDefinition): { id: string; label?: string }[] => (d
 const oneOf = (id: string): string => id.replace(/s$/, '').toLowerCase()
 
 export const endAll: BlockKind = {
-  kind: 'end.all', group: 'end', title: 'All pieces there', icon: '\u2302', tip: 'A player wins when all their pieces are in one place', derived: true,
-  winsBy: (d, s) => `the player whose ${oneOf(str(s, 'piece'))}s are all on ${labelOf(goals(d), str(s, 'place'))}`,
+  kind: 'end.all', group: 'end', title: 'Pieces get there', icon: '\u2302', tip: 'The game ends when one, or all, of a player\u2019s pieces get somewhere', derived: true,
+  line: (d, s) => (s.one === true ? `A ${oneOf(str(s, 'piece'))} reaches ${labelOf(goals(d), str(s, 'place'))}` : 'All pieces there'),
+  winsBy: (d, s) => (s.one === true ? `the player whose ${oneOf(str(s, 'piece'))} gets there` : `the player whose ${oneOf(str(s, 'piece'))}s are all on ${labelOf(goals(d), str(s, 'place'))}`),
   start: d => {
     const piece = playerPieces(d)[0]
     const place = goals(d)[0]
     return piece && place ? { set: { piece: piece.id, place: place.id } } : { reason: 'Add a piece each player has first' }
   },
-  controls: (d, s): Question[] => [{ id: 'piece', label: 'All of a player\u2019s', kind: 'choice', options: opts(playerPieces(d)), default: str(s, 'piece') }, { id: 'place', label: 'Are on', kind: 'choice', options: opts(goals(d)), default: str(s, 'place') }],
+  controls: (d, s): Question[] => [{ id: 'piece', label: 'All of a player\u2019s', kind: 'choice', options: opts(playerPieces(d)), default: str(s, 'piece') }, { id: 'place', label: 'Are on', kind: 'choice', options: opts(goals(d)), default: str(s, 'place') }, yesno('one', 'One is enough', false)],
   generate(ctx, s): Output | { error: string } {
     const comp = ctx.def.components.find(c => c.id === str(s, 'piece') && c.scope === 'player')
     const goal = goals(ctx.def).find(g => g.id === str(s, 'place'))
@@ -143,8 +144,8 @@ export const endAll: BlockKind = {
     const there = track ? `space(${goal.id}, str(count(spaces(${goal.id})) - 1))` : zone?.scope === 'player' ? `p.${goal.id}` : goal.id
     // Another kind of piece in the same place is told apart by a fixed value.
     const kind = tellingProp(ctx.def, comp)
-    const home = `count(${there}, x => x.owner == p${kind ? ` and x.${kind[0]} == ${text(kind[1] as string)}` : ''}) == ${comp.count ?? 1}`
-    return { rules: [{ id: ctx.id('rules', 'allPiecesThere'), on: 'always', if: `any(players, p => ${home})`, do: `var there = filter(players, p => ${home});\n${ending(ctx, `log(first(there).name + ${text(` has every ${oneOf(comp.id)} there.`)});\n`, 'there')}` }] }
+    const home = `count(${there}, x => x.owner == p${kind ? ` and x.${kind[0]} == ${text(kind[1] as string)}` : ''}) ${s.one === true ? '> 0' : `== ${comp.count ?? 1}`}`
+    return { rules: [{ id: ctx.id('rules', s.one === true ? 'getsThere' : 'allPiecesThere'), on: 'always', if: `any(players, p => ${home})`, do: `var there = filter(players, p => ${home});\n${ending(ctx, `log(first(there).name + ${text(s.one !== true ? ` has every ${oneOf(comp.id)} there.` : track ? ' reaches the last space.' : ` gets a ${oneOf(comp.id)} there.`)});\n`, 'there')}` }] }
   },
 }
 

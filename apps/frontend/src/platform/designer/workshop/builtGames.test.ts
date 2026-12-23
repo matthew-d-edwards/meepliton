@@ -206,7 +206,20 @@ function neighbours(): GameDefinition {
   return end(d, 'Nobody can do anything')
 }
 
+/** Roll and move with reward spaces: 3 Coins on spaces 5, 10 and 15, 1 for a 6, 2 for getting to space 20, which ends it; most Coins wins. */
+function trail(): GameDefinition {
+  const track = make(blank(2, 4), 'track', { kind: 'track', a: { count: 20, perRow: 0, loop: false } })
+  const piece = make(track.def, 'piece', { kind: 'thing', a: { name: 'Pawn', whose: 'player', n: 1, sides: 6, start: track.id } })
+  const coins = make(piece.def, 'value', { kind: 'thing', a: { name: 'Coins', whose: 'player', n: 0, sides: 6, start: '' } })
+  const die = make(coins.def, 'dice', { kind: 'thing', a: { name: '', whose: 'shared', n: 1, sides: 6, start: '' } })
+  const zone = die.def.components.find(c => c.id === piece.id)!.zone
+  const gain = (n: number, when: object) => ({ at: track.id, value: coins.id, how: 'add', n, ...when })
+  const d = move(die.def, { from: zone, to: track.id, piece: piece.id }, { set: { fx: [gain(3, { on: [5, 10, 15] }), gain(2, { last: true })], rollFx: [{ value: coins.id, how: 'add', n: 1, shows: 6 }], ends: 'yes' } })
+  return commit(d, ok(chooseWinner(d, winAnswers(d).find(a => a.label === 'Most Coins')!.set)).def)
+}
+
 const BUILT: Record<string, () => GameDefinition> = {
+  trail,
   neighbours,
   dice,
   fields,

@@ -29,7 +29,7 @@ import { sentenceCase } from './sentence/words'
 
 // ── Shapes ───────────────────────────────────────────────────────────────────
 
-export type FixKind = 'goesOn' | 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'runsOut' | 'dropRule' | 'setWho' | 'afterAll' | 'setLimit'
+export type FixKind = 'goesOn' | 'addMove' | 'addEnd' | 'connect' | 'sendOn' | 'allowIn' | 'dropMissing' | 'addStage' | 'showValue' | 'rebuild' | 'putOn' | 'settle' | 'deal' | 'startElsewhere' | 'addDraw' | 'runsOut' | 'dropRule' | 'nameWinner' | 'setWho' | 'afterAll' | 'setLimit'
 /** A one-click repair. `arg` is the id it needs (a stage, an action). */
 export interface ProblemFix { kind: FixKind; label: string; arg?: string }
 
@@ -445,6 +445,23 @@ export function lastOneUnhandled(def: GameDefinition): boolean {
   return !rules.some(r => nobody(r) && ['endGame', 'goto', 'enter'].some(n => namesIn(r.do).has(n)))
 }
 
+/** A rule with "you" winning where nobody is acting (any rule but one about a move tried or done), as it would be naming someone who is there. */
+function namedWinner(r: RuleDef): RuleDef | null {
+  if (r.on === 'acted' || r.on === 'check') return null
+  const who = r.on === 'moved' ? 'piece.owner' : 'current'
+  let hit = false
+  const walk = (v: unknown, inside: boolean): unknown => {
+    if (typeof v === 'string') return v.replace(/endGame\(([^;]*)\)/g, (_all, a: string) => { const b = a.replace(/(?<![.\w"])me(?![\w"])/g, who); hit ||= b !== a; return `endGame(${b})` })
+    if (Array.isArray(v)) return v.map(x => walk(x, inside))
+    if (v === null || typeof v !== 'object') return v
+    const o = v as Record<string, unknown>
+    if (inside && o.op === 'ref' && o.name === 'me') { hit = true; return who === 'current' ? { op: 'ref', name: who } : { op: 'get', target: { op: 'ref', name: 'piece' }, prop: 'owner' } }
+    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x, inside || o.fn === 'endGame')]))
+  }
+  const out = walk(r.do, false) as RuleDef['do']
+  return hit ? { ...r, do: out } : null
+}
+
 /** The problems found by reading the definition itself (no server): a stage nothing leads to, and blocks that are broken. */
 export function ownProblems(def: GameDefinition): Problem[] {
   const out: Problem[] = []
@@ -455,6 +472,9 @@ export function ownProblems(def: GameDefinition): Problem[] {
       out.push(stageProblem(def, s.id, 'Not reached \u00B7 nothing leads here', 'stage-not-reached', connectFrom(def, s.id) ? { kind: 'connect', label: 'Connect', arg: s.id } : null))
     }
   }
+  ;(def.rules ?? []).forEach((r, i) => {
+    if (namedWinner(r)) out.push({ ...ownProblem(def, `rules[${i}]`, r.id, 'Game end names no player', 'end-no-player', { kind: 'nameWinner', label: r.on === 'moved' ? 'Name the piece\u2019s owner' : 'Name the current player', arg: r.id }), severity: 'todo' })
+  })
   if (lastOneUnhandled(def)) out.push({ ...ownProblem(def, 'result', 'everyone-done', 'Nothing happens yet', 'everyone-done', { kind: 'afterAll', label: 'Choose what happens', arg: 'todo' }), thing: 'Everyone is finished for this round', sentence: 'Everyone is finished for this round \u00B7 nothing happens yet', severity: 'todo' })
   else if (!hasEnd(def)) out.push({ ...ownProblem(def, 'result', 'game', 'No way to win yet', 'no-end', endFix(def)), thing: 'Game end', sentence: 'Game end \u00B7 No way to win yet', severity: 'todo' })
   if (winnerUnset(def)) out.push({ ...ownProblem(def, 'result.winner', 'winner', 'Nobody can win yet', 'no-winner', { kind: 'afterAll', label: 'Choose who wins', arg: 'wins' }), thing: 'Game end', sentence: 'Game end \u00B7 nobody can win yet', severity: 'todo' })
@@ -601,6 +621,7 @@ export function applyFix(def: GameDefinition, p: Problem): C.CmdResult | null {
       return { def: { ...def, phases: def.phases.map((s, j) => (j === i ? { ...s, actions: kept } : s)) }, select: p.target.thing, message: `Removed moves that no longer exist from ${p.thing}.` }
     }
     case 'rebuild': { const r = resetBlock(def, fix.arg ?? ''); return 'error' in r ? null : { def: r.def, message: r.message } }
+    case 'nameWinner': return { def: { ...def, rules: (def.rules ?? []).map(r => (r.id === fix.arg ? namedWinner(r) ?? r : r)) }, message: `${fix.label}.` }
     case 'dropRule': return C.deleteThing(def, { kind: 'rule', id: fix.arg ?? '' })
     case 'addStage': return C.addStage(def)
     case 'showValue': return C.setValue(def, fix.arg ?? '', { show: true }, `${labelOfId(def, fix.arg ?? '')} is now shown.`)

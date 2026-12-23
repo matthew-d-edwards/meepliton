@@ -1,7 +1,7 @@
 // The one question about a move: what it is asked with, and what its answers write. Every door ends here: the offer is turned into a move
 // block's settings (seedMove, then the answers) and the block is added, with what goes beside it (a row, a die, a refill, what ends a go).
 import type { GameDefinition, Stmt } from '../../../../engine/types'
-import type { Offer } from '../ask'
+import { type Offer, openAfterAll } from '../ask'
 import type { WorkshopCtx } from '../ctx'
 import { setSeen } from '../drawer/placeModel'
 import { refillFor } from '../drawer/startWith'
@@ -12,8 +12,10 @@ import { isRef } from '../sentence/ast'
 import { dieSets, rolledBy, type DieSet } from '../sentence/dice'
 import { singular } from '../sentence/picks'
 import { spaced } from '../sentence/words'
-import { addBlock, mainAction, ownerOf, removeBlock, statusOf } from './blockModel'
+import { addBlock, blocksOf, mainAction, ownerOf, removeBlock, statusOf, winnerUnset } from './blockModel'
 import { commitBlock } from './commitBlock'
+import { namesIn } from './movesOf'
+import type { Thing } from '../model'
 import { type Fx, type Turn, fxLines, fxOfSettings } from './mech/effects'
 import { KEEP } from './mech/keepRule'
 import { propsOf } from './mech/kit'
@@ -43,6 +45,20 @@ export const pieceWord = (def: GameDefinition, zone: string): string => {
 /** A game with no hand yet gets one when the move goes into one, or comes out of one that is not there. */
 const withHand = (def: GameDefinition, o: Offer): GameDefinition =>
   (def.zones.some(z => z.scope === 'player') || (o.to && def.zones.some(z => z.id === o.from)) ? def : addCmd('hand')(def)?.def ?? def)
+
+/** A move of this piece from here to there the game has already (a move's, or steps on a turn or a button): a second is not added beside it. */
+export function movedAlready(d: GameDefinition, o: Offer, from: string, to: string, piece: string): { name: string; thing: Thing } | null {
+  const track = !!trackOf(d, to)
+  const made = blocksOf(d).find(b => b.kind === MOVE && b.set.to === to && (track ? b.set.piece === piece : b.set.from === from) && b.set.stage === o.stage)
+  const move = made && d.actions.find(a => made.owns.actions?.includes(a.id) && a.input !== undefined)
+  if (move) return { name: move.label || move.id, thing: { kind: 'action', id: move.id } }
+  if (!track) return null
+  const moves = (script: unknown): boolean => ['move', to].every(n => namesIn(script).has(n))
+  const stage = d.phases.find(p => p.rules?.some(r => r.on === 'entered' && moves(r.do)))
+  if (stage) return { name: `the steps of ${stage.label || stage.id}`, thing: { kind: 'stage', id: stage.id } }
+  const own = d.actions.find(a => !ownerOf(d, 'actions', a.id) && moves(a.effect))
+  return own ? { name: own.label || own.id, thing: { kind: 'action', id: own.id } } : null
+}
 
 /** A piece moved along a track: asked from the piece or the track, or by trying to move a piece from where it waits or from a space. */
 export function trackOffer(def: GameDefinition, o: Offer): { piece: string; board: string } | null {
@@ -107,7 +123,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
     }
     const onto = trackOffer(d, o)
     const cur = onto ? d : withHand(d, o)
-    const { spot, ...answered } = a.set ?? {}
+    const { spot, ends, ...answered } = a.set ?? {}
     const set: Settings = {
       ...seedMove(cur, onto ? { to: onto.board, piece: onto.piece } : { ...o, to: String(answered.to ?? o.to ?? '') }), ...answered,
       turn: a.turn, ...(a.name.trim() ? { name: a.name.trim() } : {}), ...(o.stage ? { stage: o.stage } : {}),
@@ -139,7 +155,7 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       const shown = new Set((d.table?.widgets ?? []).map(w => w.of))
       if (die && readMove(built, set).rollFirst) rollers = d.actions.flatMap(x => { const beside = shown.has(x.id) ? null : besideRoll(d, x, die); return beside ? [{ a: x, ...beside }] : [] })
       set.rollAlso = rollers.flatMap(x => x.steps) as unknown as Settings[string]
-      if (rollers.some(x => x.fx.length > 0)) set.rollFx = rollers.flatMap(x => x.fx) as unknown as Settings[string]
+      if (rollers.some(x => x.fx.length > 0)) set.rollFx = [...readMove(built, set).rollFx, ...rollers.flatMap(x => x.fx)] as unknown as Settings[string]
       // The buttons go first, so the move's Roll takes their place (and a block's goes with its block).
       for (const x of rollers) {
         const gone = x.block ? removeBlock(built, x.block) : { def: without(built, new Set([x.a.id])) }
@@ -163,6 +179,13 @@ export function offered(o: Offer, a: OfferAnswer): (d: GameDefinition) => Offere
       const start = startSpace(d, piece, to)
       if (start === undefined) { if (!from.includes('@')) also.push(`A ${word} off the track starts just before space 1`) }
       else if (m.land === 'send') also.push(`A ${word} sent back returns to space ${Number(start) + 1}`)
+      also.push(...fxLines(out, m.fx))
+      if (ends) {
+        const e = addBlock(out, 'end.all', { piece, place: to, one: true, all: true })
+        if ('error' in e) return e
+        out = e.def
+        also.push(`The game ends when a ${word} reaches the last space`)
+      }
       for (const x of rollers) also.push(`${x.a.label || x.a.id}: ${x.steps.length + x.fx.length > 0 ? 'its other steps move into Roll' : 'this move rolls, so that button goes'}`)
     } else {
       const refill = held ? null : refillFor(d, from)
@@ -227,5 +250,7 @@ export function makeOffered(ws: Pick<WorkshopCtx, 'commit' | 'announce' | 'def'>
   const r = offered(o, a)(ws.def)
   if ('error' in r) { ws.announce(r.error); return null }
   const made = r.def.actions.find(x => x.id === r.moveId)
-  return made && commitBlock(ws, o.moveId ? 'What ends a turn' : 'Add a move', offered(o, a)) ? { id: made.id, plain: (made.params ?? []).length === 0 && (made.require ?? []).length === 0 } : null
+  if (!made || !commitBlock(ws, o.moveId ? 'What ends a turn' : 'Add a move', offered(o, a))) return null
+  if (a.set?.ends && winnerUnset(r.def)) openAfterAll('wins')
+  return { id: made.id, plain: (made.params ?? []).length === 0 && (made.require ?? []).length === 0 }
 }

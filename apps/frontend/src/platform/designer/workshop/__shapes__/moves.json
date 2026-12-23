@@ -1979,6 +1979,303 @@
     }
    ],
    "view": {}
+  },
+  "marked": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "die",
+     "zone": "dice",
+     "items": [
+      {
+       "id": "die1",
+       "props": {
+        "sides": 6
+       }
+      }
+     ],
+     "vars": [
+      {
+       "id": "face",
+       "initial": 0
+      }
+     ]
+    },
+    {
+     "id": "pawn",
+     "zone": "supply",
+     "scope": "player",
+     "count": 2
+    }
+   ],
+   "zones": [
+    {
+     "id": "dice",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "supply",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    }
+   ],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": "",
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {},
+   "boards": [
+    {
+     "id": "track",
+     "generate": {
+      "kind": "track",
+      "count": 8,
+      "perRow": 8
+     },
+     "spaces": [
+      {
+       "id": "2",
+       "props": {
+        "shade": "Coin"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "markedGrid": {
+   "schemaVersion": 5,
+   "meta": {
+    "name": "Shapes",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+   },
+   "components": [
+    {
+     "id": "man",
+     "zone": "bag",
+     "scope": "player",
+     "count": 3,
+     "vars": [
+      {
+       "id": "king",
+       "initial": false
+      }
+     ]
+    }
+   ],
+   "zones": [
+    {
+     "id": "bag",
+     "scope": "player",
+     "visibility": "public",
+     "layout": "row"
+    },
+    {
+     "id": "out",
+     "scope": "shared",
+     "visibility": "public",
+     "layout": "row"
+    }
+   ],
+   "vars": [
+    {
+     "id": "score",
+     "scope": "player",
+     "initial": 0,
+     "label": "Score"
+    }
+   ],
+   "functions": [],
+   "rules": [],
+   "actions": [],
+   "setup": [
+    {
+     "op": "foreach",
+     "var": "pos",
+     "in": {
+      "op": "list",
+      "items": [
+       {
+        "op": "lit",
+        "value": "4,2"
+       },
+       {
+        "op": "lit",
+        "value": "4,3"
+       },
+       {
+        "op": "lit",
+        "value": "4,4"
+       }
+      ]
+     },
+     "do": [
+      {
+       "op": "do",
+       "fn": "move",
+       "args": [
+        {
+         "op": "call",
+         "fn": "last",
+         "args": [
+          {
+           "op": "get",
+           "target": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+             {
+              "op": "ref",
+              "name": "players"
+             },
+             0
+            ]
+           },
+           "prop": "bag"
+          }
+         ]
+        },
+        {
+         "op": "call",
+         "fn": "space",
+         "args": [
+          {
+           "op": "ref",
+           "name": "board"
+          },
+          {
+           "op": "ref",
+           "name": "pos"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "id": "bld:b1:0"
+    },
+    {
+     "op": "foreach",
+     "var": "pos",
+     "in": {
+      "op": "list",
+      "items": [
+       {
+        "op": "lit",
+        "value": "0,0"
+       },
+       {
+        "op": "lit",
+        "value": "0,1"
+       },
+       {
+        "op": "lit",
+        "value": "0,2"
+       }
+      ]
+     },
+     "do": [
+      {
+       "op": "do",
+       "fn": "move",
+       "args": [
+        {
+         "op": "call",
+         "fn": "last",
+         "args": [
+          {
+           "op": "get",
+           "target": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+             {
+              "op": "ref",
+              "name": "players"
+             },
+             1
+            ]
+           },
+           "prop": "bag"
+          }
+         ]
+        },
+        {
+         "op": "call",
+         "fn": "space",
+         "args": [
+          {
+           "op": "ref",
+           "name": "board"
+          },
+          {
+           "op": "ref",
+           "name": "pos"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "id": "bld:b2:0"
+    }
+   ],
+   "phases": [
+    {
+     "id": "play",
+     "label": "Play",
+     "active": "current",
+     "prompt": "",
+     "actions": []
+    }
+   ],
+   "view": {},
+   "boards": [
+    {
+     "id": "board",
+     "generate": {
+      "kind": "grid",
+      "rows": 5,
+      "cols": 5
+     },
+     "spaces": [
+      {
+       "id": "2,2",
+       "props": {
+        "shade": "Coin"
+       }
+      }
+     ]
+    }
+   ]
   }
  },
  "rows": {
@@ -6487,6 +6784,1350 @@
      "show": false
     }
    ],
+   "rules": []
+  },
+  "track, on arriving: always": {
+   "base": "marked",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [
+      {
+       "when": "not pawnRolled",
+       "message": "Move first."
+      }
+     ],
+     "effect": [
+      {
+       "op": "assign",
+       "target": {
+        "op": "get",
+        "target": {
+         "op": "call",
+         "fn": "last",
+         "args": [
+          {
+           "op": "ref",
+           "name": "dice"
+          }
+         ]
+        },
+        "prop": "face"
+       },
+       "value": {
+        "op": "call",
+        "fn": "random",
+        "args": [
+         1,
+         6
+        ]
+       }
+      },
+      {
+       "op": "assign",
+       "target": {
+        "op": "ref",
+        "name": "pawnRolled"
+       },
+       "value": true
+      },
+      {
+       "op": "do",
+       "fn": "log",
+       "args": [
+        {
+         "op": "binary",
+         "operator": "+",
+         "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " rolls "
+           }
+          },
+          "right": {
+           "op": "call",
+           "fn": "str",
+           "args": [
+            {
+             "op": "get",
+             "target": {
+              "op": "call",
+              "fn": "last",
+              "args": [
+               {
+                "op": "ref",
+                "name": "dice"
+               }
+              ]
+             },
+             "prop": "face"
+            }
+           ]
+          }
+         },
+         "right": {
+          "op": "lit",
+          "value": "."
+         }
+        }
+       ]
+      },
+      {
+       "op": "if",
+       "cond": {
+        "op": "binary",
+        "operator": "==",
+        "left": {
+         "op": "call",
+         "fn": "count",
+         "args": [
+          {
+           "op": "call",
+           "fn": "filter",
+           "args": [
+            {
+             "op": "call",
+             "fn": "pawnMine",
+             "args": [
+              {
+               "op": "ref",
+               "name": "me"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "param": "c",
+             "body": {
+              "op": "call",
+              "fn": "pawnCanMove",
+              "args": [
+               {
+                "op": "ref",
+                "name": "c"
+               },
+               {
+                "op": "get",
+                "target": {
+                 "op": "call",
+                 "fn": "last",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "dice"
+                  }
+                 ]
+                },
+                "prop": "face"
+               }
+              ]
+             }
+            }
+           ]
+          }
+         ]
+        },
+        "right": 0
+       },
+       "then": [
+        {
+         "op": "do",
+         "fn": "log",
+         "args": [
+          {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " cannot move."
+           }
+          }
+         ]
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "pawnRolled"
+         },
+         "value": false
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "current"
+         },
+         "value": {
+          "op": "call",
+          "fn": "next",
+          "args": [
+           {
+            "op": "ref",
+            "name": "me"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "pawnMove",
+     "label": "Move a pawn",
+     "params": [
+      {
+       "name": "piece",
+       "label": "pawn",
+       "from": "filter(pawnMine(me), c => pawnCanMove(c, last(dice).face))"
+      }
+     ],
+     "input": {
+      "key": "m"
+     },
+     "require": [
+      {
+       "when": "pawnRolled",
+       "message": "Roll first."
+      }
+     ],
+     "effect": "var dest = space(track, str(pawnTo(piece, last(dice).face)));\nmove(piece, dest);\nme.score += 1;\nlog(me.name + \" moves a pawn to \" + dest.label + \".\");\npawnRolled = false;\ncurrent = next(me);"
+    }
+   ],
+   "functions": [
+    {
+     "id": "pawnMine",
+     "params": [
+      "pl"
+     ],
+     "body": "flatten([pl.supply, filter(flatten(spaces(track)), x => x.owner == pl)])"
+    },
+    {
+     "id": "pawnAt",
+     "params": [
+      "c"
+     ],
+     "body": "spaceOf(c) == null ? -1 : spaceOf(c).index"
+    },
+    {
+     "id": "pawnTo",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "min(pawnAt(c) + k, count(spaces(track)) - 1)"
+    },
+    {
+     "id": "pawnCanMove",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "pawnAt(c) < count(spaces(track)) - 1"
+    }
+   ],
+   "vars": [
+    {
+     "id": "pawnRolled",
+     "label": "Has rolled",
+     "scope": "shared",
+     "type": "toggle",
+     "initial": false,
+     "show": false
+    }
+   ],
+   "rules": []
+  },
+  "track, on arriving: on spaces": {
+   "base": "marked",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [
+      {
+       "when": "not pawnRolled",
+       "message": "Move first."
+      }
+     ],
+     "effect": [
+      {
+       "op": "assign",
+       "target": {
+        "op": "get",
+        "target": {
+         "op": "call",
+         "fn": "last",
+         "args": [
+          {
+           "op": "ref",
+           "name": "dice"
+          }
+         ]
+        },
+        "prop": "face"
+       },
+       "value": {
+        "op": "call",
+        "fn": "random",
+        "args": [
+         1,
+         6
+        ]
+       }
+      },
+      {
+       "op": "assign",
+       "target": {
+        "op": "ref",
+        "name": "pawnRolled"
+       },
+       "value": true
+      },
+      {
+       "op": "do",
+       "fn": "log",
+       "args": [
+        {
+         "op": "binary",
+         "operator": "+",
+         "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " rolls "
+           }
+          },
+          "right": {
+           "op": "call",
+           "fn": "str",
+           "args": [
+            {
+             "op": "get",
+             "target": {
+              "op": "call",
+              "fn": "last",
+              "args": [
+               {
+                "op": "ref",
+                "name": "dice"
+               }
+              ]
+             },
+             "prop": "face"
+            }
+           ]
+          }
+         },
+         "right": {
+          "op": "lit",
+          "value": "."
+         }
+        }
+       ]
+      },
+      {
+       "op": "if",
+       "cond": {
+        "op": "binary",
+        "operator": "==",
+        "left": {
+         "op": "call",
+         "fn": "count",
+         "args": [
+          {
+           "op": "call",
+           "fn": "filter",
+           "args": [
+            {
+             "op": "call",
+             "fn": "pawnMine",
+             "args": [
+              {
+               "op": "ref",
+               "name": "me"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "param": "c",
+             "body": {
+              "op": "call",
+              "fn": "pawnCanMove",
+              "args": [
+               {
+                "op": "ref",
+                "name": "c"
+               },
+               {
+                "op": "get",
+                "target": {
+                 "op": "call",
+                 "fn": "last",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "dice"
+                  }
+                 ]
+                },
+                "prop": "face"
+               }
+              ]
+             }
+            }
+           ]
+          }
+         ]
+        },
+        "right": 0
+       },
+       "then": [
+        {
+         "op": "do",
+         "fn": "log",
+         "args": [
+          {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " cannot move."
+           }
+          }
+         ]
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "pawnRolled"
+         },
+         "value": false
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "current"
+         },
+         "value": {
+          "op": "call",
+          "fn": "next",
+          "args": [
+           {
+            "op": "ref",
+            "name": "me"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "pawnMove",
+     "label": "Move a pawn",
+     "params": [
+      {
+       "name": "piece",
+       "label": "pawn",
+       "from": "filter(pawnMine(me), c => pawnCanMove(c, last(dice).face))"
+      }
+     ],
+     "input": {
+      "key": "m"
+     },
+     "require": [
+      {
+       "when": "pawnRolled",
+       "message": "Roll first."
+      }
+     ],
+     "effect": "var dest = space(track, str(pawnTo(piece, last(dice).face)));\nmove(piece, dest);\nif (contains([2, 5], dest.index)) {\n  me.score += 3;\n}\nlog(me.name + \" moves a pawn to \" + dest.label + \".\");\npawnRolled = false;\ncurrent = next(me);"
+    }
+   ],
+   "functions": [
+    {
+     "id": "pawnMine",
+     "params": [
+      "pl"
+     ],
+     "body": "flatten([pl.supply, filter(flatten(spaces(track)), x => x.owner == pl)])"
+    },
+    {
+     "id": "pawnAt",
+     "params": [
+      "c"
+     ],
+     "body": "spaceOf(c) == null ? -1 : spaceOf(c).index"
+    },
+    {
+     "id": "pawnTo",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "min(pawnAt(c) + k, count(spaces(track)) - 1)"
+    },
+    {
+     "id": "pawnCanMove",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "pawnAt(c) < count(spaces(track)) - 1"
+    }
+   ],
+   "vars": [
+    {
+     "id": "pawnRolled",
+     "label": "Has rolled",
+     "scope": "shared",
+     "type": "toggle",
+     "initial": false,
+     "show": false
+    }
+   ],
+   "rules": []
+  },
+  "track, on arriving: on a painted kind": {
+   "base": "marked",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [
+      {
+       "when": "not pawnRolled",
+       "message": "Move first."
+      }
+     ],
+     "effect": [
+      {
+       "op": "assign",
+       "target": {
+        "op": "get",
+        "target": {
+         "op": "call",
+         "fn": "last",
+         "args": [
+          {
+           "op": "ref",
+           "name": "dice"
+          }
+         ]
+        },
+        "prop": "face"
+       },
+       "value": {
+        "op": "call",
+        "fn": "random",
+        "args": [
+         1,
+         6
+        ]
+       }
+      },
+      {
+       "op": "assign",
+       "target": {
+        "op": "ref",
+        "name": "pawnRolled"
+       },
+       "value": true
+      },
+      {
+       "op": "do",
+       "fn": "log",
+       "args": [
+        {
+         "op": "binary",
+         "operator": "+",
+         "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " rolls "
+           }
+          },
+          "right": {
+           "op": "call",
+           "fn": "str",
+           "args": [
+            {
+             "op": "get",
+             "target": {
+              "op": "call",
+              "fn": "last",
+              "args": [
+               {
+                "op": "ref",
+                "name": "dice"
+               }
+              ]
+             },
+             "prop": "face"
+            }
+           ]
+          }
+         },
+         "right": {
+          "op": "lit",
+          "value": "."
+         }
+        }
+       ]
+      },
+      {
+       "op": "if",
+       "cond": {
+        "op": "binary",
+        "operator": "==",
+        "left": {
+         "op": "call",
+         "fn": "count",
+         "args": [
+          {
+           "op": "call",
+           "fn": "filter",
+           "args": [
+            {
+             "op": "call",
+             "fn": "pawnMine",
+             "args": [
+              {
+               "op": "ref",
+               "name": "me"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "param": "c",
+             "body": {
+              "op": "call",
+              "fn": "pawnCanMove",
+              "args": [
+               {
+                "op": "ref",
+                "name": "c"
+               },
+               {
+                "op": "get",
+                "target": {
+                 "op": "call",
+                 "fn": "last",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "dice"
+                  }
+                 ]
+                },
+                "prop": "face"
+               }
+              ]
+             }
+            }
+           ]
+          }
+         ]
+        },
+        "right": 0
+       },
+       "then": [
+        {
+         "op": "do",
+         "fn": "log",
+         "args": [
+          {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " cannot move."
+           }
+          }
+         ]
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "pawnRolled"
+         },
+         "value": false
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "current"
+         },
+         "value": {
+          "op": "call",
+          "fn": "next",
+          "args": [
+           {
+            "op": "ref",
+            "name": "me"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "pawnMove",
+     "label": "Move a pawn",
+     "params": [
+      {
+       "name": "piece",
+       "label": "pawn",
+       "from": "filter(pawnMine(me), c => pawnCanMove(c, last(dice).face))"
+      }
+     ],
+     "input": {
+      "key": "m"
+     },
+     "require": [
+      {
+       "when": "pawnRolled",
+       "message": "Roll first."
+      }
+     ],
+     "effect": "var dest = space(track, str(pawnTo(piece, last(dice).face)));\nmove(piece, dest);\nif (dest.shade == \"Coin\") {\n  me.score += 1;\n}\nlog(me.name + \" moves a pawn to \" + dest.label + \".\");\npawnRolled = false;\ncurrent = next(me);"
+    }
+   ],
+   "functions": [
+    {
+     "id": "pawnMine",
+     "params": [
+      "pl"
+     ],
+     "body": "flatten([pl.supply, filter(flatten(spaces(track)), x => x.owner == pl)])"
+    },
+    {
+     "id": "pawnAt",
+     "params": [
+      "c"
+     ],
+     "body": "spaceOf(c) == null ? -1 : spaceOf(c).index"
+    },
+    {
+     "id": "pawnTo",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "min(pawnAt(c) + k, count(spaces(track)) - 1)"
+    },
+    {
+     "id": "pawnCanMove",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "pawnAt(c) < count(spaces(track)) - 1"
+    }
+   ],
+   "vars": [
+    {
+     "id": "pawnRolled",
+     "label": "Has rolled",
+     "scope": "shared",
+     "type": "toggle",
+     "initial": false,
+     "show": false
+    }
+   ],
+   "rules": []
+  },
+  "track, on arriving: on the last space, up to": {
+   "base": "marked",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "pawnMove",
+     "label": "Move a pawn",
+     "params": [
+      {
+       "name": "piece",
+       "label": "pawn",
+       "from": "filter(pawnMine(me), c => count(pawnTargets(c, 2)) > 0)"
+      },
+      {
+       "name": "to",
+       "label": "Move to",
+       "from": "pawnTargets(piece, 2)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "piece",
+       "to": "to"
+      }
+     },
+     "require": [],
+     "effect": "move(piece, to);\nif (to.index == count(spaces(track)) - 1) {\n  me.score += 2;\n}\nlog(me.name + \" moves a pawn to \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [
+    {
+     "id": "pawnMine",
+     "params": [
+      "pl"
+     ],
+     "body": "flatten([pl.supply, filter(flatten(spaces(track)), x => x.owner == pl)])"
+    },
+    {
+     "id": "pawnAt",
+     "params": [
+      "c"
+     ],
+     "body": "spaceOf(c) == null ? -1 : spaceOf(c).index"
+    },
+    {
+     "id": "pawnTo",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "min(pawnAt(c) + k, count(spaces(track)) - 1)"
+    },
+    {
+     "id": "pawnTargets",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "filter(distinct(map(range(1, k), i => space(track, str(pawnTo(c, i))))), s => s != spaceOf(c))"
+    }
+   ],
+   "vars": [],
+   "rules": []
+  },
+  "track, on arriving: a cost takes what there is": {
+   "base": "marked",
+   "actions": [
+    {
+     "id": "roll",
+     "label": "Roll",
+     "params": [],
+     "require": [
+      {
+       "when": "not pawnRolled",
+       "message": "Move first."
+      }
+     ],
+     "effect": [
+      {
+       "op": "assign",
+       "target": {
+        "op": "get",
+        "target": {
+         "op": "call",
+         "fn": "last",
+         "args": [
+          {
+           "op": "ref",
+           "name": "dice"
+          }
+         ]
+        },
+        "prop": "face"
+       },
+       "value": {
+        "op": "call",
+        "fn": "random",
+        "args": [
+         1,
+         6
+        ]
+       }
+      },
+      {
+       "op": "assign",
+       "target": {
+        "op": "ref",
+        "name": "pawnRolled"
+       },
+       "value": true
+      },
+      {
+       "op": "do",
+       "fn": "log",
+       "args": [
+        {
+         "op": "binary",
+         "operator": "+",
+         "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " rolls "
+           }
+          },
+          "right": {
+           "op": "call",
+           "fn": "str",
+           "args": [
+            {
+             "op": "get",
+             "target": {
+              "op": "call",
+              "fn": "last",
+              "args": [
+               {
+                "op": "ref",
+                "name": "dice"
+               }
+              ]
+             },
+             "prop": "face"
+            }
+           ]
+          }
+         },
+         "right": {
+          "op": "lit",
+          "value": "."
+         }
+        }
+       ]
+      },
+      {
+       "op": "if",
+       "cond": {
+        "op": "binary",
+        "operator": "==",
+        "left": {
+         "op": "call",
+         "fn": "count",
+         "args": [
+          {
+           "op": "call",
+           "fn": "filter",
+           "args": [
+            {
+             "op": "call",
+             "fn": "pawnMine",
+             "args": [
+              {
+               "op": "ref",
+               "name": "me"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "param": "c",
+             "body": {
+              "op": "call",
+              "fn": "pawnCanMove",
+              "args": [
+               {
+                "op": "ref",
+                "name": "c"
+               },
+               {
+                "op": "get",
+                "target": {
+                 "op": "call",
+                 "fn": "last",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "dice"
+                  }
+                 ]
+                },
+                "prop": "face"
+               }
+              ]
+             }
+            }
+           ]
+          }
+         ]
+        },
+        "right": 0
+       },
+       "then": [
+        {
+         "op": "do",
+         "fn": "log",
+         "args": [
+          {
+           "op": "binary",
+           "operator": "+",
+           "left": {
+            "op": "get",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            },
+            "prop": "name"
+           },
+           "right": {
+            "op": "lit",
+            "value": " cannot move."
+           }
+          }
+         ]
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "pawnRolled"
+         },
+         "value": false
+        },
+        {
+         "op": "assign",
+         "target": {
+          "op": "ref",
+          "name": "current"
+         },
+         "value": {
+          "op": "call",
+          "fn": "next",
+          "args": [
+           {
+            "op": "ref",
+            "name": "me"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": "pawnMove",
+     "label": "Move a pawn",
+     "params": [
+      {
+       "name": "piece",
+       "label": "pawn",
+       "from": "filter(pawnMine(me), c => pawnCanMove(c, last(dice).face))"
+      }
+     ],
+     "input": {
+      "key": "m"
+     },
+     "require": [
+      {
+       "when": "pawnRolled",
+       "message": "Roll first."
+      }
+     ],
+     "effect": "var dest = space(track, str(pawnTo(piece, last(dice).face)));\nmove(piece, dest);\nme.score -= 2;\nlog(me.name + \" moves a pawn to \" + dest.label + \".\");\npawnRolled = false;\ncurrent = next(me);"
+    }
+   ],
+   "functions": [
+    {
+     "id": "pawnMine",
+     "params": [
+      "pl"
+     ],
+     "body": "flatten([pl.supply, filter(flatten(spaces(track)), x => x.owner == pl)])"
+    },
+    {
+     "id": "pawnAt",
+     "params": [
+      "c"
+     ],
+     "body": "spaceOf(c) == null ? -1 : spaceOf(c).index"
+    },
+    {
+     "id": "pawnTo",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "min(pawnAt(c) + k, count(spaces(track)) - 1)"
+    },
+    {
+     "id": "pawnCanMove",
+     "params": [
+      "c",
+      "k"
+     ],
+     "body": "pawnAt(c) < count(spaces(track)) - 1"
+    }
+   ],
+   "vars": [
+    {
+     "id": "pawnRolled",
+     "label": "Has rolled",
+     "scope": "shared",
+     "type": "toggle",
+     "initial": false,
+     "show": false
+    }
+   ],
+   "rules": []
+  },
+  "paint, on arriving: a painted kind, jumps too": {
+   "base": "markedGrid",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "manMove",
+     "label": "Move",
+     "params": [
+      {
+       "name": "piece",
+       "label": "Piece",
+       "from": "manAnyJump(me) ? [] : filter(manMine(me), c => count(manSteps(c)) > 0)"
+      },
+      {
+       "name": "to",
+       "label": "Move to",
+       "from": "manSteps(piece)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "piece",
+       "to": "to"
+      }
+     },
+     "require": [],
+     "effect": "move(piece, to);\nif (to.shade == \"Coin\") {\n  me.score += 1;\n}\nlog(me.name + \" moves to \" + to.label + \".\");\ncurrent = next(me);"
+    },
+    {
+     "id": "manJump",
+     "label": "Jump",
+     "params": [
+      {
+       "name": "piece",
+       "label": "Piece",
+       "from": "manChain != null ? [manChain] : filter(manMine(me), c => count(manJumps(c)) > 0)"
+      },
+      {
+       "name": "to",
+       "label": "Land on",
+       "from": "manJumps(piece)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "piece",
+       "to": "to"
+      }
+     },
+     "require": [],
+     "effect": "var start = spaceOf(piece);\nvar dir = first(filter(manDirs(piece), d => manLand(piece, d) == to));\nmove(last(manNext(start, dir)), out);\nmove(piece, to);\nif (to.shade == \"Coin\") {\n  me.score += 1;\n}\nlog(me.name + \" jumps to \" + to.label + \" and captures a piece.\");\nif (count(manJumps(piece)) > 0) {\n  manChain = piece;\n  log(me.name + \" must jump again.\");\n} else {\n  manChain = null;\n  current = next(me);\n}"
+    }
+   ],
+   "functions": [
+    {
+     "id": "manOffsets",
+     "params": [
+      "c"
+     ],
+     "body": "[[-1, 0], [-1, 1]]"
+    },
+    {
+     "id": "manDirs",
+     "params": [
+      "c"
+     ],
+     "body": "map(manOffsets(c), d => [at(d, 0) * (c.owner == at(players, 0) ? 1 : -1), at(d, 1)])"
+    },
+    {
+     "id": "manNext",
+     "params": [
+      "s",
+      "d"
+     ],
+     "body": "space(s.board, s.row + at(d, 0), s.col + at(d, 1))"
+    },
+    {
+     "id": "manFoe",
+     "params": [
+      "c",
+      "s"
+     ],
+     "body": "count(s) > 0 and last(s).owner != c.owner"
+    },
+    {
+     "id": "manMine",
+     "params": [
+      "pl"
+     ],
+     "body": "map(filter(spaces(board), s => count(s) > 0 and last(s).owner == pl), s => last(s))"
+    },
+    {
+     "id": "manSteps",
+     "params": [
+      "c"
+     ],
+     "body": "filter(map(manDirs(c), d => manNext(spaceOf(c), d)), s => s != null and (count(s) == 0))"
+    },
+    {
+     "id": "manLand",
+     "params": [
+      "c",
+      "d"
+     ],
+     "body": "manNext(spaceOf(c), d) == null ? null : manNext(manNext(spaceOf(c), d), d)"
+    },
+    {
+     "id": "manCanJump",
+     "params": [
+      "c",
+      "d"
+     ],
+     "body": "manNext(spaceOf(c), d) != null and manFoe(c, manNext(spaceOf(c), d)) and manLand(c, d) != null and count(manLand(c, d)) == 0"
+    },
+    {
+     "id": "manJumps",
+     "params": [
+      "c"
+     ],
+     "body": "map(filter(manDirs(c), d => manCanJump(c, d)), d => manLand(c, d))"
+    },
+    {
+     "id": "manAnyJump",
+     "params": [
+      "pl"
+     ],
+     "body": "any(manMine(pl), c => count(manJumps(c)) > 0)"
+    }
+   ],
+   "vars": [
+    {
+     "id": "manChain",
+     "scope": "shared",
+     "initial": null,
+     "type": "piece",
+     "kind": "man",
+     "label": "man that must keep jumping",
+     "show": false
+    }
+   ],
+   "rules": []
+  },
+  "spot, on arriving: a painted kind": {
+   "base": "markedGrid",
+   "runsOut": true,
+   "actions": [
+    {
+     "id": "manPlay",
+     "label": "Place a man",
+     "params": [
+      {
+       "name": "card",
+       "label": "Man",
+       "from": "me.bag"
+      },
+      {
+       "name": "to",
+       "label": "Space",
+       "from": "filter(spaces(board), s => count(s) == 0)"
+      }
+     ],
+     "input": {
+      "drag": {
+       "piece": "card",
+       "to": "to"
+      },
+      "gesture": "doubleClick"
+     },
+     "require": [],
+     "effect": "move(card, to);\nif (to.shade == \"Coin\") {\n  me.score += 1;\n}\nlog(me.name + \" places a man on \" + to.label + \".\");\ncurrent = next(me);"
+    }
+   ],
+   "functions": [],
+   "vars": [],
    "rules": []
   },
   "promote": {
