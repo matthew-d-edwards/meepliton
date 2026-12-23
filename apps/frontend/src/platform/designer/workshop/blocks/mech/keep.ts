@@ -11,7 +11,7 @@ import { zoneLabel } from '../../sentence/env'
 import type { BlockKind, Output } from '../types'
 import { bool, choice, hasZone, int, number, opts, pickZone, shared, str, yesno } from './kit'
 
-const WHEN = [{ value: 'done', label: 'Everyone is finished for this round' }, { value: 'always', label: 'At any time' }, { value: 'leaves', label: 'A piece leaves it: filled back up' }]
+const WHEN = [{ value: 'done', label: 'Everyone is finished for this round' }, { value: 'always', label: 'At any time' }, { value: 'leaves', label: 'A piece leaves it' }]
 
 /** The pieces of the place, added up (or counted): a value the game already has, or the one the block makes. */
 function totalOf(d: GameDefinition, place: string, prop: string, newId: () => string): { id: string; vars: ReturnType<typeof totalVar>[] } {
@@ -23,6 +23,7 @@ function totalOf(d: GameDefinition, place: string, prop: string, newId: () => st
 
 export const keep: BlockKind = {
   kind: KEEP, group: 'mech', lib: 'cards', title: 'Keep drawing', icon: '\u21E9', tip: 'A place takes pieces from a pile by itself until its total reaches a number',
+  line: (_d, s) => (s.when === 'leaves' ? 'Refill' : null),
   start: d => {
     if (shared(d).length < 2) return { reason: 'Add a pile and a place first' }
     const from = pickZone(shared(d), /deck|draw|pile|stock/i)
@@ -32,7 +33,7 @@ export const keep: BlockKind = {
     choice('from', 'Keep drawing from', opts(shared(d)), str(s, 'from')),
     choice('to', 'to', opts(shared(d)), str(s, 'to')),
     ...(s.when === 'leaves' ? [] : [choice('prop', 'until the total of', [{ value: '', label: 'How many pieces' }, ...numberProps(d).map(p => ({ value: p, label: p }))], str(s, 'prop'))]),
-    number('n', 'is at least', -1000000, 1000000, int(s, 'n', 1)),
+    number('n', s.when === 'leaves' ? 'back up to' : 'is at least', -1000000, 1000000, int(s, 'n', 1)),
     choice('when', 'Starts when', WHEN, str(s, 'when', 'done')),
     ...(s.when === 'leaves' ? [] : [yesno('reveal', 'Turn its cards face up first', bool(s, 'reveal', false))]),
   ],

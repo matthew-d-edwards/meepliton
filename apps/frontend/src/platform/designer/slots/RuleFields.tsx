@@ -94,7 +94,7 @@ export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, on
           onChange={v => upd({ ...r, phase: v || undefined })} />
       )}
       {r.on === 'changed' && <WatchValue path={path} def={definition} rule={r} onChange={upd} mode="text" />}
-      {r.on === 'acted' && (
+      {(r.on === 'acted' || r.on === 'check') && (
         <SelectField path={`${path}.action`} label="Which action" value={r.action ?? ''}
           options={[{ value: '', label: 'Any action' }, ...definition.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label ? `${a.label} (${a.id})` : a.id }))]}
           onChange={v => upd({ ...r, action: v || undefined })} />
@@ -110,11 +110,6 @@ export function RuleFields<R extends RuleDef | PieceRuleDef>({ path, rule: r, on
           </span>
           <DiagnosticList items={timerDiags} />
         </div>
-      )}
-      {r.on === 'check' && (
-        <SelectField path={`${path}.action`} label="Which action" value={r.action ?? ''}
-          options={[{ value: '', label: 'Any action' }, ...definition.actions.filter(a => a.id).map(a => ({ value: a.id, label: a.label ? `${a.label} (${a.id})` : a.id }))]}
-          onChange={v => upd({ ...r, action: v || undefined })} />
       )}
       {r.on === 'check' ? (
         <>
