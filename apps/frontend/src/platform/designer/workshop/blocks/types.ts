@@ -35,6 +35,8 @@ export interface GenCtx {
   winnerFn: string | null
   /** A fresh id in a list of the definition, kept the same on regeneration. */
   id: (list: 'rules' | 'functions' | 'vars' | 'actions', base: string) => string
+  /** The move this block had before being made again: it keeps that id, so whatever shows it stays on it. */
+  was?: string
 }
 
 export type BlockGroup = 'end' | 'winner' | 'place' | 'verb' | 'mech'

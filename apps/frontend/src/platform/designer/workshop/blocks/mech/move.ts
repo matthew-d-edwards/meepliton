@@ -296,7 +296,7 @@ export function generateMove(ctx: GenCtx, s: Settings): Output | { error: string
   if ('error' in r) return r
   const pass = m.endsTurn ? `\n${PASS_TURN}` : ''
   const main: ActionDef = {
-    id: ctx.id('actions', r.id), label: r.label, params: r.params, ...(r.input ? { input: r.input } : {}), require: r.require,
+    id: ctx.was ?? ctx.id('actions', r.id), label: r.label, params: r.params, ...(r.input ? { input: r.input } : {}), require: r.require,
     effect: `${r.head}move(${r.what}, ${r.dest});\n${r.then}log(me.name + ${r.log});${r.after}${pass}`,
   }
   return { functions: r.functions, vars: r.vars, actions: r.actions(main, pass) }

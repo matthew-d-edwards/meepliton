@@ -189,8 +189,8 @@ function withBlocks(def: GameDefinition, blocks: BuilderBlock[]): GameDefinition
 }
 
 /** Generate one block's output into `def` (which has the block's old output already out). Returns the definition and the block entry. */
-function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stages: Record<string, WasIn> = {}): { def: GameDefinition; block: BuilderBlock } | { error: string } {
-  const ctx: GenCtx = { def, blockId: id, winnerFn: winnerFnOf(def), id: allocator(def) }
+function build(def: GameDefinition, id: string, k: BlockKind, set: Settings, at: Partial<Record<ListKey | 'setup', number>>, hadResult: boolean, stages: Record<string, WasIn> = {}, was?: string): { def: GameDefinition; block: BuilderBlock } | { error: string } {
+  const ctx: GenCtx = { def, blockId: id, winnerFn: winnerFnOf(def), id: allocator(def), was }
   const made = k.generate(ctx, set)
   if ('error' in made) return made
   // A move's name is the designer's to change: it is a setting of the block, so making the block again keeps it.
@@ -245,7 +245,7 @@ function regenerate(def: GameDefinition, blockId: string, set: Settings, force: 
   if (!b || !k) return { error: 'That block is not here any more.' }
   if (!force && statusOf(def, b) !== 'ok') return { error: 'This block was changed by hand.' }
   const removed = removeOwned(def, b.owns, b.id)
-  const r = build(removed.def, b.id, k, set, removed.at, !!b.owns.result, removed.stages)
+  const r = build(removed.def, b.id, k, set, removed.at, !!b.owns.result, removed.stages, moveOfBlock(def, b)?.id)
   if ('error' in r) return r
   return { def: withBlocks(r.def, blocksOf(r.def).map(x => (x.id === b.id ? r.block : x))), message: `Changed ${k.title}.`, blockId: b.id }
 }

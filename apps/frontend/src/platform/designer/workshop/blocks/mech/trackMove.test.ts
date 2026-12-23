@@ -66,7 +66,8 @@ describe('"To" changed on the card of a move', () => {
     const b = spot.builder!.blocks!.find(x => x.id === made.blockId)!
     const away = changeSettings(spot, b.id, { ...b.set, to: spot.zones[spot.zones.length - 1].id })
     if ('error' in away) throw new Error(away.error)
-    expect(away.def.actions.map(a => a.id)).toEqual(['piecePlay'])
+    // The same move, so whatever shows it stays on it.
+    expect(away.def.actions.map(a => a.id)).toEqual(['pieceMove'])
     expect(away.def.vars.map(v => v.id)).not.toContain('pieceRolled')
     const back = changeSettings(away.def, b.id, { ...b.set })
     if ('error' in back) throw new Error(back.error)
