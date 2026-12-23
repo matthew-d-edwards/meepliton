@@ -255,8 +255,12 @@ export function ResultCard({ value, onChange, ...p }: CardProps & { value: Expr 
   )
 }
 
-/** A list (for example the order players are taken in): a sentence built with menus; empty means the game's usual way. */
-export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void; emptyHint: string }) {
+type OptionalProps = CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void; emptyHint: string }
+
+/** An optional value built as a sentence: empty (with a button that starts it), the sentence (with a button that empties it), or what has no sentence yet. */
+function OptionalCard({ value, onChange, emptyHint, start, startLabel, clearLabel, fits, sentence, ...p }: OptionalProps & {
+  start: () => Expr; startLabel: string; clearLabel: string; fits: (n: Expr) => boolean; sentence: (n: Expr, edit: (next: Expr) => void) => ReactNode
+}) {
   const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
   const read = src.state === 'ready' ? (src.node as Expr) : null
   return (
@@ -267,14 +271,14 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
           ? (
             <div className="dz-resultcard">
               <p className="dz-hint">{emptyHint}</p>
-              {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(defaultListNode(p.env))}>Choose a list</button>}
+              {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(start())}>{startLabel}</button>}
             </div>
           )
-          : isListValue(read, p.env)
+          : fits(read)
             ? (
               <div className="dz-resultcard">
-                <ListSlot label={p.label} node={read} env={p.env} ro={p.ro} onChange={n => edit(n)} />
-                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Use the usual way</button>}
+                {sentence(read, n => edit(n))}
+                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>{clearLabel}</button>}
               </div>
             )
             : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use the rule text (More menu).</p></div>}
@@ -282,31 +286,16 @@ export function ListCard({ value, onChange, emptyHint, ...p }: CardProps & { val
   )
 }
 
+/** A list (for example the order players are taken in): a sentence built with menus; empty means the game's usual way. */
+export function ListCard(p: OptionalProps) {
+  return <OptionalCard {...p} start={() => defaultListNode(p.env)} startLabel="Choose a list" clearLabel="Use the usual way" fits={n => isListValue(n, p.env)}
+    sentence={(n, edit) => <ListSlot label={p.label} node={n} env={p.env} ro={p.ro} onChange={edit} />} />
+}
+
 /** An optional value shown in the game (text on a piece, a colour, a status line): empty, or a formula built with menus. */
-export function FormulaCard({ value, onChange, emptyHint, setLabel, starter, ...p }: CardProps & { value: Expr | undefined; onChange: (v: Expr | undefined) => void; emptyHint: string; setLabel: string; starter: Expr }) {
-  const { src, edit } = useSource(value, 'expr', v => onChange(v as Expr | undefined), true)
-  const read = src.state === 'ready' ? (src.node as Expr) : null
-  return (
-    <CardShell empty={isBlank(value)} path={p.path} label={p.label} hint={p.hint} fine={p.ro ? null : <ExprSlot path={p.path} label={p.label} optional value={value} params={p.names} onChange={onChange} />}>
-      {src.state === 'loading' ? <p className="dz-hint" aria-busy="true">Reading{'\u2026'}</p>
-        : src.state === 'locked' ? <Locked src={src} />
-        : read === '' || read === null
-          ? (
-            <div className="dz-resultcard">
-              <p className="dz-hint">{emptyHint}</p>
-              {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit(starter)}>{setLabel}</button>}
-            </div>
-          )
-          : isFormula(read, p.env, 'any')
-            ? (
-              <div className="dz-resultcard">
-                <FormulaSlot label={p.label} node={read} env={p.env} ro={p.ro} mode="any" onChange={n => edit(n)} />
-                {!p.ro && <button type="button" className="btn btn-secondary btn-sm dz-tap" onClick={() => edit('')}>Clear</button>}
-              </div>
-            )
-            : <div className="dz-locked"><p className="dz-hint"><Chip e={read} env={p.env} /></p><p className="dz-hint">No sentence for this yet. Use the rule text (More menu).</p></div>}
-    </CardShell>
-  )
+export function FormulaCard({ setLabel, starter, ...p }: OptionalProps & { setLabel: string; starter: Expr }) {
+  return <OptionalCard {...p} start={() => starter} startLabel={setLabel} clearLabel="Clear" fits={n => isFormula(n, p.env, 'any')}
+    sentence={(n, edit) => <FormulaSlot label={p.label} node={n} env={p.env} ro={p.ro} mode="any" onChange={edit} />} />
 }
 
 /**
