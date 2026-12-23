@@ -271,7 +271,7 @@ export function buildItem(d: GameDefinition, itemId: string, where: AddWhere, an
   // Every place the numbered pieces can reach shows its total.
   const t = withTotals(out)
   const zone = answer?.kind === 'place' ? t.def.zones.find(z => z.id === pid) : undefined
-  const message = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
+  const message = zone ? `Added ${zone.label || zone.id}.` : answer?.kind === 'thing' && answer.a.name.trim() ? `Added ${answer.a.name.trim()}.` : answer?.kind === 'deck' ? `Added ${answer.a.decks === 1 ? 'a deck' : `${answer.a.decks} decks`} of 52 cards.` : r.message
   const shuffled = answer?.kind === 'deck' && JSON.stringify(t.def.setup) !== JSON.stringify(d.setup) ? ['Shuffled at the start'] : []
   return { ok: true, def: t.def, message, also: [...extra, ...shuffled, ...t.added], made: r }
 }

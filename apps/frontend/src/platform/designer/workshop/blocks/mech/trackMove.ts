@@ -2,7 +2,7 @@
 // card played from a hand (OfferPrompt), and the block's card shows the same answers again.
 import type { BoardDef, ComponentSet, Expr, GameDefinition, Stmt } from '../../../../../engine/types'
 import type { Question } from '../../recipes'
-import { assign, bin, call, cmd, get, lambda, ref } from '../../sentence/ast'
+import { assign, bin, call, cmd, get, lambda, lit, ref } from '../../sentence/ast'
 import { dieSets, rollOf, rollStep } from '../../sentence/dice'
 import { singular } from '../../sentence/picks'
 import { spaced } from '../../sentence/words'
@@ -134,14 +134,14 @@ export function generateTrack(ctx: GenCtx, s: Settings): Output | { error: strin
   if (!rolls) return { functions, actions: [move] }
   // Nothing can move with this roll: the turn passes by itself, so nobody is left stuck.
   const face = rollOf(die)
-  const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), words)
+  const nameAnd = (words: string): Expr => bin('+', get(ref('me'), 'name'), lit(words))
   const canNow = call('filter', call(mine, ref('me')), lambda('c', picks ? bin('>', call('count', call(list, ref('c'), face)), 0) : call(can, ref('c'), face)))
   const none: Stmt[] = m.endsTurn ? [{ op: 'if', cond: bin('==', call('count', canNow), 0), then: [cmd('log', nameAnd(' cannot move.')), assign(ref(rolled), false), assign(ref('current'), call('next', ref('me')))] }] : []
   return {
     functions,
     vars: [{ id: rolled, label: 'Has rolled', scope: 'shared', type: 'toggle', initial: false, show: false }],
     actions: [
-      { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }], effect: [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), '.')), ...none] },
+      { id: ctx.id('actions', 'roll'), label: 'Roll', params: [], require: [{ when: `not ${rolled}`, message: 'Move first.' }], effect: [rollStep(die), ...m.rollAlso, assign(ref(rolled), true), cmd('log', bin('+', bin('+', nameAnd(' rolls '), call('str', face)), lit('.'))), ...none] },
       move,
     ],
   }

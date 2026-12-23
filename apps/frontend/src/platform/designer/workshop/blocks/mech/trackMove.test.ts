@@ -45,6 +45,8 @@ describe('a piece moved along a track', () => {
     if ('error' in made) throw new Error(made.error)
     expect(made.def.actions.map(a => a.id)).toEqual(['roll', 'pieceMove'])
     expect(made.def.actions[0].effect).toContainEqual(note)
+    // Words in steps are quoted values: a bare string there is read as rule text.
+    expect(JSON.stringify(made.def.actions[0].effect)).toContain('{"op":"lit","value":" rolls "}')
     expect(made.also.join(' ')).toContain('Roll Die: its other steps move into Roll')
     expect(made.def.actions[1].effect).toContain('dest.index != count(spaces(track)) - 1')
   })
