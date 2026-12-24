@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ref, same } from './ast'
+import { isNode, ref, same, type Expr } from './ast'
 import { HOLE, readMethod, readRuleset, unfinished, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { Def } from './objects'
 import {
@@ -120,15 +120,16 @@ describe('reach', () => {
               return { test: (line as Extract<Line, { kind: 'if' }>).cond.tests[0]!, line }
             })
           for (const { test, line } of sets) {
-          if (test.t === 'any' || test.t === 'count') {
-            const within = { ...at, within: test.set }
+          const counts = test.t === 'cmp' && isNode(test.left) && test.left.op === 'call' && test.left.fn === 'count' && test.left.args.length === 2
+          if (test.t === 'any' || counts) {
+            const within = { ...at, within: test.t === 'any' ? test.set : (test.left as { args: Expr[] }).args[0]! }
             for (const inner of conditionLefts(def, within)) {
               const about = inner.apply(line)
               const entry = entryFor(def, within, (inner.ast as { left: ReturnType<typeof ref> }).left)
               check([...operatorsFor(entry.type, within), ...rightsFor(def, within, entry, 'test')], within, about)
               if (entry.type === 'number') check([literal(within, 3, 'test')], within, about)
             }
-            if (test.t === 'count') check([literal(at, 2, 'test')], at, line)
+            if (counts) check([literal(at, 2, 'test')], at, line)
           } else if (test.t === 'cmp') {
             const entry = entryFor(def, at, test.left)
             const rights = rightsFor(def, at, entry, 'test')

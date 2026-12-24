@@ -2,10 +2,11 @@
 // The law: writeRuleset(readRuleset(ast)) equals ast. It holds by construction: a statement becomes a line only when
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
-import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
-import { setParts } from './events'
-import { boardSet } from './boards'
-import { ahead, isDistance, isPiece, isPlace, isPlayer, maybeNothing, readOff, relativeWay } from './point'
+import { bin, call, cmd, get, holes, HOLE, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
+import { isNamed } from './point'
+
+export { HOLE, isHole, lambdaBody } from './ast'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
 const CMP: string[] = ['==', '!=', '<', '<=', '>', '>=']
@@ -15,7 +16,6 @@ export type Test =
   | { t: 'cmp'; left: Expr; op: Cmp; right: Expr }
   | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[] }
   | { t: 'any'; not: boolean; set: Expr; where: Cond }
-  | { t: 'count'; set: Expr; where: Cond; op: Cmp; right: Expr }
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
@@ -73,11 +73,6 @@ export type Line =
    *  it `refuses`, a requirement. */
   | { kind: 'raw'; code: unknown; refuses?: boolean }
 
-/** A number worked out from others; a value like any other. `prop` is '' while a total's property is not chosen. */
-export interface Calc { how: How; prop: string; set: Expr; where: Cond; a: Expr; b: Expr }
-export type How = 'count' | 'total' | 'highest' | 'lowest' | '+' | '-' | '*'
-export const ARITHMETIC: How[] = ['+', '-', '*']
-
 export type Require = NonNullable<ActionDef['require']>[number]
 
 /** Every command of the engine: a `do` of any other name runs a ruleset. */
@@ -86,25 +81,14 @@ export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'en
 
 const STOP = cmd('stop')
 const players = ref('players')
-/** What can be gone through or asked about: the players, the pieces of one kind, or the spaces of a board. */
-const isSet = (set: Arg) => same(set, players) || setParts(set) !== null || boardSet(set) !== undefined
-
 // ── empty slots ────────────────────────────────────────────────────────────
-
-/** A slot nothing has been chosen for. A line that has one is kept by the editor and not written. */
-export const HOLE: Expr = { op: 'ref', name: '?' }
-
-export const isHole = (v: unknown): boolean => same(v, HOLE)
-
-const holes = (v: unknown): boolean => isHole(v) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
 
 /** Every slot of the test is filled, and of the tests inside it. */
 const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.length === 0) && !(t.t === 'near' && t.rel === 'painted' && t.offsets.length === 0)
-  && !((t.t === 'any' || t.t === 'count') && !t.where.tests.every(filled)) && !(t.t === 'either' && !t.tests.every(filled))
+  && !(t.t === 'any' && !t.where.tests.every(filled)) && !(t.t === 'either' && !t.tests.every(filled))
 export const tested = (c: Cond): boolean => c.tests.every(filled)
 const kept = (c: Cond): Cond => ({ ...c, tests: c.tests.filter(filled) })
 const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event) && !(d.do === 'goto' && !d.stage)
-  && (!('value' in d) || (calcOf(d.value)?.where.tests.every(filled) ?? true))
 
 /** A For each keeps the lines inside that can be written; an If among outcomes too; anything else is all or nothing. */
 function writableDo(d: Do): Do | null {
@@ -156,21 +140,27 @@ export const otherwise = (l: Line): boolean => l.kind === 'if' && (!!l.else || l
 
 // ── values ────────────────────────────────────────────────────────────────
 
-/** A literal, a path of at most two steps, a piece or a space pointed to, or a built-in read of one: no working of its own. */
+/** A form written with a sign between its two sides: one is not put inside another, where the sentence could be read two ways. */
+export const infix = (f: Form | undefined): boolean => { const first = f && tokens(f.words)[0]; return !!first && 'slot' in first && f!.gives === 'number' }
+
+function fits(takes: Takes, v: Expr, form: Form): boolean {
+  switch (takes) {
+    case 'cond': return v === true || parseCond(v) !== null
+    case 'prop': return typeof litOf(v) === 'string' || pathOf(v) !== null
+    case 'way': return typeof litOf(v) === 'string' || isValue(v)
+    case 'set': return pathOf(v) !== null || (isSet(v) && (formOf(v) === null || isValue(v)))
+    default: return isValue(v) && !(infix(form) && infix(formOf(v)?.form))
+  }
+}
+
+/** What a slot can hold: a literal, a name and what it has, or a form whose every slot holds a value. */
 export function isValue(e: Arg): e is Expr {
   if (litOf(e) !== undefined) return true
   const p = pathOf(e)
   if (p) return p.length <= 3
-  if (readOff(e) || isPlace(e) || isPiece(e) || isPlayer(e)) return true
-  if (!isNode(e) || e.op !== 'call') return false
-  if (e.fn === 'random') return e.args.length === 2 && e.args.every(a => typeof litOf(a as Expr) === 'number')
-  // The steps from a piece's space to another.
-  if (isDistance(e)) return e.args.length === 2 && isPlace(e.args[0] as Expr) && isPlace(e.args[1] as Expr)
-  return e.args.length === 1 && ['count', 'first', 'last', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)
+  const f = isNode(e) && e.op !== 'lambda' ? formOf(e) : null
+  return !!f && f.form.slots.every(s => fits(s.takes, f.args[s.name]!, f.form))
 }
-
-/** What a value slot can hold: a plain value, or one worked out. */
-export function isFull(e: Expr): boolean { return calcOf(e) !== null || isValue(e) }
 
 // ── where a space is from another ─────────────────────────────────────────
 
@@ -181,20 +171,21 @@ const WAY_LISTS: Record<Ways, Expr> = { straight: list4('n', 'e', 's', 'w'), dia
 const EDGE_WAYS: Record<Exclude<Edge, 'far'>, Expr[]> = {
   top: [list4('n'), list4('ne', 'nw')], bottom: [list4('s'), list4('se', 'sw')], left: [list4('w')], right: [list4('e')],
 }
-const edgeWays = (t: Near): Expr => (t.edge === 'far' ? list(ahead(t.board!, t.player!)) : EDGE_WAYS[t.edge!].at(t.board === 'hex' ? -1 : 0)!)
+const ahead = (t: Near): Expr => FORM['forward']!.write({ board: lit(t.board!), player: t.player! })
+const edgeWays = (t: Near): Expr => (t.edge === 'far' ? list(ahead(t)) : EDGE_WAYS[t.edge!].at(t.board === 'hex' ? -1 : 0)!)
 
 function writeNear(t: Near): Expr {
   const [a, b] = [t.space, t.of!]
   switch (t.rel) {
     case 'edge': return call('onEdge', a, edgeWays(t))
-    case 'ahead': return call('isAhead', a, b, ahead(t.board!, t.player!))
+    case 'ahead': return call('isAhead', a, b, ahead(t))
     case 'next': return t.ways ? call('isLine', a, b, WAY_LISTS[t.ways], 1, false) : call('isNext', a, b)
     case 'line': return call('isLine', a, b, t.ways ? WAY_LISTS[t.ways] : call('directions', get(b, 'board')), t.n ?? 0, !!t.clear)
   }
   const d = (prop: string) => bin('-', get(a, prop), get(b, prop))
   const test = call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', d('row')), lit(',')), call('str', d('col'))))
   // A space that may not be there is asked about only when it is.
-  return [a, b].filter(maybeNothing).reduceRight<Expr>((rest, e) => bin('&&', bin('!=', e, null), rest), test)
+  return [a, b].filter(e => !isNamed(e)).reduceRight<Expr>((rest, e) => bin('&&', bin('!=', e, null), rest), test)
 }
 
 /** The space and the other space of the first row difference in an expression. */
@@ -229,7 +220,7 @@ function guessNear(e: Expr): Near[] {
       return [ways && litOf(d!) === 1 && !between ? near('next', a!, { of: b, ways })
         : near('line', a!, { of: b, ...(ways ? { ways } : {}), ...(litOf(d!) === 0 ? {} : { n: d! }), ...(between ? { clear: true } : {}) })]
     }
-    const theirs = (w: Expr | undefined) => { const r = relativeWay(w ?? null); return r && { player: r.player, board: r.board } }
+    const theirs = (w: Expr | undefined) => { const r = w === undefined ? null : FORM['forward']!.read(w); return r && { player: r['player']!, board: String(litOf(r['board']!)) } }
     if (e.fn === 'isAhead') return theirs(c) ? [near('ahead', a!, { of: b, ...theirs(c) })] : []
     if (e.fn === 'onEdge') {
       const listed = isNode(b!) && b!.op === 'list' ? theirs(b!.items[0]) : null
@@ -239,7 +230,7 @@ function guessNear(e: Expr): Near[] {
   }
   const core = unguarded(e)
   const rows = rowsIn(core)
-  if (!rows || !isPlace(rows.space) || !isPlace(rows.of)) return []
+  if (!rows || !isValue(rows.space) || !isValue(rows.of)) return []
   const painted = isNode(core) && core.op === 'call' && core.fn === 'contains' && isNode(core.args[0]!) && (core.args[0] as { op: string }).op === 'list'
   return painted ? [near('painted', rows.space, { of: rows.of, offsets: (core as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) })] : []
 }
@@ -255,7 +246,6 @@ export function writeTest(t: Test): Expr {
   if (t.t === 'either') return t.tests.map(writeTest).reduce((a, b) => bin('||', a, b))
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
   if (t.t === 'oneOf') return call('contains', list(...t.of.map(lit)), t.value)
-  if (t.t === 'count') return bin(t.op, call('count', t.set, lambda('x', writeCond(t.where))), t.right)
   const any = call('any', t.set, lambda('x', writeCond(t.where)))
   return t.not ? not(any) : any
 }
@@ -263,8 +253,6 @@ export function writeTest(t: Test): Expr {
 export function writeCond(c: Cond): Expr {
   return c.tests.length ? c.tests.map(writeTest).reduce((a, b) => bin(c.join === 'and' ? '&&' : '||', a, b)) : true
 }
-
-export const lambdaBody = (a: Arg | undefined): Expr | undefined => (a !== undefined && isNode(a) && a.op === 'lambda' ? a.body : undefined)
 
 /** The condition of a lambda: `true` asks nothing. */
 export const parseWhere = (body: Expr | undefined): Cond | null => (body === undefined ? null : body === true ? { join: 'and', tests: [] } : parseCond(body))
@@ -299,15 +287,7 @@ function parseTest(e: Expr): Test | null {
     const any = parseCond(e)
     return any && any.join === 'or' && any.tests.length > 1 ? { t: 'either', tests: any.tests } : null
   }
-  if (e.op !== 'binary' || !CMP.includes(e.operator) || !isFull(e.right)) return null
-  const { left, right } = e
-  const op = e.operator as Cmp
-  if (isNode(left) && left.op === 'call' && left.fn === 'count' && left.args.length === 2) {
-    const [set, l] = left.args as Arg[]
-    const where = parseWhere(lambdaBody(l))
-    return where && set && isSet(set) ? { t: 'count', set: set as Expr, where, op, right } : null
-  }
-  return isValue(left) ? { t: 'cmp', left, op, right } : null
+  return e.op === 'binary' && CMP.includes(e.operator) && isValue(e.right) && isValue(e.left) ? { t: 'cmp', left: e.left, op: e.operator as Cmp, right: e.right } : null
 }
 
 function parseCond(e: Expr): Cond | null {
@@ -338,7 +318,7 @@ function parseWinners(e: Expr): Winners | null {
   if (e.op === 'list') {
     const [player] = e.items
     if (e.items.length === 0) return { who: 'nobody' }
-    return player !== undefined && isPlayer(player) ? { who: 'player', player } : null
+    return player !== undefined && isValue(player) ? { who: 'player', player } : null
   }
   if (e.op !== 'call' || e.fn !== 'filter') return null
   const body = lambdaBody(e.args[1])
@@ -363,7 +343,7 @@ function parseTaken(a: Arg | undefined): { what: Expr; top?: Expr } | null {
   if (isNode(a) && a.op === 'call' && a.fn === 'take') {
     const [from, top] = a.args as Expr[]
     const what = from !== undefined && isNode(from) && from.op === 'call' && from.fn === 'reverse' ? (from.args[0] as Expr) : undefined
-    return what !== undefined && top !== undefined && pathOf(what) && isFull(top) ? { what, top } : null
+    return what !== undefined && top !== undefined && pathOf(what) && isValue(top) ? { what, top } : null
   }
   return isValue(a) ? { what: a } : null
 }
@@ -388,10 +368,10 @@ export function writeDo(d: Do): Stmt {
 function parseDo(s: Stmt): Do | null {
   if (s.op === 'assign') {
     const { target, value } = s
-    if (!pathOf(target) && !readOff(target)) return null
-    if (isNode(value) && value.op === 'binary' && (value.operator === '+' || value.operator === '-') && same(value.left, target) && isFull(value.right))
+    if (!pathOf(target) && formOf(target)?.form.id !== 'prop') return null
+    if (isNode(value) && value.op === 'binary' && (value.operator === '+' || value.operator === '-') && same(value.left, target) && isValue(value.right))
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
-    return isFull(value) ? { do: 'set', target, how: 'to', value } : null
+    return isValue(value) ? { do: 'set', target, how: 'to', value } : null
   }
   if (s.op === 'foreach') return isSet(s.in) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
   if (s.op === 'if') { const lines = parseIf(s); return lines && { do: 'if', lines } }
@@ -483,55 +463,9 @@ function readStmt(stmt: Stmt): Line[] {
 
 export const readRuleset = (stmts: Stmt[]): Line[] => stmts.flatMap(readStmt)
 
-// ── calculations ───────────────────────────────────────────────────────────
-
-export function writeCalc(c: Calc): Expr {
-  if (ARITHMETIC.includes(c.how)) return bin(c.how, c.a, c.b)
-  const { set, where } = c
-  if (c.how === 'count') return call('count', set, ...(where.tests.length ? [lambda('x', writeCond(where))] : []))
-  const kept = where.tests.length ? call('filter', set, lambda('x', writeCond(where))) : set
-  const each = lambda('x', c.prop ? path('x', c.prop) : HOLE)
-  if (c.how === 'total') return call('sum', kept, each)
-  // The highest and lowest of nothing are 0.
-  return { op: 'cond', if: bin('==', call('count', kept), 0), then: 0, else: call(c.how === 'highest' ? 'max' : 'min', call('map', kept, each)) }
-}
-
 export const NO_TESTS: Cond = { join: 'and', tests: [] }
 /** A test with nothing chosen yet. */
 export const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
-export const calc = (how: How, more: Partial<Calc> = {}): Calc => ({ how, prop: '', set: HOLE, where: NO_TESTS, a: HOLE, b: HOLE, ...more })
-
-/** The calculation an expression may be; `writeCalc` has the last word. */
-function guessCalc(e: Expr): Calc | null {
-  if (!isNode(e)) return null
-  if (e.op === 'binary') return ARITHMETIC.includes(e.operator as How) && isValue(e.left) && isValue(e.right) ? calc(e.operator as How, { a: e.left, b: e.right }) : null
-  /** A set, or one not chosen yet. */
-  const over = (set: Arg | undefined) => set !== undefined && (isHole(set) || isSet(set))
-  const through = (how: How, kept: Arg | undefined, each: Arg | undefined) => {
-    const filter = kept !== undefined && !isSet(kept) && isNode(kept) && kept.op === 'call' && kept.fn === 'filter' ? kept : undefined
-    const set = (filter ? filter.args[0] : kept) as Expr | undefined
-    const where = filter ? parseWhere(lambdaBody(filter.args[1])) : NO_TESTS
-    const body = each === undefined ? undefined : lambdaBody(each)
-    const prop = isHole(body) ? '' : pathOf(body ?? null)?.[1]
-    return over(set) && where && prop !== undefined ? calc(how, { set: set!, where, prop }) : null
-  }
-  if (e.op === 'call' && e.fn === 'count') {
-    const [set, l] = e.args as Arg[]
-    const where = l === undefined ? NO_TESTS : parseWhere(lambdaBody(l))
-    // Of a whole place, how many it holds.
-    return (over(set) || (!where?.tests.length && set !== undefined && pathOf(set as Expr))) && where ? calc('count', { set: set as Expr, where }) : null
-  }
-  if (e.op === 'call' && e.fn === 'sum') return through('total', e.args[0] as Arg, e.args[1] as Arg)
-  const most = e.op === 'cond' && isNode(e.else) && e.else.op === 'call' ? e.else : undefined
-  if (!most || (most.fn !== 'max' && most.fn !== 'min')) return null
-  const map = most.args[0] as Expr
-  return isNode(map) && map.op === 'call' && map.fn === 'map' ? through(most.fn === 'max' ? 'highest' : 'lowest', map.args[0] as Arg, map.args[1] as Arg) : null
-}
-
-export function calcOf(e: Expr): Calc | null {
-  const c = guessCalc(e)
-  return c && same(writeCalc(c), e) ? c : null
-}
 
 // ── worked-out values: one expression (a `compute`), as Ifs that give it back ──
 
@@ -549,14 +483,15 @@ const give = (cond: Cond, value: Expr): Line => ({ kind: 'if', cond, then: [{ do
 export function readWorked(e: Expr): Line[] {
   const lines: Line[] = []
   let rest = e
-  while (isNode(rest) && rest.op === 'cond' && !calcOf(rest)) {
+  const whole = (v: Expr): boolean => isValue(v)
+  while (isNode(rest) && rest.op === 'cond' && !whole(rest)) {
     const cond = parseCond(rest.if)
-    if (!cond || !isFull(rest.then)) break
+    if (!cond || !whole(rest.then)) break
     lines.push(give(cond, rest.then))
     rest = rest.else
   }
   // Anything else is shown as Advanced and written back as it is.
-  return isFull(rest) ? [...lines, give(NO_TESTS, rest)] : [{ kind: 'raw', code: e }]
+  return whole(rest) ? [...lines, give(NO_TESTS, rest)] : [{ kind: 'raw', code: e }]
 }
 
 // ── methods: Refuse lines are the action's `require` ───────────────────────

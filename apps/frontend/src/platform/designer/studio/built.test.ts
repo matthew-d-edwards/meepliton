@@ -12,7 +12,7 @@ import { addEither, addElse, addIf, addTest, isConditional, setStop } from './mo
 import { HELPER_NAMES, withHelpers } from './model/point'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, random, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, stagePlayers, verbs, type At, type Option,
+  raiseTargets, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, stagePlayers, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
 import { addOption, setFaceDown, setOption } from './model/settings'
@@ -29,6 +29,13 @@ function pick<O extends { words: string }>(options: O[], words: string): O {
   const found = options.find(o => o.words === words)
   if (!found) throw new Error(`No “${words}” among: ${options.map(o => o.words).join(' | ')}`)
   return found
+}
+
+/** A number typed into the value slot with this label, in the line's first outcome. */
+const typed = (def: () => Def, at: At, label: string, n: number) => (l?: Line): Line => {
+  const d = l!.kind === 'if' ? l!.then[0]! : (l as Extract<Line, { kind: 'do' }>).do
+  const part = doParts({ def: def(), at, line: l! }, d).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === label) as Extract<Part, { slot: 'value' }>
+  return part.type(n).apply(l)
 }
 
 /** A For each line with these lines inside. */
@@ -317,7 +324,7 @@ function gemDash() {
   let at = atFor(b.def, 'actions.roll')
   save('actions.roll',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
-    line(set(at, "the game's Steps", 'Set', () => random(1, 3))))
+    line(set(at, "the game's Steps", 'Set', (a, e) => pick(rightsFor(b.def, a, e, 'set'), 'a random number…')), typed(() => b.def, at, 'Second number', 3)))
 
   const stop = `actions.${def.actions.find(a => a.label === 'Stop')!.id}`
   at = atFor(b.def, stop)
@@ -500,7 +507,7 @@ describe('Tally, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('worked.place:pile.topPoints')).toEqual(['the highest Points of Cards in this Pile'])
-    expect(say('worked.player.handTotal')).toEqual(["the total of Points of Cards in this player's Hand"])
+    expect(say('worked.player.handTotal')).toEqual(["the total Points of Cards in this player's Hand"])
     expect(say('worked.player.reds')).toEqual(["the number of Cards in this player's Hand where Colour is “Red”"])
     expect(say('worked.player.standing')).toEqual([
       "If this player's Hand total ≥ 15 → give back “Strong”", "If this player's Hand total ≥ 8 → give back “Fair”", 'Otherwise → give back “Weak”',
@@ -613,7 +620,7 @@ describe('Harvest, built from Blank', () => {
   it('is the recorded definition', () => pinned('harvest', def))
 
   it('reads back as sentences', () => {
-    expect(say('worked.player.score')).toEqual(["the total of Worth of Crops in this player's Basket"])
+    expect(say('worked.player.score')).toEqual(["the total Worth of Crops in this player's Basket"])
     expect(say('worked.game.growing')).toEqual(['the number of Crops on Garden'])
     expect(say('where.plant')).toEqual(['A space where there is no Crop on the chosen space'])
     expect(say('actions.plant')).toEqual(['If the number of Crops in Sack = 0 → Refuse “Sack is empty”', 'Move the top of Sack to the chosen space', 'End the turn'])
@@ -710,7 +717,7 @@ function hop() {
     return pick(found.options(b.def), words).apply(l)
   }
   save('actions.jump',
-    line(pick(moveWhats(b.def, at), 'the Stone on the space between…').apply, moved('Where it goes', 'Box')),
+    line(pick(moveWhats(b.def, at), 'the top one in…').apply, moved('Which', "Stone on the space between this Stone's space and the chosen space"), moved('Where it goes', 'Box')),
     line(move(at, 'this Stone', 'the chosen space')),
     line(pick(verbs(at), 'End the turn').apply))
 
@@ -986,14 +993,13 @@ function keeper() {
   const refuse = (left: string, right: string, why: string) =>
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, left, 'is', right), refuseWith(why).apply)
   const d = (l: Line) => doParts({ def: b.def, at, line: l }, (l as Extract<Line, { kind: 'do' }>).do)
-  let raid = pick(moveWhats(b.def, at), 'the Token with the highest…').apply()
+  let raid = pick(moveWhats(b.def, at), 'the one with the highest…').apply()
+  raid = pick(found(d(raid), 'pick', 'Which').options(b.def), "Token in the game's Guarded").apply(raid)
   raid = pick(found(d(raid), 'pick', 'Property').options(b.def), 'Weight').apply(raid)
-  raid = pick(found(d(raid), 'pick', 'Among which Tokens').options(b.def), "the game's Guarded").apply(raid)
   raid = pick(moveWheres(b.def, at), 'my Shelf').apply(raid)
   let turn = pick(verbs(at), 'End the turn').apply()
   turn = pick((doParts({ def: b.def, at, line: turn }, (turn as Extract<Line, { kind: 'do' }>).do)[1] as Extract<Part, { slot: 'pick' }>).options(b.def), 'the next player after…').apply(turn)
-  turn = pick(found(d(turn), 'value', 'Value').options(), 'the next player after…').apply(turn)
-  turn = pick(found(d(turn), 'pick', 'Which player').options(b.def), "the game's Keeper").apply(turn)
+  turn = pick(found(d(turn), 'value', 'Which player').options(), "the game's Keeper").apply(turn)
   save('actions.raid', refuse("the game's Guarded", 'nothing', 'Nothing guarded'), refuse("the game's Keeper", 'the player who did this', 'Your own shelf'), raid, turn)
 
   const starts = event({ on: 'game' }, 'a turn starts')
@@ -1014,7 +1020,7 @@ describe('Keeper, built from Blank', () => {
   it('is the recorded definition', () => pinned('keeper', def))
 
   it('reads back as sentences', () => {
-    expect(say('worked.player.load')).toEqual(["the total of Weight of Tokens in this player's Shelf"])
+    expect(say('worked.player.load')).toEqual(["the total Weight of Tokens in this player's Shelf"])
     expect(say('actions.take')).toEqual([
       'Move this Token to my Shelf',
       "If the game's Keeper is nobody → Set the game's Keeper to the player who did this. Set the game's Guarded to my Shelf",
@@ -1024,7 +1030,7 @@ describe('Keeper, built from Blank', () => {
     expect(say('actions.raid')).toEqual([
       "If the game's Guarded is nothing → Refuse “Nothing guarded”",
       "If the game's Keeper is the player who did this → Refuse “Your own shelf”",
-      "Move the Token with the highest Weight in the game's Guarded to my Shelf",
+      "Move the Token in the game's Guarded with the highest Weight to my Shelf",
       "End the turn, next is the next player after the game's Keeper",
     ])
     expect(say(starts)).toEqual(['If there is no Token in Pool → End the game, whoever has the fewest Load (ties share) wins'])

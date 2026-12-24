@@ -1,7 +1,7 @@
 // Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { isBoard, places, spacesOf } from './boards'
-import { isPlace } from './point'
+import { isValue } from './lines'
 import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
@@ -43,7 +43,7 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
     const kind = a === undefined ? undefined : litOf(a)
     return typeof kind === 'string' && set.args.length === 1 ? { kind } : null
   }
-  if (set.fn !== 'filter' || !a || !b || !isPlace(a) || !isNode(b) || b.op !== 'lambda') return null
+  if (set.fn !== 'filter' || !a || !b || !isValue(a) || !isNode(b) || b.op !== 'lambda') return null
   const others = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&'
   const body = others ? (b.body as { left: Expr }).left : b.body
   const kind = isNode(body) && body.op === 'binary' ? litOf(body.right) : undefined

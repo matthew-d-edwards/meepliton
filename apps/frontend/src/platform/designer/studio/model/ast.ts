@@ -44,6 +44,14 @@ export function same(a: unknown, b: unknown): boolean {
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(k => same(x[k], y[k]))
 }
 
+/** A slot nothing has been chosen for. A line that has one is kept by the editor and not written. */
+export const HOLE: Expr = { op: 'ref', name: '?' }
+export const isHole = (v: unknown): boolean => same(v, HOLE)
+/** Whether anything in it is still to choose; a list to pick among with nothing in it is too. */
+export const holes = (v: unknown): boolean => isHole(v) || (typeof v === 'object' && v !== null
+  && (Object.values(v).some(holes) || ((v as { fn?: string }).fn === 'contains' && same((v as { args: unknown[] }).args[0], list()))))
+export const lambdaBody = (a: Arg | undefined): Expr | undefined => (a !== undefined && isNode(a) && a.op === 'lambda' ? a.body : undefined)
+
 /**
  * A thing a method asks the player for, told by its parameter's name (besides `this` piece and the `target` space): a number,
  * a player, one of a list, one piece of a kind (`askPiece_<kind>`) or several (`askSeveral_<kind>`). `n` counts those of one sort, from 1.

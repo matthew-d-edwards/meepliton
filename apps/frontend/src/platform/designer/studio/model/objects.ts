@@ -3,8 +3,9 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
 import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, spaceIds, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
-import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
-import { HELPER_NAMES, pointedSet, readOff, withHelpers } from './point'
+import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { HELPER_NAMES, withHelpers } from './point'
+import { filtered, formOf } from './forms'
 import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Line } from './lines'
 
@@ -597,8 +598,9 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   const readAs = (e: Arg): Seen | null => {
     const p = pathOf(e)
     if (p) return null
-    const off = readOff(e)
-    return off && !pathOf(off.of) ? { at, path: ['*', off.prop], root: (pointedSet(off.of) && setParts(pointedSet(off.of)!)?.kind) || '?' } : null
+    const off = formOf(e as Expr)
+    const of = off?.form.id === 'prop' ? formOf(off.args['of']!) : null
+    return off && of ? { at, path: ['*', String(litOf(off.args['prop']!))], root: (of.args['set'] !== undefined && setParts(filtered(of.args['set']).base)?.kind) || '?' } : null
   }
   const seenAs = (e: Arg, env: Env): Seen | null => { const p = pathOf(e); return p ? seen(p, env) : readAs(e) }
   const beside = (of: Arg, text: unknown, env: Env) => { const s = seenAs(of, env); if (s && isLiteral(text)) value(s, text) }

@@ -1,92 +1,19 @@
-// Pieces you can point to, and spaces related to other spaces. A pointed piece is a built-in read of a set (the top, the
-// bottom, the most of a property); a related space is a call of a rule function of the game's own, written here once.
-import { bin, call, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr } from './ast'
+// Directions, and spaces related to other spaces: each relation is a call of a rule function of the game's own, written
+// here once and kept in the definition only while something calls it.
+import { bin, call, get, isNode, lambda, list, lit, litOf, not, pathOf, ref, same, type Arg, type Expr } from './ast'
 import { boards, hasForward, shapeOf, WAYS, type Shape } from './boards'
-import { isFull } from './lines'
-import { setParts } from './events'
 import type { Def } from './objects'
 
-// ── directions ───────────────────────────────────────────────────────────
-
 /** A direction is a value: the kind of the links that lead that way. */
-export const way = (kind: string): Expr => lit(kind)
 export const wayName = (e: Expr, shape: Shape = 'square'): string | undefined => Object.keys(WAYS[shape]).find(n => WAYS[shape][n] === litOf(e))
 
-/** Forward, or back, for a player: each board says which way that is for each seat. */
-export const ahead = (board: string, player: Expr): Expr => call(`ahead_${board}`, player)
-export const behind = (board: string, player: Expr): Expr => call(`behind_${board}`, player)
-
-/** `forward` or `back` of a way that depends on a player. */
-export function relativeWay(e: Arg): { back: boolean; board: string; player: Expr } | null {
-  if (!isNode(e) || e.op !== 'call' || e.args.length !== 1) return null
-  const m = /^(ahead|behind)_(.+)$/.exec(e.fn)
-  return m ? { back: m[1] === 'behind', board: m[2]!, player: e.args[0] as Expr } : null
-}
-
-// ── spaces and pieces ────────────────────────────────────────────────────
-
-export const between = (a: Expr, b: Expr): Expr => call('spaceBetween', a, b)
-export const stepped = (space: Expr, to: Expr, n: Expr): Expr => call('spaceStep', space, to, n)
 /** How far one space is from another: along the sides of a grid, by the numbers on a map's links, else link by link. */
-export const stepsFrom = (shape: Shape, a: Expr, b: Expr): Expr => call(shape === 'square' ? 'gridSteps' : shape === 'map' ? 'travel' : 'distance', a, b)
-export const isDistance = (e: Arg): boolean => ['gridSteps', 'travel', 'distance'].includes(fnOf(e))
+export const stepsFn = (shape: Shape): string => (shape === 'square' ? 'gridSteps' : shape === 'map' ? 'travel' : 'distance')
+export const stepsFrom = (shape: Shape, a: Expr, b: Expr): Expr => call(stepsFn(shape), a, b)
+export const isDistance = (e: Arg): boolean => isNode(e) && e.op === 'call' && ['gridSteps', 'travel', 'distance'].includes(e.fn)
 
-const fnOf = (e: Arg): string => (isNode(e) && e.op === 'call' ? e.fn : '')
-const args = (e: Arg): Expr[] => (isNode(e) && e.op === 'call' ? (e.args as Expr[]) : [])
-
-/** The set a pointed piece is found in: a kind of piece in a place, or every piece of a kind. */
-export const pointedSet = (e: Arg): Expr | undefined =>
-  (['first', 'last', 'maxBy', 'minBy'].includes(fnOf(e)) && setParts(args(e)[0]!) ? args(e)[0] : undefined)
-
-/** A piece: one the ruleset is given (a name), or one pointed to. */
-export const isPiece = (e: Arg): boolean => {
-  if (pathOf(e)?.length === 1) return true
-  if (!pointedSet(e)) return false
-  return fnOf(e) === 'first' || fnOf(e) === 'last' ? args(e).length === 1 : args(e).length === 2
-}
-
-const playersOnly = (e: Arg) => pathOf(e)?.join('.') === 'players'
-
-/** `the player with the most ⟨property⟩`; the first in seat order of those level. */
-export const playerWith = (who: 'most' | 'fewest', prop: string): Expr => call(who === 'most' ? 'maxBy' : 'minBy', ref('players'), lambda('x', path('x', prop)))
-export function rankOf(e: Arg): { who: 'most' | 'fewest'; prop: string } | null {
-  if (!['maxBy', 'minBy'].includes(fnOf(e)) || !playersOnly(args(e)[0]!)) return null
-  const body = args(e)[1] as unknown as { body?: Expr }
-  const prop = pathOf(body.body ?? null)?.[1]
-  return prop ? { who: fnOf(e) === 'maxBy' ? 'most' : 'fewest', prop } : null
-}
-/** The player after or before another, by itself or the first who passes a test. */
-export const isTurn = (e: Arg): boolean => (fnOf(e) === 'next' || fnOf(e) === 'prev')
-  && (args(e).length === 1 || (args(e).length === 2 && (args(e)[1] as unknown as { op?: string }).op === 'lambda'))
-
-/** A player: named by a path, a piece's owner, one chosen by a number of theirs, or the one before or after another. */
-export function isPlayer(e: Arg): boolean {
-  if (pathOf(e) !== null || rankOf(e)) return true
-  if (isTurn(e)) return isPlayer(args(e)[0]!)
-  return fnOf(e) === 'owner' && args(e).length === 1 && isPiece(args(e)[0]!) || readOff(e)?.prop === 'owner'
-}
-
-/** A place: named by a path, where a piece is, or a space related to another. */
-export function isPlace(e: Arg): boolean {
-  if (pathOf(e) !== null) return true
-  const [a, b, c] = args(e)
-  switch (fnOf(e)) {
-    case 'spaceOf': case 'placeOf': return args(e).length === 1 && isPiece(a!)
-    case 'spaceBetween': return args(e).length === 2 && isPlace(a!) && isPlace(b!)
-    case 'spaceStep': return args(e).length === 3 && isPlace(a!) && ((wayName(b!) !== undefined || wayName(b!, 'hex') !== undefined || wayName(b!, 'ring') !== undefined) || relativeWay(b!) !== null) && isFull(c!)
-    default: return false
-  }
-}
-
-/** Whether a space may be no space at all, so what is worked out from it is asked only when it is there. */
-export const maybeNothing = (e: Expr): boolean => pathOf(e) === null && !(fnOf(e) === 'spaceOf' && pathOf(args(e)[0]!) !== null)
-
-/** What something is read off: a pointed piece's property or owner, or a related space's property. */
-export function readOff(e: Arg): { of: Expr; prop: string } | null {
-  if (!isNode(e) || pathOf(e)) return null
-  if (e.op === 'get') return isPiece(e.target) || isPlace(e.target) ? { of: e.target, prop: e.prop } : null
-  return fnOf(e) === 'owner' && args(e).length === 1 && pathOf(args(e)[0]!) === null && isPiece(args(e)[0]!) ? { of: args(e)[0]!, prop: 'owner' } : null
-}
+/** A name of the ruleset's own, or where such a piece stands: said in one go, and always there. */
+export const isNamed = (e: Expr): boolean => pathOf(e) !== null || (isNode(e) && e.op === 'call' && e.fn === 'spaceOf' && pathOf(e.args[0]!) !== null)
 
 // ── the rule functions, kept in the definition only while something calls them ─────
 
@@ -152,11 +79,11 @@ export function forwards(def: Def, board: string): string[] {
 }
 
 function aheadFn(board: string, shape: Shape, names: string[]): Fn {
-  return { id: `ahead_${board}`, params: ['p'], body: either(bin('==', p, null), null, at(list(...names.map(w => way(WAYS[shape][w]!))), bin('%', get(p, 'seat'), names.length))) }
+  return { id: `ahead_${board}`, params: ['p'], body: either(bin('==', p, null), null, at(list(...names.map(w => lit(WAYS[shape][w]!))), bin('%', get(p, 'seat'), names.length))) }
 }
 const behindFn = (board: string): Fn => ({
   id: `behind_${board}`, params: ['p'],
-  body: either(bin('==', p, null), null, call('turn', ref(board), ahead(board, p), bin('/', call('count', call('directions', ref(board))), 2))),
+  body: either(bin('==', p, null), null, call('turn', ref(board), call(`ahead_${board}`, p), bin('/', call('count', call('directions', ref(board))), 2))),
 })
 
 export function setForward(def: Def, board: string, seat: number, to: string): Def {
@@ -189,33 +116,3 @@ export function withHelpers(def: Def): Def {
 }
 
 export const HELPER_NAMES = Object.keys(HELPERS)
-
-/** `every ⟨kind⟩ anywhere`. */
-export const everyPiece = (kind: string): Expr => call('pieces', lit(kind))
-
-// ── the shape of a pointed value: what it is, whatever its places are ─────
-
-/** A property or owner read off a piece or space that is pointed to (not one that has a name of its own). */
-export function pointed(e: Arg): { of: Expr; prop: string } | null {
-  const off = readOff(e)
-  return off && !pathOf(off.of) && !(fnOf(off.of) === 'spaceOf' && pathOf(args(off.of)[0]!)) ? off : null
-}
-
-/** The same value read off another piece or space. */
-export const reread = (e: Expr, of: Expr): Expr => ((e as { op: string }).op === 'get' ? { ...(e as object), target: of } as Expr : call('owner', of))
-
-/** Two choices of one dropdown are the same choice when their shapes are: the places inside are chosen beside it. */
-export function shape(e: Arg): unknown {
-  const off = pointed(e)
-  if (off) return ['read', off.prop, pointedSet(off.of) ? setParts(pointedSet(off.of)!)!.kind : 'space']
-  const set = pointedSet(e)
-  if (set) return [fnOf(e), setParts(set)!.kind]
-  return ['spaceBetween', 'spaceStep', 'spaceOf'].includes(fnOf(e)) && !(fnOf(e) === 'spaceOf' && pathOf(args(e)[0]!)) ? fnOf(e) : e
-}
-
-/** Choosing another value of the same pointed piece keeps where it is pointed to. */
-export function keepPoint(old: Expr | undefined, next: Expr): Expr {
-  const [was, now] = [old === undefined ? null : pointed(old), pointed(next)]
-  const kind = (x: Expr) => (pointedSet(x) ? setParts(pointedSet(x)!)!.kind : 'space')
-  return was && now && kind(was.of) === kind(now.of) ? reread(next, was.of) : next
-}

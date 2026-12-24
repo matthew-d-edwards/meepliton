@@ -70,7 +70,8 @@ const raws: Record<string, Stmt> = {
   mixed: when(bin('&&', bin('||', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), tests['top']!), move),
   rightNested: when(bin('&&', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), move),
   otherLoopName: { op: 'foreach', var: 'p', in: ref('players'), do: [move] },
-  computedSet: each(call('filter', ref('players'), x(rich)), move),
+  // A set narrowed some way Studio does not write.
+  computedSet: each(call('take', ref('players'), 2), move),
   drawUnreversed: cmd('move', call('take', ref('pile'), 1), ref('other')),
   noted: { ...move, note: 'why' } as Stmt,
   withId: { ...assign(coins, 1), id: 's1' } as Stmt,

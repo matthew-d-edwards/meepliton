@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ActionDef } from '../../../../engine/types'
-import { call, get, ref } from './ast'
+import { call, get, lambda, ref } from './ast'
 import { boardAt, startsOf } from './boards'
-import { readWhere, tested, writeWhere, written, type Cond, type Line, type Test } from './lines'
+import { readWhere, tested, writeCond, writeWhere, written, type Cond, type Line, type Test } from './lines'
 import { addBoard, addKind, addMethod, addProperty, blank, paint, properties, remove, resizeBoard, rowsOf, setPick, startIn, type Def } from './objects'
 
 const spaces = call('spaces', ref('b'))
@@ -43,8 +43,9 @@ it('a test inside "any" with nothing ticked is not finished', () => {
   const cond = (of: string[]): Cond => ({ join: 'and', tests: [{ t: 'any', not: false, set: ref('players'), where: { join: 'and', tests: [{ t: 'oneOf', value: get(ref('x'), 'colour'), of }] } }] })
   expect(tested(cond([]))).toBe(false)
   expect(tested(cond(['Red']))).toBe(true)
-  const counted: Cond = { join: 'and', tests: [{ t: 'count', set: ref('players'), where: cond([]), op: '>', right: 1 }] }
-  expect(tested(counted)).toBe(false)
+  const counted = (of: string[]): Cond => ({ join: 'and', tests: [{ t: 'cmp', left: call('count', ref('players'), lambda('x', writeCond(cond(of).tests[0]!.t === 'any' ? (cond(of).tests[0] as { where: Cond }).where : cond(of)))), op: '>', right: 1 }] })
+  expect(tested(counted([]))).toBe(false)
+  expect(tested(counted(['Red']))).toBe(true)
 })
 
 describe('a board', () => {
