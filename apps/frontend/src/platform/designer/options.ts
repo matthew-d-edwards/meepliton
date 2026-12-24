@@ -113,6 +113,13 @@ export function hasWhen(when: Expr | undefined): boolean {
   return when !== undefined && when !== '' && !(Array.isArray(when) && when.length === 0)
 }
 
+/** Whether a value picked earlier is still one the option takes. */
+export function fitsOption(o: OptionDef, v: OptionValue | undefined): boolean {
+  if (o.kind === 'toggle') return typeof v === 'boolean'
+  if (o.kind === 'choice') return !!o.choices?.some(c => c.value === v)
+  return typeof v === 'number' && numberInRange(o, v) === v
+}
+
 export function numberInRange(o: OptionDef, v: number): number {
   const lo = o.min ?? Number.NEGATIVE_INFINITY
   const hi = o.max ?? Number.POSITIVE_INFINITY

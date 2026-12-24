@@ -342,6 +342,8 @@ export function sync(def0: Def): Def {
     ...(def.components.some(c => face(def, c.id).mark) ? { mark: byKind(def, k => face(def, k).mark ?? lit('')) } : {}),
     ...(boards(def).length && def.components.some(c => owned(c.id)) ? { color: byKind(def, k => (owned(k) ? call('seatColor', get(ref('card'), 'owner')) : lit('plain'))) } : {}),
     ...(def.components.some(c => properties(def, { on: 'piece', id: c.id }).length > 2) ? { size: lit('l') } : {}),
+    // A face-down piece's back says what it is.
+    ...(def.components.some(c => c.faceDown) ? { backLabel: byKind(def, k => lit(kindName(def, k))) } : {}),
   }
   const actions = def.actions.map(a => {
     const kind = kindOf(def, a)
@@ -417,10 +419,13 @@ export function cell(c: Pick<Column, 'type' | 'values'>, v: unknown): PropValue 
 /** Where a row's piece starts on a board travels with the row under this key, which no column can have. */
 const AT = '@at'
 
+/** A row's "only when" travels with it the same way. */
+export const WHEN = '@when'
+
 /** Rows as the piece table has them, or a board's squares, keyed by column id; blanks and wrong cells are filled by type. */
 export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<string, unknown>[] }): Def {
   const cells = (row: Record<string, unknown>) => Object.fromEntries(columns(def, kind).map(c => [c.id, cell(c, row[c.id])]))
-  const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}) }))
+  const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as string } : {}) }))
   const painted = (b: StudioBoard): StudioBoard => {
     if (b.id !== kind) return b
     const { spaces, ...rest } = b
@@ -1072,7 +1077,7 @@ export function setExactly(def: Def, { method, name, exactly }: { method: string
 export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {
   const board = boards(def).find(b => b.id === kind)
   if (board) return spaceIds(board).map(id => board.spaces?.find(s => s.id === id)?.props ?? {})
-  return def.components.find(c => c.id === kind)?.items?.map(i => ({ ...(i.props ?? {}), ...(startsOf(i).length ? { [AT]: i.at } : {}) })) ?? []
+  return def.components.find(c => c.id === kind)?.items?.map(i => ({ ...(i.props ?? {}), ...(startsOf(i).length ? { [AT]: i.at } : {}), ...(i.when ? { [WHEN]: i.when } : {}) })) ?? []
 }
 
 /** Cells copied from a spreadsheet, laid over the table from row `row`, column `col`. A first row of column names places them by name. */

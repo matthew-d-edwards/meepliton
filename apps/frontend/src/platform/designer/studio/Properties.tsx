@@ -3,7 +3,9 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { isBoard } from './model/boards'
-import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { readWhen, writeWhen } from '../options'
+import { WhenPick } from './Settings'
 import { focusAdded } from './focus'
 import { NumberInput } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
@@ -110,6 +112,8 @@ interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['comm
 /** The pieces of one kind: a row for each piece, a column for each property. Cells copied from a spreadsheet can be pasted. */
 function Grid({ def, kind, props, commit, head }: GridProps) {
   const rows = rowsOf(def, kind)
+  // Once the game has settings, a row may be left out by one of them.
+  const gated = !!def.options?.length && def.components.some(c => c.id === kind)
   const [pasting, setPasting] = useState<string | null>(null)
   const set = (next: Record<string, unknown>[]) => commit('Pieces', setRows(def, { kind, rows: next }))
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
@@ -123,6 +127,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
             <tr>
               <th scope="col" className="st-line-no">#</th>
               {props.map(c => <th scope="col" key={c.id} data-type={c.type}>{head(c)}</th>)}
+              {gated && <th scope="col">In the game</th>}
               <th><span className="sr-only">Delete</span></th>
             </tr>
           </thead>
@@ -141,6 +146,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
                     {outside(c, rows[r]![c.id]) && <span className="st-mark">{outside(c, rows[r]![c.id])}</span>}
                   </td>
                 ))}
+                {gated && <td><WhenPick def={def} of={`row ${r + 1}`} value={readWhen(rows[r]![WHEN] as string | undefined, def.options!)} onPick={w => setCell(r, WHEN, writeWhen(w))} /></td>}
                 <td><button type="button" className="st-icon" data-del="row" aria-label={`Delete row ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
               </tr>
             ))}

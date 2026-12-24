@@ -210,6 +210,7 @@ export function say(def: Def, e: Expr, at: At): string {
 function sayPath(def: Def, parts: string[], at: At): string {
   const [root = '', ...rest] = parts
   const last = rest[rest.length - 1]
+  if (root === 'option' && last) return def.options?.find(o => o.id === last)?.label ?? last
   const own = at.owner.on === 'place' && !isBoard(def, at.owner.id) ? at.owner.id : undefined
   // A value of a place: "Pile's Top", "my Hand's Top".
   const holds = parts.length > 1 ? (parts.length === 2 && root === 'self' ? own : parts[parts.length - 2]) : undefined

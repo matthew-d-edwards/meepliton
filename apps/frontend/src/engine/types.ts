@@ -92,6 +92,8 @@ export interface GameDefinition {
     card?: {
       /** Section 19.2: `plain`, `framed` or `art` (or an expression giving one); `back` is the picture of a hidden piece; `size` is s, m, l or xl. */
       face?: Expr; back?: Expr; size?: Expr
+      /** Written on the back of a piece the viewer is not shown. */
+      backLabel?: Expr
       label?: Expr; color?: Expr; image?: Expr; outline?: Expr; aspect?: Expr; rotation?: Expr; shape?: Expr
       /** Section 14.4: a list of values drawn as parts of the face (symbols, pips...). */
       parts?: Expr
@@ -295,6 +297,8 @@ export interface BoardStyleDef {
 }
 
 export interface ComponentSet {
+  /** Its pieces start turned face down (section 33.2). */
+  faceDown?: boolean
   id: string
   zone: string
   product?: Record<string, (string | number | boolean)[]>

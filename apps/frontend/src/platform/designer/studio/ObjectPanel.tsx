@@ -10,6 +10,8 @@ import {
   setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
+import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
+import { Options, WhenPick } from './Settings'
 import { focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
@@ -98,6 +100,13 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         </div>
         {named.action && <Asks def={def} object={object} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
           commit={commit} onUsed={onUsed} onShow={onShow} setOpen={setOpen} />}
+        {isOpen && named.action && (
+          <span className="st-row st-word">
+            <label><input type="checkbox" checked={!!named.action.confirm} onChange={e => commit('Ask to confirm', setConfirm(def, named.action!.id, e.target.checked))} /> ask to confirm</label>
+            <WhenPick def={def} of={label} value={whenOf(def, { on: 'method', id: named.action.id })} onPick={w => commit('Only when', setWhen(def, { on: 'method', id: named.action!.id }, w))} />
+          </span>
+        )}
+        {isOpen && !named.action && gatable(def, named.ref) && <WhenPick def={def} of={label} value={whenOf(def, { on: 'event', ref: named.ref })} onPick={w => commit('Only when', setWhen(def, { on: 'event', ref: named.ref }, w))} />}
         {body(named.ref, isOpen, named.title)}
       </li>
     )
@@ -143,8 +152,16 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           </span>
         )}
         {object.on === 'game' && <PlayerCount def={def} commit={commit} onNote={onNote} />}
+        {object.on === 'game' && (
+          <label className="st-word"><input type="checkbox" checked={def.meta.undo === 'turn'} onChange={e => commit('Taking back', setTakeBack(def, e.target.checked))} /> Players can take back their move until the turn ends</label>
+        )}
+        {object.on === 'piece' && (
+          <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down</label>
+        )}
+        {object.on === 'place' && <WhenPick def={def} of={obj.name} value={whenOf(def, { on: 'place', id: object.id })} onPick={w => commit('Only when', setWhen(def, { on: 'place', id: object.id }, w))} />}
         {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
         {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />}
+        {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} />}
         {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
       </Section>
 

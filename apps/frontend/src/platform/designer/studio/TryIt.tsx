@@ -4,6 +4,9 @@ import type { GameDefinition } from '../../../engine/types'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import { between, winnersWord } from '../../../games/custom/components/GameOverPanel'
 import { VarValue } from '../../../games/custom/components/VarValue'
+import '../designer.css'
+import { OptionControls } from '../OptionControls'
+import { defaultValues, fitsOption, type OptionValues } from '../options'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
 import { Announce } from './focus'
@@ -22,7 +25,11 @@ export function TryIt({ def, onShow }: Props) {
   // The counts the game allows may have changed since one was picked.
   const players = Math.min(maxPlayers, Math.max(minPlayers, picked))
   const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
-  const t = useTry(sent, true, players)
+  const options = def.options ?? []
+  const [chosen, setChosen] = useState<OptionValues>({})
+  // A setting that was changed or removed since it was picked goes back to the usual.
+  const values = defaultValues(options.map(o => ({ ...o, default: fitsOption(o, chosen[o.id]) ? chosen[o.id]! : o.default })))
+  const t = useTry(sent, true, players, options.length ? { options: values, expansions: [] } : undefined)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
   const listed = [...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
@@ -50,6 +57,7 @@ export function TryIt({ def, onShow }: Props) {
             {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
+        {options.length > 0 && <OptionControls options={options} values={values} onChange={(id, v) => { setChosen({ ...values, [id]: v }); t.startAgain() }} />}
         <label className="st-row st-word">Seat
           <select value={Math.min(t.seat, players - 1)} onChange={e => t.setSeat(Number(e.target.value))}>
             {Array.from({ length: players }, (_, i) => <option key={i} value={i}>{view?.players[i]?.name ?? `Player ${i + 1}`}</option>)}

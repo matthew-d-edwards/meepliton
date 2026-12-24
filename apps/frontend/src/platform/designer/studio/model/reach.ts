@@ -69,6 +69,9 @@ export function reach(def: Def, at: At): Entry[] {
   const kindWord = (root: string) => kindName(def, kindOfRoot(def, at, root))
 
   const game = () => {
+    // What was chosen before play: read like any value, never changed.
+    ;(def.options ?? []).forEach(o => add(get(ref('option'), o.id), o.kind === 'toggle' ? 'yesno' : o.kind === 'choice' ? 'list' : 'number', 'The game',
+      o.choices ? { values: o.choices.map(c => c.value) } : {}))
     properties(def, { on: 'game' }).forEach(p => {
       add(ref(p.id), p.type, 'The game', { writable: p.worked === undefined, ...listed(p) })
       held(ref(p.id), p, 'The game')
