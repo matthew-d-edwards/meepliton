@@ -128,7 +128,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         if (Model.Var(State, owner, name) is not { } v) return stored;
         if (v.Visibility != "public")
         {
-            if (Viewer is { } sight && !sight.SeesValue(owner, v)) return null;
+            if (Viewer is { } sight && !sight.SeesValue(owner, v)) { _unseen = true; return null; }
             if (State.Watch is { Read: false } watch) watch.NoteValue(v.Visibility, Model.PlayerOf(State, owner));
         }
         return Model.HasPlaceDecls ? Declared.Read(v.Declaration, stored, State, Model) : stored;
@@ -141,7 +141,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
         var (container, owner) = Model.Where(place.Key);
         if (container is null || container.CountVisibility == "public") return false;
         if (State.Watch is { Read: false } watch) watch.NoteValue(container.CountVisibility, owner);
-        return Viewer is { } sight && !sight.SeesCount(container, owner);
+        if (Viewer is not { } sight || sight.SeesCount(container, owner)) return false;
+        return _unseen = true;
     }
 
     private void Assign(AssignStmt a, Scope scope)
@@ -297,7 +298,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case "option" when Model.Options.Count > 0: return Model.OptionValues;
         }
         if (State.Globals.TryGetValue(name, out var global)) return Read(Owner.TheGame, name, global);
-        if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, Owner.TheGame, null);
+        if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return WorkedOut(derived, Owner.TheGame, null);
         if (Model.ContainerById.TryGetValue(name, out var container) && !container.PerPlayer) return reference.Fixed = ContainerValue(container, null);
         throw new RuleException($"Unknown name '{name}'.");
     }
@@ -314,7 +315,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 if (Unseen(id)) return null; // in a look, a piece its viewer is not shown says nothing about itself
                 if (component.Props.TryGetValue(prop, out var value)) return value;
                 if (component.StateDefaults.ContainsKey(prop)) return Read(new Owner(Owner.Piece, id), prop, State.Value(Model, new Owner(Owner.Piece, id), prop));
-                if (Worked(Model.SetById[component.Set].Vars, prop) is { } own) return Derive(own, new Owner(Owner.Piece, id), id);
+                if (Worked(Model.SetById[component.Set].Vars, prop) is { } own) return WorkedOut(own, new Owner(Owner.Piece, id), id);
                 return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
             }
             if (State.PlayerById.TryGetValue(id, out var player))
@@ -326,7 +327,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     case "team": return State.Teams[id];
                 }
                 if (State.PlayerVars[id].TryGetValue(prop, out var v)) return Read(new Owner(Owner.Player, id), prop, v);
-                if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, new Owner(Owner.Player, id), id);
+                if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return WorkedOut(derived, new Owner(Owner.Player, id), id);
                 if (Model.ContainerById.TryGetValue(prop, out var own) && own.PerPlayer) return ContainerValue(own, id);
                 throw new RuleException($"Players have no property '{prop}'.");
             }
@@ -346,22 +347,46 @@ internal sealed partial class Interpreter : IRuleEvaluator
         return null;
     }
 
+    /// <summary>What a look gives for a worked-out value whose working met something its viewer is not shown.</summary>
+    private const string Unknown = "?";
+
+    /// <summary>True once a look has met something its viewer is not shown: each worked-out value asks it of its own working.</summary>
+    private bool _unseen;
+
     /// <summary>
     /// A worked-out value is evaluated like a function: it sees only globals, zones and built-ins, and what it is a value of
     /// (<c>player</c> for a player's, <c>self</c> for a piece's or a place's). In a look, one its viewer is not shown reads as
-    /// nothing, like a stored value; one they are shown is worked out from what they see (33.2).
+    /// nothing, like a stored value; one whose working met something they are not shown is <c>"?"</c>, never a total of the
+    /// part they do see (33.2).
     /// </summary>
-    private object? Derive(VarDef variable, Owner owner, object? self)
+    public object? WorkedOut(VarDef variable, Owner owner, object? self)
     {
-        if (Viewer is { } sight && !sight.SeesValue(owner, variable)) return null;
-        // Nothing changes while a table is looked at, so a look works each one out once (every card may ask about one pile).
-        if (Viewer is not null && (_derived ??= []).TryGetValue((variable, owner), out var known)) return known;
         var scope = new Scope(null);
         if (variable.PerPlayer) scope.Declare("player", self);
         else if (self is not null) scope.Declare("self", self);
-        var value = EvaluateIsolated(variable.Compute!.Node, scope);
-        if (Viewer is not null) _derived![(variable, owner)] = value;
-        return value;
+        if (Viewer is not { } sight) return EvaluateIsolated(variable.Compute!.Node, scope);
+        if (!sight.SeesValue(owner, variable)) { _unseen = true; return null; }
+        // Nothing changes while a table is looked at, so a look works each one out once (every card may ask about one pile).
+        if ((_derived ??= []).TryGetValue((variable, owner), out var known))
+        {
+            _unseen |= known is Unknown;
+            return known;
+        }
+        var before = _unseen;
+        _unseen = false;
+        try
+        {
+            object? value;
+            try { value = EvaluateIsolated(variable.Compute!.Node, scope); }
+            catch (RuleException) when (_unseen) { value = Unknown; }
+            if (_unseen) value = Unknown;
+            _derived[(variable, owner)] = value;
+            return value;
+        }
+        finally
+        {
+            _unseen |= before;
+        }
     }
 
     private Dictionary<(VarDef, Owner), object?>? _derived;
@@ -426,7 +451,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         if (vars.Count == 0) return null;
         if (!vars.Any(v => v.Id == prop)) return prop == "state" ? target : null;
         var owner = new Owner(Owner.Place, key);
-        if (Worked(vars, prop) is { } worked) return Derive(worked, owner, target);
+        if (Worked(vars, prop) is { } worked) return WorkedOut(worked, owner, target);
         return Read(owner, prop, State.Value(Model, owner, prop));
     }
 
@@ -634,11 +659,17 @@ internal sealed partial class Interpreter : IRuleEvaluator
     public IReadOnlyList<string> PiecesOf(string key)
     {
         var pieces = State.Zone(key);
-        return Viewer is { } sight && !pieces.TrueForAll(sight.Sees) ? [.. pieces.Where(sight.Sees)] : pieces;
+        if (Viewer is not { } sight || pieces.TrueForAll(sight.Sees)) return pieces;
+        _unseen = true;
+        return [.. pieces.Where(sight.Sees)];
     }
 
     /// <summary>True in a look for a piece its viewer is not shown: it reads as nothing.</summary>
-    public bool Unseen(string piece) => Viewer is { } sight && !sight.Sees(piece);
+    public bool Unseen(string piece)
+    {
+        if (Viewer is not { } sight || sight.Sees(piece)) return false;
+        return _unseen = true;
+    }
 
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
     public List<object?> AsList(object? v) =>

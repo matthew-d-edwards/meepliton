@@ -71,9 +71,9 @@ public class WorkedOutOnThingsTests
         var mine = GameEngine.Project(game, state.RootElement, "p1");
         var theirs = GameEngine.Project(game, state.RootElement, "p2");
         Assert.Equal(("3", "7", "Fair"), (Vars(Player(mine, "p1"))["handTotal"], Vars(Player(mine, "p1"))["secret"], Vars(Player(mine, "p1"))["standing"]));
-        // Player 2 sees none of player 1's hand, so the public total and what follows from it are those of an empty hand: never
-        // player 1's own. A value that is for its player alone is not in the view at all.
-        Assert.Equal(("0", "Weak", false), (Vars(Player(theirs, "p1"))["handTotal"], Vars(Player(theirs, "p1"))["standing"], Vars(Player(theirs, "p1")).ContainsKey("secret")));
+        // Player 2 sees none of player 1's hand, so they are told "?" and never a total of the part they do see, nor what
+        // follows from it. A value that is for its player alone is not in the view at all.
+        Assert.Equal(("?", "?", false), (Vars(Player(theirs, "p1"))["handTotal"], Vars(Player(theirs, "p1"))["standing"], Vars(Player(theirs, "p1")).ContainsKey("secret")));
     }
 
     [Fact]
@@ -186,6 +186,22 @@ public class WorkedOutOnThingsTests
         var d = Def();
         d["rules"] = JsonNode.Parse($$"""[ { "id": "h", "on": "changed", "of": "{{of}}", "do": "log(\"x\");" } ]""");
         Assert.Contains("worked-out value of a piece or place", Diagnose(d));
+    }
+
+    [Fact]
+    public void One_that_met_something_the_viewer_cannot_see_is_unknown_to_them_wherever_it_is_used()
+    {
+        var d = Def();
+        // Anything anywhere: the pieces in the other hand are among them, and nothing is compared with a number.
+        d["components"]![0]!["vars"]![1]!["compute"] = "count(pieces(\"card\"), c => c.points > self.points)";
+        var game = Compile(d);
+        var view = GameEngine.Project(game, Start(game, 2).RootElement, "p2").RootElement;
+        var pile = view.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("id").GetString() == "pile");
+        Assert.Equal("?", pile.GetProperty("cards")[0].GetProperty("props").GetProperty("double").GetString());
+        // What met nothing hidden is still told, and so is how many pieces a place holds.
+        Assert.Equal(5, pile.GetProperty("state").GetProperty("top").GetInt32());
+        var hand = view.GetProperty("zones").EnumerateArray().First(z => z.GetProperty("id").GetString() == "hand" && z.GetProperty("owner").GetString() == "p1");
+        Assert.Equal(1, hand.GetProperty("state").GetProperty("size").GetInt32());
     }
 
     [Fact]

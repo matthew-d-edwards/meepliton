@@ -9,6 +9,9 @@ internal interface IRuleEvaluator
     object? Evaluate(Expr expression, Scope scope);
 
     void Execute(IReadOnlyList<Stmt> script, Scope scope);
+
+    /// <summary>A variable's <c>compute</c> for what it is a value of; in a look, <c>"?"</c> when the viewer cannot work it out.</summary>
+    object? WorkedOut(VarDef variable, Owner owner, object? self);
 }
 
 internal static class RuleEvaluators

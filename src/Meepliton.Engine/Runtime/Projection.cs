@@ -52,7 +52,7 @@ internal static class Projection
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
             foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && hiddenIds.SeesValue(new Owner(Owner.Player, p.Id), v)))
-                WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, p.Id));
+                WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, new Owner(Owner.Player, p.Id), p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -60,7 +60,7 @@ internal static class Projection
 
         w.WriteStartArray("globals");
         foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && hiddenIds.SeesValue(Owner.TheGame, v)))
-            WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, null));
+            WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, Owner.TheGame, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
@@ -243,16 +243,20 @@ internal static class Projection
             _ => LegalActions.Describe(value, model, state, appearance),
         };
 
-        object? Derived(VarDef v, object? self)
+        // A worked-out value as this viewer may be told it. A rule error gives nothing.
+        object? Derived(VarDef v, Owner owner, object? self)
         {
-            var scope = new Scope(null);
-            if (v.PerPlayer) scope.Declare("player", self);
-            else if (self is not null) scope.Declare("self", self);
-            return Shown(v.Compute!.Node, scope);
+            try
+            {
+                return appearance.Evaluator.WorkedOut(v, owner, self);
+            }
+            catch (RuleException)
+            {
+                return null;
+            }
         }
 
-        // What the status line and a worked-out value say to this viewer: like a look, they read as nothing what the viewer is
-        // not shown (33.2). A rule error gives nothing.
+        // What the status line says to this viewer: like a look, it reads as nothing what the viewer is not shown (33.2).
         object? Shown(Expr rule, Scope scope)
         {
             try
@@ -373,7 +377,7 @@ internal static class Projection
             foreach (var v in vars)
             {
                 if (!hiddenIds.SeesValue(owner, v)) continue;
-                var value = v.Compute is null ? state.Value(model, owner, v.Id) : Derived(v, self);
+                var value = v.Compute is null ? state.Value(model, owner, v.Id) : Derived(v, owner, self);
                 writer.WritePropertyName(v.Id);
                 Normalizer.WriteValue(writer, Values.Wire(hiddenIds.Mask(value)));
             }

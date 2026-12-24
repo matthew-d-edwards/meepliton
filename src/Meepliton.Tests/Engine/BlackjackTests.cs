@@ -178,7 +178,7 @@ public class BlackjackTests
             var dealer = view.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("id").GetString() == "dealer");
             Assert.Equal(2, dealer.GetProperty("count").GetInt32());                          // that there is a second card is public
             Assert.Equal(C(7), Assert.Single(dealer.GetProperty("cards").EnumerateArray()).GetProperty("id").GetString());
-            Assert.Equal(7, Shown(view.GetProperty("globals"), "dealerTotal").GetInt32());   // the card that shows, not 16
+            Assert.Equal("?", Shown(view.GetProperty("globals"), "dealerTotal").GetString());  // not 16, nor the 7 that shows
             var whole = view.GetRawText();
             Assert.DoesNotContain($"\"{hole}\"", whole);
             Assert.DoesNotContain("9 clubs", whole);

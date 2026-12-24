@@ -541,8 +541,8 @@ public class EvaluationTests
         Do(game, ref state, "p2", "earn");
         using var after = View(game, state, "p1");
         Assert.Equal("true", Value(after.RootElement.GetProperty("players")[0].GetProperty("vars"), "rich"));
-        Assert.Equal("null", Value(after.RootElement.GetProperty("players")[1].GetProperty("vars"), "rich"));
-        Assert.Equal("null", Value(after.RootElement.GetProperty("globals"), "total"));
+        Assert.Equal("\"?\"", Value(after.RootElement.GetProperty("players")[1].GetProperty("vars"), "rich"));
+        Assert.Equal("\"?\"", Value(after.RootElement.GetProperty("globals"), "total"));
     }
 
     [Fact]

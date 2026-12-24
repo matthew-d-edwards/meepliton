@@ -296,7 +296,7 @@ public class ValueVisibilityTests
 
     /// <summary>The status line and worked-out values are looks (33.2): they cannot say what the view itself withholds.</summary>
     [Fact]
-    public void The_status_line_and_a_derived_value_read_nothing_the_viewer_is_not_shown()
+    public void The_status_line_reads_nothing_and_a_derived_value_is_unknown_where_the_viewer_is_not_shown()
     {
         var d = Game();
         d["view"]!["status"] = "\"P1 sea \" + str(count(filter(spaces(first(players).sea), s => count(s) > 0))) + \" depth \" + str(space(first(players).sea, 0, 1).depth)";
@@ -316,8 +316,8 @@ public class ValueVisibilityTests
 
         var theirs = View(game, state, "p2");
         Assert.Equal("P1 sea 0 depth ", theirs.GetProperty("status").GetString());
-        Assert.Equal("0", Sunk("p2"));
-        Assert.Equal("null", Var(theirs.GetProperty("globals"), "deepest"));
+        Assert.Equal("\"?\"", Sunk("p2"));
+        Assert.Equal("\"?\"", Var(theirs.GetProperty("globals"), "deepest"));
         Assert.DoesNotContain(depth.ToString(), theirs.GetRawText());
     }
 }

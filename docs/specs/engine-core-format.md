@@ -2861,12 +2861,13 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
   - a piece they are not shown that is reached another way (kept in a variable) has no properties, values or abilities
     (each reads `null`), and asking where it is (`zoneOf`, `spaceOf`, `holder`, `owner`) fails, so the look shows nothing.
 
-  So a total such as `sum(player.hand, c => c.points)` is the whole total to the hand's owner and the total of the cards
-  that show to everybody else (0 for a closed hand; the up card for a dealer with one card down), and it becomes the true
-  total for everyone the moment the pieces are shown. A value that should not be shown at all to those who cannot see its
-  parts takes a `visibility` of its own (`"owner"`, `"hidden"`). To publish a summary of private things, keep it in a public
-  value that rules update. Other rules read everything, a derived value read by a rule included; a move that read what its
-  player is not shown cannot be undone (20.2).
+  A **worked-out value** (`compute`) whose working met any of these (a value or count not shown, a piece left out of a
+  place, a piece not shown) is given to that viewer as `"?"`, never as a total of the part they do see; a look that reads it
+  reads `"?"` too. So `sum(player.hand, c => c.points)` is the whole total to the hand's owner and `"?"` to everybody else,
+  and becomes the true total for everyone the moment the pieces are shown. How many pieces a place holds stays known when
+  the viewer is told the count. A value that should not be shown at all takes a `visibility` of its own (`"owner"`,
+  `"hidden"`). To publish a summary of private things, keep it in a public value that rules update. Other rules read
+  everything, a derived value read by a rule included; a move that read what its player is not shown cannot be undone (20.2).
   The one look that is not filtered is `view.card.back`: a back is what a piece shows to those who do not see it, so it is
   worked out from the piece as it is. Whatever a back reads is public.
 - **Not filtered.** The `from`, `require` and labels of a player's moves are worked out for that player and only sent to
@@ -3158,8 +3159,8 @@ A `vars` entry of a piece type, a zone or a board (its spaces) may have `compute
   a piece reached any other way (`sum(pile, x => x.strength)`) fails in play at the limit of 64 nested calls.
 - **No change event.** A `changed` rule on a worked-out value of a piece or place is an error; listen to what it is worked
   out from. (One of the game or a player is watched as before, 21.)
-- **In a view** it is worked out as that viewer sees the table (33.2): a total over a closed hand holds only what they see of
-  it. To tell nobody else the value at all, give it `"visibility": "owner"` or `"hidden"`. Each is worked out once for a
+- **In a view** it is worked out as that viewer sees the table, and is `"?"` when that is not enough to work it out (33.2):
+  a total over a closed hand is never a total of nothing. To tell nobody else the value at all, give it `"visibility": "owner"` or `"hidden"`. Each is worked out once for a
   view, and counts against its step budget.
 - A view that ran out of its step budget while being drawn says `"valuesCut": true`; what was not worked out is missing.
 - A place value with a `label` is also named in the view: `"stateLabels": { "top": "Top points" }` beside `state`.

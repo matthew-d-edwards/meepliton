@@ -45,12 +45,12 @@ public class LookLeakTests
         view.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == player).GetProperty("vars");
 
     [Fact]
-    public void Another_players_view_of_a_hidden_hands_total_counts_only_what_they_see()
+    public void Another_players_view_of_a_hidden_hands_total_is_unknown()
     {
         var game = Compile(Game);
         var state = Start(game);
         var view = View(game, state, "p2");
-        Assert.Equal(0, Value(PlayerVars(view, "p1"), "total")!.Value.GetInt32()); // not 3
+        Assert.Equal("?", Value(PlayerVars(view, "p1"), "total")!.Value.GetString()); // not 3, nor a total of nothing
         Assert.Equal(2, Value(PlayerVars(view, "p1"), "held")!.Value.GetInt32());  // the count is public, and still told
         Assert.Equal(7, Value(PlayerVars(view, "p2"), "total")!.Value.GetInt32());
     }
@@ -64,20 +64,18 @@ public class LookLeakTests
     }
 
     [Fact]
-    public void A_face_down_piece_in_a_public_place_is_left_out_of_every_viewers_total_until_it_is_turned_up()
+    public void A_total_over_a_face_down_piece_in_a_public_place_is_unknown_to_every_viewer_until_it_is_turned_up()
     {
         var game = Compile(Game);
         var state = Start(game);
         foreach (var viewer in new[] { "p1", "p2" })
         {
             var view = View(game, state, viewer);
-            Assert.Equal(6, Value(view.GetProperty("globals"), "dealerTotal")!.Value.GetInt32()); // the card that shows; not 11
-            Assert.Equal(JsonValueKind.Null, Value(view.GetProperty("globals"), "holeWorth")!.Value.ValueKind); // a piece held in a variable
-            Assert.Equal(JsonValueKind.Null, Value(view.GetProperty("globals"), "nextUp")!.Value.ValueKind);    // the top of a hidden deck
-            Assert.StartsWith("Dealer 6 / ", view.GetProperty("status").GetString());
+            foreach (var id in new[] { "dealerTotal", "holeWorth", "nextUp" }) // the hole card, one held in a variable, the top of a hidden deck
+                Assert.Equal("?", Value(view.GetProperty("globals"), id)!.Value.GetString());
+            // A line that adds up values it cannot know says nothing.
+            Assert.Equal(JsonValueKind.Null, view.GetProperty("status").ValueKind);
         }
-        Assert.Equal("Dealer 6 / 3", View(game, state, "p1").GetProperty("status").GetString());
-        Assert.Equal("Dealer 6 / 7", View(game, state, "p2").GetProperty("status").GetString());
 
         Assert.Null(Do(game, ref state, "p1", "show").Rejection);
         var after = View(game, state, "p2");
