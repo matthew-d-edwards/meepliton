@@ -59,6 +59,15 @@ internal static partial class Functions
                     }
                     return result;
                 }),
+            new("pieces", amounts, "Every piece of a type, wherever it is, in the order of the definition, like pieces(\"card\").",
+                [E("type")],
+                (it, a, _) =>
+                {
+                    if (a[0] is not string type || it.Model.ComponentSets.All(s => s.Id != type))
+                        throw new RuleException($"pieces(): there is no piece type '{Values.Str(a[0])}'.");
+                    it.Charge(it.State.ComponentList.Count / 8);
+                    return it.State.ComponentList.Where(p => p.Set == type).Select(p => (object?)p.Id).ToList();
+                }),
         ];
     }
 

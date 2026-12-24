@@ -2600,6 +2600,7 @@ A fraction, or an object nested deeper, is refused as a malformed action like an
 |---|---|
 | `tally(list, x => key)` | A map from key to how many items of the list (or place) give that key. Keys must be text or numbers. `tally([], x => x)` is the empty map |
 | `kindsOf(type, property)` | The different values the pieces of a type have for a property (fixed, or the declared default of a changeable one), in the order of the definition |
+| `pieces(type)` | Every piece of a type wherever it is (on any place or board), in the order of the definition. Destroyed pieces are not listed |
 | `hasAmounts(place, amounts)` / `hasAmounts(place, amounts, property)` | True when the place holds, for every kind in the map, at least that many pieces of the kind |
 
 A piece's **kind** is its type's id, or with a property named, the value of that property (text or a number; a piece with
