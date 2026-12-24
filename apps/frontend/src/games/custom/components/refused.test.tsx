@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import CustomGame from './CustomGame'
-import { FIXTURE_ME, crazyEights } from '../__fixtures__/views'
+import { FIXTURE_ME, crazyEights, fourInARow } from '../__fixtures__/views'
 import { buildActionBar, pickTarget } from '../useActionPicker'
 import { collectTargets } from '../targets'
 import { describeCard } from './Cards'
@@ -86,5 +86,20 @@ describe('refused choices', () => {
     const refused = [{ ...step('field@0,0'), reason: 'Roll first' }]
     expect(buildActionBar([], [], index, refused).refused).toEqual([])
     expect(buildActionBar([step('field@0,1')], picked.selected, index, refused).refused.map(r => r.action.reason)).toEqual(['Roll first'])
+  })
+
+  it('of one button do not stall another that was pressed, nor grey one that can be pressed', () => {
+    const press = (type: string, label: string, target: string): LegalAction => ({ type, label, params: { target }, paramLabels: { target }, input: { button: true } })
+    const view: CustomView = {
+      ...fourInARow,
+      legalActions: [press('plant', 'Plant', 'grid@0,1'), press('pick', 'Pick', 'grid@0,0'), press('pick', 'Pick', 'grid@0,1')],
+      refusedActions: [{ ...press('plant', 'Plant', 'grid@0,0'), reason: 'That square is taken' }],
+    }
+    const sent: unknown[] = []
+    act(() => root.render(<MemoryRouter><CustomGame state={view} players={[]} myPlayerId={view.currentPlayerId!} roomId="r" dispatch={a => sent.push(a)} /></MemoryRouter>))
+    expect(host.textContent).not.toContain('That square is taken')
+    act(() => { [...host.querySelectorAll('button')].find(b => b.textContent === 'Pick')!.click() })
+    act(() => { host.querySelector<HTMLElement>('button[data-target="grid@0,0"]')!.click() })
+    expect(sent).toEqual([{ type: 'pick', params: { target: 'grid@0,0' } }])
   })
 })

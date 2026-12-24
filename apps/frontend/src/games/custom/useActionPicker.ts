@@ -289,7 +289,7 @@ export function useActionPicker(
   legal: LegalAction[],
   ix: TargetIndex,
   dispatch: (action: unknown) => void,
-  refused: RefusedAction[] = NO_REFUSED,
+  refusedAll: RefusedAction[] = NO_REFUSED,
 ) {
   const key = useMemo(() => legalKey(legal), [legal])
   /** `armed`: the button action pressed, whose choices are now clicked on the table. */
@@ -301,6 +301,8 @@ export function useActionPicker(
   const armed = fresh ? state.armed : undefined
   // What a click on the table can do: after a button, that action; otherwise everything that has no button of its own to press first.
   const offered = useMemo(() => legal.filter(a => (armed ? a.type === armed : !a.input?.button)), [legal, armed])
+  // Refusals count for what a click can do: the pressed button's alone, else not those of a button that can be pressed.
+  const refused = useMemo(() => refusedAll.filter(r => (armed ? r.type === armed : !legal.some(a => a.type === r.type && a.input?.button))), [refusedAll, legal, armed])
   /** The form that was just sent, kept so a rejection can bring it back with its values. */
   const pending = useRef<FormState | null>(null)
 
@@ -391,8 +393,9 @@ export function useActionPicker(
   const normalSelectedIds = useMemo(() => new Set(selected.map(s => s.key)), [selected])
   const bar = useMemo((): ActionBarModel => {
     const built = buildActionBar(candidates, selected, ix, refused)
-    if (armed) return { ...built, buttons: [], targetActionLabels: [], groups: [{ type: armed, label: candidates[0]?.label ?? '', choices: [] }] }
+    // Once something is chosen its choices are shown, armed or not: a pick never waits with nothing to press.
     if (selected.length) return built
+    if (armed) return { ...built, buttons: [], targetActionLabels: [], groups: [{ type: armed, label: candidates[0]?.label ?? '', choices: [] }] }
     const pressed = new Map(legal.filter(a => a.input?.button).map(a => [a.type, { action: a, text: a.label }]))
     return { ...built, buttons: [...pressed.values(), ...built.buttons] }
   }, [candidates, selected, ix, refused, armed, legal])
@@ -429,7 +432,7 @@ export function useActionPicker(
     selectable: table?.selectable ?? (form ? new Map<string, string>() : normalSelectable),
     actionNames: table?.names ?? (form ? new Map<string, string[]>() : normalNames),
     badges: table?.badges ?? NO_BADGES,
-    armed, bar, pick, send, cancel, clear, setSelection,
+    armed, refused, bar, pick, send, cancel, clear, setSelection,
     form, setValue, setActive, confirm, reopen, settle,
   }
 }
