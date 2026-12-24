@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bin, call, cmd, get, lambda, list, lit, not, path, ref, same, type Expr, type Stmt } from './ast'
-import { readCond, readGiveBack, readMethod, readRuleset, readScript, writeCond, writeGiveBack, writeMethod, writeRuleset, written, type Line } from './lines'
+import { readMethod, readRuleset, readScript, writeMethod, writeRuleset, written, type Line } from './lines'
+import { kindIn } from './events'
 import type { ActionDef } from '../../../../engine/types'
 
 const assign = (target: Expr, value: Expr): Stmt => ({ op: 'assign', target, value })
@@ -22,9 +23,9 @@ const tests: Record<string, Expr> = {
   owner: bin('==', call('owner', ref('this')), ref('me')),
   oneOf: call('contains', list(lit('a'), lit('b')), path('this', 'power')),
   any: call('any', ref('players'), x(rich)),
-  none: not(call('any', path('me', 'hand'), x(rich))),
+  none: not(call('any', call('pieces', lit('item')), x(rich))),
   howMany: bin('>', call('count', ref('players'), x(rich)), 1),
-  nested: call('any', ref('players'), x(call('any', path('x', 'hand'), x(rich)))),
+  nested: call('any', ref('players'), x(call('any', kindIn(path('x', 'hand'), 'item'), x(rich)))),
   and: bin('&&', bin('&&', bin('>', coins, 1), bin('<', coins, 5)), bin('!=', coins, 3)),
   or: bin('||', bin('>', coins, 1), bin('<', coins, 0)),
 }
@@ -109,19 +110,9 @@ describe('lines', () => {
     law([inner])
   })
 
-  it('reads conditions, and refuses those it cannot write back', () => {
-    for (const t of Object.values(tests)) expect(writeCond(readCond(t)!)).toEqual(t)
-    expect(readCond(bin('+', 1, 2))).toBeNull()
-    expect(readCond(not(tests['compare']!))).toBeNull()
-  })
-
-  it('reads and writes give-back chains', () => {
-    const chain: Expr = { op: 'cond', if: tests['compare']!, then: 1, else: { op: 'cond', if: tests['text']!, then: coins, else: 0 } }
-    const read = readGiveBack(chain)!
-    expect(read.cases.map(c => c.give)).toEqual([1, coins])
-    expect(writeGiveBack(read)).toEqual(chain)
-    expect(readGiveBack(7)).toEqual({ cases: [], otherwise: 7 })
-    expect(readGiveBack(bin('+', 1, 2))).toBeNull()
+  it('keeps a condition it cannot write back as Advanced', () => {
+    for (const t of Object.values(tests)) expect(readRuleset([when(t, move)])[0]!.kind).toBe('if')
+    for (const e of [bin('+', 1, 2), not(tests['compare']!)]) expect(readRuleset([when(e, move)])[0]!.kind).toBe('raw')
   })
 
   it('shows require and effect as one ruleset with Refuse lines on top', () => {
@@ -162,10 +153,6 @@ describe('lines', () => {
     for (const e of exprs) {
       const action: ActionDef = { id: 'a', label: 'A', require: [{ when: e, message: 'm' }, { when: not(e), message: 'n' }], effect: [when(e, move), assign(get(ref('me'), 'v'), e)] }
       expect(writeMethod(action, readMethod(action))).toEqual(action)
-      const cond = readCond(e)
-      if (cond) expect(writeCond(cond)).toEqual(e)
-      const give = readGiveBack(e)
-      if (give) expect(writeGiveBack(give)).toEqual(e)
     }
   })
 })

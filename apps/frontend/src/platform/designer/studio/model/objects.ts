@@ -2,7 +2,7 @@
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef } from '../../../../engine/types'
 import { bin, call, get, isNode, lambda, lit, pathOf, ref, type Arg, type Expr, type Stmt } from './ast'
-import { addNamedEvent, checkGuard, checkPrefix, dropEvent, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, syncChecks, zoneOfCheck, type EventName } from './events'
+import { addNamedEvent, checkGuard, checkPrefix, dropEvent, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, syncChecks, zoneOfCheck, type EventName } from './events'
 import { COMMANDS, readCheck, readMethod, readScript, writeCheck, writeMethod, writeRuleset, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
@@ -339,7 +339,8 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 
 // ── uses ─────────────────────────────────────────────────────────────────
 
-interface Seen { at: RulesetRef; path: string[]; root: 'player' | 'piece' | 'other' }
+/** `root` is what the first word of a path stands for: a player (`@`), a piece of a kind (its id, `?` if not said) or neither. */
+interface Seen { at: RulesetRef; path: string[]; root?: string }
 
 type Literal = { op: 'lit'; value: unknown }
 const isLiteral = (e: unknown): e is Literal => isNode(e) && e.op === 'lit'
@@ -347,12 +348,12 @@ const isLiteral = (e: unknown): e is Literal => isNode(e) && e.op === 'lit'
 /** Every path and command name in every ruleset, with what its first word stands for; and every text set on or compared with a path. */
 function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: string) => void, value: (s: Seen, text: Literal) => void = () => undefined): void {
   let at: RulesetRef = 'setup'
-  type Env = Record<string, Seen['root']>
-  const rootOf = (set: Arg): Seen['root'] => (pathOf(set)?.[0] === 'players' || (isNode(set) && set.op === 'call' && pathOf(set.args[0]!)?.[0] === 'players') ? 'player' : 'piece')
+  type Env = Record<string, string | undefined>
+  const rootOf = (set: Arg): string => (pathOf(set)?.[0] === 'players' || (isNode(set) && set.op === 'call' && pathOf(set.args[0]!)?.[0] === 'players') ? '@' : (setParts(set)?.kind ?? '?'))
   let alias: string[] | null = null
   const seen = (p: string[], env: Env): Seen => {
     const full = alias && p.length === 1 && (p[0] === 'old' || p[0] === 'new') ? alias : p
-    return { at, path: full, root: env[full[0]!] ?? 'other' }
+    return { at, path: full, root: env[full[0]!] }
   }
   const beside = (of: Arg, text: unknown, env: Env) => { const p = pathOf(of); if (p && isLiteral(text)) value(seen(p, env), text) }
   const expr = (e: Arg, env: Env): void => {
@@ -362,9 +363,9 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     if (e.op === 'binary') {
       beside(e.left, e.right, env); beside(e.right, e.left, env)
       // `x.kind == "item"`: the rule is about that kind of piece.
-      if (pathOf(e.left)?.[1] === 'kind' && isLiteral(e.right)) visit({ at, path: ['pieces', String(e.right.value)], root: 'other' })
+      if (pathOf(e.left)?.[1] === 'kind' && isLiteral(e.right)) visit({ at, path: ['pieces', String(e.right.value)] })
     }
-    if (e.op === 'call' && e.fn === 'pieces' && isLiteral(e.args[0])) visit({ at, path: ['pieces', String((e.args[0] as Literal).value)], root: 'other' })
+    if (e.op === 'call' && e.fn === 'pieces' && isLiteral(e.args[0])) visit({ at, path: ['pieces', String((e.args[0] as Literal).value)] })
     if (e.op === 'call' && e.fn === 'contains' && isNode(e.args[0]!) && (e.args[0] as Expr & { op: string }).op === 'list')
       (e.args[0] as { items: Expr[] }).items.forEach(x => beside(e.args[1]!, x, env))
     if (e.op === 'call') e.args.forEach((a: Arg) => expr(a, isNode(a) && a.op === 'lambda' ? { ...env, [a.param]: rootOf(e.args[0]!) } : env))
@@ -380,22 +381,26 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
       else { expr(st.in, env); script(st.do, { ...env, [st.var]: rootOf(st.in) }) }
     }
   }
-  const base: Env = { me: 'player', current: 'player', this: 'piece', piece: 'piece' }
+  // A `changed` rule's watched value is named by its kind (`item.cost`).
+  const base: Env = { me: '@', current: '@', ...Object.fromEntries(def.components.map(c => [c.id, c.id])) }
   script(def.setup, base)
   for (const r of def.rules ?? []) {
     const zone = zoneOfCheck(r)
     at = zone ? `check.${zone}` : `rules.${r.id}`
+    const kind = eventInfo(def, at)?.kind ?? '?'
+    const env = { ...base, player: '@', piece: kind, thing: kind }
     // In a `changed` rule, `old` and `new` are words of the value watched.
-    if (r.of !== undefined) { expr(r.of, base); alias = pathOf(r.of) } else alias = null
-    if (r.if !== undefined) expr(r.if, base)
-    script(r.do, { ...base, player: 'player', thing: 'piece' })
+    if (r.of !== undefined) { expr(r.of, env); alias = pathOf(r.of) } else alias = null
+    if (r.if !== undefined) expr(r.if, env)
+    script(r.do, env)
   }
   alias = null
   for (const a of def.actions) {
     at = `actions.${a.id}`
-    a.params?.forEach(p => expr(p.from, base))
-    a.require?.forEach(r => expr(r.when, base))
-    script(a.effect, base)
+    const env = { ...base, this: kindOf(def, a) ?? undefined }
+    a.params?.forEach(p => expr(p.from, env))
+    a.require?.forEach(r => expr(r.when, env))
+    script(a.effect, env)
   }
   for (const p of def.procedures ?? []) { at = `procedures.${p.id}`; script(p.body, base) }
 }
@@ -413,11 +418,11 @@ function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
     if (target.on === 'piece' && own() === kind) return false // its methods go with it
     const cols = target.on === 'piece' ? columns(def, target.id).map(c => c.id) : [target.id]
     if (target.on === 'piece' && first === 'pieces') return rest[0] === kind
-    return root === 'piece' && !!prop && cols.includes(prop) && (first !== 'this' || own() === kind)
+    return (root === kind || root === '?') && !!prop && cols.includes(prop)
   }
-  if (target.on === 'place') return (path.length === 1 && first === target.id) || (root === 'player' && prop === target.id)
+  if (target.on === 'place') return (path.length === 1 && first === target.id) || (root === '@' && prop === target.id)
   if (target.on !== 'property') return false
-  return def.vars.find(v => v.id === target.id)?.scope === 'shared' ? path.length === 1 && first === target.id : root === 'player' && prop === target.id
+  return def.vars.find(v => v.id === target.id)?.scope === 'shared' ? path.length === 1 && first === target.id : root === '@' && prop === target.id
 }
 
 /** The rulesets that use a thing, by name; for a place also the pieces that start in it. */
@@ -552,8 +557,7 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
     case 'property': return { def: { ...rest, vars: not(rest.vars, target.id) } }
     case 'ruleset': {
       const [section, id] = target.ref.split('.')
-      const next = section === 'actions' ? { ...rest, actions: not(rest.actions, id!) }
-        : section === 'procedures' ? { ...rest, procedures: not(rest.procedures ?? [], id!) } : { ...rest, setup: [] }
+      const next = section === 'actions' ? { ...rest, actions: not(rest.actions, id!) } : { ...rest, procedures: not(rest.procedures ?? [], id!) }
       return { def: sync(withStudio(next, { rulesets: without(studio.rulesets, [target.ref]) })) }
     }
   }

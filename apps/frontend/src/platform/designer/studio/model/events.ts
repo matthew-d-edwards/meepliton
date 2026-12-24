@@ -2,7 +2,7 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
-  keyOf, kindName, kindOf, newId, objOf, pieceProps, studioOf, unused, vars, withStudio,
+  keyOf, kindName, newId, objOf, pieceProps, studioOf, unused, vars, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
@@ -12,10 +12,8 @@ export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'before' | 't
 export interface EventInfo {
   name: EventName
   on: ObjRef
-  /** The kind of the piece the event gives. */
+  /** The kind of the piece the event gives; an event of a place is only for that kind. */
   kind?: string
-  /** Set when the event is only for that kind (a place that several kinds can be in). */
-  only?: string
   zone?: string
   prop?: Prop
   /** The named event listened for. */
@@ -26,21 +24,15 @@ export interface EventChoice { words: string; info: EventInfo }
 
 // ── what moves where ───────────────────────────────────────────────────────
 
-interface Move { what: Expr; to: Expr; loop?: Expr }
-
 const stmtsOf = (script: unknown): Stmt[] => (Array.isArray(script) ? (script as Stmt[]) : [])
 
-/** Every move in a script, and (through `calls`) in the procedures it runs. */
-function moves(script: unknown, calls: (fn: string) => unknown, loop?: Expr): Move[] {
-  return stmtsOf(script).flatMap((st): Move[] => {
-    if (st.op === 'if') return [...moves(st.then, calls, loop), ...moves(st.else, calls, loop)]
-    if (st.op === 'foreach') return moves(st.do, calls, st.in)
+/** Where every move in a script goes, and (through `calls`) in the procedures it runs. */
+function moves(script: unknown, calls: (fn: string) => unknown): Expr[] {
+  return stmtsOf(script).flatMap((st): Expr[] => {
+    if (st.op === 'if') return [...moves(st.then, calls), ...moves(st.else, calls)]
+    if (st.op === 'foreach') return moves(st.do, calls)
     if (st.op !== 'do') return []
-    if (st.fn !== 'move') return moves(calls(st.fn), calls, loop)
-    let what: Expr = st.args[0]!
-    // `take(reverse(pile), n)` comes from the pile.
-    while (isNode(what) && what.op === 'call' && (what.fn === 'take' || what.fn === 'reverse')) what = what.args[0] as Expr
-    return [{ what, to: st.args[1]!, loop }]
+    return st.fn === 'move' ? [st.args[1]!] : moves(calls(st.fn), calls)
   })
 }
 
@@ -55,43 +47,18 @@ export function actionsInto(def: Def, zone: string): string[] {
       seen.add(fn)
       return def.procedures?.find(p => p.id === fn)?.body
     }
-    return moves(a.effect, calls).some(m => last(m.to) === zone)
+    return moves(a.effect, calls).some(to => last(to) === zone)
   }).map(a => a.id)
-}
-
-/** The kinds of piece that can be in a place: those that start there, and those a rule can move there. */
-export function kindsIn(def: Def, zone: string): string[] {
-  const found = new Map<string, Set<string>>()
-  const at = (z: string) => found.get(z) ?? found.set(z, new Set()).get(z)!
-  def.components.forEach(c => { if (c.zone) at(c.zone).add(c.id) })
-  const none = () => []
-  const all = [
-    ...[def.setup, ...(def.procedures ?? []).map(p => p.body), ...(def.rules ?? []).map(r => r.do)].flatMap(s => moves(s, none).map(m => ({ ...m, self: null as string | null }))),
-    ...def.actions.flatMap(a => moves(a.effect, none).map(m => ({ ...m, self: kindOf(def, a) }))),
-  ]
-  for (let changed = true; changed;) {
-    changed = false
-    for (const m of all) {
-      const to = last(m.to)
-      const root = pathOf(m.what)?.join('.')
-      const from = root === 'this' ? (m.self ? [m.self] : [])
-        : root === 'each' && m.loop ? [...at(last(m.loop) ?? '')]
-        : [...at(last(m.what) ?? '')]
-      for (const k of from) if (to && !at(to).has(k)) { at(to).add(k); changed = true }
-    }
-  }
-  return def.components.map(c => c.id).filter(k => at(zone).has(k))
 }
 
 // ── guards ────────────────────────────────────────────────────────────────
 
 const isKind = (root: string, kind: string): Expr => bin('==', path(root, 'kind'), lit(kind))
-/** `every ⟨kind⟩ in ⟨place⟩`, for a place several kinds can be in. */
+/** `every ⟨kind⟩ in ⟨place⟩`. */
 export const kindIn = (place: Expr, kind: string): Expr => call('filter', place, lambda('x', isKind('x', kind)))
 
-/** The kind and place a set of pieces is about: `pieces("k")`, `filter(place, x => x.kind == "k")` or a place. */
-export function setParts(set: Arg): { kind?: string; place?: Expr } | null {
-  if (pathOf(set)) return { place: set as Expr }
+/** The kind and place a set of pieces is about: `pieces("k")` or `filter(place, x => x.kind == "k")`. */
+export function setParts(set: Arg): { kind: string; place?: Expr } | null {
   if (!isNode(set) || set.op !== 'call') return null
   const [a, b] = set.args as Arg[]
   if (set.fn === 'pieces') {
@@ -156,9 +123,7 @@ export function eventInfo(def: Def, at: RulesetRef): EventInfo | undefined {
   const rule = ruleAt(def, at)
   if (on.on === 'place') {
     info.zone = on.id
-    const only = guardKind(rule?.if)
-    const kind = only ?? kindsIn(def, on.id)[0] ?? def.components[0]?.id
-    if (only) info.only = only
+    const kind = guardKind(rule?.if)
     if (kind) info.kind = kind
   }
   if (on.on === 'piece') info.kind = on.id
@@ -181,7 +146,7 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
     return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? 'arrives at' : 'leaves'} ${place?.label ?? info.zone}`
   }
   const kind = info.kind ? kindName(def, info.kind) : 'piece'
-  const piece = info.only ? a(kindName(def, info.only)) : 'a piece'
+  const piece = def.components.length > 1 && info.kind ? a(kind) : 'a piece'
   switch (info.name) {
     case 'arrive': return `${piece} arrives here`
     case 'leave': return `${piece} leaves here`
@@ -193,38 +158,27 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
   }
 }
 
-/** The one kind an arrive or leave event of a place is about, if only one can be meant. */
-function moveKind(def: Def, zone: string, only?: string): string | undefined {
-  if (only) return only
-  const can = kindsIn(def, zone)
-  const all = can.length ? can : def.components.map(c => c.id)
-  return all.length === 1 ? all[0] : undefined
-}
-
 const storedOn = (def: Def, on: ObjRef): RulesetRef[] =>
   Object.entries(studioOf(def).rulesets).filter(([, e]) => e.as === 'event' && e.on === keyOf(on)).map(([at]) => at)
 
 /** The event a place already has for this move: one event, whichever object it is asked from. */
-const moveEvent = (def: Def, { name, zone, only }: EventInfo): RulesetRef | undefined =>
+const moveEvent = (def: Def, { name, zone, kind }: EventInfo): RulesetRef | undefined =>
   storedOn(def, { on: 'place', id: zone! }).find(at => {
     const has = eventInfo(def, at)!
-    return has.name === name && moveKind(def, zone!, has.only) === moveKind(def, zone!, only)
+    return has.name === name && has.kind === kind
   })
 
-/** The events that go when this object goes: those on it, and for a kind of piece those only it can cause. */
-export const ownEvents = (def: Def, on: ObjRef): RulesetRef[] => [
-  ...storedOn(def, on),
-  ...(on.on === 'piece' ? def.zones.flatMap(z => storedOn(def, { on: 'place', id: z.id }).filter(at => eventInfo(def, at)!.only === on.id)) : []),
-]
+/** The arrivals and departures of a kind of piece, which sit on the places. */
+const movesOf = (def: Def, on: ObjRef): RulesetRef[] => (on.on !== 'piece' ? []
+  : def.zones.flatMap(z => storedOn(def, { on: 'place', id: z.id }).filter(at => eventInfo(def, at)!.kind === on.id)))
+
+/** The events that go when this object goes. */
+export const ownEvents = (def: Def, on: ObjRef): RulesetRef[] => [...storedOn(def, on), ...movesOf(def, on)]
 
 /** The events on one object, in the order of the definition. A kind of piece also shows the arrivals and departures that are about it. */
 export function eventsOf(def: Def, on: ObjRef): { ref: RulesetRef; name: string }[] {
   const order = [...(def.rules ?? []).map(r => { const zone = zoneOfCheck(r); return zone ? `check.${zone}` : `rules.${r.id}` }), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
-  const moved = on.on !== 'piece' ? [] : def.zones.flatMap(z => storedOn(def, { on: 'place', id: z.id }).filter(at => {
-    const e = eventInfo(def, at)!
-    return (e.name === 'arrive' || e.name === 'leave') && moveKind(def, z.id, e.only) === on.id
-  }))
-  return [...storedOn(def, on), ...moved].sort((x, y) => order.indexOf(x) - order.indexOf(y)).map(at => ({ ref: at, name: eventWords(def, eventInfo(def, at)!, on) }))
+  return ownEvents(def, on).sort((x, y) => order.indexOf(x) - order.indexOf(y)).map(at => ({ ref: at, name: eventWords(def, eventInfo(def, at)!, on) }))
 }
 
 /** The events this object can have and does not have yet. */
@@ -235,11 +189,7 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   if (on.on === 'player') { changes(vars(def, 'player')); infos.push({ name: 'turn', on }) }
   if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes(pieceProps(def, on.id).filter(p => !p.fixed), { kind: on.id }) }
   if (on.on === 'place') {
-    const can = kindsIn(def, on.id)
-    const kinds = can.length ? can : def.components.map(c => c.id)
-    const only = def.components.length > 1 && kinds.length > 1 ? kinds : [undefined]
-    for (const name of ['arrive', 'leave'] as const)
-      only.forEach(k => infos.push({ name, on, zone: on.id, ...(k ? { only: k, kind: k } : {}) }))
+    for (const name of ['arrive', 'leave'] as const) def.components.forEach(k => infos.push({ name, on, zone: on.id, kind: k.id }))
     infos.push({ name: 'before', on, zone: on.id })
   }
   namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
@@ -250,7 +200,7 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
 
 /** "This Token arrives at…": the places it can be said of. `addEvent` opens the event when the place has it already. */
 export const moveChoices = (def: Def, kind: string, name: 'arrive' | 'leave'): EventChoice[] =>
-  def.zones.map(z => ({ words: z.label ?? z.id, info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind, only: kind } }))
+  def.zones.map(z => ({ words: z.label ?? z.id, info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind } }))
 
 // ── commands ───────────────────────────────────────────────────────────────
 
@@ -290,8 +240,8 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
     const of = on.on === 'game' ? ref(prop) : get(ref(on.on === 'player' ? 'player' : info.kind!), prop)
     rule = { id, on: 'changed', of, do: [] }
   } else {
-    const at = name === 'moves' ? isKind('piece', info.kind!) : here(def, info.zone!, name === 'arrive' ? 'to' : 'from')
-    rule = { id, on: 'moved', if: info.only ? bin('&&', at, isKind('piece', info.only)) : at, do: [] }
+    const kind = isKind('piece', info.kind!)
+    rule = { id, on: 'moved', if: name === 'moves' ? kind : bin('&&', here(def, info.zone!, name === 'arrive' ? 'to' : 'from'), kind), do: [] }
   }
   return done({ ...def, rules: [...rules, rule] }, `rules.${id}`)
 }

@@ -1,11 +1,11 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
 import { call, get, lit, litOf, pathOf, ref, same, type Expr } from './ast'
-import { eventInfo, kindIn, kindsIn, namedEvents } from './events'
+import { eventInfo, kindIn, namedEvents } from './events'
 import { withCond } from './lineEdits'
 import { HOLE, isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, kindOf, namedRulesets, pieceProps, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
-import { isPlayers, kindOfRoot, say, sayOne, sayOp, zoneOf, type At } from './words'
+import { isPlayers, kindOfRoot, say, sayOne, sayOp, type At } from './words'
 
 export type { At }
 
@@ -172,16 +172,9 @@ const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: H
 /** "me" or "this card" on its own is not something to test; of places, only where a moved piece was or went. */
 const testable = (e: Entry) => (e.type === 'place' ? e.group === 'The move' : !['me', 'this', 'each', 'x', 'piece', 'thing', 'player'].includes(pathOf(e.path)?.join('.') ?? ''))
 
-/** The pieces in a place, split by kind where more than one kind can be there. */
-function setsIn(def: Def, at: At, place: Expr): Expr[] {
-  const can = kindsIn(def, zoneOf(at, place))
-  if (def.components.length < 2 || can.length === 1) return [place]
-  return (can.length ? can : def.components.map(c => c.id)).map(k => kindIn(place, k))
-}
-
 /** What can be gone through or asked about, besides the players. */
 const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
-  ...places(reach(def, at)).flatMap(p => setsIn(def, at, p.path)).map(set => ({ set, group: 'Places' })),
+  ...places(reach(def, at)).flatMap(p => def.components.map(c => ({ set: kindIn(p.path, c.id), group: 'Places' }))),
   ...def.components.map(c => ({ set: call('pieces', lit(c.id)), group: 'Every piece of a kind' })),
 ]
 

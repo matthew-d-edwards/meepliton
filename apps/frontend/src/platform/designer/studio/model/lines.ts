@@ -51,6 +51,8 @@ export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'en
 
 const STOP = cmd('stop')
 const players = ref('players')
+/** What can be gone through or asked about: the players, or the pieces of one kind. */
+const isSet = (set: Arg) => same(set, players) || setParts(set) !== null
 
 // ── empty slots ────────────────────────────────────────────────────────────
 
@@ -126,7 +128,7 @@ function parseTest(e: Expr): Test | null {
     const [set, l] = e.args
     const body = lambdaBody(l)
     const where = body === undefined ? null : parseCond(body)
-    return where && set && !(isNode(set) && set.op === 'lambda') && setParts(set) ? { t: 'any', not: false, set, where } : null
+    return where && set && isSet(set) ? { t: 'any', not: false, set: set as Expr, where } : null
   }
   if (e.op !== 'binary' || !CMP.includes(e.operator) || !isValue(e.right)) return null
   const { left, right } = e
@@ -135,7 +137,7 @@ function parseTest(e: Expr): Test | null {
     const [set, l] = left.args as Arg[]
     const body = lambdaBody(l)
     const where = body === undefined ? null : parseCond(body)
-    return where && set && !(isNode(set) && set.op === 'lambda') && setParts(set) ? { t: 'count', set, where, op, right } : null
+    return where && set && isSet(set) ? { t: 'count', set: set as Expr, where, op, right } : null
   }
   return isValue(left) ? { t: 'cmp', left, op, right } : null
 }
@@ -150,12 +152,6 @@ function parseCond(e: Expr): Cond | null {
   }
   const tests = [rest, ...parts].map(parseTest)
   return tests.every(t => t !== null) ? { join: joined === '||' ? 'or' : 'and', tests: tests as Test[] } : null
-}
-
-/** null when the expression is not of the restricted shape. */
-export function readCond(e: Expr): Cond | null {
-  const c = parseCond(e)
-  return c && same(writeCond(c), e) ? c : null
 }
 
 // ── statements ────────────────────────────────────────────────────────────
@@ -271,7 +267,7 @@ function parseLine(stmts: Stmt[], inEach: boolean): Line | null {
     return cond && then.every(d => d !== null) ? { kind: 'if', cond, then: then as Do[], ...(stop ? { stop } : {}) } : null
   }
   if (s.op === 'foreach')
-    return !inEach && setParts(s.in) ? { kind: 'each', each: s.in, lines: group(s.do).map(x => readLine(x, true)) } : null
+    return !inEach && isSet(s.in) ? { kind: 'each', each: s.in, lines: group(s.do).map(x => readLine(x, true)) } : null
   const d = parseDo(stmts)
   return d && { kind: 'do', do: d }
 }
@@ -330,26 +326,3 @@ export function readCheck(rules: Rule[]): Line[] {
       : { kind: 'rawRefuse', require: { when: e, message: r.deny! } }
   })
 }
-
-// ── give back: a chain of "if … give …", first match wins ──────────────────
-
-export interface GiveBack { cases: { when: Cond; give: Expr }[]; otherwise: Expr }
-
-export function writeGiveBack(g: GiveBack): Expr {
-  return g.cases.reduceRight<Expr>((rest, c) => ({ op: 'cond', if: writeCond(c.when), then: c.give, else: rest }), g.otherwise)
-}
-
-export function readGiveBack(e: Expr): GiveBack | null {
-  const cases: GiveBack['cases'] = []
-  let rest = e
-  while (isNode(rest) && rest.op === 'cond') {
-    const when = parseCond(rest.if)
-    if (!when || !isValue(rest.then)) return null
-    cases.push({ when, give: rest.then })
-    rest = rest.else
-  }
-  if (!isValue(rest)) return null
-  const g = { cases, otherwise: rest }
-  return same(writeGiveBack(g), e) ? g : null
-}
-

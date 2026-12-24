@@ -22,13 +22,11 @@ export function setJoin(line: Line, join: Cond['join']): Line {
   return line.kind === 'if' || line.kind === 'refuse' ? withCond(line, { ...line.cond, join }) : line
 }
 
-/** Takes test `i` off. The last test takes the whole If with it; null when nothing is left of the line. */
-export function dropTest(line: Line, i: number): Line | null {
+/** Takes test `i` off a line that has more than one. */
+export function dropTest(line: Line, i: number): Line {
   if (line.kind !== 'if' && line.kind !== 'refuse') return line
   const tests = line.cond.tests.filter((_, n) => n !== i)
-  if (tests.length) return withCond(line, { join: tests.length > 1 ? line.cond.join : 'and', tests })
-  if (line.kind === 'refuse' || line.then.length === 0) return null
-  return line.then.length === 1 && !line.stop ? { kind: 'do', do: line.then[0]! } : line
+  return withCond(line, { join: tests.length > 1 ? line.cond.join : 'and', tests })
 }
 
 /** Takes outcome `i` off a line; null when nothing is left of the line. */

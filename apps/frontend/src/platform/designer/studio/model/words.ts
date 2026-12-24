@@ -1,6 +1,6 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { isNode, litOf, pathOf, type Expr } from './ast'
-import { kindsIn, namedEvents, setParts, type EventInfo } from './events'
+import { namedEvents, setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Prop } from './objects'
 
@@ -20,22 +20,13 @@ export interface At {
 
 export const isPlayers = (set: Expr | undefined): boolean => set !== undefined && pathOf(set)?.[0] === 'players'
 
-/** The place a set or a place value is in; `to` and `from` are the event's own place. */
-export function zoneOf(at: At, place: Expr): string {
-  const id = pathOf(place)?.slice(-1)[0] ?? ''
-  return id === 'to' || id === 'from' ? (at.event?.zone ?? '') : id
-}
-
-export function kindOfSet(def: Def, at: At, set: Expr): string {
-  const parts = setParts(set)
-  return parts?.kind ?? (parts?.place ? kindsIn(def, zoneOf(at, parts.place))[0] : undefined) ?? def.components[0]?.id ?? ''
-}
+export const kindOfSet = (def: Def, set: Expr): string => setParts(set)?.kind ?? def.components[0]?.id ?? ''
 
 /** The kind of piece a name stands for. */
 export function kindOfRoot(def: Def, at: At, root: string): string {
   if (root === 'this' && at.owner.on === 'piece') return at.owner.id
   const set = root === 'each' ? at.loop : root === 'x' ? at.within : undefined
-  return set ? kindOfSet(def, at, set) : (at.event?.kind ?? def.components[0]?.id ?? '')
+  return set ? kindOfSet(def, set) : (at.event?.kind ?? def.components[0]?.id ?? '')
 }
 
 const ofPieces = (at: At, root: string) => root === 'this' || root === 'piece' || root === 'thing' || (root === 'each' && !isPlayers(at.loop)) || (root === 'x' && at.within !== undefined && !isPlayers(at.within))
@@ -105,7 +96,7 @@ export function sayOne(def: Def, set: Expr, at: At): string {
   if (isHole(set)) return '…'
   if (isPlayers(set)) return 'player'
   const place = setParts(set)?.place
-  return `${kindName(def, kindOfSet(def, at, set))}${place ? ` in ${say(def, place, at)}` : ''}`
+  return `${kindName(def, kindOfSet(def, set))}${place ? ` in ${say(def, place, at)}` : ''}`
 }
 
 const SIGN: Record<Cmp, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥' }

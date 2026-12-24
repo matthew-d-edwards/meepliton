@@ -636,14 +636,34 @@
       "on": "moved",
       "if": {
         "op": "binary",
-        "operator": "==",
+        "operator": "&&",
         "left": {
-          "op": "ref",
-          "name": "to"
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "to"
+          },
+          "right": {
+            "op": "ref",
+            "name": "row"
+          }
         },
         "right": {
-          "op": "ref",
-          "name": "row"
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "piece"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "token"
+          }
         }
       },
       "do": [

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ref } from './ast'
 import { dropDo, dropTest, moveLine, setStop, withCond } from './lineEdits'
-import { readCond, writeLine, type Line } from './lines'
+import { readRuleset, writeLine, type Line } from './lines'
 import { addColumn, addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setFrom, updateProperty, whereIs } from './objects'
 import { atFor, conditionLefts, endWinners, literal, testSets } from './reach'
 
@@ -14,8 +14,6 @@ describe('line edits', () => {
   it('takes tests and outcomes off', () => {
     const one = dropTest(iff, 0)!
     expect(one).toEqual({ kind: 'if', cond: { join: 'and', tests: [test('b')] }, then: [shuffle] })
-    expect(dropTest(one, 0)).toEqual({ kind: 'do', do: shuffle })
-    expect(dropTest(refuse, 0)).toBeNull()
     expect(dropDo({ kind: 'do', do: shuffle }, 0)).toBeNull()
     expect(dropDo(iff, 0)).toMatchObject({ then: [] })
     expect(setStop(setStop(iff, true), false)).toEqual(iff)
@@ -37,7 +35,7 @@ describe('line edits', () => {
     const changed = literal({ ...at, within: ref('players') }, 15, 'test').apply(line, 0) as Extract<Line, { kind: 'if' }>
     const then = changed.then[0]!
     expect(then.do === 'end' && then.winners.who === 'matching' && then.winners.where).toEqual((changed.cond.tests[0] as { where: unknown }).where)
-    expect(readCond((writeLine(changed)[0] as unknown as { cond: never }).cond)).toEqual(changed.cond)
+    expect(readRuleset(writeLine(changed))[0]).toEqual(changed)
     expect(withCond(changed, changed.cond)).toEqual(changed)
   })
 })

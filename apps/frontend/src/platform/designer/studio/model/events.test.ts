@@ -105,7 +105,7 @@ describe('events', () => {
     // From the piece: listed under both, and the place offers no second one.
     const made = from(game(), 'item', 'hand')
     expect(names(made.def, item)).toEqual(['this Item arrives at Hand'])
-    expect(names(made.def, hand)).toEqual(['an Item arrives here'])
+    expect(names(made.def, hand)).toEqual(['a piece arrives here'])
     expect(words(made.def, hand)).not.toContain('a piece arrives here')
     expect(from(made.def, 'item', 'hand')).toEqual({ def: made.def, ref: made.ref })
     // From the place: the piece shows the same one, and choosing it there opens it.
@@ -179,14 +179,32 @@ describe('events', () => {
     expect(offered("the game's Last", 'set')).toContain("this Item's Colour")
   })
 
-  it('splits a place by kind where several can be there, and offers every piece of a kind', () => {
+  it('says which kind a rule is about when it is made, so a kind added later changes nothing', () => {
+    const made = add(game(), hand, 'a piece arrives here')
+    expect(made.def.rules![0]!.if).toMatchObject({ right: { right: { value: 'item' } } })
+    let def = addKind(made.def, { name: 'Coin' })
+    def = addMethod(def, { on: { on: 'piece', id: 'coin' }, name: 'Pay', from: 'hand' })
+    expect(objects(def).find(o => o.ref.on === 'place' && o.name === 'Hand')!.events.map(e => e.name)).toEqual(['an Item arrives here'])
+    expect(forEachSets(game(), atFor(game(), 'setup')).map(o => o.ast)).toContainEqual(kindIn(ref('pile'), 'item'))
+  })
+
+  it('leaves another kind\'s property alone when one is renamed or deleted', () => {
     let def = game(2)
-    def = addMethod(def, { on: { on: 'piece', id: 'coin' }, name: 'Pay', from: 'purse' })
-    def = setRuleset(def, { ref: 'actions.pay', lines: [{ kind: 'do', do: { do: 'move', what: ref('this'), to: ref('pile') } }] })
+    def = addColumn(def, { kind: 'coin', name: 'Colour', type: 'list', values: ['Red', 'Gold'] })
+    const made = add(def, hand, 'a Coin arrives here')
+    def = setRuleset(made.def, { ref: made.ref, lines: [{ kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: get(ref('piece'), 'colour'), op: '==', right: lit('Red') }] }, then: [{ do: 'end', winners: { who: 'nobody' } }] }] })
+    const item = { on: 'column', kind: 'item', id: 'colour' } as const
+    const next = renameValue(def, { target: item, from: 'Red', to: 'Crimson' })
+    expect(lineWords(next, linesOf(next, made.ref)[0]!, atFor(next, made.ref))).toContain('is “Red”')
+    expect(uses(def, item)).toEqual([])
+    expect(uses(def, { on: 'column', kind: 'coin', id: 'colour' })).toEqual(['Hand · a Coin arrives here'])
+  })
+
+  it('offers every kind in every place, and every piece of a kind', () => {
+    const def = game(2)
     const at = atFor(def, 'setup')
     const sets = forEachSets(def, at).map(o => o.words)
     expect(sets).toEqual(expect.arrayContaining(['Item in Pile', 'Coin in Pile', 'Coin in Purse', 'Item', 'Coin']))
-    expect(sets).not.toContain('Item in Purse')
     for (const set of [kindIn(ref('pile'), 'coin'), call('pieces', lit('item'))]) {
       const stmts = writeRuleset([{ kind: 'each', each: set, lines: [addRound] }])
       expect(readRuleset(stmts)[0]!.kind).toBe('each')
