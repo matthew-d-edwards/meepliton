@@ -256,7 +256,7 @@ public class ValueVisibilityTests
     [InlineData("zones", """{ "id": "pool", "vars": [ { "id": "open", "visibility": "owner" } ] }""", "zones[1].vars[0].visibility", "Only a value of a player's zone or board can have 'owner' visibility.")]
     [InlineData("zones", """{ "id": "pool", "counts": "owner" }""", "zones[1].counts", "Only player zones can show their counts to the 'owner' only.")]
     [InlineData("zones", """{ "id": "pool", "vars": [ { "id": "open" }, { "id": "open" } ] }""", "zones[1].vars[1].id", "Duplicate id 'open'.")]
-    [InlineData("zones", """{ "id": "pool", "vars": [ { "id": "n", "compute": "1" } ] }""", "zones[1].vars[0].compute", "Only a value of the game or of a player can be worked out with 'compute'.")]
+    [InlineData("boards", """{ "id": "map", "spaces": [ { "id": "a" } ], "vars": [ { "id": "toll", "on": "link", "compute": "1" } ] }""", "boards[1].vars[0].compute", "A link's value cannot be worked out")]
     [InlineData("boards", """{ "id": "map", "spaces": [ { "id": "a" } ], "vars": [ { "id": "toll", "on": "road" } ] }""", "boards[1].vars[0].on", "one of")]
     public void A_mistake_in_a_declaration_is_reported_where_it_is(string section, string entry, string path, string message)
     {

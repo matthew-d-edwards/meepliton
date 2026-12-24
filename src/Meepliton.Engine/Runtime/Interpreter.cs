@@ -297,7 +297,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case "option" when Model.Options.Count > 0: return Model.OptionValues;
         }
         if (State.Globals.TryGetValue(name, out var global)) return Read(Owner.TheGame, name, global);
-        if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, null);
+        if (Model.GlobalVarById.TryGetValue(name, out var derived) && derived.Compute is not null) return Derive(derived, Owner.TheGame, null);
         if (Model.ContainerById.TryGetValue(name, out var container) && !container.PerPlayer) return reference.Fixed = ContainerValue(container, null);
         throw new RuleException($"Unknown name '{name}'.");
     }
@@ -314,6 +314,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                 if (Unseen(id)) return null; // in a look, a piece its viewer is not shown says nothing about itself
                 if (component.Props.TryGetValue(prop, out var value)) return value;
                 if (component.StateDefaults.ContainsKey(prop)) return Read(new Owner(Owner.Piece, id), prop, State.Value(Model, new Owner(Owner.Piece, id), prop));
+                if (Worked(Model.SetById[component.Set].Vars, prop) is { } own) return Derive(own, new Owner(Owner.Piece, id), id);
                 return prop == "index" ? (long)component.Index : null;   // a property the designer declares wins over the built-in index
             }
             if (State.PlayerById.TryGetValue(id, out var player))
@@ -325,7 +326,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     case "team": return State.Teams[id];
                 }
                 if (State.PlayerVars[id].TryGetValue(prop, out var v)) return Read(new Owner(Owner.Player, id), prop, v);
-                if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, id);
+                if (Model.PlayerVarById.TryGetValue(prop, out var derived) && derived.Compute is not null) return Derive(derived, new Owner(Owner.Player, id), id);
                 if (Model.ContainerById.TryGetValue(prop, out var own) && own.PerPlayer) return ContainerValue(own, id);
                 throw new RuleException($"Players have no property '{prop}'.");
             }
@@ -338,13 +339,32 @@ internal sealed partial class Interpreter : IRuleEvaluator
     private static object ContainerValue(PlaceContainer container, string? owner) =>
         container is BoardDef ? new BoardRef(PlaceContainer.KeyOf(container.Id, owner)) : new ZoneRef(PlaceContainer.KeyOf(container.Id, owner));
 
-    /// <summary>A derived variable is evaluated like a function: it sees only globals, zones and built-ins (and <c>player</c>).</summary>
-    private object? Derive(VarDef variable, string? player)
+    private static VarDef? Worked(IReadOnlyList<VarDef> vars, string name)
     {
-        var scope = new Scope(null);
-        if (player is not null) scope.Declare("player", player);
-        return EvaluateIsolated(variable.Compute!.Node, scope);
+        foreach (var v in vars)
+            if (v.Compute is not null && v.Id == name) return v;
+        return null;
     }
+
+    /// <summary>
+    /// A worked-out value is evaluated like a function: it sees only globals, zones and built-ins, and what it is a value of
+    /// (<c>player</c> for a player's, <c>self</c> for a piece's or a place's). In a look, one its viewer is not shown reads as
+    /// nothing, like a stored value; one they are shown is worked out from what they see (33.2).
+    /// </summary>
+    private object? Derive(VarDef variable, Owner owner, object? self)
+    {
+        if (Viewer is { } sight && !sight.SeesValue(owner, variable)) return null;
+        // Nothing changes while a table is looked at, so a look works each one out once (every card may ask about one pile).
+        if (Viewer is not null && (_derived ??= []).TryGetValue((variable, owner), out var known)) return known;
+        var scope = new Scope(null);
+        if (variable.PerPlayer) scope.Declare("player", self);
+        else if (self is not null) scope.Declare("self", self);
+        var value = EvaluateIsolated(variable.Compute!.Node, scope);
+        if (Viewer is not null) _derived![(variable, owner)] = value;
+        return value;
+    }
+
+    private Dictionary<(VarDef, Owner), object?>? _derived;
 
     private object? EvaluateIsolated(Expr body, Scope inner)
     {
@@ -406,6 +426,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         if (vars.Count == 0) return null;
         if (!vars.Any(v => v.Id == prop)) return prop == "state" ? target : null;
         var owner = new Owner(Owner.Place, key);
+        if (Worked(vars, prop) is { } worked) return Derive(worked, owner, target);
         return Read(owner, prop, State.Value(Model, owner, prop));
     }
 

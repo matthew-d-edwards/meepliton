@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { BoardStyleView, BoardView as BoardModel, CardView, Json, LinkView as RawLink, PlayerView, SpaceView as RawSpace } from '../../../engine/types'
+import type { BoardStyleView, BoardView as BoardModel, CardView, LinkView as RawLink, PlayerView, SpaceView as RawSpace } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { describeCard } from './Cards'
 import { PlacePieces } from './PlacePieces'
@@ -75,8 +75,8 @@ export function placeTarget(
 }
 
 /** "open: yes, owner: Bob": a place's changeable values in words (section 21.1); a value holding a player names them, as on a link. */
-export function stateWords(state: Record<string, Json> | undefined, players: readonly PlayerView[] = NO_PLAYERS): string {
-  return linkValues({ state }, players).words
+export function stateWords(of: Pick<SpaceView, 'state' | 'stateLabels'>, players: readonly PlayerView[] = NO_PLAYERS): string {
+  return linkValues(of, players).words
 }
 
 function contents(cards: CardView[], count?: number | null): string {
@@ -437,7 +437,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const dropOk = table.dragging !== null && table.dropTargets.has(sp.key)
                 const drag = target !== null && !multi ? table.bind(target) : undefined
                 const dragHint = target !== null && table.draggable.has(target) ? ', or drag it' : ''
-                const stateText = stateWords(sp.state, players)
+                const stateText = stateWords(sp, players)
                 const cls = [
                   styles.space,
                   fill.data !== undefined ? styles.spaceFill : '',
@@ -462,7 +462,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                     {multi
                       ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} title={name} onClick={e => openPanel(sp.key, e.currentTarget)} />
                       : why
-                        ? <button type="button" className={styles.hit} aria-disabled="true" aria-describedby={desc} title={name} aria-label={name} onClick={why} />
+                        ? <button type="button" className={styles.hit} aria-describedby={desc} title={name} aria-label={name} onClick={why} />
                         : target === null
                         ? (sp.cards.length > 0 || !!sp.count) && <span className="sr-only">{name}</span>
                         : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} title={name} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}

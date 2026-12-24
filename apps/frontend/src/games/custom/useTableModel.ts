@@ -359,7 +359,8 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     // With something chosen, the reasons are those for taking it there. A space is only asked about that way.
     const chosen = picker.selected.length ? narrowActions(view.refusedActions ?? [], picker.selected).filter(here) : []
     const asked = chosen.length || key.includes('@') ? chosen : (view.refusedActions ?? []).filter(here)
-    const why = [...new Set(asked.map(a => `${a.label}: ${a.reason}`))]
+    // The first reason of each thing the piece can do.
+    const why = [...new Map(asked.map(a => [a.label, `${a.label}: ${a.reason}`])).values()]
     return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
   }
   const table: TableState = {

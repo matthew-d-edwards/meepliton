@@ -641,6 +641,8 @@ export interface ZoneView {
   back?: ImageRef
   /** Section 21.1: the zone's changeable values; only those this viewer is shown. */
   state?: Record<string, Json>
+  /** The names to draw beside `state`'s ids, where the definition gives one. */
+  stateLabels?: Record<string, string>
 }
 
 export interface BoardView {
@@ -680,6 +682,8 @@ export interface SpaceView {
   image?: ImageRef | null
   /** Section 21.1: the space's changeable values; present only when its board declares some. */
   state?: Record<string, Json>
+  /** The names to draw beside `state`'s ids, where the definition gives one. */
+  stateLabels?: Record<string, string>
 }
 
 export interface LinkView {
@@ -699,6 +703,8 @@ export interface LinkView {
   count?: number | null
   /** Section 25.3: the link's declared values this viewer is shown. */
   state?: Record<string, Json>
+  /** The names to draw beside `state`'s ids, where the definition gives one. */
+  stateLabels?: Record<string, string>
 }
 
 export interface CardView {

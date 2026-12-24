@@ -430,18 +430,15 @@ internal sealed partial class DefinitionLoader
             if (decl is not null) initial = decl.Initial;
             else if (el.TryGetProperty("initial", out var iv)) initial = Initial(iv, Join(path, "initial"));
             var compute = LoadExprProp(el, "compute", path, required: false);
-            if (compute is not null && !top)
+            if (compute is not null && whose == VarDef.Link)
             {
-                _bag.Error(Join(path, "compute"), "Only a value of the game or of a player can be worked out with 'compute'.");
+                _bag.Error(Join(path, "compute"), "A link's value cannot be worked out with 'compute'.");
                 compute = null;
             }
             if (compute is not null && el.TryGetProperty("initial", out _))
                 _bag.Warning(Join(path, "initial"), "A derived variable (with 'compute') has no starting value; 'initial' is ignored.");
-            if (compute is not null && decl is not null)
-            {
-                _bag.Warning(Join(path, "type"), "A derived variable (with 'compute') is not stored; 'type' is ignored.");
-                decl = null;
-            }
+            // 'type' on a worked-out value says what it gives, for editors: nothing is stored, so nothing is held to it.
+            if (compute is not null) decl = null;
             if (id is not null)
                 vars.Add(new VarDef(id, whose, compute is null ? initial : null, OptString(el, "label", path, id),
                     OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value"),

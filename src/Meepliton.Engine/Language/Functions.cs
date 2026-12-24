@@ -202,6 +202,8 @@ internal static partial class Functions
                 }),
             new("holder", zones, "The piece a piece sits on, or nothing when it is in an ordinary place.", [E("piece")],
                 (it, a, _) => Location(it, a[0], "holder") is var key && GameState.IsOnKey(key) ? key[GameState.OnPrefix.Length..] : null),
+            new("placeOf", zones, "The place a piece is in (a zone, a space or the place on a piece), to count or look through.", [E("piece")],
+                (it, a, _) => Values.FromKey(it.Model, it.State, Location(it, a[0], "placeOf"))),
             new("zoneOf", zones, "The id of the zone a piece is in.", [E("piece")],
                 (it, a, _) => Location(it, a[0], "zoneOf") is var key && it.Model.Where(key).Owner is { } whose ? key.Replace("|" + whose, "") : key),
             new("owner", zones, "The player a place belongs to: whose copy of a per-player zone or board it is, or nothing for a shared one. For a piece, the player whose place it is in. A piece on another piece is where that piece is.",

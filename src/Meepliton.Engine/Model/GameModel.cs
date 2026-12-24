@@ -88,7 +88,7 @@ internal sealed class ZoneDef(
 /// definition's <c>vars</c>, each piece of a type, a zone, and each space or link of a board under their own <c>vars</c>.
 /// </summary>
 /// <param name="On">Whose it is: <see cref="Game"/>, <see cref="Player"/>, <see cref="Piece"/>, <see cref="Zone"/>, <see cref="Space"/> or <see cref="Link"/>.</param>
-/// <param name="Compute">When set, the value is worked out when read: never stored, never assigned (the game and players only).</param>
+/// <param name="Compute">When set, the value is worked out when read: never stored, never assigned (not on links).</param>
 /// <param name="Visibility">"public", "owner" or "hidden": who is shown the value, by the rule every container uses (<see cref="Sight"/>).</param>
 /// <param name="Display">"value" or "none" (section 18.1); a value that is sent but not drawn.</param>
 /// <param name="Icon">An image (an asset name or <c>sheet#cell</c>) drawn beside the value; null for none.</param>

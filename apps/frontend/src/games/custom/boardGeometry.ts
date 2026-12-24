@@ -51,7 +51,7 @@ export interface LinkValues {
 const say = (v: Json): string => v === true ? 'yes' : v === false ? 'no' : v === null ? 'none' : typeof v === 'object' ? JSON.stringify(v) : String(v)
 
 /** What a link's declared values show: an owner colour when a value holds a player, a count for numbers that are not zero (section 25). */
-export function linkValues(link: Pick<LinkView, 'state'>, players: readonly Pick<PlayerView, 'id' | 'name' | 'seat'>[]): LinkValues {
+export function linkValues(link: Pick<LinkView, 'state' | 'stateLabels'>, players: readonly Pick<PlayerView, 'id' | 'name' | 'seat'>[]): LinkValues {
   const state = link.state
   if (!state) return { owner: null, ownerId: null, chip: null, words: '' }
   let owner: string | null = null
@@ -62,10 +62,10 @@ export function linkValues(link: Pick<LinkView, 'state'>, players: readonly Pick
     const p = typeof v === 'string' ? players.find(x => x.id === v) : undefined
     if (p) {
       if (owner === null) { owner = seatColor(players, p.id); ownerId = p.id }
-      words.push(`${k}: ${p.name}`)
+      words.push(`${link.stateLabels?.[k] ?? k}: ${p.name}`)
     } else {
       if (typeof v === 'number' && v !== 0) numbers.push(v)
-      words.push(`${k}: ${say(v)}`)
+      words.push(`${link.stateLabels?.[k] ?? k}: ${say(v)}`)
     }
   }
   return { owner, ownerId, chip: numbers.length > 0 ? numbers.join('\u00b7') : null, words: words.join(', ') }

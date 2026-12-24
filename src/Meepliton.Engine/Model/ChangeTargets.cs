@@ -82,9 +82,18 @@ internal sealed partial class DefinitionLoader
             return null;
         }
 
+        // A worked-out value of a thing is stored nowhere and heard by nothing: listen to what it is worked out from.
+        bool WorkedOut(IEnumerable<VarDef> declared, string name)
+        {
+            if (!declared.Any(d => d.Id == name && d.Compute is not null)) return false;
+            _bag.Error(path, $"'{name}' is a worked-out value of a piece or place; a rule cannot hear it change. Listen to what it is worked out from.");
+            return true;
+        }
+
         switch (of.Node)
         {
             case RefExpr r:
+                if (ownSet is not null && WorkedOut(ownSet.Vars, r.Name)) return null;
                 if (ownSet is not null && ownSet.Vars.Any(s => s.Id == r.Name)) return new ValueTarget(Owner.Piece, ownSet.Id, r.Name, OwnOnly: true);
                 if (vars.FirstOrDefault(x => x.Id == r.Name) is { } variable) return Variable(variable);
                 break;
@@ -100,11 +109,13 @@ internal sealed partial class DefinitionLoader
                 if (sets.FirstOrDefault(s => s.Id == owner) is { } set)
                 {
                     isKind = true;
+                    if (WorkedOut(set.Vars, prop)) return null;
                     if (set.Vars.Any(s => s.Id == prop)) return new ValueTarget(Owner.Piece, set.Id, prop);
                 }
                 if (zones.Cast<PlaceContainer>().Concat(boards).FirstOrDefault(c => c.Id == owner) is { } container)
                 {
                     isKind = true;
+                    if (WorkedOut(container.Vars, prop)) return null;
                     if (container.Vars.Any(d => d.Id == prop)) return new ValueTarget(Owner.Place, container.Id, prop);
                 }
                 // A variable of that name is a value like any other (leader.score): the expression is watched.

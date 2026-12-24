@@ -997,7 +997,7 @@ The order matters: the end comes first, or the skip would go round until the fir
   only sets its starting value (`seat % 2`); `teammates(p)` is everyone else with the same
   non-null team.
 - **Derived variables** — a variable with `"compute": "<expression>"` is recalculated when
-  read and cannot be assigned (`player` is bound for player variables).
+  read and cannot be assigned (`player` is bound for player variables). Pieces, places and spaces have them too (37).
 - **Hidden values, and `reveal`** — one rule, section 33.2.
 - **Scores** — optional `"result": { "score": "player.score" }` records a score per player
   when the game ends (for rankings).
@@ -2827,7 +2827,7 @@ zone's are the zone's; a board's are each space's, or each link's with `"on": "l
 ```
 
 - **An entry** is `id`, then a bare `initial` or a declaration with `type` (21.1, 21.4), then `visibility` (33.2). `label`,
-  `show`, `display`, `icon` and `compute` are read on the definition's own list; `compute` elsewhere is an error.
+  `show`, `display` and `icon` are read on the definition's own list. `compute` (37) is read everywhere but on a link.
 - **Names.** Ids in one list are unique; a fixed property's name, or `id`, `label`, `kind`, `state` on a place, is an error.
 - **In rules** one path reads and one writes: `x.name` and `x.name = v`, where `x` is nothing (the game), a player, a piece or
   a place. `next(x.name)` / `prev` step a declared choice or bounded number on any of them.
@@ -3136,3 +3136,28 @@ on the last space.
 **Ending when nobody can act.** The draw action has `"require": [{ "when": "count(deck) > 0", ... }]`, so it stops being a
 move when the pile is empty. The two standing rules of 13.5 (`nobodyCanAct`, then `skipWhoCannot`) end a blocked game and
 skip a player with no move.
+
+---
+
+## 37. Worked-out values on pieces, places and spaces
+
+A `vars` entry of a piece type, a zone or a board (its spaces) may have `compute`, like one of the game or a player:
+
+```json
+"components": [ { "id": "card", "zone": "deck",
+    "vars": [ { "id": "beatsPile", "label": "Beats pile", "compute": "self.points > pile.top" } ] } ],
+"zones": [ { "id": "pile", "scope": "shared", "vars": [ { "id": "top", "compute": "count(self) == 0 ? 0 : max(map(self, c => c.points))" } ] } ]
+```
+
+- **`self`** is the piece, the zone (a player's own copy of it) or the space. It is read like any value: `this.beatsPile`,
+  `pile.top`, `me.hand.total`, `space(map, "a").held`. `placeOf(piece)` gives the place a piece is in, to count or look through.
+- **Nothing is stored.** It is worked out when read and cannot be assigned. `type` and `values`, if given, say what it gives
+  for an editor; the engine does not check them.
+- **Cycles** are refused at load. The validator knows each as `holder.name`: `self.x` is the holder's own `x`; `x` read off
+  anything else may be any holder's `x`.
+- **No change event.** A `changed` rule on a worked-out value of a piece or place is an error; listen to what it is worked
+  out from. (One of the game or a player is watched as before, 21.)
+- **In a view** it is worked out as that viewer sees the table (33.2): a total over a closed hand holds only what they see of
+  it. To tell nobody else the value at all, give it `"visibility": "owner"` or `"hidden"`. Each is worked out once for a
+  view, and counts against its step budget.
+- A place value with a `label` is also named in the view: `"stateLabels": { "top": "Top points" }` beside `state`.

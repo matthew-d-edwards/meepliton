@@ -64,7 +64,7 @@ internal static class ComponentLayout
     /// and starting values.
     /// </summary>
     public static ComponentDef Spawn(ComponentSetDef type, ItemDef? item, string id, string startZone) =>
-        new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.Vars.ToDictionary(v => v.Id, v => v.Initial),
+        new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.Vars.Where(v => v.Compute is null).ToDictionary(v => v.Id, v => v.Initial),
             item?.Id, item?.Kind ?? type.Kind, item is null ? 0 : type.ItemList.ToList().IndexOf(item));
 
     /// <summary>A board space's key ("board@space"): a zone's id has no '@'.</summary>
@@ -74,7 +74,7 @@ internal static class ComponentLayout
         ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null, int seat = 0)
     {
         var state = new Dictionary<string, object?>();
-        foreach (var v in set.Vars) state[v.Id] = v.Initial;
+        foreach (var v in set.Vars.Where(v => v.Compute is null)) state[v.Id] = v.Initial;
         countOf ??= (s, i) => i?.Count ?? s.Count;
         var index = 0;   // position within the set, across its items
         if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state, ref index);

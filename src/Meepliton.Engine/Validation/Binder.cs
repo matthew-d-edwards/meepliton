@@ -229,6 +229,12 @@ internal sealed partial class Binder
 
     // ---- rules ----
 
+    /// <summary>Every worked-out value of a piece type, a zone or a board's spaces, with the id of what declares it.</summary>
+    private IEnumerable<(string Holder, VarDef Var)> ThingsWorkedOut() =>
+        _model.ComponentSets.SelectMany(s => s.Vars.Select(v => (s.Id, v)))
+            .Concat(_model.Containers.SelectMany(c => c.Vars.Select(v => (c.Id, v))))
+            .Where(x => x.v.Compute is not null);
+
     private enum LocalKind { Local, Parameter }
 
     private sealed class RuleContext
@@ -239,6 +245,9 @@ internal sealed partial class Binder
         /// <summary>True where only the names declared in the context may be used (no variables, zones, boards or functions).</summary>
         public bool Isolated { get; init; }
         public string? Function { get; init; }
+
+        /// <summary>The piece type or place whose worked-out value this is, when it is one.</summary>
+        public string? Holder { get; init; }
 
         /// <summary>The action parameters this rule can see (those of its own action), so only a clash with those is a hidden name.</summary>
         public HashSet<string>? ActionParams { get; init; }
@@ -289,6 +298,18 @@ internal sealed partial class Binder
             _callGraph[v.Id] = [];
             _callPaths[v.Id] = v.Compute.Slot.Path;
             if (v.PerPlayer) DeclareParameter(ctx, "player", null);
+            CheckExpr(v.Compute.Node, ctx);
+        }
+
+        // A piece's or place's worked-out value sees what it is a value of as 'self'. Two kinds may each have one of a name,
+        // so the call graph knows them as kind.name.
+        foreach (var (holder, v) in ThingsWorkedOut())
+        {
+            var name = $"{holder}.{v.Id}";
+            var ctx = new RuleContext { Slot = v.Compute!.Slot, AllowRandom = false, Function = name, Holder = holder };
+            _callGraph[name] = [];
+            _callPaths[name] = v.Compute.Slot.Path;
+            DeclareParameter(ctx, "self", null);
             CheckExpr(v.Compute.Node, ctx);
         }
 
@@ -532,6 +553,11 @@ internal sealed partial class Binder
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
                 if (g.Prop == "team") break;
+                if (OnlyWorkedOut(g.Prop))
+                {
+                    _bag.Error(ctx.Slot, g, $"'{g.Prop}' is a worked-out value (it has a 'compute') and cannot be assigned.");
+                    break;
+                }
                 if (_model.PlayerVarById.TryGetValue(g.Prop, out var playerVar) && playerVar.Compute is not null)
                     _bag.Error(ctx.Slot, g, $"'{g.Prop}' is a derived variable (it has a 'compute') and cannot be assigned.");
                 else if (!_model.PlayerVarById.ContainsKey(g.Prop) && !_model.ComponentSets.Any(set => set.Vars.Any(v => v.Id == g.Prop))
@@ -542,6 +568,12 @@ internal sealed partial class Binder
                 break;
         }
     }
+
+    /// <summary>True when the name is a value of some thing and every declaration of it is worked out.</summary>
+    private bool OnlyWorkedOut(string name) =>
+        ThingsWorkedOut().Any(x => x.Var.Id == name)
+        && !_model.Vars.Concat(_model.ComponentSets.SelectMany(s => s.Vars)).Concat(_model.Containers.SelectMany(c => c.Vars))
+            .Any(v => v.Id == name && v.Compute is null);
 
     private void CheckCommand(DoStmt d, RuleContext ctx)
     {
@@ -599,6 +631,13 @@ internal sealed partial class Binder
                 if (ctx.Function is not null && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null
                     && !PieceHasProperty(g.Prop))
                     _callGraph[ctx.Function].Add(g.Prop);
+                // 'self.x' is this holder's own; read off anything else, it may be any holder's value of that name.
+                if (ctx.Function is not null)
+                {
+                    var self = g.Target is RefExpr { Name: "self" } && ThingsWorkedOut().Any(x => x.Holder == ctx.Holder && x.Var.Id == g.Prop);
+                    foreach (var (holder, v) in ThingsWorkedOut())
+                        if (v.Id == g.Prop && (!self || holder == ctx.Holder)) _callGraph[ctx.Function].Add($"{holder}.{v.Id}");
+                }
                 break;
             case BinaryExpr b:
                 CheckExpr(b.Left, ctx);

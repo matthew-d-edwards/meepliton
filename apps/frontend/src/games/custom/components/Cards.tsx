@@ -375,7 +375,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const why = t.explain(card.id)
   const pressable = unplayable || why !== undefined
   return (
-    <div className={cls} role="img" data-drop={card.id} data-unplayable={unplayable ? 'true' : undefined} aria-label={unplayable ? `${describeFace(card)}, cannot be played now` : describeFace(card)} aria-describedby={desc}
+    <div className={cls} role={pressable ? 'button' : 'img'} data-drop={card.id} data-unplayable={unplayable ? 'true' : undefined} aria-label={unplayable ? `${describeFace(card)}, cannot be played now` : describeFace(card)} aria-describedby={desc}
       // A dimmed or refused card can be reached by keyboard and pressed, so its reason can be asked for.
       tabIndex={pressable ? 0 : undefined} onKeyDown={pressable ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } } : undefined} {...edit} {...aboutProps}
       // The detail strip also listens for the press, so both are called.

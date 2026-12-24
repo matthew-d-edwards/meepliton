@@ -241,10 +241,11 @@ internal static class Projection
             _ => LegalActions.Describe(value, model, state, appearance),
         };
 
-        object? Derived(VarDef v, string? player)
+        object? Derived(VarDef v, object? self)
         {
             var scope = new Scope(null);
-            if (player is not null) scope.Declare("player", player);
+            if (v.PerPlayer) scope.Declare("player", self);
+            else if (self is not null) scope.Declare("self", self);
             return Shown(v.Compute!.Node, scope);
         }
 
@@ -321,7 +322,7 @@ internal static class Projection
                 writer.WritePropertyName(k);
                 Normalizer.WriteValue(writer, v);
             }
-            WriteValues(writer, new Owner(Owner.Piece, id), model.SetById[piece.Set].Vars);
+            WriteValues(writer, new Owner(Owner.Piece, id), model.SetById[piece.Set].Vars, id);
             writer.WriteEndObject();
             if (look.Parts is not null)
             {
@@ -353,19 +354,26 @@ internal static class Projection
             var vars = model.PlaceVars(key);
             if (vars.Count == 0) return;
             writer.WriteStartObject("state");
-            WriteValues(writer, new Owner(Owner.Place, key), vars);
+            WriteValues(writer, new Owner(Owner.Place, key), vars, Values.FromKey(model, state, key));
+            writer.WriteEndObject();
+            // The names to draw beside them, where the definition gives one.
+            var named = vars.Where(v => v.Label != v.Id && hiddenIds.SeesValue(new Owner(Owner.Place, key), v)).ToList();
+            if (named.Count == 0) return;
+            writer.WriteStartObject("stateLabels");
+            foreach (var v in named) writer.WriteString(v.Id, v.Label);
             writer.WriteEndObject();
         }
 
         // The one writer of a thing's values: each by name, left out when this viewer is not shown it (33.2). The id of a piece
         // the viewer cannot see is masked whether or not the value was declared to hold pieces (20.6).
-        void WriteValues(Utf8JsonWriter writer, Owner owner, IReadOnlyList<VarDef> vars)
+        void WriteValues(Utf8JsonWriter writer, Owner owner, IReadOnlyList<VarDef> vars, object self)
         {
             foreach (var v in vars)
             {
                 if (!hiddenIds.SeesValue(owner, v)) continue;
+                var value = v.Compute is null ? state.Value(model, owner, v.Id) : Derived(v, self);
                 writer.WritePropertyName(v.Id);
-                Normalizer.WriteValue(writer, hiddenIds.Mask(state.Value(model, owner, v.Id)));
+                Normalizer.WriteValue(writer, Values.Wire(hiddenIds.Mask(value)));
             }
         }
 

@@ -125,7 +125,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const table = useTable()
   const dropOk = zone.owner === null && table.dragging !== null && table.dropTargets.has(zone.id)
   const dropAttrs = zone.owner === null ? { 'data-drop': zone.id, 'data-drop-ok': dropOk ? 'true' : undefined } : {}
-  const stateText = stateWords(zone.state, table.players)
+  const stateText = stateWords(zone, table.players)
   if (zone.display === 'count') return <CountChip label={label} count={count} />
   // A count the viewer is not shown: the cards they do see are what there is to count.
   const shown: number | null = count ?? (cards === null ? null : cards.length)
