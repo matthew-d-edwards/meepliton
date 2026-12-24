@@ -132,7 +132,7 @@ export function reach(def: Def, at: At): Entry[] {
     if (sort === 'number') add(ref(x.name), 'number', 'Chosen')
     else if (sort === 'player') player(x.name, 'Chosen')
     else if (sort === 'choice') add(ref(x.name), 'list', 'Chosen', { values: x.values })
-    else if (subject(at, x.name)) piece(x.name, 'Chosen')
+    else if (sort === 'piece' || subject(at, x.name)) piece(x.name, 'Chosen')
   }
   // What the event gives.
   const event = at.event
@@ -761,7 +761,7 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
     return { ...rest, what, ...(top === undefined ? {} : { top: had ?? top }) }
   }, group)
   return [
-    ...entries.filter(e => e.type === 'piece' && (/^(this|each\d?|piece|thing)$/.test(root(e)!) || e.writable)).map(e => move(e.words, e.group, e.path)),
+    ...entries.filter(e => e.type === 'piece' && (/^(this|each\d?|piece|thing|askPiece.*)$/.test(root(e)!) || e.writable)).map(e => move(e.words, e.group, e.path)),
     ...chosenSets(def, at).map(x => move(say(def, x.set, at), x.group, x.set)),
     // With one kind, "the top Card of…" is "the top of".
     ...pointable(def, at).filter(o => def.components.length > 1 || !/^the top /.test(o.words)).map(o => move(o.words, o.group!, o.ast)),

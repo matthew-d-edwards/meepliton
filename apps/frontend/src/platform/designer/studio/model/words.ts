@@ -51,6 +51,7 @@ export function named(def: Def, at: At, root: string): Named {
     if (ask.sort === 'player') return player(`the ${nth}chosen player`)
     if (ask.sort === 'number') return other(`the ${nth}chosen number`)
     if (ask.sort === 'choice') return other(`the chosen ${def.actions.flatMap(a => (at.ref?.split('.')[1] === a.id ? a.params ?? [] : [])).find(p => p.name === root)?.label ?? 'one'}`)
+    if (ask.sort === 'piece') return piece(ask.kind!, name => `the ${nth}chosen ${name}`)
     // In its own filter it is each piece that could be chosen; elsewhere all that were.
     return at.ref?.startsWith('where.') && at.ref.endsWith(`.${root}`) ? piece(ask.kind!, name => `the ${name}`)
       : other(`the ${nth}chosen ${kindName(def, ask.kind!)}s`)

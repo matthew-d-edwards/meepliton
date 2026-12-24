@@ -1021,6 +1021,8 @@ function relist(def: Def): Def {
 const withParams = (def: Def, method: string, f: (params: NonNullable<ActionDef['params']>) => NonNullable<ActionDef['params']>): Def =>
   sync({ ...def, actions: def.actions.map(a => (a.id === method ? { ...a, params: f(a.params ?? []) } : a)) })
 
+const ofKind = (place: Expr, kind: string): Expr => call('filter', place, lambda('x', bin('==', get(ref('x'), 'kind'), lit(kind))))
+
 /** A method asks for one more thing; `from` (a kind and its place) says what "several" are of. */
 export function addAsk(def: Def, { method, sort, kind, place }: { method: string; sort: AskSort; kind?: string; place?: string }): Def {
   const taken = new Set(def.actions.find(a => a.id === method)!.params?.map(p => askOf(p.name)).filter(a => a?.sort === sort).map(a => a!.n))
@@ -1028,13 +1030,14 @@ export function addAsk(def: Def, { method, sort, kind, place }: { method: string
   while (taken.has(n)) n++
   const num = n > 1 ? String(n) : ''
   const word = `${sort[0]!.toUpperCase()}${sort.slice(1)}`
-  const name = `ask${word}${num}${sort === 'several' ? `_${kind}` : ''}`
-  const label = sort === 'several' ? `${kindName(def, kind!)}s` : sort === 'choice' ? 'Choice' : word
+  const name = `ask${word}${num}${kind ? `_${kind}` : ''}`
+  const label = sort === 'several' ? `${kindName(def, kind!)}s` : sort === 'piece' ? kindName(def, kind!) : sort === 'choice' ? 'Choice' : word
   const zone = places(def).find(z => z.id === place)
   const param = sort === 'number' ? { kind: 'number', min: 1, max: 10 }
     : sort === 'player' ? { from: ref('players') }
       : sort === 'choice' ? { from: wordList(['One', 'Two']) }
-        : { kind: 'pickMany', from: call('filter', inPlace(zone!), lambda('x', bin('==', get(ref('x'), 'kind'), lit(kind!)))), min: 0, max: 2 }
+        : sort === 'piece' ? { from: ofKind(inPlace(zone!), kind!) }
+          : { kind: 'pickMany', from: ofKind(inPlace(zone!), kind!), min: 0, max: 2 }
   return withParams(def, method, params => [...params, { name, label: `${label}${num && ` ${num}`}`, ...param } as (typeof params)[number]])
 }
 
@@ -1057,10 +1060,13 @@ export function setList(def: Def, { method, name, of }: { method: string; name: 
   return withParams(withStudio(def, { lists }), method, params => params.map(p => (p.name === name ? { ...p, ...to } : p)))
 }
 
-/** The place "several" pieces are chosen from; their kind and the filter stay. */
-export function setFrom(def: Def, { method, name, place }: { method: string; name: string; place: string }): Def {
+/**
+ * The place the piece or pieces of an ask are chosen from; their kind and the filter stay. `whose`: of a place each player has,
+ * the chosen or remembered player it is taken from (else the one acting).
+ */
+export function setFrom(def: Def, { method, name, place, whose }: { method: string; name: string; place: string; whose?: string }): Def {
   const zone = places(def).find(z => z.id === place)!
-  const set = call('filter', inPlace(zone), lambda('x', bin('==', get(ref('x'), 'kind'), lit(askOf(name)!.kind!))))
+  const set = ofKind(zone.each && whose ? get(ref(whose), zone.id) : inPlace(zone), askOf(name)!.kind!)
   return withParams(def, method, params => params.map(p => {
     if (p.name !== name) return p
     const { test } = whereOf(p.from as Expr, name)

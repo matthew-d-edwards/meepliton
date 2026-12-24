@@ -74,9 +74,28 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     )
   }
 
+  /** The place an ask's pieces come from and, where each player has one, whose. */
+  const from = (p: Param) => {
+    const { place, whose } = fromPlaceOf(p)
+    const put = (to: { place?: string; whose?: string }, on: Def = def) => commit('Choose', setFrom(on, { method: action.id, name: p.name, place, whose, ...to }))
+    // Whoever was chosen before this, then the players the game remembers.
+    const owners = [['', 'mine'],
+      ...asks.slice(0, asks.indexOf(p)).filter(q => askOf(q.name)!.sort === 'player').map(q => [q.name, `the ${q.label!.toLowerCase()} chosen above`]),
+      ...def.vars.filter(v => v.scope === 'shared' && v.type === 'player').map(v => [v.id, `${v.label ?? v.id}'s`])] as [string, string][]
+    return (
+      <>
+        <PlacePick def={def} label={`${p.label} from`} value={place} onPick={(to, next) => put({ place: to }, next)} />
+        {places(def).find(z => z.id === place)?.each && owners.length > 1 && (
+          <Pick label={`${p.label}: whose`} choices={owners.map(([, words]) => ({ words }))} at={owners.findIndex(([v]) => v === whose)} onPick={i => put({ whose: owners[i]![0] })} />
+        )}
+      </>
+    )
+  }
+
   const rows: Record<AskSort, (p: Param) => ReactNode> = {
     number: p => <><span className="st-word">a number from</span>{limit(p, 'min')}<span className="st-word">to</span>{limit(p, 'max')}</>,
     player: () => <span className="st-word">a player</span>,
+    piece: p => <><span className="st-word">a {p.label} from</span>{from(p)}</>,
     choice: p => <ListAsk def={def} method={action.id} param={p} commit={commit} />,
     several: p => {
       const exactly = same(p.min, p.max)
@@ -86,15 +105,16 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
             onPick={i => commit('Choose', setExactly(def, { method: action.id, name: p.name, exactly: i === 1 }))} />
           {limit(p, 'max')}
           <span className="st-word">{p.label} from</span>
-          <PlacePick def={def} label={`${p.label} from`} value={fromPlaceOf(p)}
-            onPick={(place, next) => commit('Choose', setFrom(next, { method: action.id, name: p.name, place }))} />
+          {from(p)}
         </>
       )
     },
   }
 
   const more: { words: string; go: () => void }[] = (action.params?.length ?? 0) >= MOST ? [] : [
+    // On a button, the first of each makes it that kind's method; the second asks and stays a button.
     ...(kind ? [] : pieces.map(x => ({ words: `${x.a} from ${placeName(def, x.place)}`, go: () => set('this', `${x.kind}|${x.place}`) }))),
+    ...pieces.map(x => ({ words: kind ? `another ${x.words}` : `${x.words}, on this button`, go: () => add('piece', x.kind, x.place) })),
     ...(toOf(action) ? [] : spaces.map(([value, words]) => ({ words, go: () => set('target', value) }))),
     ...(['number', 'player'] as const).map(sort => ({ words: `a ${sort}`, go: () => add(sort) })),
     ...(listsOf(def).length ? [{ words: 'one of a list', go: () => add('choice') }] : []),
@@ -133,7 +153,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
                 else commit('Ask for', result.def)
               }}>×</button>
             </span>
-            {(sort === 'player' || sort === 'several') && where(`where.${action.id}.${p.name}`)}
+            {(sort === 'player' || sort === 'several' || sort === 'piece') && where(`where.${action.id}.${p.name}`)}
           </li>
         )
       })}
@@ -144,11 +164,11 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   )
 }
 
-/** The place "several" are chosen from, under whatever filters it. */
-function fromPlaceOf(p: Param): string {
-  let e = p.from as { op?: string; args?: Expr[]; name?: string; prop?: string }
+/** The place an ask's pieces are chosen from, under whatever filters it, and whose it is when not the one acting. */
+function fromPlaceOf(p: Param): { place: string; whose: string } {
+  let e = p.from as { op?: string; args?: Expr[]; name?: string; prop?: string; target?: { name?: string } }
   while (e.op === 'call') e = e.args![0] as typeof e
-  return e.op === 'get' ? e.prop! : e.name!
+  return e.op === 'get' ? { place: e.prop!, whose: e.target!.name === 'me' ? '' : e.target!.name! } : { place: e.name!, whose: '' }
 }
 
 /** The list properties there are, to offer "one of" their values. */

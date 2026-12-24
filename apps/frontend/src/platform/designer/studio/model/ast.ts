@@ -46,10 +46,10 @@ export function same(a: unknown, b: unknown): boolean {
 
 /**
  * A thing a method asks the player for, told by its parameter's name (besides `this` piece and the `target` space): a number,
- * a player, one of a list, or several pieces of a kind (`askSeveral_<kind>`). `n` counts those of one sort, from 1.
+ * a player, one of a list, one piece of a kind (`askPiece_<kind>`) or several (`askSeveral_<kind>`). `n` counts those of one sort, from 1.
  */
-export type AskSort = 'number' | 'player' | 'choice' | 'several'
+export type AskSort = 'number' | 'player' | 'choice' | 'several' | 'piece'
 export function askOf(name: string): { sort: AskSort; n: number; kind?: string } | null {
-  const m = /^ask(Number|Player|Choice|Several)(\d*)(?:_(.+))?$/.exec(name)
+  const m = /^ask(Number|Player|Choice|Several|Piece)(\d*)(?:_(.+))?$/.exec(name)
   return m ? { sort: m[1]!.toLowerCase() as AskSort, n: Number(m[2] || 1), ...(m[3] ? { kind: m[3] } : {}) } : null
 }
