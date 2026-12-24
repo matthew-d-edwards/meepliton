@@ -15,7 +15,8 @@ namespace Meepliton.Engine;
 ///            empty, watched values are worked out again (21.2, see <c>EvaluationCycle.Watches.cs</c>); one that
 ///            changed is a thing that happened, so React goes on.
 /// 4. Settle  evaluate standing rules in definition order; when one fires, go back to 3.
-/// 5. Advance apply a pending goto / enter / leave ('left' rules, then 'entered' or 'resumed') and go back to 3.
+/// 5. Advance apply a pending goto / enter / leave ('left' rules, then 'entered' or 'resumed') and go back to 3;
+///            then, when finishTurn() was asked, hand the turn on and go back to 3.
 /// 6. Finish  when nothing is pending, save. If endGame was called the game is over.
 /// </code>
 /// The built-in <c>$tick</c> action is not a player's choice but the clock: it fires what has run out (15.3, see
@@ -31,6 +32,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         _running = "setup";
         _handedOn = true;
+        state.Starting = true;
         if (model.Setup is { } setup)
         {
             state.Quiet = true; // what setup sets is how the game starts, not a change (21.2); pieces it moves are still reacted to
@@ -46,6 +48,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         PrimeWatches(); // how things stand after setup is what watched values are first compared with
         if (state.PendingChange is null && !state.IsOver) state.PendingChange = new PhaseChange(PhaseChangeKind.Goto, model.Phases[0].Id);
         Run();
+        state.Starting = false;
     }
 
     /// <summary>Processes one player action. Returns why it was rejected, or null when it was accepted.</summary>
@@ -240,9 +243,25 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             if (CheckWatches()) continue;                               // 3, again: a watched value changed, so its rule reacts
             if (state.Hold is null && FireFirstStandingRule()) continue; // 4 (paused while a change of turn is held), then back to 3
             if (state.PendingChange is not null) { Advance(); continue; } // 5, then back to 3
+            if (state.Finishing is not null) { HandOn(); continue; }    // everything has settled: the turn ends, then back to 3
             break;
         }
         Finish();                                                       // 6
+    }
+
+    /// <summary>
+    /// Applies <c>finishTurn()</c>: <c>current = next(current)</c>, unless something else has handed the turn on (or is holding
+    /// it for "End turn") since it was asked.
+    /// </summary>
+    private void HandOn()
+    {
+        var from = state.Finishing;
+        state.Finishing = null;
+        if (state.Current != from || state.Hold is { HasCurrent: true }) return;
+        _watchDirty = true;
+        _running = "ending the turn";
+        trace?.Add("advance", "endTurn", $"{NameOf(from!)}'s turn ended.");
+        state.SetCurrent(Evaluator(null, allowRandom: false).Evaluate(new CallExpr("next", [new RefExpr("current")]), new Scope(null)) as string);
     }
 
     /// <summary>3. Runs triggered rules for each event in the order it happened; rules for one event run in definition order.</summary>
@@ -332,6 +351,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     private void Finish()
     {
         state.Events.Clear(); // once the game is over nothing else is reacted to
+        state.Finishing = null; // and no turn is handed on
         if (state.IsOver)
         {
             state.PendingChange = null;

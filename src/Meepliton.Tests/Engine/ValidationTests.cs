@@ -289,7 +289,7 @@ public class ValidationTests
         var functions = root.GetProperty("functions").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
         foreach (var name in new[] { "count", "filter", "maxBy", "next", "random", "str", "last", "zoneOf" }) Assert.Contains(name, functions);
         var commands = root.GetProperty("commands").EnumerateArray().Select(f => f.GetProperty("name").GetString()).ToList();
-        Assert.Equal(new[] { "move", "reveal", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "stop", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
+        Assert.Equal(new[] { "move", "reveal", "create", "destroy", "run", "shuffle", "goto", "enter", "leave", "stop", "finishTurn", "log", "endGame", "addSpace", "addLink", "removeSpace", "removeLink", "startTimer", "cancelTimer", "prompt", "hold", "resume", "cancel", "endTurnNow", "moveAmounts" }, commands);
         var filter = root.GetProperty("functions").EnumerateArray().Single(f => f.GetProperty("name").GetString() == "filter");
         Assert.Equal("lambda", filter.GetProperty("params")[1].GetProperty("kind").GetString());
         Assert.Equal(new[] { "values", "operators", "events", "functions", "commands" }, root.EnumerateObject().Select(p => p.Name).ToArray());

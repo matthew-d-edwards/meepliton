@@ -201,7 +201,7 @@ public class StudioRelayTests
     }
 
     [Fact]
-    public void A_streak_of_three_pays_the_player_who_built_it_although_the_turn_has_passed()
+    public void A_streak_of_three_pays_the_player_who_built_it()
     {
         var first = Me;
         Lay(["c2"]);

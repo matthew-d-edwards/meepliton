@@ -528,21 +528,9 @@
           ]
         },
         {
-          "op": "assign",
-          "target": {
-            "op": "ref",
-            "name": "current"
-          },
-          "value": {
-            "op": "call",
-            "fn": "next",
-            "args": [
-              {
-                "op": "ref",
-                "name": "current"
-              }
-            ]
-          }
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
         }
       ]
     },

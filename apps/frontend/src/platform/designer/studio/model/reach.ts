@@ -3,7 +3,7 @@
 import { call, get, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { eventInfo, kindIn, kindsIn, namedEvents } from './events'
 import { withCond } from './lineEdits'
-import { HOLE, PASS_TURN, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
+import { HOLE, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, kindOf, namedRulesets, pieceProps, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindOfRoot, say, sayOne, sayOp, zoneOf, type At } from './words'
 
@@ -157,7 +157,7 @@ export function verbs(at: At, line?: Line, refusable?: boolean): Option<string>[
     does('Shuffle', { do: 'shuffle', place: HOLE }),
     does('Run', { do: 'run', ruleset: '' }),
     does('Raise', { do: 'raise', event: '' }),
-    does('End the turn', PASS_TURN),
+    does('End the turn', { do: 'pass' }),
     does('End the game', { do: 'end', winners: { who: 'player', player: HOLE } }),
     ...(line || at.loop ? [] : [make('For each', () => ({ kind: 'each', each: HOLE, lines: [] }))]),
     ...(refusable ? [make('Refuse', l => ({ kind: 'refuse', cond: condOf(l)!, message: '' }))] : []),

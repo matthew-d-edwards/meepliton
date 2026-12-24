@@ -212,6 +212,7 @@ Lambdas are marked `x => …`.
 | `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `entered` rules then run |
 | `log(text)` | Append a public log line (the log keeps the last 50) |
 | `endGame(winners)` | End the game; `winners` is a list of players (empty = draw). It does not stop the script |
+| `finishTurn()` | End the turn once everything this caused has happened (13.5): `current = next(current)` is applied later, so the rules set off by the same move or change still see the same player as current |
 | `stop()` | Leave the current ruleset (an action's effect, a rule's or setup script, an ability, a procedure), keeping its changes. Inside `if` or `foreach` it leaves the whole ruleset, not just the block; a procedure returns to its caller, which carries on |
 
 The **catalog** (`GameEngine.Catalog()`, served at `GET /api/designer/catalog`) lists every
@@ -929,6 +930,23 @@ Every accepted action is processed as one unit:
 5. **Advance** — apply a pending `goto` / `enter` / `leave` (`left` rules, then `entered` or
    `resumed`) and return to step 3.
 6. **Finish** — when nothing is pending, save. If `endGame` was called, the game is over.
+
+**Ending the turn after what it caused.** `current = next(current);` takes effect at once: a `moved` or `changed` rule set
+off by the same script already sees the next player. `finishTurn();` only notes that the turn is to end. The script goes on,
+and the turn is handed on (`current = next(current)`, then the `turn` rules as usual) when steps 3 to 5 have nothing left to
+do; it then goes back to step 3.
+
+- Asked more than once before it happens, the turn is handed on once. Asked again afterwards (by a `turn` rule), it ends
+  that new turn too; the firing limits stop a rule that does this for ever.
+- `endGame` anywhere in the same action wins: no turn is handed on.
+- If something else changes `current` first (an assignment, a standing rule), the request is dropped, so no one is skipped.
+  `goto`, `enter` and `leave` are applied first, with the same player still current.
+- It may be written in an action's effect, any rule, a procedure or a question's answer. In `setup` and everything else that
+  runs while the game is being created it does nothing. With `"endTurn": "manual"` (20.3) the change is held for "End
+  turn" like any other.
+- A standing rule's condition is checked before the turn is handed on, so like any standing rule it has to make its own
+  condition false; `finishTurn()` alone does not.
+- A question asked on the way does not delay it: the answer's script runs after the turn has ended.
 
 If anything fails on the way — a rule error or a limit — the whole action is rejected and
 nothing changes. `setup` followed by the first phase's `entered` rules runs through steps 3–6 too.

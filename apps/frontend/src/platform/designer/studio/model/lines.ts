@@ -32,6 +32,8 @@ export type Do =
   | { do: 'end'; winners: Winners }
   | { do: 'run'; ruleset: string }
   | { do: 'raise'; event: string }
+  /** End the turn: it passes once everything the ruleset caused has happened. */
+  | { do: 'pass' }
 
 export type Line =
   | { kind: 'do'; do: Do }
@@ -44,7 +46,7 @@ export type Line =
 export type Require = NonNullable<ActionDef['require']>[number]
 
 /** Every command of the engine: a `do` of any other name runs a ruleset. */
-export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'endGame', 'stop', 'reveal', 'create', 'destroy', 'run',
+export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'endGame', 'finishTurn', 'stop', 'reveal', 'create', 'destroy', 'run',
   'moveAmounts', 'addSpace', 'addLink', 'removeSpace', 'removeLink', 'startTimer', 'cancelTimer', 'prompt', 'hold', 'resume', 'cancel', 'endTurnNow']
 
 const STOP = cmd('stop')
@@ -54,8 +56,6 @@ const players = ref('players')
 
 /** A slot nothing has been chosen for. A line that has one is kept by the editor and not written. */
 export const HOLE: Expr = { op: 'ref', name: '?' }
-/** "End the turn" is exactly: the current player becomes the next one. */
-export const PASS_TURN: Do = { do: 'set', target: ref('current'), how: 'to', value: call('next', ref('current')) }
 
 const holes = (v: unknown): boolean => same(v, HOLE) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
 
@@ -192,6 +192,7 @@ export function writeDo(d: Do): Stmt[] {
     case 'end': return writeEnd(d.winners)
     case 'run': return [cmd(d.ruleset)]
     case 'raise': return [cmd(d.event)]
+    case 'pass': return [cmd('finishTurn')]
   }
 }
 
@@ -230,6 +231,7 @@ function parseDo([s, stop]: Stmt[]): Do | null {
     return isValue(a) ? { do: 'move', what: a, to: b, ...end } : null
   }
   if (s.fn === 'shuffle') return a !== undefined && isValue(a) ? { do: 'shuffle', place: a } : null
+  if (s.fn === 'finishTurn' && s.args.length === 0) return { do: 'pass' }
   if (COMMANDS.includes(s.fn) || s.args.length > 0) return null
   // A named event's id starts `event_`, which no name the designer types can make.
   return s.fn.startsWith('event_') ? { do: 'raise', event: s.fn } : { do: 'run', ruleset: s.fn }

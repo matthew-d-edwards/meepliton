@@ -382,6 +382,17 @@ internal sealed class GameState
         if (previous != player) Events.Enqueue(new TurnChanged(previous));
     }
 
+    /// <summary>The player whose turn <c>finishTurn()</c> asked to end; the cycle hands it on once everything has settled. Never stored.</summary>
+    public string? Finishing { get; set; }
+
+    /// <summary>True while a game is being created: there is no turn to end yet. Never stored.</summary>
+    public bool Starting { get; set; }
+
+    public void FinishTurn()
+    {
+        if (!Starting) Finishing = Current;
+    }
+
     /// <summary>Sets <c>current</c> without recording an event (game creation and stored state).</summary>
     public void InitCurrent(string? player) => Current = player;
 

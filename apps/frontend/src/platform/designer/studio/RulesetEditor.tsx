@@ -2,7 +2,7 @@
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same, type Expr } from './model/ast'
 import { dropDo, dropTest, moveLine, setJoin, setStop, unrefuse } from './model/lineEdits'
-import { HOLE, PASS_TURN, ready, type Cmp, type Do, type Line, type Test } from './model/lines'
+import { HOLE, ready, type Cmp, type Do, type Line, type Test } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import {
   canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, raiseTargets,
@@ -263,8 +263,8 @@ function Value({ def, at, line, i, entry, value, into, onEdit }: { def: Def; at:
 
 function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line; d: Do; i: number; onEdit: Edit }) {
   const apply = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
-  if (same(d, PASS_TURN)) return <span className="st-word">End the turn</span>
   switch (d.do) {
+    case 'pass': return <span className="st-word">End the turn</span>
     case 'set': {
       const empty = d.target === HOLE
       const entry = entryFor(def, at, d.target)

@@ -84,9 +84,13 @@ describe('reach', () => {
     expect(canRefuse(play, [verbs(play)[1]!.apply(), line], 1)).toBe(false)
   })
 
-  it('"End the turn" is the current player becoming the next one', () => {
+  it('"End the turn" asks for the turn to pass once everything has happened', () => {
     const line = verbs(play).find(v => v.words === 'End the turn')!.apply()
-    expect(writeRuleset([line])).toEqual([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
+    expect(writeRuleset([line])).toEqual([{ op: 'do', fn: 'finishTurn', args: [] }])
+    expect(readRuleset(writeRuleset([line]))).toEqual([line])
+    // Passing at once is still a line, read as the Set it is.
+    const atOnce = readRuleset([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
+    expect(lineWords(def, atOnce[0]!, play)).toBe("Set the game's current player to the next player")
   })
 
   it('does not offer the current player\'s places to move to while going through the players', () => {

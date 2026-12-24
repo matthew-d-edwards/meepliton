@@ -1,7 +1,7 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { isNode, litOf, pathOf, same, type Expr } from './ast'
 import { kindsIn, namedEvents, setParts, type EventInfo } from './events'
-import { HOLE, PASS_TURN, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
+import { HOLE, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -150,7 +150,6 @@ function sayWinners(def: Def, w: Winners, at: At): string {
 }
 
 export function sayDo(def: Def, d: Do, at: At): string {
-  if (same(d, PASS_TURN)) return 'End the turn'
   switch (d.do) {
     case 'set': {
       const target = pathOf(d.target)?.join('.') === 'current' ? "the game's current player" : say(def, d.target, at)
@@ -166,6 +165,7 @@ export function sayDo(def: Def, d: Do, at: At): string {
     case 'shuffle': return `Shuffle ${say(def, d.place, at)}`
     case 'end': return `End the game, ${sayWinners(def, d.winners, at)}`
     case 'run': return d.ruleset ? `Run “${rulesetName(def, `procedures.${d.ruleset}`)}”` : 'Run …'
+    case 'pass': return 'End the turn'
     case 'raise': return d.event ? `Raise “${namedEvents(def).find(e => e.id === d.event)?.name ?? d.event}”` : 'Raise …'
   }
 }
