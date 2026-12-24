@@ -67,11 +67,11 @@ describe('the Studio page', () => {
     open(addPlace(addKind(blank('g'), { name: 'Coin' }), { name: 'Pot', each: false, sees: 'everyone' }))
     type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Grab')
     act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
-    const pick = (words: string) => {
-      const list = field<HTMLSelectElement>('Grab picks')
+    const pick = (words: string, label = 'Grab picks') => {
+      const list = field<HTMLSelectElement>(label)
       type(list, [...list.options].find(o => o.text === words)!.value)
     }
-    pick('a Coin from Pot')
+    pick('a Coin from Pot', 'Grab asks for')
     expect(host.querySelector('input[aria-label="Name"]')).toHaveProperty('value', 'Coin')
     expect(field<HTMLSelectElement>('Grab picks').selectedOptions[0]!.text).toBe('a Coin from Pot')
     pick('— nothing')

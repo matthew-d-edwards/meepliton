@@ -3,10 +3,10 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
 import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
-import { bin, call, get, isNode, lambda, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { HELPER_NAMES, pointed, pointedSet, withHelpers } from './point'
 import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventInfo, type EventName } from './events'
-import { COMMANDS, readCheck, readMethod, readScript, readWhere, readWorked, writeCheck, writeMethod, writeRuleset, writeWhere, writeWorked, type Line } from './lines'
+import { COMMANDS, readCheck, readMethod, readScript, readWhere, readWorked, writeCheck, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
 /** `min` and `max`: what a typed number is meant to be within. A row outside them is marked; nothing is changed. */
@@ -14,6 +14,8 @@ export interface Column { id: string; name: string; type: T; values?: string[]; 
 /**
  * `actions.<id>` (a method), `procedures.<id>` (a named ruleset, a named event or a listener), `rules.<id>` (an event of the
  * engine), `check.<place>` (what is refused before a piece is put there), `where.<action>` (the spaces a method may pick),
+ * `where.<action>.<ask>` (which players or pieces it may be asked for), `limit.<action>.<ask>.<min|max>` (the limits of a
+ * number asked for, or how many pieces),
  * `worked.<object>.<property>` (how a worked-out value is found) or `setup` (the game starts).
  */
 export type RulesetRef = string
@@ -21,6 +23,8 @@ export interface Studio {
   v: 1
   kinds: Record<string, { name: string; columns: Column[] }>
   rulesets: Record<RulesetRef, { on: string; as: 'method' | 'ruleset' | 'event' | 'named'; name?: string; event?: EventName }>
+  /** The asks (`<action>.<ask>`) that offer the values of a list property, and which. */
+  lists?: Record<string, { id: string; kind?: string }>
 }
 /** A rule as Studio writes it: trees only, and a `check` rule has nothing to do. */
 export type Rule = Omit<RuleDef, 'do' | 'of'> & { do?: Stmt[]; of?: Expr }
@@ -129,11 +133,15 @@ export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
   const [section, id = '', worked] = at.split('.')
   if (section === 'worked') return workedOut(def, at, objOf(id), worked!)
   const event = eventInfo(def, at)
-  const action = section === 'actions' || section === 'where' ? def.actions.find(a => a.id === id) : undefined
+  const action = section === 'actions' || section === 'where' || section === 'limit' ? def.actions.find(a => a.id === id) : undefined
   const kind = action && kindOf(def, action)
   const studio = studioOf(def)
   const owner: ObjRef = kind ? { on: 'piece', id: kind } : objOf(studio.rulesets[at]?.on ?? 'game')
-  const name = action ? (section === 'where' ? `${action.label} to` : action.label)
+  // Of a `where` or a `limit`, which of the method's asks it is.
+  const param = action?.params?.find(p => p.name === (worked ?? 'target'))
+  const bound = at.split('.')[3] as 'min' | 'max'
+  const name = action ? (section === 'where' ? (worked ? `${action.label}: which ${param?.label}` : `${action.label} to`)
+    : section === 'limit' ? `${action.label}: ${bound === 'min' ? 'lowest' : 'highest'} ${param?.label}` : action.label)
     : at === 'setup' ? 'Game starts'
       : event ? eventWords(def, event, viewer)
         : section === 'procedures' ? (studio.rulesets[at]?.name ?? id) : at
@@ -142,7 +150,10 @@ export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
   const withAction = (to: ActionDef) => ({ ...def, actions: def.actions.map(a => (a === action ? to : a)) })
   const [read, write]: [() => Line[], (lines: Line[]) => Def] =
     at === 'setup' ? [() => readScript(def.setup), l => ({ ...def, setup: writeRuleset(l) })]
-    : section === 'where' ? [() => (action ? readWhere(action) : []), l => (action ? withAction(writeWhere(action, l, spacesOf(toOf(action)))) : def)]
+    : section === 'where' ? [() => (action ? readWhere(action, param?.name) : []),
+      l => (action && param ? withAction(writeWhere(action, l, worked ? whereOf(param.from!, worked).base : spacesOf(toOf(action)), param.name)) : def)]
+      : section === 'limit' ? [() => (param ? readWorked(param[bound] as Expr) : []),
+        l => (action && param ? withAction(setLimit(action, param.name, bound, writeWorked(l, param[bound] as Expr))) : def)]
       : section === 'actions' ? [() => (action ? readMethod(action) : []), l => (action ? withAction(writeMethod(action, l)) : def)]
         : section === 'check' ? [() => readCheck((def.rules ?? []).filter(r => zoneOfCheck(r) === id)), l => setChecks(def, id, l)]
           : section === 'rules' ? [() => readScript(def.rules?.find(r => r.id === id)?.do), l => ({ ...def, rules: def.rules?.map(r => (r.id === id ? { ...r, do: writeRuleset(l) } : r)) })]
@@ -157,6 +168,12 @@ export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
       ? { ...def, actions: def.actions.map(a => (a === action ? { ...a, label: to } : a)) }
       : withStudio(def, { rulesets: { ...studio.rulesets, [at]: { ...studio.rulesets[at]!, name: to } } })),
   }
+}
+
+/** A limit of an ask; "exactly N" pieces keeps its two limits the same. */
+function setLimit(action: ActionDef, name: string, bound: 'min' | 'max', to: Expr): ActionDef {
+  return { ...action, params: action.params!.map(p => (p.name !== name ? p
+    : askOf(name)?.sort === 'several' && same(p.min, p.max) ? { ...p, min: to, max: to } : { ...p, [bound]: to })) }
 }
 
 /** What a worked-out value is while nothing else is chosen. */
@@ -214,6 +231,10 @@ export function objects(def: Def): Obj[] {
 /** Every ruleset with lines of its own. */
 export const allRefs = (def: Def): RulesetRef[] => ['setup', ...everyWorked(def).map(w => workedRef(w.of, w.prop.id)), ...def.actions.map(a => `actions.${a.id}`),
   ...def.actions.filter(a => toOf(a)).map(a => `where.${a.id}`),
+  ...def.actions.flatMap(a => (a.params ?? []).flatMap(p => (askOf(p.name) === null ? [] : [
+    ...(p.from !== undefined && whereOf(p.from as Expr, p.name).test !== undefined ? [`where.${a.id}.${p.name}`] : []),
+    ...(p.min === undefined ? [] : [`limit.${a.id}.${p.name}.min`, `limit.${a.id}.${p.name}.max`]),
+  ]))),
   ...Object.entries(studioOf(def).rulesets).filter(([, e]) => e.as === 'ruleset' || e.as === 'event').map(([at]) => at)]
 
 /** Mirrors the API's Blank template (DesignerTemplates.Blank). */
@@ -237,7 +258,7 @@ export function opensInStudio(def: Def): boolean {
 // ── ids ──────────────────────────────────────────────────────────────────
 
 /** Names the engine or Studio already means something by. */
-const RESERVED = ['var', 'if', 'else', 'foreach', 'in', 'true', 'false', 'null', 'and', 'or', 'not', 'is', 'me', 'current', 'players', 'phase',
+const RESERVED = [...['askNumber', 'askPlayer', 'askChoice'].flatMap(n => [n, ...[2, 3, 4, 5, 6].map(i => `${n}${i}`)]), 'var', 'if', 'else', 'foreach', 'in', 'true', 'false', 'null', 'and', 'or', 'not', 'is', 'me', 'current', 'players', 'phase',
   'order', 'option', 'this', 'each', 'x', 'target', 'space', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team']
 const RESERVED_COLUMNS = ['kind', 'item', 'owner', 'index', 'id']
 /** A space's own names. */
@@ -320,7 +341,7 @@ export function sync(def0: Def): Def {
     let top = false
     const [param, ...rest] = params
     if (kind && param) {
-      const place = fromPlace(param.from)
+      const place = fromPlace(param.from!)
       const board = isBoard(def, pathOf(place)?.[0] ?? '')
       const isKind = bin('==', get(ref('x'), 'kind'), lit(kind))
       const test = board && owned(kind) ? bin('&&', isKind, bin('==', get(ref('x'), 'owner'), ref('me'))) : isKind
@@ -332,7 +353,9 @@ export function sync(def0: Def): Def {
     // A piece the player chooses is dragged to its space; without one the method's button comes first.
     const input: ActionDef['input'] = kind && !top ? (toOf(a) ? { drag: { piece: 'this', to: 'target' } } : undefined) : toOf(a) || top ? { button: true } : undefined
     const { input: _was, ...action } = a
-    return { ...action, ...(a.params ? { params } : {}), ...(input ? { input } : {}) }
+    // What is clicked on the table is asked before what is typed or ticked.
+    const clicked = (p: (typeof params)[number]) => Number(!!p.kind && p.kind !== 'pick')
+    return { ...action, ...(a.params ? { params: [...params].sort((x, y) => clicked(x) - clicked(y)) } : {}), ...(input ? { input } : {}) }
   })
   const drawn = def.boards?.map(b => look(b, properties(def, { on: 'place', id: b.id })))
   return withHelpers(syncChecks({ ...def, actions, phases: [phase, ...others], view: { ...def.view, card }, ...(drawn ? { boards: drawn } : {}) }))
@@ -523,7 +546,10 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   /** What each remembering property holds: a player (`@`) or a kind of piece. */
   const held = new Map([...def.vars, ...things(def).flatMap(x => x.vars ?? [])]
     .flatMap(v => (v.type === 'player' ? [[v.id, '@'] as const] : v.type === 'piece' && v.kind ? [[v.id, v.kind] as const] : [])))
+  /** The asks that offer a list property's values are read as that property. */
+  let asked: Record<string, { path: string[]; root?: string }> = {}
   const seen = (p: string[], env: Env): Seen => {
+    if (p.length === 1 && asked[p[0]!]) return { at, ...asked[p[0]!]! }
     const full = alias && p.length === 1 && (p[0] === 'old' || p[0] === 'new') ? alias : p
     // What comes after a remembered player or piece is theirs.
     return { at, path: full, root: full.slice(1, -1).reduce((root, step) => held.get(step) ?? root, env[full[0]!]) }
@@ -537,7 +563,7 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   }
   const seenAs = (e: Arg, env: Env): Seen | null => { const p = pathOf(e); return p ? seen(p, env) : readAs(e) }
   const beside = (of: Arg, text: unknown, env: Env) => { const s = seenAs(of, env); if (s && isLiteral(text)) value(s, text) }
-  const expr = (e: Arg, env: Env): void => {
+  const expr = (e: Arg | undefined, env: Env): void => {
     if (!isNode(e)) return
     const p = pathOf(e)
     if (p) return visit(seen(p, env))
@@ -551,7 +577,8 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     if (e.op === 'call' && e.fn === 'pieces' && isLiteral(e.args[0])) visit({ at, path: ['pieces', String((e.args[0] as Literal).value)] })
     if (e.op === 'call' && e.fn === 'contains' && isNode(e.args[0]!) && (e.args[0] as Expr & { op: string }).op === 'list')
       (e.args[0] as { items: Expr[] }).items.forEach(x => beside(e.args[1]!, x, env))
-    if (e.op === 'call') e.args.forEach((a: Arg) => expr(a, isNode(a) && a.op === 'lambda' ? { ...env, [a.param]: rootOf(e.args[0]!) } : env))
+    const goes = () => (e.op === 'call' && (e.fn === 'next' || e.fn === 'prev') ? '@' : rootOf((e as { args: Arg[] }).args[0]!))
+    if (e.op === 'call') e.args.forEach((a: Arg) => expr(a, isNode(a) && a.op === 'lambda' ? { ...env, [a.param]: goes() } : env))
     else if (e.op === 'lambda') expr(e.body, env)
     else Object.values(e).forEach(v => (Array.isArray(v) ? v.forEach(x => expr(x as Arg, env)) : expr(v as Arg, env)))
   }
@@ -586,11 +613,19 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   alias = null
   for (const a of def.actions) {
     at = `actions.${a.id}`
-    const env = { ...base, this: kindOf(def, a) ?? undefined, target: toOf(a) || undefined }
-    a.params?.forEach(p => expr(p.from, env))
+    const env = { ...base, this: kindOf(def, a) ?? undefined, target: toOf(a) || undefined,
+      ...Object.fromEntries((a.params ?? []).filter(p => askOf(p.name)?.sort === 'player').map(p => [p.name, '@'])) }
+    asked = Object.fromEntries((a.params ?? []).flatMap(p => {
+      const of = studioOf(def).lists?.[`${a.id}.${p.name}`]
+      if (!of) return []
+      const shared = of.kind === undefined && def.vars.find(v => v.id === of.id)?.scope === 'shared'
+      return [[p.name, shared ? { path: [of.id] } : { path: ['*', of.id], root: of.kind ?? '@' }]]
+    }))
+    a.params?.forEach(p => { expr(p.from, env); expr(p.min, env); expr(p.max, env) })
     a.require?.forEach(r => expr(r.when, env))
     script(a.effect, env)
   }
+  asked = {}
   for (const p of def.procedures ?? []) { at = `procedures.${p.id}`; script(p.body, base) }
   for (const { of, prop } of everyWorked(def)) {
     at = workedRef(of, prop.id)
@@ -643,6 +678,7 @@ export function uses(def: Def, target: Target): string[] {
       if (!wiring && target.on === 'ruleset' && target.ref === `procedures.${fn}`) found.add(at)
     })
   event?.listeners.forEach(at => found.add(at))
+  if (target.on === 'property') for (const [key, of] of Object.entries(studioOf(def).lists ?? {})) if (of.id === target.id && of.kind === target.kind) found.add(`actions.${key.split('.')[0]}`)
   // A worked-out value's own working is not a use of it, nor are the values that go with their object.
   for (const at of found) {
     const [section, of = '', id] = at.split('.')
@@ -669,9 +705,9 @@ function withValues(def: Def, target: PropRef, values: string[], old?: string, n
   // A worked-out value has no start: saying one would take the place of how it is worked out.
   if (kind === undefined || !isColumn(def, kind, id)) {
     const prop = propAt(def, target)!
-    return updateProperty(def, { ...target, values, ...(prop.worked === undefined ? { start: swap(prop.start) as string } : {}) })
+    return relist(updateProperty(def, { ...target, values, ...(prop.worked === undefined ? { start: swap(prop.start) as string } : {}) }))
   }
-  return setRows(updateProperty(def, { ...target, values }), { kind, rows: rowsOf(def, kind).map(r => ({ ...r, [id]: swap(r[id]) })) })
+  return relist(setRows(updateProperty(def, { ...target, values }), { kind, rows: rowsOf(def, kind).map(r => ({ ...r, [id]: swap(r[id]) })) }))
 }
 
 /** Rules that copy one list into another: the second must keep every word of the first. */
@@ -891,6 +927,78 @@ export function setPick(def: Def, { method, pick, place, kind }: { method: strin
   // What was asked of the old board's squares is asked of the new one's.
   const from = !had || toOf(action) === place ? (had?.from ?? spacesOf(place)) : pickOf(writeWhere(action, readWhere(action), spacesOf(place)), 'target')!.from
   return done([...params.filter(p => p !== had), ...(place ? [{ name: 'target', label: 'Space', from }] : [])])
+}
+
+// ── what else a method asks for ──
+
+const wordList = (values: string[]) => list(...values.map(v => lit(v)))
+const listKey = (method: string, name: string) => `${method}.${name}`
+
+/** The asks that offer a property's values, brought up to date with it. */
+function relist(def: Def): Def {
+  const lists = studioOf(def).lists ?? {}
+  return { ...def, actions: def.actions.map(a => ({ ...a, params: a.params?.map(p => {
+    const of = lists[listKey(a.id, p.name)]
+    return of ? { ...p, from: wordList(valuesOf(def, { on: 'property', ...of })) } : p
+  }) })) }
+}
+
+const withParams = (def: Def, method: string, f: (params: NonNullable<ActionDef['params']>) => NonNullable<ActionDef['params']>): Def =>
+  sync({ ...def, actions: def.actions.map(a => (a.id === method ? { ...a, params: f(a.params ?? []) } : a)) })
+
+/** A method asks for one more thing; `from` (a kind and its place) says what "several" are of. */
+export function addAsk(def: Def, { method, sort, kind, place }: { method: string; sort: AskSort; kind?: string; place?: string }): Def {
+  const taken = new Set(def.actions.find(a => a.id === method)!.params?.map(p => askOf(p.name)).filter(a => a?.sort === sort).map(a => a!.n))
+  let n = 1
+  while (taken.has(n)) n++
+  const num = n > 1 ? String(n) : ''
+  const word = `${sort[0]!.toUpperCase()}${sort.slice(1)}`
+  const name = `ask${word}${num}${sort === 'several' ? `_${kind}` : ''}`
+  const label = sort === 'several' ? `${kindName(def, kind!)}s` : sort === 'choice' ? 'Choice' : word
+  const zone = places(def).find(z => z.id === place)
+  const param = sort === 'number' ? { kind: 'number', min: 1, max: 10 }
+    : sort === 'player' ? { from: ref('players') }
+      : sort === 'choice' ? { from: wordList(['One', 'Two']) }
+        : { kind: 'pickMany', from: call('filter', inPlace(zone!), lambda('x', bin('==', get(ref('x'), 'kind'), lit(kind!)))), min: 0, max: 2 }
+  return withParams(def, method, params => [...params, { name, label: `${label}${num && ` ${num}`}`, ...param } as (typeof params)[number]])
+}
+
+/** Refused while a line, or another ask, still asks about what was chosen. */
+export function removeAsk(def: Def, { method, name }: { method: string; name: string }): { def: Def } | { uses: string[] } {
+  const action = def.actions.find(a => a.id === method)!
+  const params = action.params!.filter(p => p.name !== name)
+  let used = false
+  walk({ ...def, actions: [{ ...action, params }], rules: [], procedures: [], setup: '', builder: { studio: { ...studioOf(def), lists: {} } } },
+    ({ path: [root] }) => { used ||= root === name }, () => undefined)
+  if (used) return { uses: [rulesetName(def, `actions.${method}`)] }
+  const { [listKey(method, name)]: _gone, ...lists } = studioOf(def).lists ?? {}
+  return { def: withParams(withStudio(def, { lists }), method, () => params) }
+}
+
+/** What "one of a list" offers: a list property's values (`of`), or words typed here under a name of their own. */
+export function setList(def: Def, { method, name, of, label, values }: { method: string; name: string; of?: { id: string; kind?: string }; label?: string; values?: string[] }): Def {
+  const key = listKey(method, name)
+  const { [key]: had, ...others } = studioOf(def).lists ?? {}
+  const lists = of ? { ...others, [key]: of } : values ? others : { ...others, ...(had ? { [key]: had } : {}) }
+  const named = of ? propAt(def, { on: 'property', ...of })!.name : label
+  const from = of ? wordList(valuesOf(def, { on: 'property', ...of })) : values ? wordList(values) : undefined
+  return withParams(withStudio(def, { lists }), method, params => params.map(p => (p.name === name ? { ...p, ...(named ? { label: named } : {}), ...(from ? { from } : {}) } : p)))
+}
+
+/** The place "several" pieces are chosen from; their kind and the filter stay. */
+export function setFrom(def: Def, { method, name, place }: { method: string; name: string; place: string }): Def {
+  const zone = places(def).find(z => z.id === place)!
+  const set = call('filter', inPlace(zone), lambda('x', bin('==', get(ref('x'), 'kind'), lit(askOf(name)!.kind!))))
+  return withParams(def, method, params => params.map(p => {
+    if (p.name !== name) return p
+    const { test } = whereOf(p.from as Expr, name)
+    return { ...p, from: test === undefined ? set : call('filter', set, lambda(name, test)) }
+  }))
+}
+
+/** "Up to" some number of pieces, or "exactly" that many. */
+export function setExactly(def: Def, { method, name, exactly }: { method: string; name: string; exactly: boolean }): Def {
+  return withParams(def, method, params => params.map(p => (p.name === name ? { ...p, min: exactly ? p.max : 0 } : p)))
 }
 
 export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {

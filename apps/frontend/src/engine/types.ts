@@ -198,10 +198,7 @@ export interface TableSetupRequest { options: Record<string, OptionValue>; expan
 /** Section 15.1: one thing a player gives when doing an action. */
 export type ParamKind = 'pick' | 'pickMany' | 'order' | 'number' | 'amounts' | 'text'
 
-/**
- * Section 15.1 parameter, as the designer edits it. `ActionDef.params` keeps its older shape
- * (where `from` is required); the designer reads and writes it through this type.
- */
+/** Section 15.1 parameter. A number has no `from`. */
 export interface ActionParamDef {
   name: string
   label?: string
@@ -519,7 +516,7 @@ export interface ProcedureDef { id: string; params: string[]; body: Script; /** 
 export interface ActionDef {
   id: string
   label: string
-  params?: { name: string; label?: string; from: Expr }[]
+  params?: ActionParamDef[]
   require?: { when: Expr; message: string }[]
   effect: Script
   /** Section 20.1: `true` (a standard question) or a text expression. */

@@ -56,7 +56,9 @@ export function rankOf(e: Arg): { who: 'most' | 'fewest'; prop: string } | null 
   const prop = pathOf(body.body ?? null)?.[1]
   return prop ? { who: fnOf(e) === 'maxBy' ? 'most' : 'fewest', prop } : null
 }
-export const isTurn = (e: Arg): boolean => (fnOf(e) === 'next' || fnOf(e) === 'prev') && args(e).length === 1
+/** The player after or before another, by itself or the first who passes a test. */
+export const isTurn = (e: Arg): boolean => (fnOf(e) === 'next' || fnOf(e) === 'prev')
+  && (args(e).length === 1 || (args(e).length === 2 && (args(e)[1] as unknown as { op?: string }).op === 'lambda'))
 
 /** A player: named by a path, a piece's owner, one chosen by a number of theirs, or the one before or after another. */
 export function isPlayer(e: Arg): boolean {

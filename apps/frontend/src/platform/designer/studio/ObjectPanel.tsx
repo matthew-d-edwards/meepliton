@@ -1,17 +1,18 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useEffect, useState, type ReactNode } from 'react'
-import type { ActionDef, ZoneLayout } from '../../../engine/types'
+import type { ZoneLayout } from '../../../engine/types'
 import { writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
-import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
+import { isBoard, movesNowhere, places, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setPick, setPlace,
-  placeName, setPlayers, setRuleset, startIn, takesTop, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  addMethod, addRuleset, create, kindName, linesOf, objects, rename, rulesetName, setPlace,
+  setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, LAYOUTS, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, NumberInput, PlaceChoices, PlacePick } from './Pick'
+import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { BoardFacts, StartSquares } from './Board'
@@ -33,6 +34,9 @@ interface Props {
 
 export type Drafts = Partial<Record<RulesetRef, Line[]>>
 
+/** A ruleset that is one value: there are no places for unfinished lines to keep. */
+const isValue = (at: RulesetRef) => at.startsWith('worked.') || at.startsWith('limit.')
+
 /**
  * The editor's own lines while they still agree with what is stored. When something else has rewritten it (a new word, an
  * undo) the stored lines are shown, and the unfinished ones keep their places among them.
@@ -41,14 +45,14 @@ export function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined):
   if (draft && same(setRuleset(def, { ref: at, lines: written(draft) }), def)) return draft
   const stored = linesOf(def, at)
   // A worked-out value is one expression: there are no places to keep.
-  if (!draft || at.startsWith('worked.')) return stored
+  if (!draft || isValue(at)) return stored
   const kept = writables(draft)
   return draft.reduce((all, line, i) => (kept[i] ? all : [...all.slice(0, i), line, ...all.slice(i)]), stored)
 }
 
 /** The game as it would be with every unfinished line in it: what one of them names is still in use. */
 export const withDrafts = (def: Def, drafts: Drafts): Def =>
-  Object.keys(drafts).filter(at => !at.startsWith('worked.')).reduce((d, at) => setRuleset(d, { ref: at, lines: shownLines(def, at, drafts[at]) }), def)
+  Object.keys(drafts).filter(at => !isValue(at)).reduce((d, at) => setRuleset(d, { ref: at, lines: shownLines(def, at, drafts[at]) }), def)
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => (
   <section className="st-section" aria-label={title} data-list="">
@@ -73,14 +77,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   const body = (at: RulesetRef, isOpen: boolean, label: string, lines = shownLines(def, at, drafts[at])) => (isOpen
     ? <RulesetEditor def={def} at={atFor(def, at)} lines={lines} label={label} onChange={change(def, at)} />
     : <RulesetWords def={def} at={atFor(def, at)} lines={lines} />)
-  /** The spaces a method picks: its sentence, or its one line when the method is open. */
-  const where = (method: Ruleset, isOpen: boolean) => {
-    if (!method.action || !toOf(method.action)) return null
-    const at = `where.${method.action.id}`
-    const lines = shownLines(def, at, drafts[at])
-    return body(at, isOpen, 'Which space', lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }])
-  }
-  function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
+  function row(named: Ruleset, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
     const isOpen = open === named.ref
@@ -91,7 +88,6 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : named.ref)}>
             <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? label : label || '(no name)'}
           </button>
-          {more}
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
           {isOpen && editName && named.ref !== 'setup' && (
@@ -100,55 +96,10 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           )}
           {deletable && <button type="button" data-del="rule" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>×</button>}
         </div>
-        {where(named, isOpen)}
+        {named.action && <Asks def={def} object={object} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
+          commit={commit} onUsed={onUsed} onShow={onShow} setOpen={setOpen} />}
         {body(named.ref, isOpen, named.title)}
       </li>
-    )
-  }
-
-  /** What a method picks, on its header: a piece in a place or a space; with a piece, a space to go to as well. */
-  const picks = (m: Ruleset) => {
-    const action = m.action!
-    const kind = object.on === 'piece' ? object.id : ''
-    const pieces = def.components.flatMap(c => places(def).map(z => [`${c.id}|${z.id}`, `a ${kindName(def, c.id)} from ${z.name}`] as const))
-    const spaces = (def.boards ?? []).map(b => [`|${b.id}`, `a space on ${b.label}`] as const)
-    const set = (pick: 'this' | 'target', value: string) => {
-      const [to = '', place = ''] = value.split('|')
-      const result = setPick(def, { method: action.id, pick, place, kind: to })
-      if ('uses' in result) return onUsed(result.uses)
-      commit('Choose', result.def)
-      // A method given another piece, or none, is listed on that object.
-      if (pick === 'this' && to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, m.ref)
-      else setOpen(m.ref)
-    }
-    const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: (value: string) => 'this' | 'target') => {
-      const all = [['', '— nothing'] as const, ...options]
-      return <Pick label={label} choices={all.map(([, words]) => ({ words }))} at={all.findIndex(([v]) => v === value)} onPick={i => set(pick(all[i]![0]), all[i]![0])} />
-    }
-    if (!pieces.length && !spaces.length) return null
-    return (
-      <span className="st-row st-word">
-        choose {list(`${action.label} picks`, kind ? `${kind}|${fromOf(action)}` : toOf(action) && `|${toOf(action)}`, kind ? pieces : [...pieces, ...spaces], v => (kind || v.split('|')[0] ? 'this' : 'target'))}
-        {kind && spaces.length > 0 && <>to {list(`${action.label} to`, toOf(action) && `|${toOf(action)}`, spaces, () => 'target')}</>}
-        {kind && takesTop(def, action) && <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span>}
-        {kind && !takesTop(def, action) && pile(action)}
-      </span>
-    )
-  }
-
-  /** A method that takes from a pile can only be given its top piece; what the place is made of is changed here. */
-  const pile = (action: ActionDef) => {
-    const z = def.zones.find(x => x.id === fromOf(action))
-    if (!z || (z.layout ?? 'pile') !== 'pile') return null
-    return (
-      <span className="st-row st-type">pile: only the top can be chosen
-        <select aria-label={`${placeName(def, z.id)} made of`} value="pile" onChange={e => {
-          const result = setPlace(def, { id: z.id, layout: e.target.value as ZoneLayout })
-          if ('def' in result) commit('Place', result.def)
-        }}>
-          {LAYOUTS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
-        </select>
-      </span>
     )
   }
 
@@ -201,7 +152,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       <Section title="Methods" hint="Players can">
         {obj.methods.length > 0 ? (
           <ul className="st-behaviours">
-            {obj.methods.map(m => row(m, picks(m)))}
+            {obj.methods.map(m => row(m))}
           </ul>
         ) : (object.on === 'player' || object.on === 'place') && <None />}
         {(object.on === 'game' || object.on === 'piece') && (
@@ -215,7 +166,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       </Section>
 
       <Section title="Events" hint="When">
-        {obj.events.length > 0 && <ul className="st-behaviours">{obj.events.map(e => row(e, undefined, false, e.ref !== 'setup'))}</ul>}
+        {obj.events.length > 0 && <ul className="st-behaviours">{obj.events.map(e => row(e, false, e.ref !== 'setup'))}</ul>}
         <div className="st-adds" role="group" aria-label="Add an event">
           {object.on === 'piece' && (['arrive', 'leave'] as const).map(name => {
             const words = `+ this ${obj.name} ${name === 'arrive' ? 'arrives at' : 'leaves'}…`

@@ -6,7 +6,7 @@ import { addEvent, addNamedEvent, eventChoices } from './model/events'
 import { unfinished, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
-  addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers,
+  addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk,
 } from './model/objects'
 import { addEither, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
@@ -1007,5 +1007,194 @@ describe('Keeper, built from Blank', () => {
   it('gives the same lines back for every ruleset, and every line is finished', () => {
     expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
     for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+  })
+})
+
+// Offer: a made-up game where a method asks the player for more than a piece or a space. One Item is on a Stand; each
+// player in turn names a higher number than the last or drops out; the last one in takes the Item and pays.
+function offer() {
+  let def = setPlayers(blank('Offer'), { min: 2, max: 4 })
+  def = addKind(def, { name: 'Item' })
+  const item = def.components[0]!.id
+  def = addProperty(def, { kind: item, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind: item, name: 'Worth', type: 'number' })
+  def = setRows(def, { kind: item, rows: ['Lamp', 'Vase', 'Clock', 'Chair', 'Globe', 'Chest', 'Mirror', 'Harp'].map((name, i) => ({ name, worth: [3, 1, 6, 2, 4, 5, 2, 4][i] })) })
+  def = addPlace(def, { name: 'Stack', each: false, sees: 'nobody', startsWith: item })
+  def = addPlace(def, { name: 'Stand', each: false, sees: 'everyone', layout: 'row' })
+  def = addPlace(def, { name: 'Bin', each: false, sees: 'everyone' })
+  def = addPlace(def, { name: 'Shelf', each: true, sees: 'everyone', layout: 'row' })
+  def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 12 })
+  def = addProperty(def, { on: 'player', name: 'Out', type: 'yesno', start: false })
+  def = addProperty(def, { on: 'player', name: 'Total', type: 'number', worked: true })
+  def = addProperty(def, { on: 'game', name: 'High', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'game', name: 'Leader', type: 'player' })
+  def = addRuleset(def, { name: 'Settle' })
+  def = addRuleset(def, { name: 'Carry on' })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Raise' })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Drop' })
+  def = addAsk(def, { method: 'raise', sort: 'number' })
+  const b = builder(def)
+  const { set, move, when, save, from } = b
+
+  type Picked = Extract<Part, { slot: 'pick' }>
+  type Value = Extract<Part, { slot: 'value' }>
+  const slots = (l: Line, at: At) => doParts({ def: b.def, at, line: l }, l.kind === 'if' ? l.then[0]! : (l as Extract<Line, { kind: 'do' }>).do)
+  const the = <K extends 'pick' | 'value' | 'button'>(parts: Part[], kind: K, label?: string) => {
+    const found = parts.find(p => typeof p !== 'string' && 'slot' in p && p.slot === kind && (!label || (p as Picked).label === label))
+    if (!found) throw new Error(`No ${kind} ${label ?? ''}: ${parts.map(p => (typeof p === 'string' ? p : p.said)).join(' ')}`)
+    return found as Extract<Part, { slot: K }>
+  }
+
+  // The numbers a Raise may name: from High + 1 to my Coins.
+  const low = 'limit.raise.askNumber.min'
+  let at = atFor(b.def, low)
+  let limit = linesOf(b.def, low)[0]!
+  limit = pick(the(slots(limit, at), 'value').options(), '+').apply(limit)
+  const side = (n: number) => slots(limit, at).filter((p): p is Value => typeof p !== 'string' && 'slot' in p && p.slot === 'value')[n]!
+  limit = pick(side(0).options(), "the game's High").apply(limit)
+  limit = side(1).type(1).apply(limit)
+  save(low, limit)
+  const high = 'limit.raise.askNumber.max'
+  at = atFor(b.def, high)
+  limit = linesOf(b.def, high)[0]!
+  save(high, pick(the(slots(limit, at), 'value').options(), 'my Coins').apply(limit))
+
+  const run = (at: At, words: string) => line(pick(runTargets(b.def, at), words).apply)
+  /** "the turn goes to the next player after the current player where Out is no", on a line. */
+  const onward = (at: At, l?: Line): Line => {
+    let made = l ?? pick(verbs(at), 'The turn goes to…').apply()
+    made = pick(the(slots(made, at), 'value').options(), 'the next player after…').apply(made)
+    made = the(slots(made, at), 'button').option.apply(made)
+    for (const [label, words] of [['What is tested', 'their Out'], ['Value', 'no']] as const) {
+      const parts = slots(made, at)
+      if (label === 'Value') {
+        const values = parts.filter((p): p is Value => typeof p !== 'string' && 'slot' in p && p.slot === 'value')
+        made = pick(values.at(-1)!.options(), words).apply(made)
+      } else made = pick(the(parts, 'pick', label).options(b.def), words).apply(made)
+    }
+    return made
+  }
+
+  at = atFor(b.def, 'procedures.settle')
+  const each: At = { ...at, loop: ref('players') }
+  const forEach = pick(forEachSets(b.def, at), 'each player').apply() as Extract<Line, { kind: 'each' }>
+  const nobody = when(at, "the game's Leader", 'is', 'nobody')
+  const [kept, sold] = [
+    line(nobody, move(at, 'everything in Stand', 'Bin')),
+    line(move(at, 'everything in Stand', "the game's Leader's Shelf"),),
+  ]
+  const [toBin] = addElse([kept], 0, false).slice(1) as [Extract<Line, { kind: 'if' }>]
+  const paid = set(at, "the game's Leader's Coins", 'Subtract', from("the game's High"))
+  save('procedures.settle',
+    kept,
+    { ...toBin, then: [(sold as Extract<Line, { kind: 'do' }>).do, (paid() as Extract<Line, { kind: 'do' }>).do] },
+    line(set(at, "the game's High", 'Set', a => literal(a, 0, 'set'))),
+    line(set(at, "the game's Leader", 'Set', from('nobody'))),
+    { ...forEach, lines: [line(set(each, "each player's Out", 'Set', a => literal(a, false, 'set')))] },
+    line(when(at, "Stack's count", '=', 0), l => pick(endWinners(b.def, at, l), 'the player with the most Total').apply(l)),
+    line(move(at, 'the top of Stack', 'Stand')),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  // Nobody leads and nobody is left, or only the Leader is left: the offer is over. Else the turn moves to the next one in.
+  at = atFor(b.def, 'procedures.carryOn')
+  const inner: At = { ...at, within: ref('players') }
+  type If = Extract<Line, { kind: 'if' }>
+  const and = (l?: Line) => addTest(l as If, 'and')
+  const stillIn = (words: string, i: number) => (l?: Line): Line => {
+    let made = pick(conditionLefts(b.def, at), 'players').apply(l, i)
+    made = pick((testParts({ def: b.def, at }, (made as If).cond.tests[i]!)[0] as Picked).options(b.def), words).apply(made, i)
+    made = (testParts({ def: b.def, at }, (made as If).cond.tests[i]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(made, i)
+    const parts = () => testParts({ def: b.def, at }, (made as If).cond.tests[i]!)
+    const last = <K extends 'pick' | 'value'>(kind: K, label: string) => { const all = parts(); return all.slice(all.findIndex(p => typeof p !== 'string' && 'word' in p && p.word === 'where')).find((p): p is Extract<Part, { slot: K }> => typeof p !== 'string' && 'slot' in p && p.slot === kind && (p as Picked).label === label)! }
+    made = pick(last('pick', 'What is tested').options(b.def), 'their Out').apply(made, i)
+    return pick(last('value', 'Compared with').options(), 'no').apply(made, i)
+  }
+  void inner
+  const settles = (l: Line) => pick(runTargets(b.def, at), 'Settle').apply(pick(verbs(at, l), 'Run').apply(l, 0), 0)
+  const nobodyLeft = settles(line(when(at, "the game's Leader", 'is', 'nobody'), and, stillIn('there is no', 1)))
+  // "Otherwise if", as the button under the first line makes it, with its test filled.
+  const [, second] = addElse([nobodyLeft], 0, true) as [If, If]
+  const oneLeft = settles(line(() => when(at, "the game's Leader", 'is not', 'nobody')(second), and,
+    l => {
+      let made = stillIn('the number of', 1)(l)
+      made = pick(operatorsFor('number', at), '=').apply(made, 1)
+      return literal(at, 1, 'test').apply(made, 1)
+    }))
+  const [, , last] = addElse([nobodyLeft, oneLeft], 1, false) as [If, If, If]
+  save('procedures.carryOn', nobodyLeft, oneLeft, { ...last, then: [(onward(at) as Extract<Line, { kind: 'do' }>).do] })
+
+  at = atFor(b.def, 'actions.raise')
+  save('actions.raise',
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Out', 'is', 'yes'), refuseWith('You are out').apply),
+    line(set(at, "the game's High", 'Set', from('the chosen number'))),
+    line(set(at, "the game's Leader", 'Set', from('the player who did this'))),
+    run(at, 'Carry on'))
+
+  at = atFor(b.def, 'actions.drop')
+  save('actions.drop',
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Leader", 'is', 'the player who did this'), refuseWith('You lead').apply),
+    line(set(at, 'my Out', 'Set', a => literal(a, true, 'set'))),
+    run(at, 'Carry on'))
+
+  at = atFor(b.def, 'worked.player.total')
+  limit = linesOf(b.def, 'worked.player.total')[0]!
+  limit = pick(the(slots(limit, at), 'value').options(), 'the total of').apply(limit)
+  for (const [label, words] of [['Property', 'Worth'], ['Which', "Item in this player's Shelf"]] as const)
+    limit = pick(the(slots(limit, at), 'pick', label).options(b.def), words).apply(limit)
+  save('worked.player.total', limit)
+
+  at = atFor(b.def, 'setup')
+  save('setup', line(pick(shufflePlaces(b.def, at), 'Stack').apply), line(move(at, 'the top of Stack', 'Stand')))
+
+  return { def: b.def, lines: b.lines, say: b.say }
+}
+
+describe('Offer, built from Blank', () => {
+  const { def, lines, say } = offer()
+
+  it('is the recorded definition', () => pinned('offer', def))
+
+  it('reads back as sentences', () => {
+    expect(say('limit.raise.askNumber.min')).toEqual(["the game's High + 1"])
+    expect(say('limit.raise.askNumber.max')).toEqual(['my Coins'])
+    expect(say('actions.raise')).toMatchInlineSnapshot(`
+      [
+        "If my Out is yes → Refuse “You are out”",
+        "Set the game's High to the chosen number",
+        "Set the game's Leader to the player who did this",
+        "Run “Carry on”",
+      ]
+    `)
+    expect(say('actions.drop')).toMatchInlineSnapshot(`
+      [
+        "If the game's Leader is the player who did this → Refuse “You lead”",
+        "Set my Out to yes",
+        "Run “Carry on”",
+      ]
+    `)
+    expect(say('procedures.carryOn')).toMatchInlineSnapshot(`
+      [
+        "If the game's Leader is nobody and there is no player where Out is no → Run “Settle”",
+        "Otherwise if the game's Leader is not nobody and the number of players where their Out is no = 1 → Run “Settle”",
+        "Otherwise → The turn goes to the next player after the current player where Out is no",
+      ]
+    `)
+    expect(say('procedures.settle')).toMatchInlineSnapshot(`
+      [
+        "If the game's Leader is nobody → Move everything in Stand to Bin",
+        "Otherwise → Move everything in Stand to the game's Leader's Shelf. Subtract the game's High from the game's Leader's Coins",
+        "Set the game's High to 0",
+        "Set the game's Leader to nobody",
+        "For each player → Set each player's Out to no",
+        "If the number of Items in Stack = 0 → End the game, the player with the most Total wins",
+        "Move the top of Stack to Stand",
+        "End the turn",
+      ]
+    `)
+  })
+
+  it('gives the same lines back for every ruleset', () => {
+    for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+    for (const at of allRefs(def)) expect(linesOf(def, at).filter(l => l.kind === 'raw')).toEqual([])
   })
 })

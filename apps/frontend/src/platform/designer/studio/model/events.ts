@@ -2,7 +2,7 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { isBoard, places, spacesOf } from './boards'
 import { isPlace } from './point'
-import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
@@ -62,6 +62,8 @@ export const kindIn = (place: Expr, kind: string, others = false): Expr =>
 
 /** The kind and place a set of pieces is about: `pieces("k")` or `filter(place, x => x.kind == "k")`. */
 export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean } | null {
+  // Several pieces the player chose are a set of their own.
+  if (isNode(set) && set.op === 'ref') { const kind = askOf(set.name)?.kind; return kind ? { kind } : null }
   if (!isNode(set) || set.op !== 'call') return null
   const [a, b] = set.args as Arg[]
   if (set.fn === 'pieces') {

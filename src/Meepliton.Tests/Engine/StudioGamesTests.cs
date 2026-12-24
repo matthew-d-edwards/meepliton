@@ -1014,3 +1014,109 @@ public class StudioKeeperTests
         Assert.Equal(["p1"], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!));
     }
 }
+
+/// <summary>Offer: a method asks for a number, players drop out, the last one in takes the Item and pays.</summary>
+public class StudioOfferTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "offer.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioOfferTests() => _state = TestKit.Start(_game, 3, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private string Me => TestKit.Current(_state);
+    private string Item => TestKit.Zone(_state, "stand").Single();
+    private int Coins(string player) => TestKit.PlayerVar(_state, player, "coins").GetInt32();
+    private bool Out(string player) => TestKit.PlayerVar(_state, player, "out").GetBoolean();
+    private string? Raise(long number) => TestKit.Do(_game, ref _state, Me, "raise", new Dictionary<string, object> { ["askNumber"] = number }).Rejection;
+    private string? Drop() => TestKit.Do(_game, ref _state, Me, "drop").Rejection;
+
+    [Fact]
+    public void Raise_asks_for_a_number_from_one_more_than_the_high_one_to_my_coins()
+    {
+        LegalAction Listed() => GameEngine.GetLegalActions(_game, _state.RootElement, Me).Single(a => a.Type == "raise");
+        var asked = Assert.Single(Listed().Inputs!);
+        Assert.Equal(("askNumber", 1L, 12L), (asked.Name, asked.Min, asked.Max));
+        Assert.NotNull(Raise(0));
+        Assert.NotNull(Raise(13));
+        var first = Me;
+        Assert.Null(Raise(4));
+        Assert.NotEqual(first, Me);
+        Assert.Equal((5L, 12L), (Listed().Inputs![0].Min, Listed().Inputs![0].Max));
+        Assert.NotNull(Raise(4));
+    }
+
+    [Fact]
+    public void Those_who_drop_are_skipped_and_the_last_one_in_takes_the_item_and_pays()
+    {
+        var (first, item) = (Me, Item);
+        Assert.Null(Raise(2));
+        var second = Me;
+        Assert.Null(Drop());
+        var third = Me;
+        Assert.Null(Raise(5));
+        // The one who dropped is passed over.
+        Assert.Equal(first, Me);
+        Assert.True(Out(second));
+        Assert.Null(Drop());
+        Assert.Equal([item], TestKit.Zone(_state, $"shelf|{third}"));
+        Assert.Equal((12, 12, 7), (Coins(first), Coins(second), Coins(third)));
+        Assert.All(new[] { first, second, third }, p => Assert.False(Out(p)));
+        Assert.Equal(0, TestKit.GlobalVar(_state, "high").GetInt32());
+        Assert.NotEqual(item, Item);
+    }
+
+    [Fact]
+    public void When_everyone_drops_the_item_goes_to_the_bin()
+    {
+        var item = Item;
+        Assert.Null(Drop());
+        Assert.Null(Drop());
+        Assert.Null(Drop());
+        Assert.Equal([item], TestKit.Zone(_state, "bin"));
+        Assert.NotEqual(item, Item);
+    }
+
+    [Fact]
+    public void A_method_that_asks_for_a_number_says_why_it_is_refused()
+    {
+        var me = Me;
+        Assert.Null(Raise(1));
+        Assert.Null(Raise(2));
+        Assert.Null(Raise(3));
+        Assert.Equal(me, Me);
+        Assert.Null(Raise(4));
+        _state = TestKit.Edit(_state, s => TestKit.SetPlayerVar(s, Me, "out", true));
+        Assert.Equal("You are out", Raise(5));
+        var refused = GameEngine.Project(_game, _state.RootElement, Me).RootElement.GetProperty("refusedActions").EnumerateArray()
+            .Single(a => a.GetProperty("type").GetString() == "raise");
+        Assert.Equal("You are out", refused.GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public void Eight_offers_end_the_game_with_the_most_total_winning()
+    {
+        for (var i = 0; i < 8; i++)
+        {
+            Assert.Null(Raise(1));
+            Assert.Null(Drop());
+            Assert.Null(Drop());
+        }
+        Assert.True(_state.RootElement.TryGetProperty("result", out var result));
+        var totals = new[] { "p1", "p2", "p3" }.ToDictionary(p => p, p => TestKit.Zone(_state, $"shelf|{p}").Sum(c => new[] { 3, 1, 6, 2, 4, 5, 2, 4 }[int.Parse(c[1..]) - 1]));
+        Assert.Equal(totals.Where(t => t.Value == totals.Values.Max()).Select(t => t.Key).Order(),
+            result.GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).Order());
+    }
+}

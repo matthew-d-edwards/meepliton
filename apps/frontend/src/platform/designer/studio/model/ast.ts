@@ -43,3 +43,13 @@ export function same(a: unknown, b: unknown): boolean {
   const [x, y] = [a as Record<string, unknown>, b as Record<string, unknown>]
   return [...new Set([...Object.keys(x), ...Object.keys(y)])].every(k => same(x[k], y[k]))
 }
+
+/**
+ * A thing a method asks the player for, told by its parameter's name (besides `this` piece and the `target` space): a number,
+ * a player, one of a list, or several pieces of a kind (`askSeveral_<kind>`). `n` counts those of one sort, from 1.
+ */
+export type AskSort = 'number' | 'player' | 'choice' | 'several'
+export function askOf(name: string): { sort: AskSort; n: number; kind?: string } | null {
+  const m = /^ask(Number|Player|Choice|Several)(\d*)(?:_(.+))?$/.exec(name)
+  return m ? { sort: m[1]!.toLowerCase() as AskSort, n: Number(m[2] || 1), ...(m[3] ? { kind: m[3] } : {}) } : null
+}

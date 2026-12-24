@@ -1,5 +1,5 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
-import { isNode, litOf, pathOf, type Expr } from './ast'
+import { askOf, isNode, litOf, pathOf, type Expr } from './ast'
 import { isBoard, places, SPACE_BUILTINS, toOf } from './boards'
 import { setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Winners } from './lines'
@@ -42,6 +42,16 @@ export function named(def: Def, at: At, root: string): Named {
   const event = at.event?.name
   const zone = at.event?.zone
   const given = at.event?.kind ?? def.components[0]?.id ?? ''
+  const ask = askOf(root)
+  if (ask) {
+    const nth = ['', 'second ', 'third ', 'fourth ', 'fifth ', 'sixth '][ask.n - 1]
+    if (ask.sort === 'player') return player(`the ${nth}chosen player`)
+    if (ask.sort === 'number') return other(`the ${nth}chosen number`)
+    if (ask.sort === 'choice') return other(`the chosen ${def.actions.flatMap(a => (at.ref?.split('.')[1] === a.id ? a.params ?? [] : [])).find(p => p.name === root)?.label ?? 'one'}`)
+    // In its own filter it is each piece that could be chosen; elsewhere all that were.
+    return at.ref?.startsWith('where.') && at.ref.endsWith(`.${root}`) ? piece(ask.kind!, name => `the ${name}`)
+      : other(`the ${nth}chosen ${kindName(def, ask.kind!)}s`)
+  }
   switch (root) {
     case 'me': return event !== 'before' ? player('the player who did this', 'my') : player(onlyCurrentMoves(def) ? 'the current player' : 'the mover')
     case 'actor': return player('the player who did this', "that player's")
@@ -225,7 +235,8 @@ export function sayOne(def: Def, set: Expr, at: At, many = false): string {
 
 export function sayKind(def: Def, set: Expr, many = false): string {
   const name = isPlayers(set) ? 'player' : kindName(def, kindOfSet(def, set))
-  return `${setParts(set)?.others ? 'other ' : ''}${many && !/s$/i.test(name) ? `${name}s` : name}`
+  const chosen = askOf(pathOf(set)?.[0] ?? '') ? 'chosen ' : ''
+  return `${chosen}${setParts(set)?.others ? 'other ' : ''}${many && !/s$/i.test(name) ? `${name}s` : name}`
 }
 
 /** Where a set's pieces are: on a board and its squares, in everything else; nothing for every piece of a kind. */

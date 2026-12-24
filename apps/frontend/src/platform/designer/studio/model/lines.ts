@@ -248,10 +248,10 @@ export function writeCond(c: Cond): Expr {
   return c.tests.length ? c.tests.map(writeTest).reduce((a, b) => bin(c.join === 'and' ? '&&' : '||', a, b)) : true
 }
 
-const lambdaBody = (a: Arg | undefined): Expr | undefined => (a !== undefined && isNode(a) && a.op === 'lambda' ? a.body : undefined)
+export const lambdaBody = (a: Arg | undefined): Expr | undefined => (a !== undefined && isNode(a) && a.op === 'lambda' ? a.body : undefined)
 
 /** The condition of a lambda: `true` asks nothing. */
-const parseWhere = (body: Expr | undefined): Cond | null => (body === undefined ? null : body === true ? { join: 'and', tests: [] } : parseCond(body))
+export const parseWhere = (body: Expr | undefined): Cond | null => (body === undefined ? null : body === true ? { join: 'and', tests: [] } : parseCond(body))
 
 function parseTest(e: Expr): Test | null {
   if (!isNode(e)) return null
@@ -598,17 +598,24 @@ function tidy(c: Cond): Cond {
   return c
 }
 
-export function readWhere(action: ActionDef): Line[] {
-  const from = action.params?.find(p => p.name === 'target')?.from
-  if (from === undefined || !isNode(from) || from.op !== 'call' || from.fn !== 'filter') return []
-  const cond = parseWhere(lambdaBody(from.args[1]))
-  return cond ? [{ kind: 'where', cond: tidy(cond) }] : [{ kind: 'raw', code: lambdaBody(from.args[1]) }]
+/** What a parameter picks from and, when narrowed, the test each must pass (a lambda named as the parameter). */
+export function whereOf(from: Expr, name: string): { base: Expr; test?: Expr } {
+  const [base, l] = isNode(from) && from.op === 'call' && from.fn === 'filter' ? (from.args as Arg[]) : []
+  return base !== undefined && l !== undefined && isNode(l) && l.op === 'lambda' && l.param === name ? { base: base as Expr, test: l.body } : { base: from }
 }
 
-/** `spaces` is every space of the board picked from. */
-export function writeWhere(action: ActionDef, lines: Line[], spaces: Expr): ActionDef {
+export function readWhere(action: ActionDef, name = 'target'): Line[] {
+  const from = action.params?.find(p => p.name === name)?.from
+  const test = from === undefined ? undefined : whereOf(from, name).test
+  if (test === undefined) return []
+  const cond = parseWhere(test)
+  return cond ? [{ kind: 'where', cond: tidy(cond) }] : [{ kind: 'raw', code: test }]
+}
+
+/** `base` is everything picked from: every space of the board, every player, every such piece in the place. */
+export function writeWhere(action: ActionDef, lines: Line[], base: Expr, name = 'target'): ActionDef {
   const [line] = lines
   const test = line?.kind === 'where' ? writeCond(line.cond) : line?.kind === 'raw' ? line.code as Expr : true
-  const from = test === true ? spaces : call('filter', spaces, lambda('target', test))
-  return { ...action, params: action.params!.map(p => (p.name === 'target' ? { ...p, from } : p)) }
+  const from = test === true ? base : call('filter', base, lambda(name, test))
+  return { ...action, params: action.params!.map(p => (p.name === name ? { ...p, from } : p)) }
 }

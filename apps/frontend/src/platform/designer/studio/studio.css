@@ -91,6 +91,8 @@
 /* methods, events, rulesets */
 .st-behaviours, .st-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .st-behaviour { background: var(--surface-raised); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
+.st-asks { list-style: none; margin: 0; padding: 0 0 0 var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
+.st-asks label { display: flex; flex-direction: row; align-items: center; gap: var(--space-1); font-size: .82rem; }
 .st-sentences { margin: 0; padding-left: 1.6em; font-size: .82rem; color: var(--text-primary); overflow-wrap: anywhere; }
 .st-behaviour[data-open] { border-color: var(--edge-strong); padding-bottom: var(--space-2); }
 .st-open { background: none; border: 0; color: var(--text-bright); font-weight: 600; cursor: pointer; min-height: 34px; text-align: left; padding: 0; }

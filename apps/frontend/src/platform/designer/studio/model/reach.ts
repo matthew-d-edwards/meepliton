@@ -1,11 +1,11 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
 import { isBoard, places as allPlaces, startPlace, toOf } from './boards'
-import { call, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Expr } from './ast'
+import { askOf, call, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Expr } from './ast'
 import { a, kindIn, namedEvents, setParts } from './events'
 import { behind, between, everyPiece, isPiece, isPlace, isTurn, keepPoint, playerWith, pointed, pointedSet, rankOf, readOff, relativeWay, reread, shape, stepped, way, ahead, wayName, WAYS } from './point'
 import { isConditional, withCond } from './lineEdits'
-import { ARITHMETIC, calc, calcOf, EMPTY, HOLE, NO_TESTS, isHole, otherwise, writeCalc, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
+import { ARITHMETIC, calc, calcOf, EMPTY, HOLE, NO_TESTS, isHole, lambdaBody, otherwise, parseWhere, writeCalc, writeCond, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
 import { isRef, kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { boardOf, heldAt, isPlayers, isSpace, kindOfPiece, kindOfRoot, kindOfSet, onlyCurrentMoves, propFor, propName, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
@@ -121,6 +121,13 @@ export function reach(def: Def, at: At): Entry[] {
     space('target', 'The chosen space')
     if (fromBoard(def, at)) add(call('distance', call('spaceOf', ref('this')), ref('target')), 'number', 'The chosen space')
   }
+  for (const x of asksIn(def, at)) {
+    const sort = askOf(x.name)!.sort
+    if (sort === 'number') add(ref(x.name), 'number', 'Chosen')
+    else if (sort === 'player') player(x.name, 'Chosen')
+    else if (sort === 'choice') add(ref(x.name), 'list', 'Chosen', { values: x.values })
+    else if (subject(at, x.name)) piece(x.name, 'Chosen')
+  }
   // What the event gives.
   const event = at.event
   switch (event?.name) {
@@ -158,6 +165,28 @@ export function reach(def: Def, at: At): Entry[] {
   game()
   return out
 }
+
+/**
+ * What the method asks the player for that is in reach: all of it in its lines, what was asked before in an ask's limits,
+ * and in an ask's filter also the thing itself.
+ */
+function asksIn(def: Def, at: At): { name: string; values?: string[] }[] {
+  if (at.trigger !== 'method' || !at.ref) return []
+  const [section, id, name = 'target'] = at.ref.split('.')
+  const params = def.actions.find(a => a.id === id)?.params ?? []
+  const here = params.findIndex(p => p.name === name)
+  const seen = section === 'where' ? params.slice(0, here + 1) : section === 'limit' ? params.slice(0, here) : params
+  return seen.filter(p => askOf(p.name)).map(p => {
+    const from = p.from as Expr | undefined
+    return { name: p.name, ...(from !== undefined && isNode(from) && from.op === 'list' ? { values: from.items.map(x => String(litOf(x))) } : {}) }
+  })
+}
+
+/** An ask's filter is about the thing asked for. */
+const subject = (at: At, name: string) => !!at.ref?.startsWith('where.') && at.ref.endsWith(`.${name}`)
+
+/** The sets of pieces the player chose several of. */
+const chosenSets = (def: Def, at: At) => asksIn(def, at).filter(x => askOf(x.name)!.sort === 'several' && !subject(at, x.name)).map(x => ({ set: ref(x.name), group: 'Chosen' }))
 
 /** Whether this method's piece stands on the board it picks a space of. */
 function fromBoard(def: Def, at: At): boolean {
@@ -259,6 +288,7 @@ const testable = (e: Entry) => (e.type === 'place' ? e.moved || e.writable : !['
 
 /** What can be gone through or asked about, besides the players. */
 const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
+  ...chosenSets(def, at),
   // The piece that arrived is on the space it arrived on, so of its kind there it is the others that are meant.
   ...places(reach(def, at)).flatMap(p => def.components.map(c => ({ group: 'Places',
     set: kindIn(p.path, c.id, at.event?.name === 'arrive' && at.event.kind === c.id && root(p) === 'to' && !!spaceRoot(def, at, 'to')) }))),
@@ -552,7 +582,17 @@ function foundFrom(c: Ctx, v: Expr, put: Put): { before: Part[]; after: Part[] }
   if (off) return { before: spotPiece(c, off.of, x => put(reread(v, x))), after: [] }
   if (!isTurn(v)) return { before: [], after: [] }
   const { fn, args } = v as { fn: string; args: Expr[] }
-  return { before: [], after: playerSlot(c, args[0]!, p => put(call(fn, p)), 'Which player') }
+  const [whose, ...test] = args as [Expr, ...Expr[]]
+  const where = test.length ? parseWhere(lambdaBody(test[0]!)) : NO_TESTS
+  // The players it may land on, narrowed the way any set is.
+  const among: SetTest = { t: 'count', set: ref('players'), where: where ?? NO_TESTS, op: '>=', right: HOLE }
+  return { before: [], after: [
+    ...playerSlot(c, whose, p => put(call(fn, p, ...test)), 'Which player'),
+    ...(where ? onOwn(() => whereParts(c, among, true), among, made => {
+      const { tests } = (made as SetTest).where
+      return put(tests.length ? call(fn, whose, lambda('x', writeCond((made as SetTest).where))) : call(fn, whose))
+    }) : []),
+  ] }
 }
 
 /** A test of a space, read as "⟨space⟩ is next to ⟨space⟩" or "⟨space⟩ has another player's Stone". */
@@ -728,6 +768,7 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
   }, group)
   return [
     ...entries.filter(e => e.type === 'piece' && ['this', 'each', 'piece', 'thing'].includes(root(e)!)).map(e => move(e.words, e.group, e.path)),
+    ...chosenSets(def, at).map(x => move(say(def, x.set, at), x.group, x.set)),
     ...pointable(def, at).map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
     ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
@@ -836,7 +877,7 @@ function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set', pl
     : isTurn(v) ? say(def, v, at).split(say(def, (v as { args: Expr[] }).args[0]!, at))[0]!.trim() : say(def, v, at)
   return [...before, { slot: 'value', label: into === 'test' ? 'Compared with' : 'Value', said: words, value: v, typed, options, type: n => literal(at, n, into),
     // Chance is for what happens, not for what is asked.
-    ...(into === 'set' && typed === 'number' && at.trigger !== 'worked' ? { chance: random } : {}) }, ...after]
+    ...(into === 'set' && typed === 'number' && at.trigger !== 'worked' && !at.ref?.startsWith('limit.') ? { chance: random } : {}) }, ...after]
 }
 
 /** The part with every choice in it passed through `f`. */
@@ -942,7 +983,7 @@ function whereParts(c: Ctx, t: SetTest, short: boolean): Part[] {
 function ofSet(c: Ctx, t: SetTest, word: string): Part[] {
   const { def, at } = c
   const [first] = t.where.tests
-  const one = sayOne(def, t.set, at, t.t === 'count' && !first)
+  const one = sayOne(def, t.set, at, t.t === 'count')
   // With nothing asked of them, the sentence says where the pieces are: "a Pawn is on the chosen space".
   const bare = !first && !isPlayers(t.set)
   const stated = !bare || t.t === 'count' ? one : `${sayKind(def, t.set)} ${sayAt(def, t.set, at) || 'anywhere'}`
@@ -1017,7 +1058,8 @@ function sayCond(def: Def, c: Cond, at: At): string {
 const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = {
   pass: () => ['End the turn'],
   give: ({ def, at }, d) => {
-    // Its type is the worked-out property's.
+    // Its type is the worked-out property's; a limit is a number.
+    if (at.ref!.startsWith('limit.')) return value(def, at, { path: HOLE, words: '', type: 'number', group: '', writable: false }, d.value, 'set')
     const own = properties(def, at.owner).find(p => p.id === at.ref!.split('.')[2])!
     return value(def, at, { path: HOLE, words: '', type: own.type, group: '', writable: false, ...(own.values ? { values: own.values } : {}) }, d.value, 'set')
   },
@@ -1113,6 +1155,12 @@ export function needs(def: Def, line: Line, at: At): string {
   return found() ?? 'a value'
 }
 
+/** What a method's filter picks among. */
+export function whereNoun(def: Def, at: At): string {
+  const ask = askOf(at.ref?.split('.')[2] ?? '')
+  return !ask ? 'space' : ask.kind ? kindName(def, ask.kind) : 'player'
+}
+
 /** `alone`: the only line of a worked-out value, which is then just what it is. */
 export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   const sayDo = (d: Do) => said(doParts({ def, at }, d))
@@ -1120,7 +1168,7 @@ export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   if (gives !== null) return otherwise(line) ? `${alone ? '' : 'Otherwise → give back '}${gives}` : `If ${sayCond(def, (line as Extract<Line, { kind: 'if' }>).cond, at)} → give back ${gives}`
   const when = (l: Extract<Line, { kind: 'if' }>) => (otherwise(l) ? 'Otherwise' : `${l.else ? 'Otherwise if' : 'If'} ${sayCond(def, l.cond, at)}`)
   switch (line.kind) {
-    case 'where': return line.cond.tests.length ? `A space where ${sayCond(def, line.cond, at)}` : 'Any space'
+    case 'where': return line.cond.tests.length ? `A ${whereNoun(def, at)} where ${sayCond(def, line.cond, at)}` : `Any ${whereNoun(def, at)}`
     case 'do': return sayDo(line.do)
     case 'if': return `${when(line)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
     case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`

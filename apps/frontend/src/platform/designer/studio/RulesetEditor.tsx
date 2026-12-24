@@ -4,7 +4,7 @@ import { isNode, litOf, same } from './model/ast'
 import { addEither, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, eachParts, lineWords, needs, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, eachParts, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/point'
 import { sayOne } from './model/words'
 import { Fragment, useContext, useRef, useState } from 'react'
@@ -172,7 +172,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       const where = line.kind === 'where'
       return (
         <span className="st-row st-sentence">
-          {!otherwiseLine && <span className="st-word">{!where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? 'A space where' : 'Any space'}</span>}
+          {!otherwiseLine && <span className="st-word">{!where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? `A ${whereNoun(def, at)} where` : `Any ${whereNoun(def, at)}`}</span>}
           {!otherwiseLine && <Tests def={def} at={at} line={line} name={name} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
           {!where && !(otherwiseLine && alone) && <span className="st-word"><span aria-hidden="true">→</span><span className="sr-only">then</span></span>}
@@ -248,7 +248,7 @@ function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit
 }
 
 /** The words and slots of one test or outcome, from the slot table; choosing puts it into the line at `i`. */
-function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: number; parts: Part[]; onEdit: Edit }) {
+export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: number; parts: Part[]; onEdit: Edit }) {
   const put = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
   return (
     <>
