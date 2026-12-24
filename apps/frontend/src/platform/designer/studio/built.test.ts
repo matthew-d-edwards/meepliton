@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
-import { countOf, ready, type Line, type Test } from './model/lines'
+import { countOf, unfinished, type Line, type Test } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   addBoard, paint, setStart, setTo, startIn, updateProperty,
@@ -51,7 +51,7 @@ function builder(start: Def) {
       return (typeof right === 'number' ? literal(at, right, 'test') : pick(rightsFor(b.def, at, entry, 'test'), right)).apply(next)
     },
     save: (at: string, ...made: Line[]) => {
-      expect(made.filter(l => !ready(l))).toEqual([])
+      expect(made.filter(unfinished)).toEqual([])
       b.lines[at] = made
       b.def = setRuleset(b.def, { ref: at, lines: made })
     },

@@ -130,11 +130,10 @@ function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, 
 function LineView({ def, at, line, name, onEdit }: { def: Def; at: At; line: Line; name: string; onEdit: Edit }) {
   switch (line.kind) {
     case 'raw':
-    case 'rawRefuse':
       return (
         <details className="st-raw">
           <summary>Advanced</summary>
-          <code>{JSON.stringify(line.kind === 'raw' ? line.stmt : line.require)}</code>
+          <code>{JSON.stringify(line.code)}</code>
         </details>
       )
     case 'calc':

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref, same } from './ast'
-import { HOLE, readMethod, readRuleset, ready, unfinished, writeMethod, writeRuleset, written, type Line } from './lines'
+import { HOLE, readMethod, readRuleset, unfinished, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { Def } from './objects'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
@@ -20,7 +20,7 @@ let finished = 0
 function roundTrips(made: Line, at: At): void {
   expect(lineWords(def, made, at)).not.toContain('undefined')
   const line: Line = made.kind === 'if' && made.then.length === 0 ? { ...made, stop: true } : made
-  if (!ready(line)) return
+  if (unfinished(line)) return
   finished++
   if (line.kind === 'refuse') {
     const action = writeMethod(def.actions[1]!, [line])
@@ -197,7 +197,7 @@ describe('set tests', () => {
     ['no …', 'Gem anywhere', 'no Gem is anywhere'],
   ])('%s %s is finished with no filter', (left, set, words) => {
     const line = made(left, set)
-    expect(ready(line)).toBe(true)
+    expect(unfinished(line)).toBe(false)
     expect(lineWords(dash, line, at)).toBe(`To: a space where ${words}`)
     const stmt = writeRuleset([{ kind: 'if', cond: (line as Extract<Line, { kind: 'where' }>).cond, then: [], stop: true }])
     expect(writeRuleset(readRuleset(stmt))).toEqual(stmt)
@@ -220,7 +220,7 @@ describe('set tests', () => {
   it('leaves every line of the pinned games finished', () => {
     for (const name of ['coin-or-power', 'relay', 'gem-dash']) {
       const game = JSON.parse(readFileSync(new URL(`../__built__/${name}.json`, import.meta.url), 'utf8')) as Def
-      for (const ref of allRefs(game)) expect(linesOf(game, ref).filter(l => !ready(l)), `${name} ${ref}`).toEqual([])
+      for (const ref of allRefs(game)) expect(linesOf(game, ref).filter(unfinished), `${name} ${ref}`).toEqual([])
     }
   })
 

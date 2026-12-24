@@ -9,7 +9,7 @@ import {
   setPlayers, setRuleset, setTo, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
-import { AddForm, NewName, NumberInput, PlacePick } from './Pick'
+import { AddForm, NumberInput, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -200,8 +200,8 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             return <PlacePick key={name} def={def} label={words} shown={words} value=""
               onPick={(place, next) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next)} />
           })}
-          {/* A property of the game or a player offers its event on its row. */}
-          {choices.filter(c => object.on === 'piece' || !c.info.prop).map(c => <button type="button" key={c.words} className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
+          {/* A property offers its event on its row. */}
+          {choices.filter(c => !c.info.prop).map(c => <button type="button" key={c.words} className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
           {object.on === 'game' && <NameEvent def={def} commit={commit} />}
         </div>
         {object.on === 'game' && (
@@ -274,7 +274,7 @@ function PlayerCount({ def, commit }: { def: Def; commit: Props['commit'] }) {
 function NameEvent({ def, commit }: { def: Def; commit: Props['commit'] }) {
   const [naming, setNaming] = useState(false)
   if (!naming) return <button type="button" className="st-quiet st-add" onClick={() => setNaming(true)}>+ a named event…</button>
-  return <NewName label="New event" onCancel={() => setNaming(false)}
+  return <AddForm label="New event" onCancel={() => setNaming(false)}
     onAdd={name => { commit('Add event', create(def, 'event', name, '').def); setNaming(false) }} />
 }
 

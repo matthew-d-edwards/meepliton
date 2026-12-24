@@ -125,7 +125,7 @@ describe('commands', () => {
       { kind: 'do', do: { do: 'run', ruleset: 'tidyUp' } },
     ] })
     d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'do', do: { do: 'shuffle', place: ref('box') } }] })
-    d = setRuleset(d, { ref: 'procedures.tidyUp', lines: [{ kind: 'raw', stmt: cmd('log', call('str', ref('round'))) }] })
+    d = setRuleset(d, { ref: 'procedures.tidyUp', lines: [{ kind: 'raw', code: cmd('log', call('str', ref('round'))) }] })
     expect(remove(d, { target: { on: 'property', id: 'total' } })).toEqual({ uses: ['Chip · Use'] })
     expect(remove(d, { target: { on: 'property', id: 'round' } })).toEqual({ uses: ['Tidy up'] })
     expect(remove(d, { target: { on: 'property', kind: 'chip', id: 'worth' } })).toEqual({ uses: ['Chip · Use'] })

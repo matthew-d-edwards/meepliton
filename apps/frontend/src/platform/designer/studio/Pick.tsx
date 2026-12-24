@@ -22,41 +22,33 @@ interface PickProps {
 
 export function Pick({ label, choices, at = -1, shown, onPick, news = [], def }: PickProps) {
   const [making, setMaking] = useState<New | null>(null)
-  if (making && def) return <NewName label={making.words.replace('…', '')} types={making.types}
-    onCancel={() => setMaking(null)}
-    onAdd={(name, type) => { const made = create(def, making.kind, name, type); setMaking(null); making.done(made.def, made.id) }} />
+  const [type, setType] = useState('')
+  if (making && def) {
+    const label = making.words.replace('…', '')
+    const sort = type || (making.types?.[0]?.[0] ?? '')
+    return (
+      <AddForm label={label} onCancel={() => setMaking(null)}
+        onAdd={name => { const made = create(def, making.kind, name, sort); setMaking(null); making.done(made.def, made.id) }}>
+        {making.types && making.types.length > 1 && (
+          <select aria-label={`${label} type`} value={sort} onChange={e => setType(e.target.value)}>
+            {making.types.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+          </select>
+        )}
+      </AddForm>
+    )
+  }
   const all: Choice[] = [...choices, ...news]
   const groups = [...new Set(all.map(c => c.group))]
   const option = (c: Choice) => <option key={all.indexOf(c)} value={all.indexOf(c)}>{c.words}</option>
   return (
     <select className={at < 0 && !shown ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={at < 0 ? -1 : at}
-      onChange={e => { const i = Number(e.target.value); if (i >= choices.length) setMaking(news[i - choices.length]!); else if (i >= 0) onPick(i) }}>
+      onChange={e => { const i = Number(e.target.value); if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i) }}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
       {groups.map(g => {
         const mine = all.filter(c => c.group === g).map(option)
         return g ? <optgroup key={g} label={g}>{mine}</optgroup> : mine
       })}
     </select>
-  )
-}
-
-/** A name (and, for a property, a type) typed where the dropdown was. Not a form: it may sit inside one. */
-export function NewName({ label, types, onAdd, onCancel }: { label: string; types?: [string, string][]; onAdd: (name: string, type: string) => void; onCancel: () => void }) {
-  const [name, setName] = useState('')
-  const [type, setType] = useState(types?.[0]?.[0] ?? '')
-  const add = () => { if (name.trim()) onAdd(name.trim(), type) }
-  return (
-    <span className="st-row st-new" role="group" aria-label={label}
-      onKeyDown={e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } }}>
-      <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
-      {types && types.length > 1 && (
-        <select aria-label={`${label} type`} value={type} onChange={e => setType(e.target.value)}>
-          {types.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
-        </select>
-      )}
-      <button type="button" className="st-quiet" disabled={!name.trim()} onClick={add}>Add</button>
-      <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>
-    </span>
   )
 }
 
@@ -67,25 +59,33 @@ interface AddProps {
   row?: boolean
   autoFocus?: boolean
   onAdd: (name: string) => void
+  /** Given where the form stands in the place of the button or dropdown that asked for it: it can then be given up. */
+  onCancel?: () => void
   children?: ReactNode
 }
 
-/** The one form that makes a named thing: its name, whatever else it needs, and Add. */
-export function AddForm({ label, ready = true, row, autoFocus, onAdd, children }: AddProps) {
+/** The one form that makes a named thing: its name, whatever else it needs, and Add. In place of a control it is not a form: it may sit inside one. */
+export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, children }: AddProps) {
   const [name, setName] = useState('')
   const blocked = !name.trim() || !ready
+  const add = () => {
+    if (blocked) return
+    onAdd(name.trim())
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    setName('')
+  }
+  const Tag = onCancel ? 'span' : 'form'
   return (
-    <form className={row ? 'st-form st-form-row' : 'st-form'} aria-label={label} onSubmit={e => {
-      e.preventDefault()
-      if (blocked) return
-      onAdd(name.trim())
-      ;(document.activeElement as HTMLElement | null)?.blur()
-      setName('')
-    }}>
-      <label>{label}<input type="text" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
+    <Tag className={onCancel ? 'st-row st-new' : row ? 'st-form st-form-row' : 'st-form'} role={onCancel ? 'group' : undefined} aria-label={label}
+      onSubmit={e => { e.preventDefault(); add() }}
+      onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
+      {onCancel
+        ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
+        : <label>{label}<input type="text" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
-      <button type="submit" className="btn btn-secondary btn-sm" disabled={blocked}>Add</button>
-    </form>
+      <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>Add</button>
+      {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}
+    </Tag>
   )
 }
 

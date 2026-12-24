@@ -51,8 +51,9 @@ export type Line =
   | { kind: 'calc'; how: How; prop: string; cond: Cond; a: Expr; b: Expr }
   /** A worked-out value as "give back" lines: the first whose condition holds; the one with no test is "otherwise". */
   | { kind: 'give'; cond: Cond; value: Expr }
-  | { kind: 'raw'; stmt: Stmt }
-  | { kind: 'rawRefuse'; require: Require }
+  /** Anything written some other way, shown as Advanced and written back as it is: a statement, a value, a test or, where
+   *  it `refuses`, a requirement. */
+  | { kind: 'raw'; code: unknown; refuses?: boolean }
 
 export type How = 'value' | 'count' | 'total' | 'highest' | 'lowest' | '+' | '-' | '*'
 export const ARITHMETIC: How[] = ['+', '-', '*']
@@ -81,34 +82,41 @@ const holes = (v: unknown): boolean => isHole(v) || (typeof v === 'object' && v 
 const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.length === 0) && !(t.t === 'near' && t.rel === 'painted' && t.offsets.length === 0)
   && !((t.t === 'any' || t.t === 'count') && !t.where.tests.every(filled))
 export const tested = (c: Cond): boolean => c.tests.every(filled)
+const kept = (c: Cond): Cond => ({ ...c, tests: c.tests.filter(filled) })
+const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event)
 
-/** Every slot of the line itself is filled (for a For each: and at least one line inside is). */
-export function ready(l: Line): boolean {
-  if (l.kind === 'raw' || l.kind === 'rawRefuse') return true
-  if (l.kind === 'each') return !holes(l.each) && l.lines.some(ready)
-  // What is not finished in it is left out on its own.
-  if (l.kind === 'where') return true
-  if (l.kind === 'give') return tested(l.cond) && !holes(l.value)
-  if (l.kind === 'calc') {
-    if (l.how === 'value') return !holes(l.a)
-    if (ARITHMETIC.includes(l.how)) return !holes(l.a) && !holes(l.b)
-    return !holes(countOf(l).set) && (l.how === 'count' || l.prop !== '')
+/**
+ * What of a line goes into the definition; null while nothing of it can. A For each keeps the lines inside that can, a "to"
+ * and a calculation their finished tests; every other line is written whole or not at all.
+ */
+function writable(l: Line): Line | null {
+  switch (l.kind) {
+    case 'raw': return l
+    case 'where': return { ...l, cond: kept(l.cond) }
+    case 'each': {
+      const lines = written(l.lines)
+      return !holes(l.each) && lines.length ? { ...l, lines } : null
+    }
+    case 'calc': {
+      const t = countOf(l)
+      const has = l.how === 'value' ? !holes(l.a) : ARITHMETIC.includes(l.how) ? !holes(l.a) && !holes(l.b) : !holes(t.set) && (l.how === 'count' || l.prop !== '')
+      return has ? { ...l, cond: { ...l.cond, tests: [{ ...t, where: kept(t.where) }] } } : null
+    }
+    case 'give': return tested(l.cond) && !holes(l.value) ? l : null
+    case 'do': return done(l.do) ? l : null
+    case 'refuse': return tested(l.cond) && l.message !== '' ? l : null
+    case 'if': return tested(l.cond) && (l.then.length > 0 || !!l.stop) && l.then.every(done) ? l : null
   }
-  if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset) && !(l.do.do === 'raise' && !l.do.event)
-  if (!tested(l.cond)) return false
-  if (l.kind === 'refuse') return l.message !== ''
-  return (l.then.length > 0 || !!l.stop) && l.then.every(d => ready({ kind: 'do', do: d }))
 }
 
-export const isRefuse = (l: Line) => l.kind === 'refuse' || l.kind === 'rawRefuse'
+/** The one answer to "is this line finished": all of it goes into the definition as it stands. */
+export const unfinished = (l: Line): boolean => !same(writable(l), l)
+
+export const isRefuse = (l: Line) => l.kind === 'refuse' || (l.kind === 'raw' && !!l.refuses)
 
 /** The lines that go into the definition; Refuse lines first, where a method has them. */
-export const written = (lines: Line[]): Line[] => lines.filter(ready)
+export const written = (lines: Line[]): Line[] => lines.map(writable).filter((l): l is Line => l !== null)
   .sort((a, b) => Number(isRefuse(b)) - Number(isRefuse(a)))
-  .map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l.kind === 'where' ? { ...l, cond: { ...l.cond, tests: l.cond.tests.filter(filled) } }
-    : l.kind === 'calc' ? { ...l, cond: { ...l.cond, tests: [{ ...countOf(l), where: { ...countOf(l).where, tests: countOf(l).where.tests.filter(filled) } }] } } : l))
-
-export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'where' && !tested(l.cond)) || (l.kind === 'calc' && !['value', ...ARITHMETIC].includes(l.how) && !tested(countOf(l).where)) || (l.kind === 'each' && l.lines.some(unfinished))
 
 /** What a calculation goes through. */
 export const countOf = (l: Extract<Line, { kind: 'calc' }>) => l.cond.tests[0] as Extract<Test, { t: 'count' }>
@@ -320,7 +328,7 @@ export function writeLine(l: Line): Stmt[] {
     case 'do': return [writeDo(l.do)]
     case 'if': return [{ op: 'if', cond: writeCond(l.cond), then: [...l.then.map(writeDo), ...(l.stop ? [STOP] : [])] }]
     case 'each': return [{ op: 'foreach', var: 'each', in: l.each, do: writeRuleset(l.lines) }]
-    case 'raw': return [l.stmt]
+    case 'raw': return [l.code as Stmt]
     default: throw new Error('A Refuse line belongs at the top of a method.')
   }
 }
@@ -342,7 +350,7 @@ function parseLine(s: Stmt, inEach: boolean): Line | null {
 
 function readLine(stmt: Stmt, inEach: boolean): Line {
   const line = parseLine(stmt, inEach)
-  return line && same(writeLine(line), [stmt]) ? line : { kind: 'raw', stmt }
+  return line && same(writeLine(line), [stmt]) ? line : { kind: 'raw', code: stmt }
 }
 
 export const readRuleset = (stmts: Stmt[]): Line[] => stmts.map(s => readLine(s, false))
@@ -389,11 +397,11 @@ const readCalc = (e: Expr) => { const l = guessCalc(e); return l && same(writeCa
 
 /** `fallback` is what is given when nothing is finished (and the "otherwise" of an unfinished one). */
 export function writeWorked(lines: Line[], fallback: Expr): Expr {
-  const done = lines.filter(ready)
-  const [only] = done
+  const made = written(lines)
+  const [only] = made
   if (only?.kind === 'calc') return writeCalc(only)
-  if (only?.kind === 'raw') return (only.stmt as unknown as { args: [Expr] }).args[0]
-  const gives = done.filter((l): l is Extract<Line, { kind: 'give' }> => l.kind === 'give')
+  if (only?.kind === 'raw') return only.code as Expr
+  const gives = made.filter((l): l is Extract<Line, { kind: 'give' }> => l.kind === 'give')
   const last = gives.find(otherwise)?.value ?? fallback
   return gives.filter(l => !otherwise(l)).reduceRight<Expr>((rest, l) => ({ op: 'cond', if: writeCond(l.cond), then: l.value, else: rest }), last)
 }
@@ -411,7 +419,7 @@ export function readWorked(e: Expr): Line[] {
   }
   if (lines.length && isValue(rest)) return [...lines, { kind: 'give', cond: { join: 'and', tests: [] }, value: rest }]
   // Anything else is shown as Advanced and written back as it is.
-  return [{ kind: 'raw', stmt: cmd('give', e) }]
+  return [{ kind: 'raw', code: e }]
 }
 
 // ── methods: Refuse lines are the action's `require` ───────────────────────
@@ -420,7 +428,7 @@ const writeRefuse = (cond: Cond, message: string): Require => ({ when: not(write
 
 function readRefuse(r: Require): Line {
   const cond = isNode(r.when) && r.when.op === 'unary' && r.when.operator === '!' ? parseCond(r.when.operand) : null
-  return cond && same(writeRefuse(cond, r.message), r) ? { kind: 'refuse', cond, message: r.message } : { kind: 'rawRefuse', require: r }
+  return cond && same(writeRefuse(cond, r.message), r) ? { kind: 'refuse', cond, message: r.message } : { kind: 'raw', code: r, refuses: true }
 }
 
 const statements = (script: ActionDef['effect']): Stmt[] => {
@@ -437,7 +445,7 @@ export function readMethod(action: ActionDef): Line[] {
 export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
   const n = lines.findIndex(l => !isRefuse(l))
   const top = n < 0 ? lines : lines.slice(0, n)
-  const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { require: Require }).require))
+  const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { code: Require }).code))
   return { ...action, ...(require.length || action.require ? { require } : {}), effect: writeRuleset(lines.slice(top.length)) }
 }
 
@@ -447,7 +455,7 @@ const checkWhen = (cond: Cond, guard: Expr): Expr => bin('&&', guard, writeCond(
 
 export function writeCheck(line: Line, guard: Expr): Omit<Rule, 'id'> {
   if (line.kind === 'refuse') return { on: 'check', if: checkWhen(line.cond, guard), deny: line.message }
-  if (line.kind === 'rawRefuse') return { on: 'check', if: line.require.when, deny: line.require.message }
+  if (line.kind === 'raw' && line.refuses) return { on: 'check', if: (line.code as Require).when, deny: (line.code as Require).message }
   throw new Error('Before a piece is put somewhere, a line can only refuse.')
 }
 
@@ -457,7 +465,7 @@ export function readCheck(rules: Rule[]): Line[] {
     const cond = isNode(e) && e.op === 'binary' && e.operator === '&&' && isCheckGuard(e.left) ? parseCond(e.right) : null
     return cond && same(checkWhen(cond, (e as { left: Expr }).left), e)
       ? { kind: 'refuse', cond, message: r.deny! }
-      : { kind: 'rawRefuse', require: { when: e, message: r.deny! } }
+      : { kind: 'raw', code: { when: e, message: r.deny! }, refuses: true }
   })
 }
 
@@ -467,14 +475,14 @@ export function readWhere(action: ActionDef): Line[] {
   const from = action.params?.[1]?.from
   if (from === undefined || !isNode(from) || from.op !== 'call' || from.fn !== 'filter') return []
   const cond = parseWhere(lambdaBody(from.args[1]))
-  return cond ? [{ kind: 'where', cond }] : [{ kind: 'raw', stmt: cmd('where', lambdaBody(from.args[1])!) }]
+  return cond ? [{ kind: 'where', cond }] : [{ kind: 'raw', code: lambdaBody(from.args[1]) }]
 }
 
 /** `spaces` is every space of the board picked from. */
 export function writeWhere(action: ActionDef, lines: Line[], spaces: Expr): ActionDef {
   const [first, second] = action.params!
   const [line] = lines
-  const test = line?.kind === 'where' ? writeCond(line.cond) : line?.kind === 'raw' && line.stmt.op === 'do' ? line.stmt.args[0]! : true
+  const test = line?.kind === 'where' ? writeCond(line.cond) : line?.kind === 'raw' ? line.code as Expr : true
   const from = test === true ? spaces : call('filter', spaces, lambda('target', test))
   return { ...action, params: [first!, { ...second!, from }] }
 }

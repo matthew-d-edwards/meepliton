@@ -92,8 +92,8 @@ describe('lines', () => {
 
   it.each(Object.entries(raws))('keeps %s as it is', (_name, stmt) => {
     const [read] = readRuleset([stmt])
-    expect(read).toEqual({ kind: 'raw', stmt })
-    expect((read as Extract<Line, { kind: 'raw' }>).stmt).toBe(stmt)
+    expect(read).toEqual({ kind: 'raw', code: stmt })
+    expect((read as Extract<Line, { kind: 'raw' }>).code).toBe(stmt)
     law([stmt])
   })
 
@@ -116,7 +116,7 @@ describe('lines', () => {
       effect: [move],
     }
     const lines = readMethod(action)
-    expect(lines.map(l => l.kind)).toEqual(['refuse', 'rawRefuse', 'do'])
+    expect(lines.map(l => l.kind)).toEqual(['refuse', 'raw', 'do'])
     expect(writeMethod(action, lines)).toEqual(action)
     expect(() => writeMethod(action, [lines[2]!, lines[0]!])).toThrow(/top/)
     expect(writeMethod({ id: 'b', label: 'B', effect: [] }, [])).toEqual({ id: 'b', label: 'B', effect: [] })
