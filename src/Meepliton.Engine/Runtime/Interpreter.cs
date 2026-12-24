@@ -173,6 +173,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     : $"Cannot assign to '{r.Name}'.");
             case GetExpr g:
                 var target = Evaluate(g.Target, scope);
+                if (target is null) return; // there is nothing to set it on (format reference, 38)
                 if (target is string pid && State.PlayerById.ContainsKey(pid))
                 {
                     if (g.Prop == "team")
@@ -305,6 +306,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     public object? GetProperty(object? target, string prop)
     {
+        if (target is null) return null; // a piece or space that is not there has no values (format reference, 38)
         if (target is OptionBag options) return options.Get(prop);
         if (target is MapValue map) return map.Get(prop);
         if (target is string id)
@@ -486,6 +488,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
             case BinOp.Eq: return Values.Equal(l, r) ? True : False;
             case BinOp.Ne: return Values.Equal(l, r) ? False : True;
             case BinOp.Lt or BinOp.Le or BinOp.Gt or BinOp.Ge:
+                if (l is null || r is null) return False; // nothing is neither more nor less than anything
                 int cmp;
                 if (l is long x && r is long y) cmp = x.CompareTo(y);
                 else if (l is string s && r is string t) cmp = string.CompareOrdinal(s, t);
@@ -673,7 +676,8 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     /// <summary>The components of a zone (bottom to top) or the items of a list.</summary>
     public List<object?> AsList(object? v) =>
-        v is ZoneRef z && Viewer is not null ? [.. PiecesOf(z.Key)]
+        v is null ? [] // a place that is not there holds nothing
+        : v is ZoneRef z && Viewer is not null ? [.. PiecesOf(z.Key)]
         : v is BoardRef on && State.BoardAt(Model, on.Key) is { } b // a board is every piece on it: its spaces', then its links'
             ? [.. b.Spaces.Select(b.KeyOf).Concat(b.Links.Where(b.IsPlace).Select(b.KeyOf)).SelectMany(key => AsList(new ZoneRef(key)))]
         : Values.AsList(State, v);

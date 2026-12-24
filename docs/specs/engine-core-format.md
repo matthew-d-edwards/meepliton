@@ -3168,3 +3168,19 @@ A `vars` entry of a piece type, a zone or a board (its spaces) may have `compute
   view, and counts against its step budget.
 - A view that ran out of its step budget while being drawn says `"valuesCut": true`; what was not worked out is missing.
 - A place value with a `label` is also named in the view: `"stateLabels": { "top": "Top points" }` beside `state`.
+
+## 38. Nothing is safe to read
+
+A rule may point at a piece or space that is not there: the top of an empty place, `maxBy` of an empty list, `space(board, …)`
+off the board. Using such a value does not stop the game:
+
+| Written on nothing | Result |
+|---|---|
+| `nothing.prop` | nothing |
+| `count`, `filter`, `any`, `first`, `last`, `maxBy` and every other list function | as for an empty list |
+| `spaceOf`, `placeOf`, `owner` | nothing |
+| `<`, `<=`, `>`, `>=` with nothing on either side | false |
+| `move(nothing, place)`, `move(piece, nothing)` | nothing moves |
+| `nothing.prop = value` | nothing is set |
+
+`==` and `!=` are unchanged (nothing equals only nothing). Arithmetic with nothing is still a rule error.

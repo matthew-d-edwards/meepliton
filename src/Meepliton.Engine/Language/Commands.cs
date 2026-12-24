@@ -17,6 +17,7 @@ internal static partial class Commands
                 [E("piece"), E("place"), new ParamSpec("to", Optional: true)],
                 (it, a) =>
                 {
+                    if (a[1] is null) return; // nowhere to go: a space off the board, or one that is not there
                     var to = Zone(it, a[1], "move").Key;
                     var toBottom = a.Length > 2 && a[2] switch
                     {

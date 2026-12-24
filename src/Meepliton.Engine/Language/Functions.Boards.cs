@@ -137,7 +137,7 @@ internal static partial class Functions
                 [E("links"), L("weight"), new ParamSpec("through", IsLambda: true, Optional: true)],
                 (it, a, s) => LongestTrail(it, a, s)),
             new("spaceOf", boards, "The space or link a piece is on, or nothing when it is in an ordinary zone.", [E("piece")],
-                (it, a, _) => it.State.PlaceOf(it.Model, Location(it, a[0], "spaceOf")) switch
+                (it, a, _) => a[0] is null ? null : it.State.PlaceOf(it.Model, Location(it, a[0], "spaceOf")) switch
                 {
                     { Space: { } space } place => Ref(place.Board, space),
                     { } place => Ref(place.Board, place.Link!),
