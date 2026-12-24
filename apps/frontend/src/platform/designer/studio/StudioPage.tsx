@@ -4,9 +4,10 @@ import { Link, useParams } from 'react-router-dom'
 import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
+import { unfinished, type Line } from './model/lines'
 import { remove, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { keyOfRef, ObjectList } from './ObjectList'
-import { ObjectPanel } from './ObjectPanel'
+import { ObjectPanel, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
 import './studio.css'
 
@@ -25,6 +26,9 @@ function Studio({ id }: { id: string }) {
   const [open, setOpen] = useState<RulesetRef | null>(null)
   const [tab, setTab] = useState<Tab>('edit')
   const [used, setUsed] = useState<string[] | null>(null)
+  const [drafts, setDrafts] = useState<Drafts>({})
+  const [tryShut, setTryShut] = useState(false)
+  const halfDone = Object.values(drafts).some(lines => lines?.some(unfinished))
   // The studio model and the engine's type describe the same JSON; the model is stricter about `builder`.
   const def = editor.definition as unknown as Def | null
   const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
@@ -55,11 +59,11 @@ function Studio({ id }: { id: string }) {
   }, [readOnly, save, step])
 
   useEffect(() => {
-    if (!dirty) return undefined
+    if (!dirty && !halfDone) return undefined
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty])
+  }, [dirty, halfDone])
 
   if (editor.loadState !== 'ready' || !def)
     return <p className="dz-loading" role="status">{editor.loadState === 'loading' || editor.loadState === 'ready' ? 'Loading…' : (editor.loadError ?? 'Could not load this game.')}</p>
@@ -70,11 +74,11 @@ function Studio({ id }: { id: string }) {
   const onRemove = (target: Target) => {
     const result = remove(def, { target })
     if ('uses' in result) setUsed(result.uses)
-    else commit('Delete', result.def)
+    else { setDrafts({}); commit('Delete', result.def) }
   }
 
   return (
-    <div className="st-page" data-tab={tab}>
+    <div className="st-page" data-tab={tab} data-try={tryShut ? 'shut' : undefined}>
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
         <span className="st-game">{def.meta.name}</span>
@@ -82,6 +86,7 @@ function Studio({ id }: { id: string }) {
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>
+        <button type="button" className="st-quiet st-try-toggle" aria-pressed={!tryShut} onClick={() => setTryShut(s => !s)}>Try it</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={readOnly || !dirty} onClick={() => void save()}>Save</button>
       </header>
       <div className="st-tabs" role="group" aria-label="Show">
@@ -98,10 +103,12 @@ function Studio({ id }: { id: string }) {
         </div>
         <main className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
-            <ObjectPanel key={keyOfRef(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove} />
+            <ObjectPanel key={keyOfRef(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
+              drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={setUsed} />
           </fieldset>
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">
+          <h2 className="st-try-title">Try it</h2>
           <TryIt def={def} diagnostics={editor.diagnostics} onShow={show} />
         </aside>
       </div>

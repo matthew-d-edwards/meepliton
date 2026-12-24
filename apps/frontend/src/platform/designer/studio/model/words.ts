@@ -1,6 +1,6 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
-import { isNode, litOf, pathOf, type Expr } from './ast'
-import type { Cmp, Cond, Do, Line, Test, Winners } from './lines'
+import { isNode, litOf, pathOf, same, type Expr } from './ast'
+import { HOLE, PASS_TURN, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -31,6 +31,7 @@ const zoneLabel = (def: Def, id: string): string | undefined => {
 }
 
 export function say(def: Def, e: Expr, at: At): string {
+  if (same(e, HOLE)) return '…'
   const value = litOf(e)
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
@@ -69,6 +70,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
 
 /** The word for what a test is about: a player, or a kind of piece in a place. */
 export function sayOne(def: Def, set: Expr, at: At): string {
+  if (same(set, HOLE)) return '…'
   if (isPlayers(set)) return 'player'
   return `${kindName(def, kindFor(def, at))} in ${say(def, set, at)}`
 }
@@ -114,6 +116,7 @@ function sayWinners(def: Def, w: Winners, at: At): string {
 }
 
 export function sayDo(def: Def, d: Do, at: At): string {
+  if (same(d, PASS_TURN)) return 'End the turn'
   switch (d.do) {
     case 'set': {
       const target = pathOf(d.target)?.join('.') === 'current' ? "the game's current player" : say(def, d.target, at)
@@ -128,7 +131,7 @@ export function sayDo(def: Def, d: Do, at: At): string {
     }
     case 'shuffle': return `Shuffle ${say(def, d.place, at)}`
     case 'end': return `End the game, ${sayWinners(def, d.winners, at)}`
-    case 'run': return `Run “${rulesetName(def, `procedures.${d.ruleset}`)}”`
+    case 'run': return d.ruleset ? `Run “${rulesetName(def, `procedures.${d.ruleset}`)}”` : 'Run …'
   }
 }
 

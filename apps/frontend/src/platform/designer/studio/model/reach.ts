@@ -2,13 +2,13 @@
 // Nothing is guessed from names.
 import { call, get, lit, pathOf, ref, same, type Expr } from './ast'
 import { withCond } from './lineEdits'
-import type { Cmp, Cond, Do, Line, Test, Winners } from './lines'
-import { kindOf, pieceProps, rulesetName, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
+import { HOLE, PASS_TURN, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
+import { kindName, kindOf, pieceProps, rulesetName, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindFor, say, sayOne, sayOp, type At } from './words'
 
 export type { At }
 
-export interface Entry { path: Expr; words: string; type: T; values?: string[]; kind?: string; writable: boolean }
+export interface Entry { path: Expr; words: string; type: T; values?: string[]; kind?: string; writable: boolean; group: string }
 
 export function atFor(def: Def, at: RulesetRef): At {
   const action = def.actions.find(a => `actions.${a.id}` === at)
@@ -19,48 +19,50 @@ export function atFor(def: Def, at: RulesetRef): At {
 
 export function reach(def: Def, at: At): Entry[] {
   const out: Entry[] = []
-  const add = (path: Expr, type: T, more: Partial<Entry> = {}) => out.push({ path, words: say(def, path, at), type, writable: false, ...more })
-  const prop = (base: Expr, p: Prop) => add(get(base, p.id), p.type, { writable: !p.fixed, ...(p.values ? { values: p.values } : {}) })
+  const add = (path: Expr, type: T, group: string, more: Partial<Entry> = {}) => out.push({ path, words: say(def, path, at), type, group, writable: false, ...more })
+  const prop = (base: Expr, p: Prop, group: string) => add(get(base, p.id), p.type, group, { writable: !p.fixed, ...(p.values ? { values: p.values } : {}) })
   const kind = kindFor(def, at)
-  const player = (root: string, writable = false) => {
-    add(ref(root), 'player', { writable })
-    vars(def, 'player').forEach(p => prop(ref(root), p))
-    def.zones.filter(z => z.scope === 'player').forEach(z => add(get(ref(root), z.id), 'place'))
+  const player = (root: string, group: string, writable = false) => {
+    add(ref(root), 'player', group, { writable })
+    vars(def, 'player').forEach(p => prop(ref(root), p, group))
+    def.zones.filter(z => z.scope === 'player').forEach(z => add(get(ref(root), z.id), 'place', 'Places'))
   }
-  const piece = (root: string) => {
-    add(ref(root), 'piece', { kind })
-    pieceProps(def, kind).forEach(p => prop(ref(root), p))
+  const piece = (root: string, group: string) => {
+    add(ref(root), 'piece', group, { kind })
+    pieceProps(def, kind).forEach(p => prop(ref(root), p, group))
   }
 
+  // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
+  if (at.loop) isPlayers(at.loop) ? player('each', 'Each player') : piece('each', `Each ${kindName(def, kind)}`)
+  if (at.within) isPlayers(at.within) ? player('x', 'That player') : piece('x', `That ${kindName(def, kind)}`)
   if (at.owner.on === 'piece') {
-    piece('this')
-    add(call('owner', ref('this')), 'player')
+    piece('this', `This ${kindName(def, kind)}`)
+    add(call('owner', ref('this')), 'player', `This ${kindName(def, kind)}`)
   }
   // `me` is nothing in setup and in rules, so there it is the current player.
   if (at.trigger === 'method') {
-    player('me')
-    add(ref('current'), 'player', { writable: true })
-  } else player('current', true)
-  vars(def, 'shared').forEach(p => add(ref(p.id), p.type, { writable: true, ...(p.values ? { values: p.values } : {}) }))
-  if (at.loop) (isPlayers(at.loop) ? player : piece)('each')
-  if (at.within) (isPlayers(at.within) ? player : piece)('x')
-  def.zones.filter(z => z.scope === 'shared').forEach(z => add(ref(z.id), 'place'))
+    player('me', 'Me')
+    add(ref('current'), 'player', 'The game', { writable: true })
+  } else player('current', 'Current player', true)
+  vars(def, 'shared').forEach(p => add(ref(p.id), p.type, 'The game', { writable: true, ...(p.values ? { values: p.values } : {}) }))
+  def.zones.filter(z => z.scope === 'shared').forEach(z => add(ref(z.id), 'place', 'Places'))
   return out
 }
 
 // ── slot options ───────────────────────────────────────────────────────────
 
 /** A choice in a dropdown. `apply` puts it into test or outcome `i` of a line (none: a new line). */
-export interface Option<A = unknown> { words: string; ast: A; apply(line?: Line, i?: number): Line }
+export interface Option<A = unknown> { words: string; group?: string; ast: A; apply(line?: Line, i?: number): Line }
 
 const places = (entries: Entry[]) => entries.filter(e => e.type === 'place')
 const root = (e: Entry) => pathOf(e.path)?.[0]
+const isCurrent = (e: Expr) => pathOf(e)?.join('.') === 'current'
 
 const condOf = (line?: Line): Cond | null => (line?.kind === 'if' || line?.kind === 'refuse' ? line.cond : null)
 
 function editCond(line: Line | undefined, f: (c: Cond | null) => Cond): Line {
   if (line?.kind === 'if' || line?.kind === 'refuse') return withCond(line, f(line.cond))
-  return { kind: 'if', cond: f(null), then: line?.kind === 'do' ? [line.do] : [] }
+  return { kind: 'if', cond: f(null), then: [] }
 }
 
 /** Test `i` of the line's condition; inside "any / no / how many", the first test of that one. */
@@ -82,38 +84,59 @@ function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
   return { ...line, then }
 }
 
-const testOption = (words: string, at: At, test: Test): Option<Test> => ({ words, ast: test, apply: (line, i = 0) => editTest(line, i, at, () => test) })
-const doOption = (words: string, make: (old?: Do) => Do): Option<Do> => ({ words, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
+const testOption = (words: string, group: string, at: At, test: Test): Option<Test> => ({ words, group, ast: test, apply: (line, i = 0) => editTest(line, i, at, () => test) })
+const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
 
-function startValue(e: Pick<Entry, 'type' | 'values' | 'path'>): Expr {
-  if (e.type === 'number') return 0
-  if (e.type === 'yesno') return true
-  if (e.type === 'list') return lit(e.values?.[0] ?? '')
-  if (e.type === 'text') return lit('')
-  return e.path
+const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
+
+/** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
+export function verbs(at: At, line?: Line, refusable?: boolean): Option<string>[] {
+  const make = (words: string, apply: Option['apply']): Option<string> => ({ words, ast: words, apply })
+  const does = (words: string, d: Do) => make(words, (l, i = 0) => editDo(l, i, () => d))
+  const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, how, value: HOLE })
+  return [
+    ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: { join: 'and', tests: [EMPTY] }, then: [] }))]),
+    does('Set', set('to')),
+    does('Add', set('add')),
+    does('Subtract', set('subtract')),
+    does('Move', { do: 'move', what: HOLE, to: HOLE }),
+    does('Shuffle', { do: 'shuffle', place: HOLE }),
+    does('Run', { do: 'run', ruleset: '' }),
+    does('End the turn', PASS_TURN),
+    does('End the game', { do: 'end', winners: { who: 'player', player: HOLE } }),
+    ...(line || at.loop ? [] : [make('For each', () => ({ kind: 'each', each: HOLE, lines: [] }))]),
+    ...(refusable ? [make('Refuse', l => ({ kind: 'refuse', cond: condOf(l)!, message: '' }))] : []),
+  ]
 }
 
-const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: startValue(e) })
+/** Refuse is for the top lines of a method: an If with no outcome yet, with only Refuse lines above it. */
+export function canRefuse(at: At, lines: Line[], index: number): boolean {
+  const line = lines[index]
+  return line?.kind === 'if' && line.then.length === 0 && at.trigger === 'method' && !at.loop &&
+    lines.slice(0, index).every(l => l.kind === 'refuse' || l.kind === 'rawRefuse')
+}
+
+const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: HOLE })
+/** "me" or "this card" on its own is not something to test. */
+const testable = (e: Entry) => e.type !== 'place' && !['me', 'this', 'each', 'x'].includes(pathOf(e.path)?.join('.') ?? '')
 
 /** What an If can be about. With `at.within` set: what "any / no / how many" can test. */
 export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const entries = reach(def, at)
-  if (at.within) return entries.filter(e => root(e) === 'x' && e.type !== 'place').map(e => testOption(e.words, at, equals(e)))
-  const simple = entries.filter(e => e.type !== 'place').map(e => testOption(e.words, at, equals(e)))
+  if (at.within) return entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(e.words, e.group, at, equals(e)))
+  const simple = entries.filter(testable).map(e => testOption(e.words, e.group, at, equals(e)))
   const counts = places(entries).map(p => {
     const left = call('count', p.path)
-    return testOption(say(def, left, at), at, { t: 'cmp', left, op: '==', right: 0 })
+    return testOption(say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
   })
   const sets = [ref('players'), ...places(entries).map(p => p.path)].flatMap(set => {
-    const inner: At = { ...at, within: set }
-    const first = reach(def, inner).filter(e => root(e) === 'x' && e.type !== 'place')
-    const pick = first[1] ?? first[0]!
-    const where: Cond = { join: 'and', tests: [equals(pick)] }
+    const where: Cond = { join: 'and', tests: [EMPTY] }
     const one = sayOne(def, set, at)
+    const group = isPlayers(set) ? 'Players' : 'Places'
     return [
-      testOption(`any ${one}…`, at, { t: 'any', not: false, set, where }),
-      testOption(`no ${one}…`, at, { t: 'any', not: true, set, where }),
-      testOption(`how many ${one}…`, at, { t: 'count', set, where, op: '>=', right: 1 }),
+      testOption(`any ${one}…`, group, at, { t: 'any', not: false, set, where }),
+      testOption(`no ${one}…`, group, at, { t: 'any', not: true, set, where }),
+      testOption(`how many ${one}…`, group, at, { t: 'count', set, where, op: '>=', right: HOLE }),
     ]
   })
   return [...simple, ...counts, ...sets]
@@ -121,7 +144,7 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
 
 /** The entry for a test's left side; a count is a number. */
 export function entryFor(def: Def, at: At, e: Expr): Entry {
-  return reach(def, at).find(x => same(x.path, e)) ?? { path: e, words: say(def, e, at), type: 'number', writable: false }
+  return reach(def, at).find(x => same(x.path, e)) ?? { path: e, words: say(def, e, at), type: 'number', group: '', writable: false }
 }
 
 export function operatorsFor(type: T, at: At): Option<Cmp | 'oneOf'>[] {
@@ -129,7 +152,7 @@ export function operatorsFor(type: T, at: At): Option<Cmp | 'oneOf'>[] {
   const out: Option<Cmp | 'oneOf'>[] = ops.map(op => ({
     words: sayOp(op, type === 'number'), ast: op,
     apply: (line, i = 0) => editTest(line, i, at, t => {
-      if (t?.t === 'oneOf') return { t: 'cmp', left: t.value, op, right: lit(t.of[0] ?? '') }
+      if (t?.t === 'oneOf') return { t: 'cmp', left: t.value, op, right: t.of.length ? lit(t.of[0]!) : HOLE }
       if (t?.t === 'cmp' || t?.t === 'count') return { ...t, op }
       throw new Error('This test has no operator.')
     }),
@@ -137,7 +160,7 @@ export function operatorsFor(type: T, at: At): Option<Cmp | 'oneOf'>[] {
   if (type === 'list') out.push({
     words: 'is one of', ast: 'oneOf',
     apply: (line, i = 0) => editTest(line, i, at, t =>
-      t?.t === 'cmp' ? { t: 'oneOf', value: t.left, of: [(t.right as { value: string }).value] } : t!),
+      t?.t === 'cmp' ? { t: 'oneOf', value: t.left, of: same(t.right, HOLE) ? [] : [(t.right as { value: string }).value] } : t!),
   })
   return out
 }
@@ -157,48 +180,48 @@ export function literal(at: At, value: number | string | boolean, into: 'test' |
   }
 }
 
-/** The values of a list, yes and no, and every entry of the same type. Numbers and text are also typed in: `literal`. */
+/** The values of a list, yes and no, and everything of the same type. Numbers and text are also typed in: `literal`. */
 export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'): Option<Expr>[] {
   const fixed = entry.type === 'list' ? (entry.values ?? []).map(v => literal(at, v, into))
     : entry.type === 'yesno' ? [literal(at, true, into, 'yes'), literal(at, false, into, 'no')] : []
-  const peers = reach(def, at).filter(e => e.type === entry.type && !same(e.path, entry.path) && (e.type !== 'list' || same(e.values, entry.values)))
-  return [...fixed, ...peers.map(e => ({
-    words: e.words, ast: e.path,
-    apply: (line?: Line, i = 0) => into === 'set'
-      ? editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), value: e.path }))
-      : editTest(line, i, at, t => ({ ...(t as Extract<Test, { t: 'cmp' }>), right: e.path })),
-  }))]
-}
-
-export function setTargets(def: Def, at: At): (Option<Do> & { entry: Entry })[] {
-  return reach(def, at).filter(e => e.writable).map(e => {
-    const current = pathOf(e.path)?.join('.') === 'current'
-    const value = current ? call('next', ref('current')) : startValue(e)
-    return { ...doOption(current ? "the game's current player" : e.words, () => ({ do: 'set', target: e.path, how: 'to', value })), entry: e }
+  const other = (words: string, path: Expr, group: string): Option<Expr> => ({
+    words, group, ast: path,
+    apply: (line, i = 0) => into === 'set'
+      ? editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), value: path }))
+      : editTest(line, i, at, t => ({ ...(t as Extract<Test, { t: 'cmp' }>), right: path })),
   })
+  const peers = reach(def, at).filter(e => e.type === entry.type && !same(e.path, entry.path) && (e.type !== 'list' || same(e.values, entry.values)))
+  const turns = entry.type !== 'player' ? [] : (['next', 'prev'] as const).map(fn => other(say(def, call(fn, ref('current')), at), call(fn, ref('current')), 'The game'))
+  return [...fixed, ...turns, ...peers.map(e => other(e.words, e.path, e.group))]
 }
 
-export function setHows(entry: Entry): Option<Expr | 'to' | 'add' | 'subtract'>[] {
-  const set = (d?: Do) => d as Extract<Do, { do: 'set' }>
-  if (pathOf(entry.path)?.join('.') === 'current')
-    return (['next', 'prev'] as const).map(fn => {
-      const value = call(fn, ref('current'))
-      return { words: fn === 'next' ? 'next player' : 'previous player', ast: value, apply: (line, i = 0) => editDo(line, i, d => ({ ...set(d), value })) }
-    })
+/** What Set (any property) or Add and Subtract (numbers) can change. */
+export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 'to'): (Option<Do> & { entry: Entry })[] {
+  return reach(def, at).filter(e => e.writable && (how === 'to' || e.type === 'number')).map(e => ({
+    ...doOption(isCurrent(e.path) ? "the game's current player" : e.words, old => {
+      const was = old?.do === 'set' ? old : undefined
+      const keep = was && !same(was.value, HOLE) && !same(was.target, HOLE) && entryFor(def, at, was.target).type === e.type && e.type !== 'list'
+      return { do: 'set', target: e.path, how: was?.how ?? how, value: keep ? was.value : HOLE }
+    }, isCurrent(e.path) ? 'The game' : e.group),
+    entry: e,
+  }))
+}
+
+export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
   const hows = entry.type === 'number' ? (['to', 'add', 'subtract'] as const) : (['to'] as const)
-  return hows.map(how => ({ words: how === 'to' ? 'set to' : how, ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...set(d), how })) }))
+  return hows.map(how => ({ words: how === 'to' ? 'set to' : how, ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), how })) }))
 }
 
 export function moveWhats(def: Def, at: At): Option<Do>[] {
   const entries = reach(def, at)
-  const move = (words: string, what: Expr, top?: number): Option<Do> => doOption(words, old => {
-    const to = old?.do === 'move' ? old.to : places(entries).find(p => !same(p.path, what))?.path ?? what
+  const move = (words: string, group: string, what: Expr, top?: number): Option<Do> => doOption(words, old => {
+    const to = old?.do === 'move' ? old.to : HOLE
     return { do: 'move', what, ...(top === undefined ? {} : { top }), to }
-  })
+  }, group)
   return [
-    ...entries.filter(e => e.type === 'piece' && (root(e) === 'this' || root(e) === 'each')).map(e => move(e.words, e.path)),
-    ...places(entries).map(p => move(`the top of ${p.words}`, p.path, 1)),
-    ...places(entries).map(p => move(`everything in ${p.words}`, p.path)),
+    ...entries.filter(e => e.type === 'piece' && (root(e) === 'this' || root(e) === 'each')).map(e => move(e.words, e.group, e.path)),
+    ...places(entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
+    ...places(entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
   ]
 }
 
@@ -208,8 +231,10 @@ export function moveCount(n: number): Option<number> {
 }
 
 export function moveWheres(def: Def, at: At): Option<Expr>[] {
-  return places(reach(def, at)).flatMap(p => [false, true].map(bottom => ({
-    words: bottom ? `the bottom of ${p.words}` : p.words, ast: p.path,
+  // Going through the players, the current player's own places would give one player everything.
+  const theirs = places(reach(def, at)).filter(p => !(isPlayers(at.loop) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1))
+  return [false, true].flatMap(bottom => theirs.map(p => ({
+    words: bottom ? `the bottom of ${p.words}` : p.words, group: bottom ? 'The bottom of' : 'Places', ast: p.path,
     apply: (line?: Line, i = 0) => editDo(line, i, d => {
       const { bottom: _was, ...move } = d as Extract<Do, { do: 'move' }>
       return { ...move, to: p.path, ...(bottom ? { bottom } : {}) }
@@ -227,39 +252,24 @@ export function runTargets(def: Def, at: At): Option<Do>[] {
 }
 
 export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
-  const end = (words: string, winners: Winners) => doOption(words, () => ({ do: 'end', winners }))
+  const end = (words: string, winners: Winners, group: string) => doOption(words, () => ({ do: 'end', winners }), group)
   const test = condOf(line)?.tests.find(t => t.t === 'any' && !t.not && isPlayers(t.set)) as Extract<Test, { t: 'any' }> | undefined
-  const me = at.trigger === 'method' ? end('me', { who: 'player', player: ref('me') }) : end('the current player', { who: 'player', player: ref('current') })
+  const me = at.trigger === 'method' ? end('me', { who: 'player', player: ref('me') }, 'One player') : end('the current player', { who: 'player', player: ref('current') }, 'One player')
   return [
     me,
-    ...(test ? [end('that player', { who: 'matching', where: test.where })] : []),
-    ...(at.loop && isPlayers(at.loop) ? [end('each player in turn', { who: 'player', player: ref('each') })] : []),
+    ...(test ? [end('that player', { who: 'matching', where: test.where }, 'One player')] : []),
+    ...(at.loop && isPlayers(at.loop) ? [end('each player in turn', { who: 'player', player: ref('each') }, 'One player')] : []),
     ...vars(def, 'player').filter(p => p.type === 'number').flatMap(p =>
-      (['most', 'fewest'] as const).map(who => end(`the player with the ${who} ${p.name}`, { who, prop: p.id }))),
-    end('nobody', { who: 'nobody' }),
+      (['most', 'fewest'] as const).map(who => end(`the player with the ${who} ${p.name}`, { who, prop: p.id }, p.name))),
+    end('nobody', { who: 'nobody' }, 'Nobody'),
   ]
 }
 
 export function forEachSets(def: Def, at: At): Option<Expr>[] {
   return [ref('players'), ...places(reach(def, { ...at, loop: undefined })).map(p => p.path)].map(set => ({
     words: sayOne(def, set, at), ast: set,
-    apply: line => ({ kind: 'each', each: set, lines: line?.kind === 'each' ? line.lines : line ? [line] : [] }),
+    apply: line => ({ kind: 'each', each: set, lines: line?.kind === 'each' ? line.lines : [] }),
   }))
 }
 
-/** Where a line sits: its index among the ruleset's lines. */
-export interface Position { lines: Line[]; index: number }
-
-/** Stop goes on any line with a condition; Refuse only on the top lines of a method. */
-export function exitsFor(at: At, { lines, index }: Position): Option<'stop' | 'refuse'>[] {
-  const line = lines[index]
-  const out: Option<'stop' | 'refuse'>[] = []
-  if (line?.kind !== 'if') return out
-  out.push({ words: 'Stop', ast: 'stop', apply: (l = line) => ({ ...(l as Extract<Line, { kind: 'if' }>), stop: true }) })
-  if (at.trigger === 'method' && !at.loop && line.then.length === 0 && lines.slice(0, index).every(l => l.kind === 'refuse' || l.kind === 'rawRefuse'))
-    out.push({ words: 'Refuse', ast: 'refuse', apply: (l = line) => ({ kind: 'refuse', cond: condOf(l)!, message: '' }) })
-  return out
-}
-
 export const refuseWith = (message: string): Option<string> => ({ words: message, ast: message, apply: line => ({ ...(line as Extract<Line, { kind: 'refuse' }>), message }) })
-

@@ -1,19 +1,25 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref, same } from './ast'
-import { readMethod, readRuleset, writeMethod, writeRuleset, type Line } from './lines'
+import { HOLE, readMethod, readRuleset, ready, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { Def } from './objects'
 import {
-  atFor, conditionLefts, endWinners, entryFor, exitsFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
-  runTargets, setHows, setTargets, shufflePlaces, type At, type Option,
+  atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
+  runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
 } from './reach'
 import { lineWords } from './words'
 
 const def = JSON.parse(readFileSync(new URL('../__built__/coin-or-power.json', import.meta.url), 'utf8')) as Def
 const play = atFor(def, 'actions.play')
 
-/** The line survives being written and read, as a line Studio understands. */
-function roundTrips(line: Line, at: At): void {
+let finished = 0
+
+/** A finished line survives being written and read, as a line Studio understands; an unfinished one still reads. */
+function roundTrips(made: Line, at: At): void {
+  expect(lineWords(def, made, at)).not.toContain('undefined')
+  const line: Line = made.kind === 'if' && made.then.length === 0 ? { ...made, stop: true } : made
+  if (!ready(line)) return
+  finished++
   if (line.kind === 'refuse') {
     const action = writeMethod(def.actions[1]!, [line])
     expect(readMethod(action)).toEqual([line])
@@ -24,7 +30,6 @@ function roundTrips(line: Line, at: At): void {
     expect(same(writeRuleset(read), ast)).toBe(true)
   }
   expect(lineWords(def, line, at)).not.toContain('Advanced')
-  expect(lineWords(def, line, at)).not.toContain('undefined')
 }
 
 describe('reach', () => {
@@ -62,14 +67,39 @@ describe('reach', () => {
     expect(operatorsFor(power.type, play).map(o => o.words)).toEqual(['is', 'is not', 'is one of'])
   })
 
+  it('starts every slot of a verb empty, and writes none of it until filled', () => {
+    for (const verb of verbs(play)) {
+      const line = verb.apply()
+      if (verb.words === 'End the turn') expect(lineWords(def, line, play)).toBe('End the turn')
+      else expect(written([line]), verb.words).toEqual([])
+      expect(lineWords(def, line, play)).not.toContain(' 0')
+    }
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'End the turn', 'End the game', 'For each'])
+  })
+
+  it('offers Refuse only as the outcome of a top line of a method', () => {
+    const line = verbs(play)[0]!.apply()
+    expect(canRefuse(play, [line], 0)).toBe(true)
+    expect(canRefuse(atFor(def, 'setup'), [line], 0)).toBe(false)
+    expect(canRefuse(play, [verbs(play)[1]!.apply(), line], 1)).toBe(false)
+  })
+
+  it('"End the turn" is the current player becoming the next one', () => {
+    const line = verbs(play).find(v => v.words === 'End the turn')!.apply()
+    expect(writeRuleset([line])).toEqual([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
+  })
+
+  it('does not offer the current player\'s places to move to while going through the players', () => {
+    const setup = atFor(def, 'setup')
+    const where = (at: At) => moveWheres(def, at).map(o => o.words)
+    expect(where({ ...setup, loop: ref('players') })).toEqual(['their Hand', 'Draw pile', 'Discard', 'the bottom of their Hand', 'the bottom of Draw pile', 'the bottom of Discard'])
+    expect(where(setup)).toContain("the current player's Hand")
+  })
+
   it('every option, applied, gives a line that round-trips', () => {
-    let tried = 0
+    finished = 0
     const check = (options: Option<unknown>[], at: At, line?: Line) => {
-      for (const o of options) {
-        const made = o.apply(line)
-        roundTrips(made, at)
-        tried++
-      }
+      for (const o of options) roundTrips(o.apply(line), at)
     }
     for (const id of ['actions.play', 'actions.endTurn', 'setup', 'procedures.afterATurn']) {
       for (const loop of [undefined, ref('players'), ref('drawPile')]) {
@@ -78,36 +108,48 @@ describe('reach', () => {
           const line = left.apply()
           roundTrips(line, at)
           const test = left.ast
-          const within = test.t === 'any' || test.t === 'count' ? { ...at, within: test.set } : null
-          if (within) {
-            for (const inner of conditionLefts(def, within)) roundTrips(inner.apply(line), at)
-            const entry = entryFor(def, within, (conditionLefts(def, within)[0]!.ast as { left: ReturnType<typeof ref> }).left)
-            for (const o of [...operatorsFor(entry.type, within), ...rightsFor(def, within, entry, 'test')]) roundTrips(o.apply(conditionLefts(def, within)[0]!.apply(line)), at)
+          if (test.t === 'any' || test.t === 'count') {
+            const within = { ...at, within: test.set }
+            for (const inner of conditionLefts(def, within)) {
+              const about = inner.apply(line)
+              const entry = entryFor(def, within, (inner.ast as { left: ReturnType<typeof ref> }).left)
+              check([...operatorsFor(entry.type, within), ...rightsFor(def, within, entry, 'test')], within, about)
+              if (entry.type === 'number') check([literal(within, 3, 'test')], within, about)
+            }
+            if (test.t === 'count') check([literal(at, 2, 'test')], at, line)
           } else if (test.t === 'cmp') {
             const entry = entryFor(def, at, test.left)
-            check(operatorsFor(entry.type, at), at, line)
-            check(rightsFor(def, at, entry, 'test'), at, line)
+            const rights = rightsFor(def, at, entry, 'test')
+            check(rights, at, line)
+            if (entry.type === 'number') check([literal(at, 3, 'test')], at, line)
+            if (rights[0]) check(operatorsFor(entry.type, at), at, rights[0].apply(line))
           }
-          check([...exitsFor(at, { lines: [line], index: 0 }), ...endWinners(def, at, line)], at, line)
+          check(endWinners(def, at, line), at, line)
         }
         for (const target of setTargets(def, at)) {
           const line = target.apply()
           roundTrips(line, at)
-          check([...setHows(target.entry), ...rightsFor(def, at, target.entry, 'set')], at, line)
+          const rights = rightsFor(def, at, target.entry, 'set')
+          check(rights, at, line)
           if (target.entry.type === 'number') check([literal(at, 3, 'set')], at, line)
+          if (rights[0]) check(setHows(target.entry), at, rights[0].apply(line))
         }
         for (const what of moveWhats(def, at)) check(moveWheres(def, at), at, what.apply())
-        check([...shufflePlaces(def, at), ...runTargets(def, at), ...forEachSets(def, at), ...endWinners(def, at)], at)
+        check([...shufflePlaces(def, at), ...runTargets(def, at), ...endWinners(def, at)], at)
+        for (const set of forEachSets(def, at)) roundTrips({ ...set.apply(), lines: [shufflePlaces(def, at)[0]!.apply()] } as Line, at)
       }
     }
-    expect(tried).toBeGreaterThan(500)
+    expect(finished).toBeGreaterThan(400)
   })
 
   it('takes several values for "is one of"', () => {
     const power = reach(def, play).find(e => e.words === "this Item's Power")!
     const start = conditionLefts(def, play).find(o => o.words === power.words)!.apply()
-    const several = literal(play, 'None', 'test').apply(operatorsFor('list', play)[2]!.apply(start))
-    expect(lineWords(def, several, play)).toBe('If this Item\'s Power is one of “Gain 2 points”, “None” → ')
+    const none = operatorsFor('list', play)[2]!.apply(start)
+    expect(none.kind === 'if' && none.cond.tests[0]).toMatchObject({ t: 'oneOf', of: [] })
+    const several = literal(play, 'None', 'test').apply(literal(play, 'Draw a card', 'test').apply(none))
+    expect(lineWords(def, several, play)).toBe('If this Item\'s Power is one of “Draw a card”, “None” → ')
+    expect(start.kind === 'if' && start.cond.tests[0]).toMatchObject({ right: HOLE })
     roundTrips(several, play)
   })
 })

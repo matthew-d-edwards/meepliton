@@ -2,11 +2,12 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from './model/ast'
-import { readMethod, readScript, type Line } from './model/lines'
+import { readMethod, readScript, ready, type Line } from './model/lines'
+import { setStop } from './model/lineEdits'
 import { addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, blank, objects, setRows, setRuleset, type Def } from './model/objects'
 import {
-  atFor, conditionLefts, endWinners, entryFor, exitsFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, type At, type Option,
+  atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
+  refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/words'
 
@@ -54,14 +55,14 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
     return value(at, option.entry).apply(pick(setHows(option.entry), how).apply(option.apply(l)))
   }
   const move = (at: At, what: string, where: string) => (l?: Line) => pick(moveWheres(def, at), where).apply(pick(moveWhats(def, at), what).apply(l))
-  const when = (at: At, left: string, op: string, right?: string | number) => (l?: Line) => {
+  const when = (at: At, left: string, op: string, right: string | number) => (l?: Line) => {
     const test = pick(conditionLefts(def, at), left)
     const entry = entryFor(def, at, (test.ast as { left: Parameters<typeof entryFor>[2] }).left)
     const next = pick(operatorsFor(entry.type, at), op).apply(test.apply(l))
-    if (right === undefined) return next
     return (typeof right === 'number' ? literal(at, right, 'test') : pick(rightsFor(def, at, entry, 'test'), right)).apply(next)
   }
   const save = (ref: string, ...made: Line[]) => {
+    expect(made.filter(l => !ready(l))).toEqual([])
     lines[ref] = made
     def = setRuleset(def, { ref, lines: made })
   }
@@ -74,7 +75,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   at = atFor(def, 'actions.play')
   const refuse = line(when(at, 'my Coins this turn', '<', "this Item's Cost"))
   save('actions.play',
-    line(() => pick(exitsFor(at, { lines: [refuse], index: 0 }), 'Refuse').apply(refuse), refuseWith('Needs more coins').apply),
+    line(() => pick(verbs(at, refuse, canRefuse(at, [refuse], 0)), 'Refuse').apply(refuse), refuseWith('Needs more coins').apply),
     line(set(at, 'my Coins this turn', 'subtract', (a, e) => pick(rightsFor(def, a, e, 'set'), "this Item's Cost"))),
     line(move(at, 'this Item', 'Discard')),
     line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'add', a => literal(a, 2, 'set'))),
@@ -95,16 +96,13 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
     { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [deal] })
 
   at = atFor(def, 'procedures.afterATurn')
-  const stop = (l?: Line) => pick(exitsFor(at, { lines: [l!], index: 0 }), 'Stop').apply(l)
+  const stop = (l?: Line) => setStop(l!, true)
   const inner: At = { ...at, within: ref('players') }
   save('procedures.afterATurn',
-    line(pick(conditionLefts(def, at), 'any player…').apply, when(inner, 'their Points', '≥', 20),
+    line(pick(conditionLefts(def, at), 'any player…').apply, when(inner, "their Points", '≥', 20),
       l => pick(endWinners(def, at, l), 'that player').apply(l), stop),
     line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(def, at, l), 'the player with the most Points').apply(l), stop),
-    line(l => {
-      const current = pick(setTargets(def, at), "the game's current player")
-      return pick(setHows(current.entry), 'next player').apply(current.apply(l))
-    }))
+    line(pick(verbs(at), 'End the turn').apply))
   return { def, lines }
 }
 
@@ -128,7 +126,7 @@ describe('Coin or Power, built from Blank', () => {
     expect(say('procedures.afterATurn')).toEqual([
       "If any player's Points ≥ 20 → End the game, that player wins. Stop",
       "If Draw pile's count = 0 → End the game, the player with the most Points wins. Stop",
-      "Set the game's current player to the next player",
+      'End the turn',
     ])
     expect(say('actions.spend')).toEqual(["Add this Item's Coins to my Coins this turn", 'Move this Item to Discard'])
     expect(say('actions.endTurn')).toEqual([

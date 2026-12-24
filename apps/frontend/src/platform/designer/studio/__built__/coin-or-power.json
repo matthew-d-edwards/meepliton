@@ -588,32 +588,48 @@
             "op": "binary",
             "operator": "+",
             "left": {
-              "op": "lit",
-              "value": "Cost: "
+              "op": "binary",
+              "operator": "+",
+              "left": {
+                "op": "lit",
+                "value": "Cost "
+              },
+              "right": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "cost"
+              }
             },
             "right": {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "cost"
+              "op": "lit",
+              "value": "\n"
             }
           },
           "right": {
             "op": "binary",
             "operator": "+",
             "left": {
-              "op": "lit",
-              "value": " · Coins: "
+              "op": "binary",
+              "operator": "+",
+              "left": {
+                "op": "lit",
+                "value": "Coins "
+              },
+              "right": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "coins"
+              }
             },
             "right": {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "coins"
+              "op": "lit",
+              "value": "\n"
             }
           }
         },
@@ -621,18 +637,22 @@
           "op": "binary",
           "operator": "+",
           "left": {
-            "op": "lit",
-            "value": " · Power: "
-          },
-          "right": {
             "op": "get",
             "target": {
               "op": "ref",
               "name": "card"
             },
             "prop": "power"
+          },
+          "right": {
+            "op": "lit",
+            "value": "\n"
           }
         }
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
       }
     }
   },

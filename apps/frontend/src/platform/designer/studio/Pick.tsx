@@ -1,7 +1,12 @@
-// The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`.
+// The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
+// yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 import { useState } from 'react'
+import { create, type Def, type NewThing } from './model/objects'
 
 export interface Choice { words: string; group?: string }
+
+/** A thing the dropdown can make. */
+export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
 
 interface PickProps {
   label: string
@@ -10,28 +15,66 @@ interface PickProps {
   at?: number
   shown?: string
   onPick: (index: number) => void
+  news?: New[]
+  def?: Def
 }
 
-export function Pick({ label, choices, at = -1, shown, onPick }: PickProps) {
-  const groups = [...new Set(choices.map(c => c.group))]
-  const option = (c: Choice) => <option key={choices.indexOf(c)} value={choices.indexOf(c)}>{c.words}</option>
+export function Pick({ label, choices, at = -1, shown, onPick, news = [], def }: PickProps) {
+  const [making, setMaking] = useState<New | null>(null)
+  if (making && def) return <NewName label={making.words.replace('…', '')} types={making.types}
+    onCancel={() => setMaking(null)}
+    onAdd={(name, type) => { const made = create(def, making.kind, name, type); setMaking(null); making.done(made.def, made.id) }} />
+  const all: Choice[] = [...choices, ...news]
+  const groups = [...new Set(all.map(c => c.group))]
+  const option = (c: Choice) => <option key={all.indexOf(c)} value={all.indexOf(c)}>{c.words}</option>
   return (
     <select className={at < 0 && !shown ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={at < 0 ? -1 : at}
-      onChange={e => { const i = Number(e.target.value); if (i >= 0) onPick(i) }}>
-      {at < 0 && <option value={-1} disabled={shown === undefined}>{shown ?? label}</option>}
+      onChange={e => { const i = Number(e.target.value); if (i >= choices.length) setMaking(news[i - choices.length]!); else if (i >= 0) onPick(i) }}>
+      {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
       {groups.map(g => {
-        const mine = choices.filter(c => c.group === g).map(option)
+        const mine = all.filter(c => c.group === g).map(option)
         return g ? <optgroup key={g} label={g}>{mine}</optgroup> : mine
       })}
     </select>
   )
 }
 
+/** A name (and, for a property, a type) typed where the dropdown was. Not a form: it may sit inside one. */
+function NewName({ label, types, onAdd, onCancel }: { label: string; types?: [string, string][]; onAdd: (name: string, type: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState('')
+  const [type, setType] = useState(types?.[0]?.[0] ?? '')
+  const add = () => { if (name.trim()) onAdd(name.trim(), type) }
+  return (
+    <span className="st-row st-new" role="group" aria-label={label}
+      onKeyDown={e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } }}>
+      <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
+      {types && types.length > 1 && (
+        <select aria-label={`${label} type`} value={type} onChange={e => setType(e.target.value)}>
+          {types.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+        </select>
+      )}
+      <button type="button" className="st-quiet" disabled={!name.trim()} onClick={add}>Add</button>
+      <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>
+    </span>
+  )
+}
+
+const PLACE_SORTS: [string, string][] = [['one', 'shared'], ['each', 'one each player']]
+export const newPlace = (done: New['done']): New => ({ words: 'New place…', kind: 'place', group: 'New', types: PLACE_SORTS, done })
+
+/** A dropdown of places, ending with "New place…". */
+export function PlacePick({ def, label, value, onPick }: { def: Def; label: string; value: string; onPick: (place: string, def: Def) => void }) {
+  return (
+    <Pick label={label} def={def} choices={def.zones.map(z => ({ words: z.label ?? z.id }))} at={def.zones.findIndex(z => z.id === value)}
+      shown="choose a place" onPick={i => onPick(def.zones[i]!.id, def)} news={[newPlace((next, id) => onPick(id, next))]} />
+  )
+}
+
 /** A typed whole number: what is being typed stays until it is a number; leaving the field shows the stored one. */
-export function NumberInput({ label, value, onCommit, min }: { label: string; value: number; onCommit: (n: number) => void; min?: number }) {
+export function NumberInput({ label, value, onCommit, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
   return (
-    <input type="number" className="st-num" aria-label={label} min={min} value={typed ?? String(value)} onBlur={() => setTyped(null)}
+    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))} onBlur={() => setTyped(null)}
       onChange={e => {
         setTyped(e.target.value)
         const n = Number(e.target.value)

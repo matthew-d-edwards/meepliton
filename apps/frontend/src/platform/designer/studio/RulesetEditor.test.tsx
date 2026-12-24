@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { linesOf } from './ObjectPanel'
 import { PieceTable } from './PieceTable'
 import { RulesetEditor } from './RulesetEditor'
-import type { Line } from './model/lines'
+import { written, type Line } from './model/lines'
+import { lineWords } from './model/words'
 import { rowsOf, type Def, type RulesetRef } from './model/objects'
 import { atFor } from './model/reach'
 
@@ -21,10 +22,13 @@ let lines: Line[] = []
 beforeEach(() => { host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
+let made: Def = def
+
 function Editor({ at }: { at: RulesetRef }) {
-  const [state, setState] = useState<Line[]>([])
-  lines = state
-  return <RulesetEditor def={def} at={atFor(def, at)} lines={state} onChange={setState} label={at} />
+  const [state, setState] = useState<{ def: Def; lines: Line[] }>({ def, lines: [] })
+  lines = state.lines
+  made = state.def
+  return <RulesetEditor def={state.def} at={atFor(state.def, at)} lines={state.lines} onChange={(next, d) => setState(was => ({ def: d ?? was.def, lines: next }))} label={at} />
 }
 
 function type(el: HTMLInputElement | HTMLSelectElement, value: string) {
@@ -32,6 +36,8 @@ function type(el: HTMLInputElement | HTMLSelectElement, value: string) {
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
   act(() => { el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })) })
 }
+
+const click = (el: HTMLElement) => act(() => { el.click() })
 
 /** The control with that label in line `n` (from 1), or in the add row with n = 0. */
 function control<E extends Element = HTMLSelectElement>(n: number, label: string, nth = 0, within: Element = host): E {
@@ -42,66 +48,106 @@ function control<E extends Element = HTMLSelectElement>(n: number, label: string
   return found as E
 }
 
+const texts = (select: HTMLSelectElement) => [...select.options].map(o => o.text)
+
 function choose(n: number, label: string, words: string, nth = 0, within?: Element) {
   const select = control<HTMLSelectElement>(n, label, nth, within)
-  const option = [...select.options].find(o => o.text === words)
-  if (!option) throw new Error(`No “${words}” among: ${[...select.options].map(o => o.text).join(' | ')}`)
+  const option = [...select.options].find(o => o.text === words && !o.disabled)
+  if (!option) throw new Error(`No “${words}” among: ${texts(select).join(' | ')}`)
   type(select, option.value)
 }
 
+const add = (verb: string, within?: Element) => choose(0, '+ line', verb, 0, within)
+const number = (n: number, value: string, within?: Element) => type(control<HTMLInputElement>(n, 'Number', 0, within), value)
 const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} />))
+const stopAfter = (n: number) => click(host.querySelectorAll(':scope > .st-ruleset > .st-lines > li')[n - 1]!.querySelector<HTMLInputElement>('.st-stop input')!)
 
 describe('the ruleset editor', () => {
+  it('starts a line with a verb, its slots empty and marked', () => {
+    open('actions.spend')
+    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'End the turn', 'End the game', 'For each'])
+    add('Add')
+    expect(host.querySelector('li')!.textContent).toContain('Not finished')
+    expect(written(lines)).toEqual([])
+    expect(texts(control(1, 'What changes'))).toEqual(['choose…', 'my Points', 'my Coins this turn', 'New player property…', 'New game property…'])
+    choose(1, 'What changes', 'my Points')
+    choose(1, 'Value', 'a number…')
+    expect(written(lines)).toEqual([])
+    number(1, '2')
+    expect(written(lines)).toHaveLength(1)
+    expect(host.querySelector('li')!.textContent).not.toContain('Not finished')
+  })
+
   it('builds Spend', () => {
     open('actions.spend')
-    choose(0, '+ Do', 'my Coins this turn')
-    choose(1, 'How it changes', 'Add')
+    add('Add')
+    choose(1, 'What changes', 'my Coins this turn')
     choose(1, 'Value', "this Item's Coins")
-    choose(0, '+ Do', 'this Item')
+    add('Move')
+    choose(2, 'What moves', 'this Item')
     choose(2, 'Where it goes', 'Discard')
     expect(lines).toEqual(linesOf(def, 'actions.spend'))
   })
 
   it('builds Play, with the Refuse line', () => {
     open('actions.play')
-    choose(0, '+ If', 'my Coins this turn')
+    add('If…')
+    choose(1, 'What is tested', 'my Coins this turn')
     choose(1, 'Compare', '<')
     choose(1, 'Value', "this Item's Cost")
-    choose(1, 'Then', 'Refuse')
+    choose(1, 'do…', 'Refuse')
     type(control<HTMLInputElement>(1, 'Reason the player sees'), 'Needs more coins')
-    choose(0, '+ Do', 'my Coins this turn')
-    choose(2, 'How it changes', 'Subtract')
+    add('Subtract')
+    choose(2, 'What changes', 'my Coins this turn')
     choose(2, 'Value', "this Item's Cost")
-    choose(0, '+ Do', 'this Item')
+    add('Move')
+    choose(3, 'What moves', 'this Item')
     choose(3, 'Where it goes', 'Discard')
-    choose(0, '+ If', "this Item's Power")
-    choose(4, 'then…', 'my Points')
-    choose(4, 'How it changes', 'Add')
-    type(control<HTMLInputElement>(4, 'Number'), '2')
-    choose(0, '+ If', "this Item's Power")
+    add('If…')
+    choose(4, 'What is tested', "this Item's Power")
+    choose(4, 'Value', 'Gain 2 points')
+    choose(4, 'do…', 'Add')
+    choose(4, 'What changes', 'my Points')
+    choose(4, 'Value', 'a number…', 1)
+    number(4, '2')
+    add('If…')
+    choose(5, 'What is tested', "this Item's Power")
     choose(5, 'Value', 'Draw a card')
-    choose(5, 'then…', 'the top of Draw pile')
+    choose(5, 'do…', 'Move')
+    choose(5, 'What moves', 'the top of Draw pile')
     choose(5, 'Where it goes', 'my Hand')
     expect(lines).toEqual(linesOf(def, 'actions.play'))
   })
 
   it('builds End turn', () => {
     open('actions.endTurn')
-    choose(0, '+ Do', 'my Coins this turn')
-    choose(0, '+ If', "Draw pile's count")
+    add('Set')
+    choose(1, 'What changes', 'my Coins this turn')
+    choose(1, 'Value', 'a number…')
+    number(1, '0')
+    add('If…')
+    choose(2, 'What is tested', "Draw pile's count")
     choose(2, 'Compare', '>')
-    choose(2, 'then…', 'the top of Draw pile')
+    choose(2, 'Value', 'a number…')
+    number(2, '0')
+    choose(2, 'do…', 'Move')
+    choose(2, 'What moves', 'the top of Draw pile')
     choose(2, 'Where it goes', 'my Hand')
-    choose(0, '+ Do', 'After a turn')
+    add('Run')
+    choose(3, 'Ruleset', 'After a turn')
     expect(lines).toEqual(linesOf(def, 'actions.endTurn'))
   })
 
   it('builds Game starts, with For each', () => {
     open('setup')
-    choose(0, '+ Do', 'Draw pile')
-    choose(0, '+ For each', 'player')
+    add('Shuffle')
+    choose(1, 'Place', 'Draw pile')
+    add('For each')
+    choose(2, 'Each', 'player')
     const each = host.querySelector(':scope > .st-ruleset > .st-lines > li:nth-child(2) .st-line-body')!
-    choose(0, '+ Do', 'the top of Draw pile', 0, each)
+    add('Move', each)
+    choose(1, 'What moves', 'the top of Draw pile', 0, each)
+    expect(texts(control(1, 'Where it goes', 0, each))).not.toContain("the current player's Hand")
     choose(1, 'Where it goes', 'their Hand', 0, each)
     type(control<HTMLInputElement>(1, 'How many', 0, each), '3')
     expect(lines).toEqual(linesOf(def, 'setup'))
@@ -109,24 +155,46 @@ describe('the ruleset editor', () => {
 
   it('builds After a turn', () => {
     open('procedures.afterATurn')
-    choose(0, '+ If', 'any player…')
+    add('If…')
+    choose(1, 'What is tested', 'any player…')
     choose(1, 'What is tested', 'their Points', 1)
     choose(1, 'Compare', '≥')
-    type(control<HTMLInputElement>(1, 'Number'), '20')
-    choose(1, 'then…', 'that player')
-    choose(1, 'Then', 'Stop')
-    choose(0, '+ If', "Draw pile's count")
-    choose(2, 'then…', 'the player with the most Points')
-    choose(2, 'Then', 'Stop')
-    choose(0, '+ Do', "the game's current player")
+    choose(1, 'Value', 'a number…')
+    number(1, '20')
+    choose(1, 'do…', 'End the game')
+    choose(1, 'Winner', 'that player')
+    stopAfter(1)
+    add('If…')
+    choose(2, 'What is tested', "Draw pile's count")
+    choose(2, 'Value', 'a number…')
+    number(2, '0')
+    choose(2, 'do…', 'End the game')
+    choose(2, 'Winner', 'the player with the most Points')
+    stopAfter(2)
+    add('End the turn')
     expect(lines).toEqual(linesOf(def, 'procedures.afterATurn'))
+  })
+
+  it('makes what a dropdown needs, and chooses it', () => {
+    open('actions.spend')
+    add('Move')
+    choose(1, 'What moves', 'this Item')
+    choose(1, 'Where it goes', 'New place…')
+    type(control<HTMLInputElement>(1, 'New place name'), 'Trash')
+    click(control<HTMLElement>(1, 'New place').querySelector<HTMLButtonElement>('button')!)
+    expect(made.zones.at(-1)!.label).toBe('Trash')
+    add('Run')
+    choose(2, 'Ruleset', 'New ruleset…')
+    type(control<HTMLInputElement>(2, 'New ruleset name'), 'Tidy')
+    click(control<HTMLElement>(2, 'New ruleset').querySelector<HTMLButtonElement>('button')!)
+    expect(lines.map(l => lineWords(made, l, atFor(made, 'actions.spend')))).toEqual(['Move this Item to Trash', 'Run “Tidy”'])
   })
 })
 
 describe('the piece table', () => {
   it('edits typed cells', () => {
     let next = def
-    const render = () => act(() => root.render(<PieceTable def={next} kind="item" commit={(_, d) => { next = d }} onRemove={() => undefined} />))
+    const render = () => act(() => root.render(<PieceTable def={next} kind="item" commit={(_, d) => { next = d }} onRemove={() => undefined} onUsed={() => undefined} />))
     render()
     const at = <E extends Element>(label: string) => host.querySelector<E>(`[aria-label="${label}"]`)!
     type(at<HTMLInputElement>('Cost, row 1'), '7'); render()

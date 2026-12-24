@@ -127,17 +127,27 @@ function byKind(def: Def, of: (kind: string) => Expr): Expr {
   return kinds.slice(0, -1).reduceRight<Expr>((rest, k) => ({ op: 'cond', if: bin('==', get(ref('card'), 'kind'), lit(k)), then: of(k), else: rest }), of(kinds[kinds.length - 1]!))
 }
 
-/** The one stage lists every method; a card shows its first text column, the rest below; a method takes only its own kind. */
+/** A card's face: its first text property as the title, then a line each for the others ("Cost 2", "Gain 2 points"). */
+function face(def: Def, kind: string): { label: Expr; detail: Expr } {
+  const title = columns(def, kind).find(c => c.type === 'text')
+  const shown = columns(def, kind).filter(c => c !== title).map(c => {
+    const value = get(ref('card'), c.id)
+    if (c.type === 'number') return bin('+', lit(`${c.name} `), value)
+    return c.type === 'yesno' ? ({ op: 'cond', if: value, then: lit(c.name), else: lit('') } satisfies Expr) : value
+  })
+  // The table draws a detail that has line breaks on the face.
+  const lines = shown.reduce<Expr | null>((all, x) => (all === null ? bin('+', x, lit('\n')) : bin('+', all, bin('+', x, lit('\n')))), null)
+  return { label: title ? get(ref('card'), title.id) : lit(kindName(def, kind)), detail: lines ?? lit('') }
+}
+
+/** The one stage lists every method; a method takes only its own kind. */
 function sync(def: Def): Def {
   const [first, ...others] = def.phases
   const phase = { ...(first ?? { id: 'play', label: 'Play', active: 'current' }), actions: def.actions.map(a => a.id) }
-  const title = (k: string) => columns(def, k).find(c => c.type === 'text')
   const card = def.components.length === 0 ? undefined : {
-    label: byKind(def, k => (title(k) ? get(ref('card'), title(k)!.id) : lit(kindName(def, k)))),
-    detail: byKind(def, k => {
-      const parts = columns(def, k).filter(c => c !== title(k)).map((c, i) => bin('+', lit(`${i ? ' · ' : ''}${c.name}: `), get(ref('card'), c.id)))
-      return parts.length ? parts.reduce((a, b) => bin('+', a, b)) : lit('')
-    }),
+    label: byKind(def, k => face(def, k).label),
+    detail: byKind(def, k => face(def, k).detail),
+    ...(def.components.some(c => columns(def, c.id).length > 2) ? { size: lit('l') } : {}),
   }
   const actions = def.actions.map(a => {
     const kind = kindOf(def, a)
@@ -191,10 +201,12 @@ export function startIn(def: Def, { kind, place }: { kind: string; place: string
   }) }
 }
 
-export function addPlace(def: Def, { name, each, sees, startsWith }: { name: string; each: boolean; sees: 'everyone' | 'owner' | 'nobody'; startsWith?: string }): Def {
+export type Sees = 'everyone' | 'owner' | 'nobody'
+const visibilityOf = (sees: Sees, each: boolean) => (sees === 'everyone' ? 'public' : sees === 'owner' && each ? 'owner' : 'hidden')
+
+export function addPlace(def: Def, { name, each, sees, startsWith }: { name: string; each: boolean; sees: Sees; startsWith?: string }): Def {
   const id = newId(def, name)
-  const visibility = sees === 'everyone' ? 'public' : sees === 'owner' && each ? 'owner' : 'hidden'
-  const next: Def = { ...def, zones: [...def.zones, { id, label: name, scope: each ? 'player' : 'shared', visibility, layout: each ? 'fan' : 'pile' }] }
+  const next: Def = { ...def, zones: [...def.zones, { id, label: name, scope: each ? 'player' : 'shared', visibility: visibilityOf(sees, each), layout: each ? 'fan' : 'pile' }] }
   return startsWith ? startIn(next, { kind: startsWith, place: id }) : next
 }
 
@@ -262,22 +274,30 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 
 interface Seen { at: RulesetRef; path: string[]; root: 'player' | 'piece' | 'other' }
 
-/** Every path and command name in every ruleset, with what its first word stands for. */
-function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: string) => void): void {
+type Literal = { op: 'lit'; value: unknown }
+const isLiteral = (e: unknown): e is Literal => isNode(e) && e.op === 'lit'
+
+/** Every path and command name in every ruleset, with what its first word stands for; and every text set on or compared with a path. */
+function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: string) => void, value: (s: Seen, text: Literal) => void = () => undefined): void {
   let at: RulesetRef = 'setup'
   type Env = Record<string, Seen['root']>
   const rootOf = (set: Arg): Seen['root'] => (pathOf(set)?.[0] === 'players' || (isNode(set) && set.op === 'call' && pathOf(set.args[0]!)?.[0] === 'players') ? 'player' : 'piece')
+  const seen = (p: string[], env: Env): Seen => ({ at, path: p, root: env[p[0]!] ?? 'other' })
+  const beside = (of: Arg, text: unknown, env: Env) => { const p = pathOf(of); if (p && isLiteral(text)) value(seen(p, env), text) }
   const expr = (e: Arg, env: Env): void => {
     if (!isNode(e)) return
     const p = pathOf(e)
-    if (p) return visit({ at, path: p, root: env[p[0]!] ?? 'other' })
+    if (p) return visit(seen(p, env))
+    if (e.op === 'binary') { beside(e.left, e.right, env); beside(e.right, e.left, env) }
+    if (e.op === 'call' && e.fn === 'contains' && isNode(e.args[0]!) && (e.args[0] as Expr & { op: string }).op === 'list')
+      (e.args[0] as { items: Expr[] }).items.forEach(x => beside(e.args[1]!, x, env))
     if (e.op === 'call') e.args.forEach((a: Arg) => expr(a, isNode(a) && a.op === 'lambda' ? { ...env, [a.param]: rootOf(e.args[0]!) } : env))
     else if (e.op === 'lambda') expr(e.body, env)
     else Object.values(e).forEach(v => (Array.isArray(v) ? v.forEach(x => expr(x as Arg, env)) : expr(v as Arg, env)))
   }
   const script = (s: unknown, env: Env): void => {
     for (const st of Array.isArray(s) ? (s as Stmt[]) : []) {
-      if (st.op === 'assign') { expr(st.target, env); expr(st.value, env) }
+      if (st.op === 'assign') { beside(st.target, st.value, env); expr(st.target, env); expr(st.value, env) }
       else if (st.op === 'var') expr(st.value, env)
       else if (st.op === 'do') { ran(at, st.fn); st.args.forEach(a => expr(a, env)) }
       else if (st.op === 'if') { expr(st.cond, env); script(st.then, env); script(st.else, env) }
@@ -295,29 +315,100 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   for (const p of def.procedures ?? []) { at = `procedures.${p.id}`; script(p.body, base) }
 }
 
-function uses(def: Def, target: Target): string[] {
-  const found = new Set<RulesetRef>()
-  const own = (at: RulesetRef) => {
+/** Whether a path in a ruleset means this thing. */
+function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
+  const own = () => {
     const a = def.actions.find(x => `actions.${x.id}` === at)
     return a ? kindOf(def, a) : null
   }
-  const cols = target.on === 'piece' ? columns(def, target.id).map(c => c.id) : target.on === 'column' ? [target.id] : []
-  const kind = target.on === 'piece' ? target.id : target.on === 'column' ? target.kind : null
-  walk(def, ({ at, path, root }) => {
-    const [first, ...rest] = path
-    const prop = rest[rest.length - 1]
-    if (kind) {
-      if (target.on === 'piece' && own(at) === kind) return // its methods go with it
-      if (root === 'piece' && prop && cols.includes(prop) && (first !== 'this' || own(at) === kind)) found.add(at)
-    } else if (target.on === 'place') {
-      if ((path.length === 1 && first === target.id) || (root === 'player' && prop === target.id)) found.add(at)
-    } else if (target.on === 'property') {
-      const mine = def.vars.find(v => v.id === target.id)
-      if (mine?.scope === 'shared' ? path.length === 1 && first === target.id : root === 'player' && prop === target.id) found.add(at)
-    }
-  }, (at, fn) => { if (target.on === 'ruleset' && target.ref === `procedures.${fn}`) found.add(at) })
+  const [first, ...rest] = path
+  const prop = rest[rest.length - 1]
+  if (target.on === 'piece' || target.on === 'column') {
+    const kind = target.on === 'piece' ? target.id : target.kind
+    if (target.on === 'piece' && own() === kind) return false // its methods go with it
+    const cols = target.on === 'piece' ? columns(def, target.id).map(c => c.id) : [target.id]
+    return root === 'piece' && !!prop && cols.includes(prop) && (first !== 'this' || own() === kind)
+  }
+  if (target.on === 'place') return (path.length === 1 && first === target.id) || (root === 'player' && prop === target.id)
+  if (target.on !== 'property') return false
+  return def.vars.find(v => v.id === target.id)?.scope === 'shared' ? path.length === 1 && first === target.id : root === 'player' && prop === target.id
+}
+
+/** The rulesets that use a thing, by name; for a place also the pieces that start in it. */
+export function uses(def: Def, target: Target): string[] {
+  const found = new Set<RulesetRef>()
+  walk(def, seen => { if (refersTo(def, target, seen)) found.add(seen.at) },
+    (at, fn) => { if (target.on === 'ruleset' && target.ref === `procedures.${fn}`) found.add(at) })
   const starts = target.on === 'place' ? def.components.filter(c => c.zone === target.id).map(c => `${kindName(def, c.id)} starts here`) : []
   return [...[...found].map(at => rulesetName(def, at)), ...starts]
+}
+
+// ── changing things after they are made ──────────────────────────────────
+
+export type ListTarget = Extract<Target, { on: 'column' | 'property' }>
+
+export const valuesOf = (def: Def, target: ListTarget): string[] =>
+  (target.on === 'column' ? columns(def, target.kind).find(c => c.id === target.id)?.values : def.vars.find(v => v.id === target.id)?.values?.map(String)) ?? []
+
+function withValues(def: Def, target: ListTarget, values: string[], old?: string, next?: string): Def {
+  const swap = (v: unknown) => (old !== undefined && v === old ? next! : v)
+  if (target.on === 'property')
+    return { ...def, vars: def.vars.map(v => (v.id === target.id ? { ...v, values, initial: swap(v.initial) as VarDef['initial'] } : v)) }
+  const entry = studioOf(def).kinds[target.kind]!
+  const rows = rowsOf(def, target.kind).map(r => ({ ...r, [target.id]: swap(r[target.id]) }))
+  const cols = entry.columns.map(c => (c.id === target.id ? { ...c, values } : c))
+  return setRows(withStudio(def, { kinds: { ...studioOf(def).kinds, [target.kind]: { ...entry, columns: cols } } }), { kind: target.kind, rows })
+}
+
+export function addValue(def: Def, { target, value }: { target: ListTarget; value: string }): Def {
+  const values = valuesOf(def, target)
+  return !value || values.includes(value) ? def : withValues(def, target, [...values, value])
+}
+
+/** The new word takes the old one's place in the list, in every cell and starting value, and in every rule. */
+export function renameValue(def: Def, { target, from, to }: { target: ListTarget; from: string; to: string }): Def {
+  const values = valuesOf(def, target)
+  if (!to || values.includes(to)) return def
+  const next = structuredClone(def)
+  walk(next, () => undefined, () => undefined, (seen, text) => { if (text.value === from && refersTo(next, target, seen)) text.value = to })
+  return withValues(next, target, values.map(v => (v === from ? to : v)), from, to)
+}
+
+export function removeValue(def: Def, { target, value }: { target: ListTarget; value: string }): { def: Def } | { uses: string[] } {
+  const found = new Set<string>()
+  walk(def, () => undefined, () => undefined, (seen, text) => { if (text.value === value && refersTo(def, target, seen)) found.add(rulesetName(def, seen.at)) })
+  if (target.on === 'column') {
+    const n = rowsOf(def, target.kind).filter(r => r[target.id] === value).length
+    if (n) found.add(`${n} ${kindName(def, target.kind)} ${n === 1 ? 'row' : 'rows'}`)
+  } else if (def.vars.find(v => v.id === target.id)?.initial === value) found.add('Starts at')
+  return found.size ? { uses: [...found] } : { def: withValues(def, target, valuesOf(def, target).filter(v => v !== value)) }
+}
+
+/** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */
+export function setPlace(def: Def, { id, each, sees }: { id: string; each?: boolean; sees?: Sees }): { def: Def } | { uses: string[] } {
+  const z = def.zones.find(x => x.id === id)!
+  const wasEach = z.scope === 'player'
+  const isEach = each ?? wasEach
+  if (isEach !== wasEach) {
+    const used = uses({ ...def, components: def.components.map(c => (c.zone === id ? { ...c, zone: '' } : c)) }, { on: 'place', id })
+    if (used.length) return { uses: used }
+  }
+  const seen: Sees = sees ?? (isEach !== wasEach ? (isEach ? 'owner' : 'everyone') : z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
+  const next: Def = { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility: visibilityOf(seen, isEach), layout: isEach ? 'fan' : 'pile' } : x)) }
+  return { def: def.components.filter(c => c.zone === id).reduce((d, c) => startIn(d, { kind: c.id, place: id }), next) }
+}
+
+/** A thing made from inside a dropdown: the new definition and the new thing's id. */
+export type NewThing = 'place' | 'ruleset' | 'player' | 'game'
+export function create(def: Def, kind: NewThing, name: string, option: string): { def: Def; id: string } {
+  if (kind === 'ruleset') { const next = addRuleset(def, { name }); return { def: next, id: next.procedures!.at(-1)!.id } }
+  if (kind === 'place') {
+    const each = option === 'each'
+    const next = addPlace(def, { name, each, sees: each ? 'owner' : 'everyone' })
+    return { def: next, id: next.zones.at(-1)!.id }
+  }
+  const next = addProperty(def, { on: kind, name, type: (option || 'number') as T })
+  return { def: next, id: next.vars.at(-1)!.id }
 }
 
 /** Removes the thing, or says what uses it and leaves the game as it was. */

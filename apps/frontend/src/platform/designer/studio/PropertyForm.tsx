@@ -1,4 +1,4 @@
-// "+ Property": a name, a type and, for a list, its values. Used for piece columns and for the game's and players' properties.
+// "New property": a name, a type and, for a list, its values. Used for a piece kind's properties and for the game's and players' properties.
 import { useState } from 'react'
 import type { T } from './model/objects'
 

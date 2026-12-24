@@ -47,6 +47,30 @@ export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'en
 const STOP = cmd('stop')
 const players = ref('players')
 
+// ── empty slots ────────────────────────────────────────────────────────────
+
+/** A slot nothing has been chosen for. A line that has one is kept by the editor and not written. */
+export const HOLE: Expr = { op: 'ref', name: '?' }
+/** "End the turn" is exactly: the current player becomes the next one. */
+export const PASS_TURN: Do = { do: 'set', target: ref('current'), how: 'to', value: call('next', ref('current')) }
+
+const holes = (v: unknown): boolean => same(v, HOLE) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
+
+/** Every slot of the line itself is filled (for a For each: and at least one line inside is). */
+export function ready(l: Line): boolean {
+  if (l.kind === 'raw' || l.kind === 'rawRefuse') return true
+  if (l.kind === 'each') return !holes(l.each) && l.lines.some(ready)
+  if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset)
+  if (holes(l.cond) || l.cond.tests.some(t => t.t === 'oneOf' && t.of.length === 0)) return false
+  if (l.kind === 'refuse') return l.message !== ''
+  return (l.then.length > 0 || !!l.stop) && l.then.every(d => ready({ kind: 'do', do: d }))
+}
+
+/** The lines that go into the definition. */
+export const written = (lines: Line[]): Line[] => lines.filter(ready).map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l))
+
+export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'each' && l.lines.some(unfinished))
+
 // ── values ────────────────────────────────────────────────────────────────
 
 /** A literal, a path of at most two steps, or a built-in read of a path. */

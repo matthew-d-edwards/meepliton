@@ -4,10 +4,11 @@ import { parseTsv } from '../workshop/sheet/paste'
 import { columns, pasteRows, rename, rowsOf, setRows, type Column, type Def, type Target } from './model/objects'
 import { NumberInput } from './Pick'
 import { TYPE_WORDS } from './PropertyForm'
+import { ValuesEditor } from './ValuesEditor'
 
-interface Props { def: Def; kind: string; commit: (label: string, next: Def) => void; onRemove: (target: Target) => void }
+interface Props { def: Def; kind: string; commit: (label: string, next: Def) => void; onRemove: (target: Target) => void; onUsed: (uses: string[]) => void }
 
-export function PieceTable({ def, kind, commit, onRemove }: Props) {
+export function PieceTable({ def, kind, commit, onRemove, onUsed }: Props) {
   const cols = columns(def, kind)
   const rows = rowsOf(def, kind)
   const [pasting, setPasting] = useState<string | null>(null)
@@ -40,11 +41,12 @@ export function PieceTable({ def, kind, commit, onRemove }: Props) {
               {cols.map(c => (
                 <th scope="col" key={c.id} data-type={c.type}>
                   <span className="st-th">
-                    <input type="text" className="st-name" aria-label={`Name of column ${c.name}`} value={c.name}
+                    <input type="text" className="st-name" aria-label={`Name of property ${c.name}`} value={c.name}
                       onChange={e => commit('Rename', rename(def, { target: { on: 'column', kind, id: c.id }, name: e.target.value }))} />
-                    <button type="button" className="st-icon" aria-label={`Delete column ${c.name}`} onClick={() => onRemove({ on: 'column', kind, id: c.id })}>×</button>
+                    <button type="button" className="st-icon" aria-label={`Delete property ${c.name}`} onClick={() => onRemove({ on: 'column', kind, id: c.id })}>×</button>
                   </span>
-                  <span className="st-type" title={c.values?.join(', ')}>{TYPE_WORDS[c.type]}</span>
+                  {c.type === 'list' ? <ValuesEditor def={def} target={{ on: 'column', kind, id: c.id }} name={c.name} commit={commit} onUsed={onUsed} />
+                    : <span className="st-type">{TYPE_WORDS[c.type]}</span>}
                 </th>
               ))}
               <th><span className="sr-only">Delete</span></th>
