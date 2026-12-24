@@ -622,3 +622,119 @@ public class StudioHarvestTests
         Assert.Equal([first == "p1" ? "p2" : "p1"], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
     }
 }
+
+/// <summary>
+/// Hop, the capture game (<c>__built__/hop.json</c>): spaces related to other spaces and a piece pointed to. Player one (rows 4
+/// and 5 of Mat) goes up, player two goes down.
+/// </summary>
+public class StudioHopTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "hop.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioHopTests() => _state = TestKit.Start(_game, 2, 1);
+
+    [Fact]
+    public void Fifty_random_games_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        var r = GameEngine.Simulate(_game, 2, 50, 1, CancellationToken.None);
+        Assert.Empty(r.RuleErrors);
+        Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+    }
+
+    private string Me => TestKit.Current(_state);
+    private string[] On(string square) => TestKit.Zone(_state, $"mat@{square}");
+    private string At(string square) => Assert.Single(On(square));
+
+    /// <summary>A stone of each side, taken from where it starts.</summary>
+    private (string Mine, string Theirs) Two(int mine = 0, int theirs = 0)
+    {
+        var start = TestKit.Start(_game, 2, 1);
+        string Stone(string square) => Assert.Single(TestKit.Zone(start, $"mat@{square}"));
+        return (Stone(new[] { "4,1", "4,3", "4,5" }[mine]), Stone(new[] { "0,1", "0,3", "0,5" }[theirs]));
+    }
+
+    /// <summary>Only these stones are on the Mat; the rest are in the Box. It is <paramref name="current"/>'s turn.</summary>
+    private void Lay(params (string Square, string Stone)[] stones) => _state = TestKit.Edit(_state, s =>
+        TestKit.Arrange(s, "box", stones.Select(x => ($"mat@{x.Square}", new[] { x.Stone })).ToArray()));
+
+    private string? Act(string type, string stone, string square) =>
+        TestKit.Do(_game, ref _state, Me, type, new Dictionary<string, object> { ["this"] = stone, ["target"] = $"mat@{square}" }).Rejection;
+
+    private string[] Targets(string type, string stone) => GameEngine.GetLegalActions(_game, _state.RootElement, Me)
+        .Where(a => a.Type == type && a.Params["this"].GetString() == stone)
+        .Select(a => a.Params["target"].GetString()!.Replace("mat@", "")).Order().ToArray();
+
+    [Fact]
+    public void A_stone_slides_one_diagonal_step_forward_only()
+    {
+        var (mine, theirs) = Two();
+        Lay(("3,2", mine), ("1,4", theirs));
+        Assert.Equal(["2,1", "2,3"], Targets("slide", mine));
+        Assert.Null(Act("slide", mine, "2,1"));
+        Assert.Equal("p2", Me);
+        Assert.Equal(["2,3", "2,5"], Targets("slide", theirs));
+    }
+
+    [Fact]
+    public void A_jump_takes_the_stone_between_off_the_mat()
+    {
+        var (mine, theirs) = Two();
+        var (second, spare) = Two(1, 1);
+        Lay(("3,2", mine), ("2,3", theirs), ("5,0", second), ("0,1", spare));
+        Assert.Equal(["1,4"], Targets("jump", mine));
+        Assert.Null(Act("jump", mine, "1,4"));
+        Assert.Equal(mine, At("1,4"));
+        Assert.Empty(On("2,3"));
+        Assert.Contains(theirs, TestKit.Zone(_state, "box"));
+        Assert.Equal("p2", Me);
+    }
+
+    [Fact]
+    public void There_is_no_jump_over_your_own_stone_or_backward()
+    {
+        var (mine, theirs) = Two();
+        var (second, _) = Two(1);
+        Lay(("3,2", mine), ("2,3", second), ("4,3", theirs));
+        Assert.Empty(Targets("jump", mine));
+    }
+
+    [Fact]
+    public void The_far_edge_crowns_a_stone_and_a_crowned_stone_goes_back()
+    {
+        var (mine, theirs) = Two();
+        Lay(("1,2", mine), ("3,0", theirs));
+        Assert.Null(Act("slide", mine, "0,3"));
+        Assert.Null(Act("slide", theirs, "4,1"));
+        Assert.Equal(["1,2", "1,4"], Targets("slide", mine));
+        // The other side has not been crowned by getting this far: it still only goes down.
+        Assert.Null(Act("slide", mine, "1,4"));
+        Assert.Equal(["5,0", "5,2"], Targets("slide", theirs));
+    }
+
+    [Fact]
+    public void Taking_the_last_stone_wins()
+    {
+        var (mine, theirs) = Two();
+        Lay(("3,2", mine), ("2,3", theirs));
+        Assert.Null(Act("jump", mine, "1,4"));
+        Assert.Equal(["p1"], Winners());
+    }
+
+    [Fact]
+    public void A_player_who_can_do_nothing_loses_to_the_one_with_more_stones()
+    {
+        var (mine, theirs) = Two();
+        var (second, _) = Two(1);
+        var (third, _) = Two(2);
+        // Their one stone, in the corner of its path, is shut in by two of mine.
+        Lay(("4,5", theirs), ("5,4", mine), ("3,0", second), ("5,0", third));
+        Assert.Null(Act("slide", second, "2,1"));
+        Assert.Equal(["p1"], Winners());
+    }
+
+    private string[] Winners() =>
+        _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray();
+}

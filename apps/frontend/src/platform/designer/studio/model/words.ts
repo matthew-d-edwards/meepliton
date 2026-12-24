@@ -92,7 +92,8 @@ export function boardOf(def: Def, at: At, e: Expr): string | undefined {
     const start = def.components.find(c => c.id === kind)?.zone.split('@')[0]
     return start !== undefined && isBoard(def, start) ? start : def.boards?.[0]?.id
   }
-  return e.fn === 'spaceBetween' || e.fn === 'spaceStep' ? boardOf(def, at, a!) : undefined
+  // Unfilled parts still make it a space.
+  return e.fn === 'spaceBetween' || e.fn === 'spaceStep' ? boardOf(def, at, a!) ?? def.boards?.[0]?.id : undefined
 }
 
 /** A space: the chosen one, this one, a piece's, or one related to another; not a whole board. */

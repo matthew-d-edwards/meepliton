@@ -6,9 +6,9 @@ import { addEvent, addNamedEvent, eventChoices } from './model/events'
 import { unfinished, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
-  addBoard, paint, setStart, setPick, startIn, updateProperty,
+  addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers,
 } from './model/objects'
-import { addIf, addTest, isConditional } from './model/lineEdits'
+import { addEither, addIf, addTest, isConditional } from './model/lineEdits'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
   raiseTargets, random, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
@@ -614,5 +614,149 @@ describe('Harvest, built from Blank', () => {
 
   it('gives a button its space, and no button the hidden pieces', () => {
     expect(def.actions.map(a => [a.id, a.params!.map(p => p.name), a.input])).toEqual([['plant', ['target'], { button: true }], ['pick', ['this'], undefined]])
+  })
+})
+
+// Hop: a made-up capture game. Slide a stone one square diagonally, or jump another player's and take it off; a stone that
+// reaches the far edge is crowned and may go back.
+function hop() {
+  let def = setPlayers(blank('Hop'), { min: 2, max: 2 })
+  def = addBoard(def, { name: 'Mat', rows: 6, cols: 6 })
+  const mat = def.boards![0]!.id
+  def = addKind(def, { name: 'Stone' })
+  const stone = def.components[0]!.id
+  def = startIn(def, { kind: stone, place: mat, each: true })
+  def = setRows(def, { kind: stone, rows: Array.from({ length: 6 }, () => ({})) })
+  const dark = (rows: number[]) => rows.flatMap(r => [0, 1, 2, 3, 4, 5].filter(c => (r + c) % 2 === 1).map(c => `${r},${c}`))
+  for (const [seat, rows] of [[0, [4, 5]], [1, [0, 1]]] as const)
+    dark([...rows]).forEach((square, row) => { def = setStart(def, { kind: stone, row, seat, key: `${mat}@${square}` }) })
+  def = addProperty(def, { kind: stone, name: 'Crowned', type: 'yesno', changes: true })
+  def = addPlace(def, { name: 'Box', each: false, sees: 'everyone', layout: 'row' })
+  def = addProperty(def, { on: 'player', name: 'Stones left', type: 'number', worked: true })
+  for (const name of ['Slide', 'Jump']) {
+    def = addMethod(def, { on: { on: 'piece', id: stone }, name, from: mat })
+    const to = setPick(def, { method: def.actions.at(-1)!.id, pick: 'target', place: mat })
+    if ('uses' in to) throw new Error(to.uses.join())
+    def = to.def
+  }
+  const b = builder(def)
+  const { set, move, save, event } = b
+  type Cond = Extract<Line, { kind: 'where' }>
+  type Picked = Extract<Part, { slot: 'pick' }>
+  /** Chooses in the `n`th dropdown of that name in test `i` of the line. */
+  const choose = (at: At, i: number, label: string, words: string, n = 0) => (l?: Line): Line => {
+    const parts = testParts({ def: b.def, at }, (l as Cond).cond.tests[i]!)
+    const found = parts.filter((p): p is Picked => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label)[n]
+    if (!found) throw new Error(`No ${label}: ${JSON.stringify((l as Cond).cond.tests[i])} ${parts.map(p => (typeof p === "string" ? p : (p as { label?: string }).label)).join("|")}`)
+    return pick(found.options(b.def), words).apply(l, i)
+  }
+  /** One more test of where the chosen space is, said this way. */
+  const asked = (at: At, words: string) => (l?: Line): Line => {
+    const before = (l as Cond).cond.tests.length
+    const more = before ? addTest(l as Cond, 'and') : l!
+    const made = pick(conditionLefts(b.def, at), 'where the chosen space is').apply(more, before)
+    return choose(at, before, 'Where it is', words)(made)
+  }
+  const ticked = (at: At, i: number) => (l?: Line): Line => {
+    const parts = () => testParts({ def: b.def, at }, (l as Cond).cond.tests[i]!)
+    const last = <K extends 'pick' | 'value'>(kind: K, label: string) => parts().filter((p): p is Extract<Part, { slot: K }> => typeof p !== 'string' && 'slot' in p && p.slot === kind && (p as Picked).label === label).at(-1)!
+    l = pick(last('pick', 'What is tested').options(b.def), "this Stone's Crowned").apply(l, i)
+    return pick(last('value', 'Compared with').options(), 'yes').apply(l, i)
+  }
+  const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
+  /** (the chosen space is forward of this Stone, or this Stone is crowned) */
+  const onward = (at: At, i: number) => [asked(at, 'forward of'), (l?: Line) => addEither(l as Cond), ticked(at, i)]
+
+  let at = atFor(b.def, 'where.slide')
+  save('where.slide', line(() => asked(at, 'diagonal from')(nowhere), asked(at, 'next to (8 around)'), asked(at, 'has no Stone'), ...onward(at, 3)))
+  at = atFor(b.def, 'where.jump')
+  save('where.jump', line(() => asked(at, 'diagonal from')(nowhere), asked(at, 'exactly … away from'), asked(at, 'has no Stone'),
+    asked(at, "has another player's Stone"), choose(at, 3, 'What is tested', 'the space between…'),
+    choose(at, 3, 'Between', "this Stone's space"), choose(at, 3, 'And', 'the chosen space'), ...onward(at, 4)))
+
+  at = atFor(b.def, 'actions.slide')
+  save('actions.slide', line(move(at, 'this Stone', 'the chosen space')), line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'actions.jump')
+  const moved = (label: string, words: string) => (l?: Line): Line => {
+    const d = (l as Extract<Line, { kind: 'do' }>).do
+    const found = doParts({ def: b.def, at, line: l }, d).find((p): p is Picked => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label)
+    if (!found) throw new Error(`No ${label}`)
+    return pick(found.options(b.def), words).apply(l)
+  }
+  save('actions.jump',
+    line(pick(moveWhats(b.def, at), 'a Stone you point to…').apply, moved('Where the Stone is', 'the space between…'),
+      moved('Between', "this Stone's space"), moved('And', 'the chosen space'), moved('Where it goes', 'Box')),
+    line(move(at, 'this Stone', 'the chosen space')),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  const left = 'worked.player.stonesLeft'
+  at = atFor(b.def, left)
+  const start = linesOf(b.def, left)[0]!
+  const given = (l: Line) => doParts({ def: b.def, at, line: l }, (l as Extract<Line, { kind: 'if' }>).then[0]!)
+  const inGive = (label: string, words: string, after = false) => (l: Line): Line => {
+    const parts = given(l)
+    const from = after ? parts.findIndex(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'Which') + 1 : 0
+    const found = parts.slice(from).find(p => typeof p !== 'string' && 'slot' in p && (p.slot === 'pick' || p.slot === 'value') && p.label === label) as Picked | Extract<Part, { slot: 'value' }>
+    return pick(found.slot === 'pick' ? found.options(b.def) : found.options(), words).apply(l)
+  }
+  const value = (words: string) => (l: Line): Line => {
+    const found = given(l).find((p): p is Extract<Part, { slot: 'value' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'value')!
+    return pick(found.options(), words).apply(l)
+  }
+  const where = (l: Line): Line => (given(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(l)
+  save(left, [value('the number of'), inGive('Which', 'Stone on Mat'), where, inGive('What is tested', 'its owner', true), inGive('Compared with', 'this player', true)]
+    .reduce<Line>((l, step) => step(l), start))
+
+  const arrive = event({ on: 'place', id: mat }, 'a piece arrives on a space')
+  at = atFor(b.def, arrive)
+  const onFar = () => {
+    let l = pick(verbs(at), 'If…').apply()
+    l = pick(conditionLefts(b.def, at), 'where this space is').apply(l)
+    l = choose(at, 0, 'Where it is', 'on the far edge')(l)
+    const option = pick(setTargets(b.def, at), "the arrived piece's Crowned")
+    return literal(at, true, 'set', 'yes').apply(option.apply(l))
+  }
+  save(arrive, onFar())
+
+  const turn = event({ on: 'game' }, 'a turn starts')
+  at = atFor(b.def, turn)
+  const most = (l?: Line) => pick(endWinners(b.def, at, l), 'the player with the most Stones left').apply(l)
+  const none = () => {
+    let l = pick(verbs(at), 'If…').apply()
+    l = pick(conditionLefts(b.def, at), "the current player's Stones left").apply(l)
+    return literal(at, 0, 'test').apply(pick(operatorsFor('number', at), '=').apply(l))
+  }
+  save(turn, most(none()), most(pick(conditionLefts(b.def, at), 'the current player can do nothing').apply(pick(verbs(at), 'If…').apply())))
+
+  return { def: b.def, lines: b.lines, say: b.say, refs: { arrive, turn }, set }
+}
+
+describe('Hop, built from Blank', () => {
+  const { def, lines, say, refs } = hop()
+
+  it('is the recorded definition', () => pinned('hop', def))
+
+  it('reads back as sentences', () => {
+    const onward = "(the chosen space is forward of this Stone for me or this Stone's Crowned is yes)"
+    expect(say('where.slide')).toEqual([`A space where the chosen space is diagonal from this Stone and the chosen space is next to (8 around) this Stone and the chosen space has no Stone and ${onward}`.replace('(the', '( the').replace('yes)', 'yes )')])
+    expect(say('where.jump')[0]).toContain("the space between this Stone's space and the chosen space has another player's Stone")
+    expect(say('where.jump')[0]).toContain('the chosen space is exactly 2 away from this Stone')
+    expect(say('actions.jump')).toEqual([
+      "Move the Stone on the space between this Stone's space and the chosen space to Box",
+      'Move this Stone to the chosen space',
+      'End the turn',
+    ])
+    expect(say('worked.player.stonesLeft')).toEqual(['the number of Stones on Mat where owner is this player'])
+    expect(say(refs.arrive)).toEqual(["If this space is on the far edge for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
+    expect(say(refs.turn)).toEqual([
+      "If the current player's Stones left = 0 → End the game, the player with the most Stones left wins",
+      'If the current player can do nothing → End the game, the player with the most Stones left wins',
+    ])
+  })
+
+  it('gives the same lines back for every ruleset, and every line is finished', () => {
+    expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
+    for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
   })
 })
