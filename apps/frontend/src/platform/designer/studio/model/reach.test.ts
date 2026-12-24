@@ -5,7 +5,7 @@ import { HOLE, readMethod, readRuleset, unfinished, writeMethod, writeRuleset, w
 import type { Def } from './objects'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
-  runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
+  runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
 } from './reach'
 import { lineWords, testParts, type Part } from './reach'
 import { movesNowhere } from './boards'
@@ -108,7 +108,11 @@ describe('reach', () => {
           roundTrips(first, at)
           const chosen = left.ast
           // "any", "no" and "how many" are asked of each set in turn.
-          const sets = chosen.t === 'any' || chosen.t === 'count' ? testSets(def, at, chosen).map(o => ({ test: o.ast, line: o.apply(first) })) : [{ test: chosen, line: first }]
+          const sets = chosen.t !== 'any' ? [{ test: chosen, line: first }]
+            : (testParts({ def, at }, chosen)[0] as Extract<Part, { slot: 'pick' }>).options(def).map(o => {
+              const line = o.apply(first)
+              return { test: (line as Extract<Line, { kind: 'if' }>).cond.tests[0]!, line }
+            })
           for (const { test, line } of sets) {
           if (test.t === 'any' || test.t === 'count') {
             const within = { ...at, within: test.set }
@@ -175,28 +179,24 @@ describe('set tests', () => {
     const test = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
     return testParts({ def: dash, at }, test).find((p): p is Extract<Part, { slot: 'button' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'button' && p.label === label)!
   }
-  /** The choice on the left, the set if it is still to be picked, then (to count) = 0. */
-  function made(left: string, set?: string): Line {
-    const option = conditionLefts(dash, at).find(o => o.words === left)!
-    let line = option.apply(nowhere)
-    const test = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
-    if (set && (test.t === 'any' || test.t === 'count')) line = testSets(dash, at, test).find(o => o.words === set)!.apply(line)
-    const now = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
-    if (now.t === 'count') line = literal(at, 0, 'test').apply(operatorsFor('number', at)[0]!.apply(line))
+  /** The choice on the left, then "any", "no" or "how many" of it, then (to count) = 0. */
+  function made(left: string, how?: string): Line {
+    let line = conditionLefts(dash, at).find(o => o.words === left)!.apply(nowhere)
+    const test = () => (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
+    if (how) line = (testParts({ def: dash, at }, test())[0] as Extract<Part, { slot: 'pick' }>).options(dash).find(o => o.words === how)!.apply(line)
+    if (how === 'how many' || test().t === 'cmp') line = literal(at, 0, 'test').apply(operatorsFor('number', at)[0]!.apply(line))
     return line
   }
 
   it.each([
-    ['no …', 'Gem on Field', 'no Gem is on Field'],
-    ['any …', 'Gem on Field', 'a Gem is on Field'],
-    ['how many …', 'Gem on Field', 'the number of Gems on Field = 0'],
-    ['any …', 'Pawn on the chosen space', 'a Pawn is on the chosen space'],
-    ['the chosen space has a Pawn', undefined, 'a Pawn is on the chosen space'],
-    ['the chosen space has no Pawn', undefined, 'no Pawn is on the chosen space'],
-    ['the number of Gems on Field', undefined, 'the number of Gems on Field = 0'],
-    ['no …', 'Gem anywhere', 'no Gem is anywhere'],
-  ])('%s %s is finished with no filter', (left, set, words) => {
-    const line = made(left, set)
+    ['Gems on Field', 'no', 'no Gem is on Field'],
+    ['Gems on Field', 'any', 'a Gem is on Field'],
+    ['Gems on Field', 'how many', 'the number of Gems on Field = 0'],
+    ['Pawns on the chosen space', undefined, 'a Pawn is on the chosen space'],
+    ['Pawns on the chosen space', 'no', 'no Pawn is on the chosen space'],
+    ['Gems anywhere', 'no', 'no Gem is anywhere'],
+  ])('%s, %s, is finished with no filter', (left, how, words) => {
+    const line = made(left, how)
     expect(unfinished(line)).toBe(false)
     expect(lineWords(dash, line, at)).toBe(`To: a space where ${words}`)
     const stmt = writeRuleset([{ kind: 'if', cond: (line as Extract<Line, { kind: 'where' }>).cond, then: [], stop: true }])
@@ -205,7 +205,7 @@ describe('set tests', () => {
   })
 
   it('takes a filter and gives it up again, keeping the test', () => {
-    const line = made('no …', 'Gem on Field')
+    const line = made('Gems on Field', 'no')
     const filtered = button(line, 'Add where').option.apply(line, 0)
     expect(unfinished(filtered)).toBe(true)
     expect(button(filtered, 'Add where')).toBeUndefined()
@@ -213,8 +213,8 @@ describe('set tests', () => {
   })
 
   it('keeps the number slot of a count of 0', () => {
-    const count = conditionLefts(dash, at).find(o => o.words === "the chosen space's count")!.apply(nowhere)
-    expect(lineWords(dash, literal(at, 0, 'test').apply(count, 0), at)).toBe("To: a space where the chosen space's count = 0")
+    const line = made('Pawns on the chosen space', 'how many')
+    expect(lineWords(dash, line, at)).toBe('To: a space where the number of Pawns on the chosen space = 0')
   })
 
   it('leaves every line of the pinned games finished', () => {

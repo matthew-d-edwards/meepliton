@@ -1,9 +1,9 @@
 // The spec's worked examples 1 and 2 (object-model.md), built from Blank with only the commands and slot options the UI calls.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { ref } from './model/ast'
+import { call, ref } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
-import { unfinished, type Line, type Test } from './model/lines'
+import { unfinished, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   addBoard, paint, setStart, setTo, startIn, updateProperty,
@@ -11,7 +11,7 @@ import {
 import { addIf, addTest, isConditional } from './model/lineEdits'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, random, doParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
+  raiseTargets, random, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
 
@@ -45,9 +45,14 @@ function builder(start: Def) {
     from: (words: string) => (at: At, entry: ReturnType<typeof entryFor>) => pick(rightsFor(b.def, at, entry, 'set'), words),
     move: (at: At, what: string, where: string) => (l?: Line) => pick(moveWheres(b.def, at), where).apply(pick(moveWhats(b.def, at), what).apply(l)),
     when: (at: At, left: string, op: string, right: string | number) => (l?: Line) => {
-      const test = pick(conditionLefts(b.def, at), left)
-      const entry = entryFor(b.def, at, (test.ast as { left: Parameters<typeof entryFor>[2] }).left)
-      const next = pick(operatorsFor(entry.type, at), op).apply(test.apply(l))
+      // A place holding one kind is asked as its set: "Draw pile's count" is how many Cards are in it.
+      const [, held] = /^(.+)'s count$/.exec(left) ?? []
+      const lefts = conditionLefts(b.def, at)
+      const test = held ? lefts.find(o => o.words.endsWith(` in ${held}`))! : pick(lefts, left)
+      const many = (line: Line) => pick((testParts({ def: b.def, at }, (line as Extract<Line, { kind: 'if' }>).cond.tests[0]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'how many').apply(line)
+      const entry = held ? entryFor(b.def, at, call('count', ref('drawPile'))) : entryFor(b.def, at, (test.ast as { left: Parameters<typeof entryFor>[2] }).left)
+      const made = test.apply(l)
+      const next = pick(operatorsFor(entry.type, at), op).apply(held ? many(made) : made)
       return (typeof right === 'number' ? literal(at, right, 'test') : pick(rightsFor(b.def, at, entry, 'test'), right)).apply(next)
     },
     save: (at: string, ...made: Line[]) => {
@@ -123,7 +128,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   at = atFor(b.def, 'procedures.afterATurn')
   const inner: At = { ...at, within: ref('players') }
   save('procedures.afterATurn',
-    line(pick(conditionLefts(b.def, at), 'any …').apply, l => pick(testSets(b.def, at, { t: 'any', not: false, set: ref('players'), where: { join: 'and', tests: [] } }), 'player').apply(l),
+    line(pick(conditionLefts(b.def, at), 'players').apply,
       when(inner, "their Points", '≥', 20),
       l => pick(endWinners(b.def, at, l), 'that player').apply(l)),
     line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(b.def, at, l), 'the player with the most Points').apply(l)),
@@ -149,12 +154,12 @@ describe('Coin or Power, built from Blank', () => {
     ])
     expect(say('procedures.afterATurn')).toEqual([
       "If any player's Points ≥ 20 → End the game, that player wins",
-      "If Draw pile's count = 0 → End the game, the player with the most Points wins",
+      "If the number of Items in Draw pile = 0 → End the game, the player with the most Points wins",
       'End the turn',
     ])
     expect(say('actions.spend')).toEqual(["Add this Item's Coins to my Coins this turn", 'Move this Item to Discard'])
     expect(say('actions.endTurn')).toEqual([
-      'Set my Coins this turn to 0', "If Draw pile's count > 0 → Move the top of Draw pile to my Hand", 'Run “After a turn”',
+      'Set my Coins this turn to 0', "If the number of Items in Draw pile > 0 → Move the top of Draw pile to my Hand", 'Run “After a turn”',
     ])
     expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 of Draw pile to that player's Hand"])
   })
@@ -257,10 +262,10 @@ describe('Relay, built from Blank', () => {
       "Add the arrived piece's Value to the current player's Score",
       'Raise “Token placed”',
     ])
-    expect(say(refs.before)).toEqual(["If Row's count ≥ 6 → Refuse “Row is full”"])
+    expect(say(refs.before)).toEqual(["If the number of Tokens in Row ≥ 6 → Refuse “Row is full”"])
     expect(say(refs.streak)).toEqual(["If the new value ≥ 3 → Add 5 to this player's Score. Set this player's Streak to 0"])
-    expect(say(refs.heard)).toEqual(["If Bag's count > 0 → Move the top of Bag to the current player's Rack", 'End the turn'])
-    expect(say(refs.turn)).toEqual(["If the current player's Rack's count = 0 → End the game, the player with the most Score wins"])
+    expect(say(refs.heard)).toEqual(["If the number of Tokens in Bag > 0 → Move the top of Bag to the current player's Rack", 'End the turn'])
+    expect(say(refs.turn)).toEqual(["If the number of Tokens in the current player's Rack = 0 → End the game, the player with the most Score wins"])
   })
 
   it('gives the same lines back for every ruleset', () => {
@@ -299,7 +304,10 @@ function gemDash() {
   const b = builder(def)
   const { set, move, when, save, from, event } = b
   const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
-  const noPawn = (at: At) => (l?: Line) => pick(conditionLefts(b.def, at), 'the chosen space has no Pawn').apply(l, 1)
+  const noPawn = (at: At) => (l?: Line) => {
+    const asked = pick(conditionLefts(b.def, at), 'Pawns on the chosen space').apply(l, 1) as Extract<Line, { kind: 'if' }>
+    return pick((testParts({ def: b.def, at }, asked.cond.tests[1]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'no').apply(asked, 1)
+  }
   const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
 
   let at = atFor(b.def, 'actions.roll')
@@ -346,8 +354,8 @@ function gemDash() {
   at = atFor(b.def, steps)
   save(steps,
     line(when(at, 'the new value', '=', 0), and,
-      l => pick(conditionLefts(b.def, at), 'no …').apply(l, 1),
-      l => pick(testSets(b.def, at, (l as Extract<Line, { kind: 'if' }>).cond.tests[1] as Extract<Test, { t: 'any' }>), 'Gem on Field').apply(l, 1),
+      l => pick(conditionLefts(b.def, at), 'Gems on Field').apply(l, 1),
+      l => pick((testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[1]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'no').apply(l, 1),
       l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)),
     line(when(at, 'the new value', '=', 0), l => pick(verbs(at, l), 'End the turn').apply(l, 0)))
 
@@ -491,7 +499,7 @@ describe('Tally, built from Blank', () => {
     ])
     expect(say(`worked.piece:${card}.beatsPile`)).toEqual(["If this Card's Points > Pile's Top points → give back yes", 'Otherwise → give back no'])
     expect(say('actions.lay')[0]).toBe("If this Card's Beats pile is no → Refuse “Too low”")
-    expect(say(turn)).toEqual(["If the current player's Hand's count = 0 → End the game, the player with the most Score wins"])
+    expect(say(turn)).toEqual(["If the number of Cards in the current player's Hand = 0 → End the game, the player with the most Score wins"])
   })
 
   it('gives the same lines back for every ruleset, and a worked-out property is never set', () => {
