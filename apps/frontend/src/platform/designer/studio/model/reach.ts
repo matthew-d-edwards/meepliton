@@ -131,6 +131,10 @@ function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
   return { ...next, op: operatorsFor(entry.type, at).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
 }
 
+/** Puts values into slots of outcome `i`, or of test `i`; the other slots stay. */
+const intoDo = (patch: object): Option['apply'] => (line, i = 0) => editDo(line, i, d => ({ ...d, ...patch }) as Do)
+const intoTest = (at: At, patch: object): Option['apply'] => (line, i = 0) => editTest(line, i, at, t => ({ ...t, ...patch }) as Test)
+
 const testOption = (def: Def, words: string, group: string, at: At, test: Test): Option<Test> =>
   ({ words, group, ast: test, apply: (line, i = 0) => editTest(line, i, at, old => keeping(def, at, old, test)) })
 const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
@@ -207,11 +211,8 @@ export function operatorsFor(type: T, at: At): Option<Cmp | 'oneOf'>[] {
   const ops: Cmp[] = type === 'number' ? ['==', '!=', '<', '<=', '>', '>='] : ['==', '!=']
   const out: Option<Cmp | 'oneOf'>[] = ops.map(op => ({
     words: sayOp(op, type === 'number'), ast: op,
-    apply: (line, i = 0) => editTest(line, i, at, t => {
-      if (t?.t === 'oneOf') return { t: 'cmp', left: t.value, op, right: t.of.length ? lit(t.of[0]!) : HOLE }
-      if (t?.t === 'cmp' || t?.t === 'count') return { ...t, op }
-      throw new Error('This test has no operator.')
-    }),
+    // Coming from "is one of", the first value ticked is kept.
+    apply: (line, i = 0) => editTest(line, i, at, t => (t?.t === 'oneOf' ? { t: 'cmp', left: t.value, op, right: t.of.length ? lit(t.of[0]!) : HOLE } : ({ ...t, op }) as Test)),
   }))
   if (type === 'list') out.push({
     words: 'is one of', ast: 'oneOf',
@@ -224,15 +225,13 @@ export function operatorsFor(type: T, at: At): Option<Cmp | 'oneOf'>[] {
 /** A typed-in value, for the right side of a test or the value of a Set. */
 export function literal(at: At, value: number | string | boolean, into: 'test' | 'set', words = String(value)): Option<Expr> {
   const v = lit(value)
+  if (into === 'set') return { words, ast: v, apply: intoDo({ value: v }) }
   return {
     words, ast: v,
-    apply: (line, i = 0) => into === 'set'
-      ? editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), value: v }))
-      : editTest(line, i, at, t => {
-        // "is one of" takes several: choosing a value adds or removes it.
-        if (t?.t === 'oneOf') return { ...t, of: t.of.includes(value) ? t.of.filter(x => x !== value) : [...t.of, value] }
-        return { ...(t as Extract<Test, { t: 'cmp' }>), right: v }
-      }),
+    // "is one of" takes several: choosing a value adds or removes it.
+    apply: (line, i = 0) => editTest(line, i, at, t => (t?.t === 'oneOf'
+      ? { ...t, of: t.of.includes(value) ? t.of.filter(x => x !== value) : [...t.of, value] }
+      : ({ ...t, right: v }) as Test)),
   }
 }
 
@@ -240,12 +239,8 @@ export function literal(at: At, value: number | string | boolean, into: 'test' |
 export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'): Option<Expr>[] {
   const fixed = entry.type === 'list' ? (entry.values ?? []).map(v => literal(at, v, into))
     : entry.type === 'yesno' ? [literal(at, true, into, 'yes'), literal(at, false, into, 'no')] : []
-  const other = (words: string, path: Expr, group: string): Option<Expr> => ({
-    words, group, ast: path,
-    apply: (line, i = 0) => into === 'set'
-      ? editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), value: path }))
-      : editTest(line, i, at, t => ({ ...(t as Extract<Test, { t: 'cmp' }>), right: path })),
-  })
+  const other = (words: string, path: Expr, group: string): Option<Expr> =>
+    ({ words, group, ast: path, apply: into === 'set' ? intoDo({ value: path }) : intoTest(at, { right: path }) })
   // Lists go together when one holds all the other's words; a value set must fit what it is set on.
   const within = (a: string[] = [], b: string[] = []) => a.every(v => b.includes(v))
   const peers = reach(def, at).filter(e => e.type === entry.type && !same(e.path, entry.path) &&
@@ -267,7 +262,7 @@ export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 't
 
 export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
   const hows = entry.type === 'number' ? (['to', 'add', 'subtract'] as const) : (['to'] as const)
-  return hows.map(how => ({ words: HOW_WORDS[how], ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), how })) }))
+  return hows.map(how => ({ words: HOW_WORDS[how], ast: how, apply: intoDo({ how }) }))
 }
 
 export function moveWhats(def: Def, at: At): Option<Do>[] {
@@ -285,7 +280,7 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
 
 /** How many to take from the top, for a move that takes from the top. */
 export function moveCount(n: number): Option<number> {
-  return { words: String(n), ast: n, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'move' }>), top: n })) }
+  return { words: String(n), ast: n, apply: intoDo({ top: n }) }
 }
 
 export function moveWheres(def: Def, at: At): Option<Expr>[] {
@@ -293,10 +288,7 @@ export function moveWheres(def: Def, at: At): Option<Expr>[] {
   const theirs = places(reach(def, at)).filter(p => !(isPlayers(at.loop) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1))
   return [false, true].flatMap(bottom => theirs.map(p => ({
     words: bottom ? `the bottom of ${p.words}` : p.words, group: bottom ? 'The bottom of' : 'Places', ast: p.path,
-    apply: (line?: Line, i = 0) => editDo(line, i, d => {
-      const { bottom: _was, ...move } = d as Extract<Do, { do: 'move' }>
-      return { ...move, to: p.path, ...(bottom ? { bottom } : {}) }
-    }),
+    apply: intoDo({ to: p.path, bottom: bottom || undefined }),
   })))
 }
 

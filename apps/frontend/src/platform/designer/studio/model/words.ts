@@ -2,7 +2,7 @@
 import { isNode, litOf, pathOf, type Expr } from './ast'
 import { setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Winners } from './lines'
-import { kindName, properties, type Def, type ObjRef, type Prop } from './objects'
+import { kindName, placeName, properties, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
 export interface At {
@@ -33,11 +33,6 @@ const ofPieces = (at: At, root: string) => root === 'this' || root === 'piece' |
 
 export function propFor(def: Def, at: At, root: string, id: string): Prop | undefined {
   return properties(def, ofPieces(at, root) ? { on: 'piece', id: kindOfRoot(def, at, root) } : { on: 'player' }).find(p => p.id === id)
-}
-
-const zoneLabel = (def: Def, id: string): string | undefined => {
-  const z = def.zones.find(x => x.id === id)
-  return z && (z.label ?? z.id)
 }
 
 export function say(def: Def, e: Expr, at: At): string {
@@ -82,14 +77,13 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
     if (root === 'player') return 'this player'
     if (root === 'players') return 'player'
     if (['this', 'each', 'x', 'piece', 'thing'].includes(root)) return players ? (root === 'x' ? 'they' : 'that player') : piece
-    const zone = zoneLabel(def, root)
-    if (zone) return zone
+    if (def.zones.some(z => z.id === root)) return placeName(def, root)
     return `the game's ${properties(def, { on: 'game' }).find(v => v.id === root)?.name ?? root}`
   }
   const whose = !players
     ? (root === 'piece' && event === 'arrive' ? "the arrived piece's" : root === 'piece' && event === 'leave' ? "the leaving piece's" : `${piece}'s`)
     : mover ? "the mover's" : WHOSE[root] ?? 'their'
-  const name = players ? (zoneLabel(def, last) ?? propFor(def, at, root, last)?.name) : propFor(def, at, root, last)?.name
+  const name = players && def.zones.some(z => z.id === last) ? placeName(def, last) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`
 }
 

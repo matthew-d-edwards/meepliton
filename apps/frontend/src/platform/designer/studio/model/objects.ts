@@ -66,7 +66,7 @@ export function kindOf(def: Def, action: ActionDef): string | null {
   return on?.startsWith('piece:') ? on.slice(6) : (def.components[0]?.id ?? null)
 }
 
-const placeName = (def: Def, id: string) => def.zones.find(z => z.id === id)?.label ?? id
+export const placeName = (def: Def, id: string): string => def.zones.find(z => z.id === id)?.label ?? id
 export const objectName = (def: Def, at: ObjRef): string =>
   at.on === 'piece' ? kindName(def, at.id) : at.on === 'place' ? placeName(def, at.id) : at.on === 'game' ? 'Game' : 'Player'
 
@@ -144,7 +144,7 @@ export function objects(def: Def): Obj[] {
     }),
     obj({ on: 'player' }, 'Player', { properties: properties(def, { on: 'player' }) }),
     ...def.components.map(c => obj({ on: 'piece', id: c.id }, kindName(def, c.id), { properties: properties(def, { on: 'piece', id: c.id }), methods: methods(c.id) })),
-    ...def.zones.map(z => obj({ on: 'place', id: z.id }, z.label ?? z.id)),
+    ...def.zones.map(z => obj({ on: 'place', id: z.id }, placeName(def, z.id))),
   ]
 }
 
@@ -304,13 +304,16 @@ export function addProperty(def: Def, { name, type, values, start, ...of }: ({ k
   return { ...def, vars: [...def.vars, v] }
 }
 
+/** Where a method takes its piece from: the player's own, of a place each player has. */
+const inPlace = (zone: Def['zones'][number]): Expr => (zone.scope === 'player' ? get(ref('me'), zone.id) : ref(zone.id))
+
 /** A method of a piece kind works on a piece in the place `from`; a method of the game is a button. */
 export function addMethod(def: Def, { on, name, from }: { on: ObjRef; name: string; from?: string }): Def {
   const id = newId(def, name)
   const piece = on.on === 'piece' ? on.id : null
   const zone = def.zones.find(z => z.id === from)
   if (piece && !zone) throw new Error('A method of a piece says which place the piece is in.')
-  const params = piece && zone ? [{ name: 'this', label: kindName(def, piece), from: zone.scope === 'player' ? get(ref('me'), zone.id) : ref(zone.id) }] : []
+  const params = piece && zone ? [{ name: 'this', label: kindName(def, piece), from: inPlace(zone) }] : []
   const action: ActionDef = { id, label: name, params, require: [], effect: [] }
   const rulesets = { ...studioOf(def).rulesets, [`actions.${id}`]: { on: piece ? `piece:${piece}` : 'game', as: 'method' as const } }
   return sync(withStudio({ ...def, actions: [...def.actions, action] }, { rulesets }))
@@ -623,8 +626,7 @@ export function fromOf(action: ActionDef): string {
 export function setFrom(def: Def, { method, place }: { method: string; place: string }): Def {
   const zone = def.zones.find(z => z.id === place)
   if (!zone) return def
-  const from = zone.scope === 'player' ? get(ref('me'), zone.id) : ref(zone.id)
-  return sync({ ...def, actions: def.actions.map(a => (a.id === method && a.params?.[0] ? { ...a, params: [{ ...a.params[0], from }] } : a)) })
+  return sync({ ...def, actions: def.actions.map(a => (a.id === method && a.params?.[0] ? { ...a, params: [{ ...a.params[0], from: inPlace(zone) }] } : a)) })
 }
 
 export const rowsOf = (def: Def, kind: string): Record<string, unknown>[] => def.components.find(c => c.id === kind)?.items?.map(i => i.props ?? {}) ?? []

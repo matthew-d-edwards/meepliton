@@ -2,7 +2,7 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
-  keyOf, kindName, newId, objOf, properties, studioOf, unused, withStudio,
+  keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
@@ -144,8 +144,7 @@ const a = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
 /** The sentence of an event, as the object it is looked at from (`viewer`) says it. */
 export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on): string {
   if (viewer.on === 'piece' && (info.name === 'arrive' || info.name === 'leave')) {
-    const place = def.zones.find(z => z.id === info.zone)
-    return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? 'arrives at' : 'leaves'} ${place?.label ?? info.zone}`
+    return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? 'arrives at' : 'leaves'} ${placeName(def, info.zone!)}`
   }
   const kind = info.kind ? kindName(def, info.kind) : 'piece'
   const piece = def.components.length > 1 && info.kind ? a(kind) : 'a piece'
@@ -203,7 +202,7 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
 
 /** "This Token arrives at…": the places it can be said of. `addEvent` opens the event when the place has it already. */
 export const moveChoices = (def: Def, kind: string, name: 'arrive' | 'leave'): EventChoice[] =>
-  def.zones.map(z => ({ words: z.label ?? z.id, info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind } }))
+  def.zones.map(z => ({ words: placeName(def, z.id), info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind } }))
 
 // ── commands ───────────────────────────────────────────────────────────────
 
