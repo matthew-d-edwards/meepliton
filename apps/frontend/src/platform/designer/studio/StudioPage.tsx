@@ -143,7 +143,8 @@ function Studio({ id }: { id: string }) {
       <p className="sr-only" role="status">{said}</p>
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
-        <span className="st-game">{def.meta.name}</span>
+        <input type="text" className="st-game" aria-label="Game name" title="Rename" value={def.meta.name} disabled={readOnly}
+          onChange={e => commit('Rename', { ...def, meta: { ...def.meta, name: e.target.value } }, true)} />
         <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : half ? '' : 'Saved'}</span>
         {half && <button type="button" className="st-link" onClick={() => toLine(half)}>{half.words}</button>}
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}

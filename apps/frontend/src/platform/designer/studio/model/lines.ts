@@ -50,7 +50,8 @@ export type Rel = 'side' | 'around' | 'line' | 'diagonal' | 'painted' | 'forward
 
 export type Line =
   | { kind: 'do'; do: Do }
-  | { kind: 'if'; cond: Cond; then: Do[]; stop?: boolean }
+  /** `else`: it runs only when the If lines right above did not ("Otherwise", with no test, or "Otherwise if"). */
+  | { kind: 'if'; cond: Cond; then: Do[]; stop?: boolean; else?: boolean }
   | { kind: 'each'; each: Expr; lines: Line[] }
   | { kind: 'refuse'; cond: Cond; message: string }
   /** The spaces a method may pick: a condition alone. */
@@ -113,14 +114,26 @@ function writable(l: Line): Line | null {
 /** The one answer to "is this line finished": all of it goes into the definition as it stands. */
 export const unfinished = (l: Line): boolean => !same(writable(l), l)
 
+export const isElse = (l: Line | undefined): boolean => l?.kind === 'if' && !!l.else
+
+/** What of each line goes into the definition, in place; an "Otherwise" goes only after an If that does. */
+export function writables(lines: Line[]): (Line | null)[] {
+  let headed = false
+  return lines.map(l => {
+    const w = writable(l)
+    if (!isElse(l)) headed = w?.kind === 'if'
+    return isElse(l) && !headed ? null : w
+  })
+}
+
 export const isRefuse = (l: Line) => l.kind === 'refuse' || (l.kind === 'raw' && !!l.refuses)
 
 /** The lines that go into the definition; Refuse lines first, where a method has them. */
-export const written = (lines: Line[]): Line[] => lines.map(writable).filter((l): l is Line => l !== null)
+export const written = (lines: Line[]): Line[] => writables(lines).filter((l): l is Line => l !== null)
   .sort((a, b) => Number(isRefuse(b)) - Number(isRefuse(a)))
 
-/** The last line of a worked-out value: what it is when no If above holds. */
-export const otherwise = (l: Line): boolean => l.kind === 'if' && l.then[0]?.do === 'give' && l.cond.tests.length === 0
+/** "Otherwise": what happens, or what a worked-out value is, when no If above holds. */
+export const otherwise = (l: Line): boolean => l.kind === 'if' && (!!l.else || l.then[0]?.do === 'give') && l.cond.tests.length === 0
 
 // ── values ────────────────────────────────────────────────────────────────
 
@@ -375,27 +388,60 @@ export function writeLine(l: Line): Stmt[] {
   }
 }
 
-export const writeRuleset = (lines: Line[]): Stmt[] => lines.flatMap(writeLine)
-
-function parseLine(s: Stmt, inEach: boolean): Line | null {
-  if (s.op === 'if') {
-    const cond = parseCond(s.cond)
-    const stop = same(s.then[s.then.length - 1], STOP)
-    const then = (stop ? s.then.slice(0, -1) : s.then).map(parseDo)
-    return cond && then.every(d => d !== null) ? { kind: 'if', cond, then: then as Do[], ...(stop ? { stop } : {}) } : null
+/** The lines as statements; an "Otherwise" line is the `else` of the If above it. */
+export function writeRuleset(lines: Line[]): Stmt[] {
+  const out: Stmt[] = []
+  let open: Extract<Stmt, { op: 'if' }> | undefined
+  for (const l of lines) {
+    const made = writeLine(l)
+    const [first] = made
+    const next = first?.op === 'if' ? first : undefined
+    if (open && l.kind === 'if' && l.else) {
+      open.else = l.cond.tests.length ? made : next!.then
+      open = l.cond.tests.length ? next : undefined
+    } else {
+      out.push(...made)
+      open = l.kind === 'if' ? next : undefined
+    }
   }
+  return out
+}
+
+/** An If and what follows its `else`: one line each. */
+function parseIf(s: Extract<Stmt, { op: 'if' }>): Line[] | null {
+  const branch = (cond: Cond, body: Stmt[]): Extract<Line, { kind: 'if' }> | null => {
+    const stop = same(body[body.length - 1], STOP)
+    const then = (stop ? body.slice(0, -1) : body).map(parseDo)
+    return then.every(d => d !== null) ? { kind: 'if', cond, then: then as Do[], ...(stop ? { stop } : {}) } : null
+  }
+  const cond = parseCond(s.cond)
+  const head = cond && branch(cond, s.then)
+  if (!head || !s.else) return head ? [head] : null
+  // An `else` with nothing in it is no line.
+  if (!s.else.length) return null
+  const [first] = s.else
+  if (s.else.length === 1 && first?.op === 'if') {
+    const rest = parseIf(first)
+    return rest && [head, { ...(rest[0] as Extract<Line, { kind: 'if' }>), else: true }, ...rest.slice(1)]
+  }
+  const last = branch(NO_TESTS, s.else)
+  return last && [head, { ...last, else: true }]
+}
+
+function parseLines(s: Stmt, inEach: boolean): Line[] | null {
+  if (s.op === 'if') return parseIf(s)
   if (s.op === 'foreach')
-    return !inEach && isSet(s.in) ? { kind: 'each', each: s.in, lines: s.do.map(x => readLine(x, true)) } : null
+    return !inEach && isSet(s.in) ? [{ kind: 'each', each: s.in, lines: s.do.flatMap(x => readStmt(x, true)) }] : null
   const d = parseDo(s)
-  return d && { kind: 'do', do: d }
+  return d && [{ kind: 'do', do: d }]
 }
 
-function readLine(stmt: Stmt, inEach: boolean): Line {
-  const line = parseLine(stmt, inEach)
-  return line && same(writeLine(line), [stmt]) ? line : { kind: 'raw', code: stmt }
+function readStmt(stmt: Stmt, inEach: boolean): Line[] {
+  const lines = parseLines(stmt, inEach)
+  return lines && same(writeRuleset(lines), [stmt]) ? lines : [{ kind: 'raw', code: stmt }]
 }
 
-export const readRuleset = (stmts: Stmt[]): Line[] => stmts.map(s => readLine(s, false))
+export const readRuleset = (stmts: Stmt[]): Line[] => stmts.flatMap(s => readStmt(s, false))
 
 // ── calculations ───────────────────────────────────────────────────────────
 
@@ -541,11 +587,20 @@ export function readCheck(rules: Rule[]): Line[] {
 
 // ── the spaces a method may pick: the `target` parameter's list ─────────────
 
+/** "anywhere diagonal from" and "next to (8 around)" the same space are exactly "diagonally next to". */
+function tidy(c: Cond): Cond {
+  const two = (t: Test, rel: Rel, u?: Near): t is Near => t.t === 'near' && t.rel === rel && !t.n && (!u || (same(t.space, u.space) && same(t.of, u.of)))
+  const i = c.join === 'and' ? c.tests.findIndex(t => two(t, 'diagonal') && c.tests.some(u => two(u, 'around', t))) : -1
+  if (i < 0) return c
+  const diagonal = c.tests[i] as Near
+  return { ...c, tests: c.tests.flatMap((t, n) => (two(t, 'around', diagonal) ? [] : [n === i ? { ...diagonal, n: 1 } : t])) }
+}
+
 export function readWhere(action: ActionDef): Line[] {
   const from = action.params?.find(p => p.name === 'target')?.from
   if (from === undefined || !isNode(from) || from.op !== 'call' || from.fn !== 'filter') return []
   const cond = parseWhere(lambdaBody(from.args[1]))
-  return cond ? [{ kind: 'where', cond }] : [{ kind: 'raw', code: lambdaBody(from.args[1]) }]
+  return cond ? [{ kind: 'where', cond: tidy(cond) }] : [{ kind: 'raw', code: lambdaBody(from.args[1]) }]
 }
 
 /** `spaces` is every space of the board picked from. */

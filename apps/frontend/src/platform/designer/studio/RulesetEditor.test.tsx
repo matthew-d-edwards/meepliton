@@ -164,7 +164,7 @@ describe('the ruleset editor', () => {
     open('procedures.afterATurn')
     add('If…')
     choose(1, 'What is tested', 'players')
-    click(control<HTMLButtonElement>(1, 'Add where'))
+    click(control<HTMLButtonElement>(1, 'add a filter to players'))
     choose(1, 'What is tested', 'their Points', 1)
     choose(1, 'Compare', '≥')
     number(1, '20')

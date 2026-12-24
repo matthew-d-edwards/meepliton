@@ -311,7 +311,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const spaceBy = new Map(board.spaces.map(s => [s.id, s] as const))
   const geos = layoutLinks(board, spaceBy, aspect)
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
-  const minW = planeMinWidth(board, growing || (viewW > 0 && viewW < PHONE_W) ? MIN_TAP : FLOOR, rect)
+  // A frame that fits its boards draws one of up to a hundred spaces whole, however narrow.
+  const minW = table.fit && board.spaces.length <= 100 ? 0 : planeMinWidth(board, growing || (viewW > 0 && viewW < PHONE_W) ? MIN_TAP : FLOOR, rect)
   const scaled = viewW > 0 && minW > viewW
   // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
   const showZoom = scaled || zoom > 1

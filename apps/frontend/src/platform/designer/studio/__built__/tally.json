@@ -912,6 +912,30 @@
           }
         }
       },
+      "mark": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "beatsPile"
+          },
+          "right": true
+        },
+        "then": {
+          "op": "lit",
+          "value": "Beats pile "
+        },
+        "else": {
+          "op": "lit",
+          "value": ""
+        }
+      },
       "size": {
         "op": "lit",
         "value": "l"

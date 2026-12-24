@@ -76,7 +76,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                       {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : at)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
                         : board && p.fixed ? <span className="st-type">painted</span>
                         : isRef(p.type) ? <span className="st-type">{p.type === 'player' ? 'nobody' : 'nothing'}</span>
-                        : <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} />}
+                        : <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} none={!p.fixed} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} />}
                     </td>
                     <td data-label="On the table">{!(board && p.fixed) && shown(p)}</td>
                     {player && <td data-label="Who sees it"><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}

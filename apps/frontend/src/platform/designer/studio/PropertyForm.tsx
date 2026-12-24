@@ -97,12 +97,13 @@ export interface NewProperty { name: string; type: T; of?: string; values?: stri
 type Start = number | string | boolean
 
 /** The starting value of a property, asked for in the way its type is typed. */
-export function StartInput({ label, type, values, value, onChange }: { label: string; type: T; values?: string[]; value: unknown; onChange: (v: Start) => void }) {
+export function StartInput({ label, type, values, value, onChange, none }: { label: string; type: T; values?: string[]; value: unknown; onChange: (v: Start) => void; /** A list may start with nothing. */ none?: boolean }) {
   if (type === 'number') return <NumberInput label={label} value={Number(value) || 0} onCommit={onChange} />
   if (type === 'yesno') return <input type="checkbox" aria-label={label} checked={value === true} onChange={e => onChange(e.target.checked)} />
   if (type === 'list') return (
-    <select aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)}>
+    <select aria-label={label} value={String(value ?? values?.[0] ?? '')} onChange={e => onChange(e.target.value)}>
       {values?.map(x => <option key={x} value={x}>{x}</option>)}
+      {none && <option value="">—</option>}
     </select>
   )
   return <input type="text" aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />
@@ -130,16 +131,17 @@ export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: str
   const [values, setValues] = useState('')
   const [start, setStart] = useState<Start>()
   const list = words(values)
+  const kind = useRef<HTMLSelectElement>(null)
   return (
-    <AddForm label={label} row ready={type !== 'list' || list.length > 0} onAdd={name => {
+    <AddForm label={label} row onEnter={() => kind.current?.focus()} ready={type !== 'list' || list.length > 0} onAdd={name => {
       // A list value typed over since it was picked falls back to the first.
-      const kept = type === 'list' && !list.includes(String(start)) ? undefined : start
+      const kept = type === 'list' && start !== '' && !list.includes(String(start)) ? undefined : start
       onAdd({ name, type, ...(of ? { of } : {}), ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
         ...(each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}) })
       setPicked('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
       <label>Type
-        <select value={picked} onChange={e => { setPicked(e.target.value); setStart(undefined) }}>
+        <select ref={kind} value={picked} onChange={e => { setPicked(e.target.value); setStart(undefined) }}>
           {optionsOf(typeOptions(def, true))}
         </select>
       </label>
@@ -151,7 +153,7 @@ export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: str
         </select>
       </label>
       {type === 'list' && <label>Values, one per line<textarea rows={3} value={values} onChange={e => setValues(e.target.value)} /></label>}
-      {withStart && <label>Starts at<StartInput label="Starts at" type={type} values={list} value={start} onChange={setStart} /></label>}
+      {withStart && <label>Starts at<StartInput label="Starts at" type={type} values={list} value={start} onChange={setStart} none /></label>}
     </AddForm>
   )
 }

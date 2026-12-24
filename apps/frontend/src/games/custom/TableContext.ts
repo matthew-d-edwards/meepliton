@@ -28,6 +28,8 @@ export interface TableState {
   dragging: string | null
   /** While dragging: where it may be dropped (piece ids, zone ids, `board@space` keys). */
   dropTargets: ReadonlySet<string>
+  /** A frame that fits its boards to its width: small squares, never a sideways scroll. */
+  fit?: boolean
   /** Props that make a piece's button draggable or give it a gesture; undefined when the key has neither. */
   bind: (key: string) => DragBind | undefined
   /** Keys that can be picked up now, so a piece's name can say so. */

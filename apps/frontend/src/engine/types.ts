@@ -732,6 +732,8 @@ export interface CardView {
   props: Record<string, Json>
   /** Longer text about this piece (what it does), shown apart from the label. Absent when there is none. */
   detail?: string
+  /** A short state the face marks ("Crowned"): drawn as a corner dot and said after the name. */
+  mark?: string
   /** Symbols or other parts shown on the face (section 14.4). Absent when there are none. */
   parts?: PartView[]
   /** Pieces sitting on this piece (section 14.1). Absent when there are none. */

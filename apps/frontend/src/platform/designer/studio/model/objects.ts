@@ -40,7 +40,7 @@ export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: stri
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
  *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
  *  that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean }
+export interface Prop { id: string; name: string; type: T; values?: string[]; /** A list that may hold nothing yet: the engine has '' among its values. */ empty?: boolean; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -64,7 +64,7 @@ function propOf(v: VarDef | ValueDef): Prop {
   const { compute, visibility } = v as VarDef
   const { min, max } = v as VarDef
   return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), show: 'show' in v && v.show === true,
-    ...(v.values ? { values: v.values.map(String) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}) }
+    ...(v.values ? { values: v.values.map(String).filter(x => x !== ''), ...(v.values.includes('') ? { empty: true } : {}) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}) }
 }
 
 /** The kinds of piece, the places and the boards: each has an id, and may have values of its own. */
@@ -288,7 +288,7 @@ function byKind(def: Def, of: (kind: string) => Expr): Expr {
 }
 
 /** A card's face: its first text property as the title, then a line each for the others ("Cost 2", "Gain 2 points"). */
-function face(def: Def, kind: string): { label: Expr; detail: Expr } {
+function face(def: Def, kind: string): { label: Expr; detail: Expr; mark: Expr | null } {
   const title = columns(def, kind).find(c => c.type === 'text')
   const each = def.components.find(c => c.id === kind)?.scope === 'player'
   const shown = properties(def, { on: 'piece', id: kind }).filter(c => c.id !== title?.id && !isRef(c.type) && !(c.worked !== undefined && !c.show)).map(c => asWords(c, get(ref('card'), c.id)))
@@ -296,7 +296,9 @@ function face(def: Def, kind: string): { label: Expr; detail: Expr } {
   const lines = shown.reduce<Expr | null>((all, x) => (all === null ? bin('+', x, lit('\n')) : bin('+', all, bin('+', x, lit('\n')))), null)
   // A player's own piece says whose it is, so it is not told by colour alone.
   const plain = each ? bin('+', get(get(ref('card'), 'owner'), 'name'), lit(`'s ${kindName(def, kind)}`)) : lit(kindName(def, kind))
-  return { label: title ? get(ref('card'), title.id) : plain, detail: lines ?? lit('') }
+  // A yes on the table also marks the face, however small it is drawn.
+  const marks = properties(def, { on: 'piece', id: kind }).filter(p => p.type === 'yesno' && !p.fixed && p.show).map(p => asWords(p, get(ref('card'), p.id), ' '))
+  return { label: title ? get(ref('card'), title.id) : plain, detail: lines ?? lit(''), mark: marks.length ? marks.reduce((all, m) => bin('+', all, m)) : null }
 }
 
 /** The one stage lists every method; a method takes only its own kind (on a board, only the mover's own). */
@@ -308,6 +310,7 @@ export function sync(def0: Def): Def {
   const card = def.components.length === 0 ? undefined : {
     label: byKind(def, k => face(def, k).label),
     detail: byKind(def, k => face(def, k).detail),
+    ...(def.components.some(c => face(def, c.id).mark) ? { mark: byKind(def, k => face(def, k).mark ?? lit('')) } : {}),
     ...(boards(def).length && def.components.some(c => owned(c.id)) ? { color: byKind(def, k => (owned(k) ? call('seatColor', get(ref('card'), 'owner')) : lit('plain'))) } : {}),
     ...(def.components.some(c => properties(def, { on: 'piece', id: c.id }).length > 2) ? { size: lit('l') } : {}),
   }
@@ -403,7 +406,7 @@ const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type
  */
 export function addProperty(def: Def, { name, type, values, of: holds, start, changes, worked, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; of?: string; start?: number | string | boolean; changes?: boolean; worked?: boolean }): Def {
   const value = (id: string) => ({
-    id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values } : {}), ...(holds ? { kind: holds } : {}),
+    id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values: start === '' && type === 'list' ? ['', ...values] : values } : {}), ...(holds ? { kind: holds } : {}),
     ...(worked ? { compute: lit(initialFor(type, values)) } : { initial: start ?? initialFor(type, values) }), label: name, show: true,
   })
   if ('kind' in of) {
@@ -483,7 +486,9 @@ export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'p
       if (v.id !== id) return v
       const kept = limits(v as { min?: number; max?: number })
       // The engine pins a number inside its limits.
-      return change(v, { ...more, ...starts(v), ...kept, clamp: kept.min === undefined && kept.max === undefined ? undefined : true })
+      // "Nothing yet", once chosen, stays one of the engine's values.
+      const none = v.type === 'choice' && (start === '' || v.values?.includes('')) ? { values: ['', ...(rest.values ?? v.values!.map(String).filter(x => x !== ''))] } : {}
+      return change(v, { ...more, ...none, ...starts(v), ...kept, clamp: kept.min === undefined && kept.max === undefined ? undefined : true })
     }
     return kind === undefined ? { ...def, vars: def.vars.map(changed) } : sync(withVars(def, kind, varsOn(def, kind).map(changed)))
   }

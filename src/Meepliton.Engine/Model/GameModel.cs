@@ -222,12 +222,12 @@ internal sealed record ViewDef(
     CompiledExpr? CardAspect, CompiledExpr? CardRotation, CompiledExpr? CardShape,
     CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
     CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status, CompiledExpr? CardDetail = null,
-    CompiledExpr? CardFace = null, CompiledExpr? CardBack = null, CompiledExpr? CardSize = null)
+    CompiledExpr? CardFace = null, CompiledExpr? CardBack = null, CompiledExpr? CardSize = null, CompiledExpr? CardMark = null)
 {
     public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public IEnumerable<CompiledExpr> CardExprs =>
-        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail, CardFace, CardBack, CardSize }
+        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail, CardFace, CardBack, CardSize, CardMark }
             .OfType<CompiledExpr>();
 
     /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>

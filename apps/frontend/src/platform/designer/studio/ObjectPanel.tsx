@@ -1,7 +1,7 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useEffect, useState, type ReactNode } from 'react'
-import type { ZoneLayout } from '../../../engine/types'
-import { written, type Line } from './model/lines'
+import type { ActionDef, ZoneLayout } from '../../../engine/types'
+import { writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
@@ -11,7 +11,7 @@ import {
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, LAYOUTS, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { BoardFacts, StartSquares } from './Board'
@@ -42,7 +42,8 @@ export function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined):
   const stored = linesOf(def, at)
   // A worked-out value is one expression: there are no places to keep.
   if (!draft || at.startsWith('worked.')) return stored
-  return draft.reduce((all, line, i) => (written([line]).length ? all : [...all.slice(0, i), line, ...all.slice(i)]), stored)
+  const kept = writables(draft)
+  return draft.reduce((all, line, i) => (kept[i] ? all : [...all.slice(0, i), line, ...all.slice(i)]), stored)
 }
 
 /** The game as it would be with every unfinished line in it: what one of them names is still in use. */
@@ -130,6 +131,23 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         choose {list(`${action.label} picks`, kind ? `${kind}|${fromOf(action)}` : toOf(action) && `|${toOf(action)}`, kind ? pieces : [...pieces, ...spaces], v => (kind || v.split('|')[0] ? 'this' : 'target'))}
         {kind && spaces.length > 0 && <>to {list(`${action.label} to`, toOf(action) && `|${toOf(action)}`, spaces, () => 'target')}</>}
         {kind && takesTop(def, action) && <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span>}
+        {kind && !takesTop(def, action) && pile(action)}
+      </span>
+    )
+  }
+
+  /** A method that takes from a pile can only be given its top piece; what the place is made of is changed here. */
+  const pile = (action: ActionDef) => {
+    const z = def.zones.find(x => x.id === fromOf(action))
+    if (!z || (z.layout ?? 'pile') !== 'pile') return null
+    return (
+      <span className="st-row st-type">pile: only the top can be chosen
+        <select aria-label={`${placeName(def, z.id)} made of`} value="pile" onChange={e => {
+          const result = setPlace(def, { id: z.id, layout: e.target.value as ZoneLayout })
+          if ('def' in result) commit('Place', result.def)
+        }}>
+          {LAYOUTS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
+        </select>
       </span>
     )
   }
@@ -174,7 +192,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
           </span>
         )}
-        {object.on === 'game' && <PlayerCount def={def} commit={commit} />}
+        {object.on === 'game' && <PlayerCount def={def} commit={commit} onNote={onNote} />}
         {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
         <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />
         {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
@@ -260,15 +278,15 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
   )
 }
 
-function PlayerCount({ def, commit }: { def: Def; commit: Props['commit'] }) {
+function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit']; onNote: Props['onNote'] }) {
   const { minPlayers: min, maxPlayers: max } = def.meta
   // The engine takes 1 to 8, the fewest no more than the most.
   const set = (next: { min: number; max: number }) => commit('Players', setPlayers(def, next), true)
-  const cap = (n: number) => Math.min(8, n)
+  const cap = (n: number) => { if (n > 8) onNote(`A game takes at most 8 players, so ${n} became 8`); return Math.min(8, n) }
   return (
     <span className="st-row st-word" role="group" aria-label="Players">
-      Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => set({ min: cap(n), max: Math.max(max, cap(n)) })} />
-      to <NumberInput label="Most players" min={1} value={max} onCommit={n => set({ min: Math.min(min, cap(n)), max: cap(n) })} />
+      Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => { const c = cap(n); set({ min: c, max: Math.max(max, c) }) }} />
+      to <NumberInput label="Most players" min={1} value={max} onCommit={n => { const c = cap(n); set({ min: Math.min(min, c), max: c }) }} />
     </span>
   )
 }

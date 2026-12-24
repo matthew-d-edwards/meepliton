@@ -1,8 +1,8 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { isNode, litOf, same } from './model/ast'
-import { addEither, addIf, addTest, dropDo, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
-import { isHole, isRefuse, otherwise, tested, unfinished, type Line } from './model/lines'
+import { addEither, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import { doParts, eachParts, lineWords, needs, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/point'
@@ -34,13 +34,14 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
 interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void; label: string }
 
 export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
-  const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : lines.filter((_, n) => n !== i), next)
+  const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : dropLine(lines, i), next)
   const worked = at.trigger === 'worked'
   const own = useRef<HTMLDivElement>(null)
   const announce = useContext(Announce)
   const row = (i: number) => own.current?.querySelectorAll(':scope > ol > li')[i]
   /** Focus follows the line, so pressing again moves it on. */
-  const move = (next: Line[], to: number, way: 'up' | 'down') => {
+  const move = (next: Line[], line: Line, way: 'up' | 'down') => {
+    const to = next.indexOf(line)
     onChange(next)
     announce(`Line moved to ${to + 1}`)
     focusSoon(() => row(to)?.querySelector(`[aria-label="Move line ${to + 1} ${way}"]:not(:disabled)`) ?? row(to)?.querySelector('.st-line-tools button:not(:disabled)'))
@@ -60,13 +61,22 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
                 {line.kind !== 'where' && <span className="st-line-no" aria-hidden="true">{i + 1}</span>}
                 <div className="st-line-body" data-list="" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ` (${lacks})`}`}>
                   <LineView def={def} at={at} line={line} alone={lines.length === 1} name={`line ${i + 1}`} onEdit={(l, next) => replace(i, l, next)} />
+                  {/* Under an If, or the last "Otherwise if" of one. */}
+                  {line.kind === 'if' && line.cond.tests.length > 0 && line.then[0]?.do !== 'give' && at.event?.name !== 'before' && !isElse(lines[i + 1]) && (
+                    <span className="st-row">
+                      {([['otherwise', false], ['otherwise if', true]] as const).map(([words, test]) => (
+                        <button type="button" key={words} className="st-quiet st-join" data-add="" aria-label={`+ ${words}, under line ${i + 1}`}
+                          onClick={() => { focusAdded(); onChange(addElse(lines, i, test)) }}>+ {words}</button>
+                      ))}
+                    </span>
+                  )}
                   {/* The line as a sentence, or what it still needs. */}
                   {line.kind !== 'raw' && <p className={done ? 'st-says st-said' : 'st-mark st-said'}>{done ? words : `Needs ${lacks.slice(6)}`}</p>}
                 </div>
-                {/* "Otherwise" stays last. */}
-                {line.kind !== 'where' && !otherwise(line) && <span className="st-line-tools">
-                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && move(up, i - 1, 'up')}>↑</button>
-                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && move(down, i + 1, 'down')}>↓</button>
+                {/* "Otherwise" stays last; a worked-out value's own is always there. */}
+                {line.kind !== 'where' && (isElse(line) || !otherwise(line)) && <span className="st-line-tools">
+                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && move(up, line, 'up')}>↑</button>
+                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && move(down, line, 'down')}>↓</button>
                   <button type="button" className="st-icon" data-del="line" aria-label={`Delete line ${i + 1}`} onClick={() => replace(i, null)}>×</button>
                 </span>}
               </li>
@@ -162,7 +172,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       const where = line.kind === 'where'
       return (
         <span className="st-row st-sentence">
-          {!otherwiseLine && <span className="st-word">{!where ? 'If' : line.cond.tests.length ? 'A space where' : 'Any space'}</span>}
+          {!otherwiseLine && <span className="st-word">{!where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? 'A space where' : 'Any space'}</span>}
           {!otherwiseLine && <Tests def={def} at={at} line={line} name={name} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
           {!where && !(otherwiseLine && alone) && <span className="st-word"><span aria-hidden="true">→</span><span className="sr-only">then</span></span>}

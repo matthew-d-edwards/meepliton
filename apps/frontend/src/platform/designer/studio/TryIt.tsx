@@ -7,7 +7,9 @@ import { VarValue } from '../../../games/custom/components/VarValue'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
 import { Announce } from './focus'
-import type { Def, ObjRef, RulesetRef } from './model/objects'
+import { toOf } from './model/boards'
+import { linesOf, type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { atFor, lineWords } from './model/reach'
 import { problems, type Problem } from './model/problems'
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
@@ -37,6 +39,9 @@ export function TryIt({ def, onShow }: Props) {
   }, [words.join('\n')]) // eslint-disable-line react-hooks/exhaustive-deps
   const replayed = t.dropped ? `The game changed; replayed ${t.dropped.kept} of ${t.dropped.total} moves. Move ${t.dropped.kept + 1} is no longer allowed${t.dropped.why ? ` (${t.dropped.why})` : ''}.` : ''
   useEffect(() => { if (replayed) announce(replayed) }, [replayed]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** The sentence of what a move may pick, for a square it may not. */
+  const ruledOut = (types: string[]) => def.actions.filter(a => types.includes(a.id) && toOf(a)).flatMap(a =>
+    linesOf(def, `where.${a.id}`).map(l => `${a.label}: only ${lineWords(def, l, atFor(def, `where.${a.id}`)).replace(/^A space/, 'a space')}`)).join('. ')
   return (
     <div className="st-try">
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">
@@ -81,7 +86,7 @@ export function TryIt({ def, onShow }: Props) {
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
       <div className="st-table-box" onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
-          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare />}
+          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={ruledOut} />}
       </div>
     </div>
   )

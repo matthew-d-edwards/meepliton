@@ -8,7 +8,7 @@ import { StyleContext } from '../StyleContext'
 import { GameImage } from './GameImage'
 import { AboutProvider, AboutStrip } from './Detail'
 import { useTableModel } from '../useTableModel'
-import type { Rejection } from '../useTableModel'
+import type { Rejection, TableModelInput } from '../useTableModel'
 import { useWidgets } from '../widgets/useWidgets'
 
 export type { Rejection }
@@ -20,12 +20,14 @@ export type CustomGameProps = GameContext<CustomView> & {
   embedded?: boolean
   /** The frame shows game over itself: see `TableModelInput.bare`. */
   bare?: boolean
+  /** Why a space none of these moves can pick was ruled out, where the frame knows the rule. */
+  ruledOut?: TableModelInput['ruledOut']
 }
 
-export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded, bare }: CustomGameProps) {
+export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded, bare, ruledOut }: CustomGameProps) {
   if (!state) return <p className={styles.notice} role="status">Loading game...</p>
   if (state.engine !== 1) return <p className={styles.notice} role="alert">This game uses a newer engine version.</p>
-  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} bare={bare === true} />
+  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} bare={bare === true} ruledOut={ruledOut} />
 }
 
 interface BoardProps {
@@ -35,11 +37,12 @@ interface BoardProps {
   rejection: Rejection | null
   embedded: boolean
   bare: boolean
+  ruledOut: CustomGameProps['ruledOut']
 }
 
 /** The table: the model every widget reads, the widgets to draw, and the always-present parts (live region, about strip). */
-function Board({ view, myPlayerId, dispatch, rejection, embedded, bare }: BoardProps) {
-  const m = useTableModel({ view, myPlayerId, dispatch, rejection, bare })
+function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut }: BoardProps) {
+  const m = useTableModel({ view, myPlayerId, dispatch, rejection, bare, ruledOut })
   const widgets = useWidgets(view)
   const { theme, artCtx, table, drag, eventText, clockState, about, aboutAll, setAboutDock, stageRef } = m
   const aboutEl = aboutAll.length > 0 ? <AboutStrip shown={about.shown} all={aboutAll} /> : null

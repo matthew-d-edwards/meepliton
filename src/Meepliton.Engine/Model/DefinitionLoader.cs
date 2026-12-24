@@ -529,7 +529,7 @@ internal sealed partial class DefinitionLoader
                 : null;
 
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
-            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail", "face", "back", "size");
+            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail", "face", "back", "size", "mark");
         if (v.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.Object)
             WarnUnknown(l, "view.link", "color", "label");
         var face = Look("card", "face");
@@ -542,7 +542,7 @@ internal sealed partial class DefinitionLoader
             Look("card", "parts"), Look("card", "partLabel", lambda: true), Look("card", "partImage", lambda: true),
             Look("link", "color"), Look("link", "label"),
             LoadExprProp(v, "status", "view", required: false), Look("card", "detail"),
-            face, Look("card", "back"), size);
+            face, Look("card", "back"), size, Look("card", "mark"));
     }
 
     /// <summary>A literal word in a <c>view.card</c> slot that takes one of a few words must be one of them.</summary>

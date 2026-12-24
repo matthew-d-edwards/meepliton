@@ -211,7 +211,7 @@ internal static partial class Normalizer
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
                 ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape),
                 ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage), ("detail", m.View.CardDetail),
-                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize)]);
+                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize), ("mark", m.View.CardMark)]);
             WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();

@@ -1513,6 +1513,8 @@ list — each with a keyboard and menu equivalent.
   `phone` names are shared zones, boards, groups and the built-in areas. Per-player zones are never `show` targets.
 - **`when` applies to `areas` and `group` entries** like any other element (evaluated once when the table is created),
   and an expansion's `table` is overlaid on the base's key by key (a list it writes replaces the base's list).
+- **`view.card.mark`** is a text expression like `detail`: when it gives a non-empty text the face carries a small corner
+  mark, and the text is part of the piece's accessible name.
 - **`view.card.detail`** is a text expression, evaluated like `label` with `card` bound, projected on each `CardView` as
   `detail` only when it gives a non-empty text. The renderer shows it on focus, hover or tap, apart from the label.
   A `detail` containing a line break is also drawn on the face, a line each under the label, when all of it fits.

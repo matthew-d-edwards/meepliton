@@ -32,12 +32,17 @@ const MIN_FACE = 22
 const LONG_LABEL = 20
 
 /** Plain-language name for a component, used in accessible names. */
-export function describeCard(card: CardView): string {
+function cardName(card: CardView): string {
   const label = spoken(card.label).trim()
   if (label === '') return `${card.color.startsWith('#') || card.color === 'plain' ? '' : `${card.color} `}piece`
   // A very short label ("K", "7") says nothing on its own: add the palette colour.
   if (label.length <= 3 && PALETTE.has(card.color) && card.color !== 'plain' && !label.toLowerCase().includes(card.color)) return `${card.color} ${label}`
   return label
+}
+
+/** A piece by name, with what its mark says. */
+export function describeCard(card: CardView): string {
+  return card.mark ? `${cardName(card)}, ${card.mark}` : cardName(card)
 }
 
 /** The seat whose name a piece's label starts with ("Ada's Pawn"), or -1. */
@@ -299,6 +304,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
               : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
       {seat >= 0 && !named && <span className={styles.ownerMark} aria-hidden="true">{seat + 1}</span>}
+      {card.mark && <span className={styles.stateMark} aria-hidden="true">★</span>}
     </span>
   )
 }

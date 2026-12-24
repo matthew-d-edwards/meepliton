@@ -315,6 +315,7 @@ internal static class Projection
             writer.WriteString("id", id);
             writer.WriteString("label", look.Label);
             if (look.Detail is not null) writer.WriteString("detail", look.Detail);
+            if (look.Mark is not null) writer.WriteString("mark", look.Mark);
             writer.WriteString("color", look.Color);
             ImageRef.Write(writer, "image", look.Image);
             if (look.Face != "plain") writer.WriteString("face", look.Face);

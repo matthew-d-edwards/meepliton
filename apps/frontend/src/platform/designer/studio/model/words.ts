@@ -144,6 +144,8 @@ export function propFor(def: Def, at: At, root: string, id: string): Prop | unde
 export function say(def: Def, e: Expr, at: At): string {
   if (isHole(e)) return '…'
   const value = litOf(e)
+  // A list with nothing chosen yet.
+  if (value === '') return '—'
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
   if (p) return sayPath(def, p, at)

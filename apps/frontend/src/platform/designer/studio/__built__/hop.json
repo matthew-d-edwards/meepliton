@@ -1438,6 +1438,25 @@
           "value": "\n"
         }
       },
+      "mark": {
+        "op": "cond",
+        "if": {
+          "op": "get",
+          "target": {
+            "op": "ref",
+            "name": "card"
+          },
+          "prop": "crowned"
+        },
+        "then": {
+          "op": "lit",
+          "value": "Crowned "
+        },
+        "else": {
+          "op": "lit",
+          "value": ""
+        }
+      },
       "color": {
         "op": "call",
         "fn": "seatColor",

@@ -1,5 +1,5 @@
 // Edits to lines that no dropdown option covers: taking things off a line, and reordering lines.
-import { EMPTY, HOLE, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
+import { EMPTY, HOLE, isElse, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
 import { same } from './ast'
 
 /** Winners of an "any player…" ending copy that test, so they follow when it changes. */
@@ -55,17 +55,36 @@ export function setStop(line: Line, stop: boolean): Line {
   return stop ? { ...rest, stop } : rest
 }
 
-/** Line `i` one up or down; null when it cannot go there (Refuse lines stay above the others). */
+/**
+ * Line `i` one up or down; null when it cannot go there. Refuse lines stay above the others, an If and its "Otherwise"
+ * lines move as one, and among those only an "Otherwise if" changes places.
+ */
 export function moveLine(lines: Line[], i: number, by: -1 | 1): Line[] | null {
-  const j = i + by
   const a = lines[i]
-  const b = lines[j]
-  if (!a || !b || isRefuse(a) !== isRefuse(b) || otherwise(a) || otherwise(b)) return null
-  const next = [...lines]
-  next[i] = b
-  next[j] = a
-  return next
+  if (!a || otherwise(a)) return null
+  if (isElse(a)) {
+    const b = lines[i + by]
+    return b && isElse(b) && !otherwise(b) ? lines.map((l, n) => (n === i ? b : n === i + by ? a : l)) : null
+  }
+  const blocks = lines.reduce<Line[][]>((all, l) => { if (isElse(l) && all.length) all.at(-1)!.push(l); else all.push([l]); return all }, [])
+  const n = blocks.findIndex(b => b[0] === a)
+  const other = blocks[n + by]
+  if (!other || isRefuse(a) !== isRefuse(other[0]!) || otherwise(other[0]!)) return null
+  return blocks.map((b, k) => (k === n ? other : k === n + by ? blocks[n]! : b)).flat()
 }
+
+/** Takes a line off. An "Otherwise" left first becomes an If with what to test still to say. */
+export function dropLine(lines: Line[], i: number): Line[] {
+  const rest = lines.filter((_, n) => n !== i)
+  const next = rest[i]
+  if (next?.kind !== 'if' || !next.else || isElse(lines[i])) return rest
+  const { else: _was, ...head } = next
+  return rest.map((l, n) => (n === i ? (head.cond.tests.length ? head : { ...head, cond: { join: 'and', tests: [EMPTY] } }) : l))
+}
+
+/** An "Otherwise" (with `test`, an "Otherwise if") right under line `i`. */
+export const addElse = (lines: Line[], i: number, test: boolean): Line[] =>
+  [...lines.slice(0, i + 1), { kind: 'if', cond: { join: 'and', tests: test ? [EMPTY] : [] }, then: [], else: true }, ...lines.slice(i + 1)]
 
 /** One more "If … give back …", still empty, above the "otherwise". */
 export const addIf = (lines: Line[]): Line[] =>

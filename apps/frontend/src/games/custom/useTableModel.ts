@@ -35,6 +35,8 @@ export interface TableModelInput {
   rejection: Rejection | null
   /** A frame that says these itself: no settings gear, no game-over panel and no empty log. */
   bare?: boolean
+  /** Why a space no move of these can pick was ruled out. */
+  ruledOut?: (actions: string[]) => string | undefined
 }
 
 /**
@@ -42,7 +44,7 @@ export interface TableModelInput {
  * questions, undo and end turn, drag and key wiring, rejections, announcements and focus return.
  * It draws nothing; the renderers read from it.
  */
-export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = false }: TableModelInput) {
+export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = false, ruledOut }: TableModelInput) {
   const editHost = useEditHost()
   const theme = useMemo(() => stageTheme(view.style), [view.style])
   const artCtx = useMemo((): ArtContext => ({
@@ -394,6 +396,12 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     const asked = chosen.length || (key.includes('@') && !picker.armed) ? chosen : picker.refused.filter(here)
     // The first reason of each thing the piece can do.
     const why = [...new Map(asked.map(a => [a.label, `${a.label}: ${a.reason}`])).values()]
+    if (!why.length && key.includes('@') && picker.selected.length && ruledOut) {
+      // No move is refused there: the space is just not one the move may pick.
+      const held = picker.selected[0]!.key
+      const rule = ruledOut(view.legalActions.filter(a => Object.values(a.params).some(v => keyOf(v, targetIx) === held)).map(a => a.type))
+      if (rule) why.push(rule)
+    }
     return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
   }
   // Players whose name is on a piece: their seat number marks their panel, as it marks their shortened pieces.
@@ -404,6 +412,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const table: TableState = {
     marked,
     explain,
+    fit: bare,
     said: notice,
     selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,

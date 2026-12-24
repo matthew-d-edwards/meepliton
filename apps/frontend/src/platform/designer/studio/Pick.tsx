@@ -7,7 +7,12 @@ import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
 import { addBoard, addPlace, create, keyOf, objects, type Def, type NewThing, type Sees } from './model/objects'
 
-export interface Choice { words: string; group?: string }
+/** `deep`: reached through something remembered; listed once "more…" is chosen. */
+export interface Choice { words: string; group?: string; deep?: boolean }
+
+/** The headings every list of values has, in this order; a heading of another kind comes before them. */
+const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'Calculations', 'New']
+const rank = (g?: string) => (g === undefined ? -2 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
@@ -31,6 +36,7 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
   const [held, setHeld] = useState<number | null>(null)
   const browsing = useRef(false)
   const select = useRef<HTMLSelectElement>(null)
+  const [more, setMore] = useState<string[]>([])
   const back = () => focusSoon(() => select.current)
   if (making?.kind === 'place' && def) {
     return <PlaceForm def={def} label="New place" onCancel={() => { setMaking(null); back() }}
@@ -51,11 +57,19 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     )
   }
   const all: Choice[] = [...choices, ...news]
-  const groups = [...new Set(all.map(c => c.group))]
+  const groups = [...new Set(all.map(c => c.group))].sort((a, b) => rank(a) - rank(b))
   const option = (c: Choice) => <option key={all.indexOf(c)} value={all.indexOf(c)}>{c.words}</option>
+  const shut = (c: Choice, g?: string) => !!c.deep && !more.includes(g ?? '') && all.indexOf(c) !== at
+  /** "more…" is below every index of a choice. */
+  const open = (i: number) => {
+    setMore(m => [...m, groups[-2 - i] ?? ''])
+    // The list is opened again, where the browser can.
+    setTimeout(() => { try { select.current?.showPicker() } catch { /* it stays shut */ } })
+  }
   const take = (i: number) => {
     setHeld(null)
-    if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i)
+    if (i < -1) open(i)
+    else if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i)
   }
   const onKeyDown = (e: KeyboardEvent) => {
     if (held !== null && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation() }
@@ -70,8 +84,10 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
       onBlur={() => { if (held !== null && held !== at && held < choices.length) take(held); else setHeld(null) }}
       onChange={e => { const i = Number(e.target.value); if (browsing.current) setHeld(i); else take(i); browsing.current = false }}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
-      {groups.map(g => {
-        const mine = all.filter(c => c.group === g).map(option)
+      {groups.map((g, n) => {
+        const here = all.filter(c => c.group === g)
+        const mine = here.filter(c => !shut(c, g)).map(option)
+        if (mine.length < here.length) mine.push(<option key="more" value={-2 - n}>more…</option>)
         return g ? <optgroup key={g} label={g}>{mine}</optgroup> : mine
       })}
     </select>
@@ -88,10 +104,12 @@ interface AddProps {
   /** Given where the form stands in the place of the button or dropdown that asked for it: it can then be given up. */
   onCancel?: () => void
   children?: ReactNode
+  /** What Enter in the name does instead of adding. */
+  onEnter?: () => void
 }
 
 /** The one form that makes a named thing: its name, whatever else it needs, and Add. In place of a control it is not a form: it may sit inside one. */
-export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, children }: AddProps) {
+export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, onEnter, children }: AddProps) {
   const [name, setName] = useState('')
   const blocked = !name.trim() || !ready
   const add = () => {
@@ -107,7 +125,8 @@ export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, 
       onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
-        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
+        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off"
+          onKeyDown={onEnter && (e => { if (e.key === 'Enter') { e.preventDefault(); onEnter() } })} /></label>}
       {children}
       <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>Add</button>
       {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}
@@ -143,6 +162,7 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
 }
 
 export type Made = ZoneLayout | 'board'
+export const LAYOUTS: [ZoneLayout, string][] = [['pile', 'a pile'], ['row', 'a row'], ['fan', 'a fan']]
 interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; board?: boolean }
 
 /** What a place is made of, whose it is and who sees it, every option in view. `board`: it may be made of squares. */
@@ -160,7 +180,7 @@ export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, board }
   }
   return (
     <>
-      {radios<Made>('Made of', made, [['pile', 'a pile'], ['row', 'a row'], ['fan', 'a fan'], ...(board ? [['board', 'a board of squares'] as [Made, string]] : [])], onMade)}
+      {radios<Made>('Made of', made, [...LAYOUTS, ...(board ? [['board', 'a board of squares'] as [Made, string]] : [])], onMade)}
       {made !== 'board' && radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
       {made !== 'board' && radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
@@ -175,7 +195,9 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
   const [each, setEach] = useState(false)
   const [sees, setSees] = useState<Sees>('everyone')
   const [kind, setKind] = useState('')
-  const [made, setMade] = useState<Made>('pile')
+  const [picked, setMade] = useState<Made>()
+  // Until it is chosen: a player's own place shows all its pieces.
+  const made = picked ?? (each ? 'fan' : 'pile')
   const [size, setSize] = useState({ rows: 5, cols: 5 })
   const kinds = objects(def).filter(o => o.ref.on === 'piece')
   const add = (name: string) => {

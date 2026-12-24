@@ -212,10 +212,10 @@ describe('set tests', () => {
 
   it('takes a filter and gives it up again, keeping the test', () => {
     const line = made('Gems on Field', 'there is no')
-    const filtered = button(line, 'Add where').option.apply(line, 0)
+    const filtered = button(line, 'add a filter to Gems on Field').option.apply(line, 0)
     expect(unfinished(filtered)).toBe(true)
-    expect(button(filtered, 'Add where')).toBeUndefined()
-    expect(button(filtered, 'Remove where').option.apply(filtered, 0)).toEqual(line)
+    expect(button(filtered, 'add a filter to Gems on Field')).toBeUndefined()
+    expect(button(filtered, 'remove the filter from Gems on Field').option.apply(filtered, 0)).toEqual(line)
   })
 
   it('keeps the number slot of a count of 0', () => {
