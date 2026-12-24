@@ -1,13 +1,14 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
-import { litOf, same } from './model/ast'
-import { dropDo, dropTest, moveLine, setJoin, setStop } from './model/lineEdits'
-import { HOLE, isHole, isRefuse, ready, tested, type Line } from './model/lines'
+import { isNode, litOf, same } from './model/ast'
+import { addTest, dropDo, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { isHole, isRefuse, ready, tested, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
 import { sayOne } from './model/words'
 import { Fragment, useState } from 'react'
 import { newPlace, NumberInput, Pick, type New } from './Pick'
+import { StepGrid } from './Board'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
 type Edit = (line: Line | null, def?: Def) => void
@@ -136,31 +137,17 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
       )
     default: {
       const then = line.kind === 'if' ? line.then : []
-      const tests = line.cond.tests.length
-      const joins = tests > 1 ? [line.cond.join] : (['and', 'or'] as const)
       return (
         <span className="st-row st-sentence">
           <span className="st-word">If</span>
-          {line.cond.tests.map((t, i) => (
-            <span className="st-row" key={i}>
-              {i > 0 && (
-                <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
-              )}
-              <Parts def={def} line={line} i={i} parts={testParts({ def, at }, t)} onEdit={onEdit} />
-              {tests > 1 && <button type="button" className="st-icon" aria-label={`Remove test ${i + 1}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
-            </span>
-          ))}
-          {tested(line.cond) && joins.map(join => (
-            <button type="button" key={join} className="st-quiet st-join"
-              onClick={() => onEdit(setJoin({ ...line, cond: { ...line.cond, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] } }, join))}>+ {join}</button>
-          ))}
+          <Tests def={def} at={at} line={line} onEdit={onEdit} />
           <span className="st-word" aria-label="then">→</span>
           {line.kind === 'refuse' ? (
             <span className="st-row">
               <span className="st-word">Refuse</span>
               <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="reason" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
             </span>
-          ) : (
+          ) : line.kind === 'if' && (
             <>
               {then.map((d, i) => (
                 <span className="st-row st-outcome" key={i}>
@@ -186,6 +173,49 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
   }
 }
 
+/** A condition: its tests, joined by "and" or "or", and the buttons that add one. A method's "to a space" may have none. */
+function Tests({ def, at, line, onEdit }: { def: Def; at: At; line: Conditional; onEdit: Edit }) {
+  const tests = line.cond.tests
+  const joins = tests.length > 1 ? [line.cond.join] : (['and', 'or'] as const)
+  const add = (join: 'and' | 'or') => onEdit(addTest(line, join))
+  return (
+    <>
+      {tests.map((t, i) => (
+        <span className="st-row" key={i}>
+          {i > 0 && (
+            <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
+          )}
+          <Parts def={def} line={line} i={i} parts={testParts({ def, at }, t)} onEdit={onEdit} />
+          {(tests.length > 1 || line.kind === 'where') && <button type="button" className="st-icon" aria-label={`Remove test ${i + 1}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
+        </span>
+      ))}
+      {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" onClick={() => add('and')}>+ test</button>}
+      {tests.length > 0 && tested(line.cond) && joins.map(join => (
+        <button type="button" key={join} className="st-quiet st-join" onClick={() => add(join)}>+ {join}</button>
+      ))}
+    </>
+  )
+}
+
+/** The spaces a method may pick, as the one line of its own it is. */
+export function SpaceEditor({ def, at, lines, onChange }: { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void }) {
+  const line = lines[0] ?? { kind: 'where' as const, cond: { join: 'and' as const, tests: [] } }
+  const words = lineWords(def, line, at)
+  return (
+    <div className="st-line st-where" data-words={words} data-incomplete={line.kind !== 'where' || tested(line.cond) ? undefined : true}>
+      <div className="st-line-body" role="group" aria-label={words}>
+        {line.kind === 'where' ? (
+          <span className="st-row st-sentence">
+            <span className="st-word">{line.cond.tests.length ? 'To a space where' : 'To any space'}</span>
+            <Tests def={def} at={at} line={line} onEdit={(l, next) => onChange(l ? [l] : [], next)} />
+          </span>
+        ) : <LineView def={def} at={at} line={line} onEdit={() => undefined} />}
+        {line.kind === 'where' && !tested(line.cond) && <span className="st-mark">Not finished</span>}
+      </div>
+    </div>
+  )
+}
+
 /** The words and slots of one test or outcome, from the slot table; choosing puts it into the line at `i`. */
 function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: number; parts: Part[]; onEdit: Edit }) {
   const put = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
@@ -198,6 +228,7 @@ function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: numbe
         switch (p.slot) {
           case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={put} />
           case 'value': return <Value key={n} slot={p} onPick={put} />
+          case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
           case 'count': return <Fragment key={n}><span className="st-word">×</span><NumberInput label="How many" min={1} value={p.value} onCommit={c => put(p.type(c))} /></Fragment>
           case 'values': return (
             <fieldset className="st-values" key={n}>
@@ -211,7 +242,7 @@ function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: numbe
   )
 }
 
-/** One dropdown of what is in reach; a number or text of your own is its first choice. */
+/** One dropdown of what is in reach; a number or text of your own is its first choice, then (to set a number) chance. */
 function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPick: (o: Option) => void }) {
   const [typing, setTyping] = useState(false)
   const rights = slot.options()
@@ -221,14 +252,27 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
   const numeric = slot.typed === 'number'
   const given = litOf(slot.value)
   const own = typeof given === (numeric ? 'number' : 'string')
-  const open = typing || own
+  const chance = isNode(slot.value) && slot.value.op === 'call' && slot.value.fn === 'random' ? slot.value.args.map(a => Number(litOf(a))) : null
+  const open = !chance && (typing || own)
+  const first: { words: string; go: () => void }[] = [
+    { words: numeric ? 'number…' : 'text…', go: () => setTyping(true) },
+    ...(slot.chance ? [{ words: 'a random number…', go: () => { setTyping(false); onPick(slot.chance!(1, 6)) } }] : []),
+  ]
   return (
     <>
-      <Pick label="Value" choices={[{ words: numeric ? 'number…' : 'text…' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
-        onPick={n => { setTyping(n === 0); if (n > 0) onPick(rights[n - 1]!) }} />
+      <Pick label="Value" choices={[...first, ...rights]} at={chance ? 1 : open ? 0 : found < 0 ? -1 : found + first.length} shown={shown}
+        onPick={n => { if (n < first.length) first[n]!.go(); else { setTyping(false); onPick(rights[n - first.length]!) } }} />
       {open && (numeric
         ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
         : <input type="text" aria-label="Typed value" autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => onPick(slot.type(e.target.value))} />)}
+      {chance && (
+        <>
+          <span className="st-word">from</span>
+          <NumberInput label="Random from" value={chance[0]!} onCommit={n => onPick(slot.chance!(n, Math.max(n, chance[1]!)))} />
+          <span className="st-word">to</span>
+          <NumberInput label="Random to" value={chance[1]!} onCommit={n => onPick(slot.chance!(Math.min(n, chance[0]!), n))} />
+        </>
+      )}
     </>
   )
 }

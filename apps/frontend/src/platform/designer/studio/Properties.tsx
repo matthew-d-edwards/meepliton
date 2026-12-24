@@ -2,12 +2,14 @@
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
+import { isBoard } from './model/boards'
 import { addProperty, pasteRows, properties, rename, rowsOf, setRows, updateProperty, type Def, type ObjRef, type Prop, type Target } from './model/objects'
 import { PropertyForm, StartInput, TypeSelect } from './PropertyForm'
 
 interface Props {
   def: Def
-  object: Exclude<ObjRef, { on: 'place' }>
+  /** A place is a board here: a pile has no properties. */
+  object: ObjRef
   commit: (label: string, next: Def, coalesce?: boolean) => void
   onRemove: (target: Target) => void
   onUsed: (uses: string[]) => void
@@ -16,8 +18,11 @@ interface Props {
 }
 
 export function Properties({ def, object, commit, onRemove, onUsed, onWhen }: Props) {
-  const kind = object.on === 'piece' ? object.id : undefined
+  const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
+  const board = object.on === 'place' && isBoard(def, object.id)
+  // Down the table: the game's and players' properties, a board's, and a piece's changing ones.
+  const listed = object.on === 'piece' ? all.filter(p => !p.fixed) : all
   const target = (p: Prop) => ({ on: 'property' as const, id: p.id, ...(kind === undefined ? {} : { kind }) })
   // A property of a piece is "property Cost": its values are what the rows call Cost.
   const called = (p: Prop) => (kind === undefined ? p.name : `property ${p.name}`)
@@ -29,29 +34,32 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen }: Pr
   const remove = (p: Prop) => <button type="button" className="st-icon" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
-      {kind !== undefined ? (
-        <Grid def={def} kind={kind} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}</>} />
-      ) : all.length > 0 && (
-        <table className="st-table st-props">
+      {object.on === 'piece' && <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}</>} />}
+      {listed.length > 0 && (
+        <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Delete</span></th></tr></thead>
           <tbody>
-            {all.map(p => (
+            {listed.map(p => (
               <tr key={p.id}>
                 <td>
                   {name(p)}
-                  <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>
+                  {!(board && p.fixed) && !board && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
                 </td>
                 <td>{type(p)}</td>
-                <td><StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} /></td>
-                <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} /></td>
+                {board && p.fixed ? <><td className="st-type">painted</td><td /></> : (
+                  <>
+                    <td><StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} /></td>
+                    <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} /></td>
+                  </>
+                )}
                 <td>{remove(p)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <PropertyForm label="New property" withStart={kind === undefined}
-        onAdd={p => commit('Add property', addProperty(def, { ...(object.on === 'piece' ? { kind: object.id } : { on: object.on }), ...p }))} />
+      <PropertyForm label="New property" each={kind === undefined ? undefined : board ? 'painted on squares' : 'typed for each piece'}
+        onAdd={p => commit('Add property', addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p }))} />
     </>
   )
 }
@@ -66,11 +74,10 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
   const paste = (text: string, row: number, col: number) => commit('Paste', pasteRows(def, { kind, cells: parseTsv(text), row, col }))
 
-  if (props.length === 0) return null
   return (
     <>
       <div className="st-table-wrap">
-        <table className="st-table">
+        <table className="st-table" aria-label="Pieces">
           <thead>
             <tr>
               <th scope="col" className="st-line-no">#</th>

@@ -1,10 +1,13 @@
 // Edits to lines that no dropdown option covers: taking things off a line, and reordering lines.
-import { isRefuse, type Cond, type Do, type Line, type Test } from './lines'
+import { HOLE, isRefuse, type Cond, type Do, type Line, type Test } from './lines'
 import { same } from './ast'
 
 /** Winners of an "any player…" ending copy that test, so they follow when it changes. */
-export function withCond(line: Extract<Line, { kind: 'if' | 'refuse' }>, cond: Cond): Line {
-  if (line.kind === 'refuse') return { ...line, cond }
+export type Conditional = Extract<Line, { kind: 'if' | 'refuse' | 'where' }>
+export const isConditional = (line: Line | undefined): line is Conditional => line?.kind === 'if' || line?.kind === 'refuse' || line?.kind === 'where'
+
+export function withCond(line: Conditional, cond: Cond): Line {
+  if (line.kind !== 'if') return { ...line, cond }
   const tested = (c: Cond) => c.tests.filter((t): t is Extract<Test, { t: 'any' }> => t.t === 'any' && !t.not)
   const before = tested(line.cond)
   const after = tested(cond)
@@ -18,13 +21,17 @@ export function withCond(line: Extract<Line, { kind: 'if' | 'refuse' }>, cond: C
   return { ...line, cond, then }
 }
 
+/** One more test, still empty, joined the way asked. */
+export const addTest = (line: Conditional, join: Cond['join']): Line =>
+  withCond(line, { join, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] })
+
 export function setJoin(line: Line, join: Cond['join']): Line {
-  return line.kind === 'if' || line.kind === 'refuse' ? withCond(line, { ...line.cond, join }) : line
+  return isConditional(line) ? withCond(line, { ...line.cond, join }) : line
 }
 
-/** Takes test `i` off a line that has more than one. */
+/** Takes test `i` off a line. */
 export function dropTest(line: Line, i: number): Line {
-  if (line.kind !== 'if' && line.kind !== 'refuse') return line
+  if (!isConditional(line)) return line
   const tests = line.cond.tests.filter((_, n) => n !== i)
   return withCond(line, { join: tests.length > 1 ? line.cond.join : 'and', tests })
 }

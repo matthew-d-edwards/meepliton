@@ -1,11 +1,12 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
+import { isBoard, places as allPlaces, toOf } from './boards'
 import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { kindIn, namedEvents } from './events'
-import { withCond } from './lineEdits'
-import { HOLE, isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
+import { isConditional, withCond } from './lineEdits'
+import { HOLE, isHole, RELS, type Cmp, type Cond, type Do, type Line, type Rel, type Test, type Winners } from './lines'
 import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { isPlayers, kindOfRoot, propFor, say, sayOne, sayOp, sayWinners, type At } from './words'
+import { isPlayers, kindOfRoot, propFor, say, sayOne, sayOp, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
 export type { At }
 
@@ -29,6 +30,13 @@ export function reach(def: Def, at: At): Entry[] {
     const kind = kindOfRoot(def, at, root)
     add(ref(root), 'piece', group, { kind })
     properties(def, { on: 'piece', id: kind }).forEach(p => prop(ref(root), p, group))
+    // Whose a piece is, where each player has their own and the name does not already say.
+    if (root !== 'this' && def.components.find(c => c.id === kind)?.scope === 'player') add(get(ref(root), 'owner'), 'player', group)
+  }
+  /** A space of a board and what it has. */
+  const space = (root: string, group: string) => {
+    add(ref(root), 'place', group)
+    spaceProps(def, spaceRoot(def, at, root)!).forEach(p => prop(ref(root), p, group))
   }
   const kindWord = (root: string) => kindName(def, kindOfRoot(def, at, root))
 
@@ -38,6 +46,10 @@ export function reach(def: Def, at: At): Entry[] {
   if (at.owner.on === 'piece' && at.trigger === 'method') {
     piece('this', `This ${kindWord('this')}`)
     add(call('owner', ref('this')), 'player', `This ${kindWord('this')}`)
+    if (spaceRoot(def, at, 'target')) {
+      space('target', 'The chosen space')
+      if (fromBoard(def, at)) add(call('distance', call('spaceOf', ref('this')), ref('target')), 'number', 'The chosen space')
+    }
   }
   // What the event gives.
   const event = at.event
@@ -47,7 +59,8 @@ export function reach(def: Def, at: At): Entry[] {
       const [here, there] = event.name === 'arrive' ? ['to', 'from'] as const : ['from', 'to'] as const
       piece('piece', event.name === 'arrive' ? 'The piece that arrived' : 'The piece that left')
       add(ref(there), 'place', 'The move')
-      add(ref(here), 'place', 'Places')
+      if (isBoard(def, event.zone!)) space(here, 'This space')
+      else add(ref(here), 'place', 'Places')
       if (def.zones.find(z => z.id === event.zone)?.scope === 'player') add(call('owner', ref(here)), 'player', 'This place')
       break
     }
@@ -70,8 +83,16 @@ export function reach(def: Def, at: At): Entry[] {
     add(ref('current'), 'player', 'The game', { writable: true })
   } else player('current', 'Current player', true)
   properties(def, { on: 'game' }).forEach(p => add(ref(p.id), p.type, 'The game', { writable: true, ...(p.values ? { values: p.values } : {}) }))
-  def.zones.filter(z => z.scope === 'shared').forEach(z => add(ref(z.id), 'place', 'Places'))
+  allPlaces(def).filter(z => !z.each).forEach(z => add(ref(z.id), 'place', 'Places'))
   return out
+}
+
+/** Whether this method's piece stands on the board it picks a space of. */
+function fromBoard(def: Def, at: At): boolean {
+  const action = at.ref ? ruleset(def, at.ref).action : undefined
+  const from = action?.params?.[0]?.from
+  const board = toOf(action)
+  return !!board && from !== undefined && isNode(from) && from.op === 'call' && pathOf(from.args[0]!)?.[0] === board
 }
 
 // ── slot options ───────────────────────────────────────────────────────────
@@ -83,10 +104,10 @@ const places = (entries: Entry[]) => entries.filter(e => e.type === 'place')
 const root = (e: Entry) => pathOf(e.path)?.[0]
 const isCurrent = (e: Expr) => pathOf(e)?.join('.') === 'current'
 
-const condOf = (line?: Line): Cond | null => (line?.kind === 'if' || line?.kind === 'refuse' ? line.cond : null)
+const condOf = (line?: Line): Cond | null => (isConditional(line) ? line.cond : null)
 
 function editCond(line: Line | undefined, f: (c: Cond | null) => Cond): Line {
-  if (line?.kind === 'if' || line?.kind === 'refuse') return withCond(line, f(line.cond))
+  if (isConditional(line)) return withCond(line, f(line.cond))
   return { kind: 'if', cond: f(null), then: [] }
 }
 
@@ -95,7 +116,7 @@ function editTest(line: Line | undefined, i: number, at: At, f: (t?: Test) => Te
   return editCond(line, c => {
     const tests = [...(c?.tests ?? [])]
     const t = tests[i]
-    if (at.within && (t?.t === 'any' || t?.t === 'count')) tests[i] = { ...t, where: { ...t.where, tests: [f(t.where.tests[0]), ...t.where.tests.slice(1)] } }
+    if (at.within && (t?.t === 'any' || t?.t === 'count')) tests[i] = { ...t, where: { ...t.where, tests: [f(t.where.tests[0] ?? EMPTY), ...t.where.tests.slice(1)] } }
     else tests[i] = f(t)
     return { join: c?.join ?? 'and', tests }
   })
@@ -112,7 +133,8 @@ function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
 /** Whether a value already chosen still fits what is now on its left; an empty slot always does. */
 function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
   const typed = entry.type === 'number' ? 'number' : entry.type === 'text' ? 'string' : null
-  return isHole(value) || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
+  const chance = entry.type === 'number' && isNode(value) && value.op === 'call' && value.fn === 'random'
+  return isHole(value) || chance || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
 }
 
 /** The new thing to test, keeping the other slots of the old test wherever they still fit. */
@@ -125,7 +147,7 @@ function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
     if (!same(old.set, next.set)) return next
     return next.t === 'count' && old.t === 'count' ? { ...old, set: next.set } : { ...next, where: old.where }
   }
-  if (next.t !== 'cmp' || old.t === 'any') return next
+  if (next.t !== 'cmp' || old.t === 'any' || old.t === 'near') return next
   const entry = entryFor(def, at, next.left)
   if (old.t === 'oneOf') return entry.type === 'list' && old.of.every(v => entry.values?.includes(String(v))) ? { ...old, value: next.left } : next
   return { ...next, op: operatorsFor(entry.type, at).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
@@ -171,14 +193,43 @@ const testable = (e: Entry) => (e.type === 'place' ? e.group === 'The move' : ![
 
 /** What can be gone through or asked about, besides the players. */
 const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
-  ...places(reach(def, at)).flatMap(p => def.components.map(c => ({ set: kindIn(p.path, c.id), group: 'Places' }))),
+  // The piece that arrived is on the space it arrived on, so of its kind there it is the others that are meant.
+  ...places(reach(def, at)).flatMap(p => def.components.map(c => ({ group: 'Places',
+    set: kindIn(p.path, c.id, at.event?.name === 'arrive' && at.event.kind === c.id && root(p) === 'to' && !!spaceRoot(def, at, 'to')) }))),
   ...def.components.map(c => ({ set: call('pieces', lit(c.id)), group: 'Every piece of a kind' })),
 ]
+
+export const REL_WORDS: Record<Rel, string> = {
+  side: 'next to (4 sides)', around: 'next to (8 around)', line: 'in a straight line from', diagonal: 'diagonal from', painted: 'a painted step from',
+}
+
+export function relations(at: At): Option<Rel>[] {
+  return RELS.map(rel => ({ words: REL_WORDS[rel], ast: rel, apply: (line, i = 0) => editTest(line, i, at, t => ({ ...(t as Extract<Test, { t: 'near' }>), rel })) }))
+}
+
+/** A square painted, or unpainted, around the piece. */
+export function step(at: At, offset: string): Option<string> {
+  return { words: offset, ast: offset, apply: (line, i = 0) => editTest(line, i, at, t => {
+    const near = t as Extract<Test, { t: 'near' }>
+    return { ...near, offsets: near.offsets.includes(offset) ? near.offsets.filter(o => o !== offset) : [...near.offsets, offset] }
+  }) }
+}
+
+/** `count(a space) == 0`, which is said "is empty". */
+const isEmptyTest = (def: Def, at: At, t: Test) => t.t === 'cmp' && t.op === '==' && t.right === 0 && isNode(t.left) && t.left.op === 'call' && t.left.fn === 'count'
+  && t.left.args.length === 1 && !!spaceRoot(def, at, pathOf(t.left.args[0] as Expr)?.[0] ?? '')
 
 /** What an If can be about. With `at.within` set: what "any / no / how many" can test. */
 export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const entries = reach(def, at)
-  if (at.within) return entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(def, e.words, e.group, at, equals(e)))
+  if (at.within) {
+    const inner = entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(def, e.words, e.group, at, equals(e)))
+    // "any Gem in Field" asks nothing more.
+    if (isPlayers(at.within)) return inner
+    const atAll: Option<Test> = { words: 'at all', ast: EMPTY, apply: (line, i = 0) => editCond(line, c => ({ join: c?.join ?? 'and',
+      tests: (c?.tests ?? []).map((t, n) => (n === i && (t.t === 'any' || t.t === 'count') ? { ...t, where: { join: 'and', tests: [] } } : t)) })) }
+    return [atAll, ...inner]
+  }
   const simple = entries.filter(testable).map(e => testOption(def, e.words, e.group, at, equals(e)))
   // Of the move's own two places only "this place" is counted, and only where it has no name of its own (one per player).
   const here = def.zones.find(z => z.id === at.event?.zone)?.scope === 'player' ? (at.event?.name === 'leave' ? 'from' : 'to') : ''
@@ -186,6 +237,11 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
     const left = call('count', p.path)
     return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
   })
+  // What a space has that no property says: nothing on it, and where it is from the moving piece.
+  const spaces = places(entries).filter(p => spaceRoot(def, at, root(p)!)).map(p =>
+    testOption(def, `${p.words} is empty`, p.group, at, { t: 'cmp', left: call('count', p.path), op: '==', right: 0 }))
+  if (fromBoard(def, at)) spaces.push(testOption(def, 'where the chosen space is', 'The chosen space', at,
+    { t: 'near', rel: 'side', space: ref('target'), of: call('spaceOf', ref('this')), offsets: [] }))
   // One entry each; what it is asked of is picked next (`testSets`).
   const where: Cond = { join: 'and', tests: [EMPTY] }
   const sets = ([
@@ -193,7 +249,7 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
     ['no …', { t: 'any', not: true, set: HOLE, where }],
     ['how many …', { t: 'count', set: HOLE, where, op: '>=', right: HOLE }],
   ] satisfies [string, Test][]).map(([words, test]) => testOption(def, words, 'Any, none, how many', at, test))
-  return [...simple, ...counts, ...sets]
+  return [...simple, ...spaces, ...counts, ...sets]
 }
 
 /** What "any", "no" or "how many" can be asked of. */
@@ -235,6 +291,12 @@ export function literal(at: At, value: number | string | boolean, into: 'test' |
   }
 }
 
+/** A number made by chance when the line runs. */
+export function random(from: number, to: number): Option<Expr> {
+  const v = call('random', from, Math.max(from, to))
+  return { words: 'a random number…', ast: v, apply: intoDo({ value: v }) }
+}
+
 /** The values of a list, yes and no, and everything of the same type. Numbers and text are also typed in: `literal`. */
 export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'): Option<Expr>[] {
   const fixed = entry.type === 'list' ? (entry.values ?? []).map(v => literal(at, v, into))
@@ -265,6 +327,9 @@ export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
   return hows.map(how => ({ words: HOW_WORDS[how], ast: how, apply: intoDo({ how }) }))
 }
 
+/** Pieces go into piles, rows and spaces; a board as a whole is only asked about. */
+const movable = (def: Def, entries: Entry[]) => places(entries).filter(p => !(pathOf(p.path)?.length === 1 && isBoard(def, root(p)!)))
+
 export function moveWhats(def: Def, at: At): Option<Do>[] {
   const entries = reach(def, at)
   const move = (words: string, group: string, what: Expr, top?: number): Option<Do> => doOption(words, old => {
@@ -273,8 +338,8 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
   }, group)
   return [
     ...entries.filter(e => e.type === 'piece' && ['this', 'each', 'piece', 'thing'].includes(root(e)!)).map(e => move(e.words, e.group, e.path)),
-    ...places(entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
-    ...places(entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
+    ...movable(def, entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
+    ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
   ]
 }
 
@@ -285,15 +350,15 @@ export function moveCount(n: number): Option<number> {
 
 export function moveWheres(def: Def, at: At): Option<Expr>[] {
   // Going through the players, the current player's own places would give one player everything.
-  const theirs = places(reach(def, at)).filter(p => !(isPlayers(at.loop) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1))
-  return [false, true].flatMap(bottom => theirs.map(p => ({
+  const theirs = movable(def, reach(def, at)).filter(p => !(isPlayers(at.loop) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1))
+  return [false, true].flatMap(bottom => theirs.filter(p => !bottom || !spaceRoot(def, at, root(p)!)).map(p => ({
     words: bottom ? `the bottom of ${p.words}` : p.words, group: bottom ? 'The bottom of' : 'Places', ast: p.path,
     apply: intoDo({ to: p.path, bottom: bottom || undefined }),
   })))
 }
 
 export function shufflePlaces(def: Def, at: At): Option<Do>[] {
-  return places(reach(def, at)).map(p => doOption(p.words, () => ({ do: 'shuffle', place: p.path })))
+  return movable(def, reach(def, at)).filter(p => !spaceRoot(def, at, root(p)!)).map(p => doOption(p.words, () => ({ do: 'shuffle', place: p.path })))
 }
 
 export function runTargets(def: Def, at: At): Option<Do>[] {
@@ -339,9 +404,10 @@ export const refuseWith = (message: string): Option<string> => ({ words: message
 export type Part = string | ({ said: string; hidden?: boolean } & (
   | { word: string }
   | { slot: 'pick'; label: string; options: (def: Def) => Option[]; is: (ast: unknown, words: string) => boolean; shown?: string; news?: News[] }
-  | { slot: 'value'; value: Expr; typed?: 'number' | 'text'; options: () => Option<Expr>[]; type: (v: number | string) => Option<Expr> }
+  | { slot: 'value'; value: Expr; typed?: 'number' | 'text'; options: () => Option<Expr>[]; type: (v: number | string) => Option<Expr>; chance?: (from: number, to: number) => Option<Expr> }
   | { slot: 'count'; value: number; type: (n: number) => Option<number> }
   | { slot: 'values'; values: string[]; chosen: unknown[]; tick: (v: string) => Option<Expr> }
+  | { slot: 'grid'; rows: number; cols: number; chosen: string[]; tick: (offset: string) => Option<string>; piece: string }
 ))
 export type News = NewThing | { kind: 'player' | 'game'; numberOnly: true }
 
@@ -358,21 +424,29 @@ const pick = (label: string, text: string, options: (def: Def) => Option[], is: 
 /** The right side of a test or the value of a Set. */
 function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set'): Part {
   const typed = entry.type === 'number' || entry.type === 'text' ? entry.type : undefined
-  return { slot: 'value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into), type: n => literal(at, n, into) }
+  return { slot: 'value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into), type: n => literal(at, n, into),
+    // Chance is for what happens, not for what is asked.
+    ...(into === 'set' && typed === 'number' ? { chance: random } : {}) }
 }
 
 /** Where the line is; `line` is needed only by what follows a test of it (the winners). */
 interface Ctx { def: Def; at: At; line?: Line }
 
 /** What a test is about, however it is compared: the "what is tested" choice it came from. */
-const about = (t: Test) => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : [t.t === 'any' && t.not, t.t])
+const about = (def: Def, at: At, t: Test) => (t.t === 'cmp' ? [t.left, isEmptyTest(def, at, t)] : t.t === 'oneOf' ? [t.value, false] : t.t === 'near' ? 'near' : [t.t === 'any' && t.not, t.t])
 
 const left = ({ def, at }: Ctx, t: Test, text: string): Part => pick('What is tested', text, d => conditionLefts(d, at),
-  ast => same(about(ast as Test), about(t)), { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: t.t === 'cmp' ? say(def, t.left, at) : 'Advanced' })
+  ast => same(about(def, at, ast as Test), about(def, at, t)), { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: t.t === 'cmp' ? say(def, t.left, at) : 'Advanced' })
 
 /** The operator and what it compares with. */
 function compare({ def, at }: Ctx, entry: Entry, op: Cmp, right: Expr, numbers: boolean): Part[] {
   return [pick('Compare', sayOp(op, numbers), () => operatorsFor(entry.type, at), ast => ast === op, { shown: 'Compare' }), value(def, at, entry, right, 'test')]
+}
+
+/** "2 up", "1 down 1 left": a painted step in words. */
+export function sayStep(offset: string): string {
+  const [row = 0, col = 0] = offset.split(',').map(Number)
+  return [row && `${Math.abs(row)} ${row < 0 ? 'up' : 'down'}`, col && `${Math.abs(col)} ${col < 0 ? 'left' : 'right'}`].filter(Boolean).join(' ') || 'here'
 }
 
 /** "any", "no" and "how many": what of, then the test each one is put to. `short` says "any Item's Cost > 1". */
@@ -381,12 +455,13 @@ function ofSet(c: Ctx, t: Extract<Test, { t: 'any' | 'count' }>, word: string, s
   const inner: At = { ...at, within: t.set }
   const one = sayOne(def, t.set, at)
   const [first, ...more] = t.where.tests
-  const rest = testParts({ ...c, at: inner }, first!)
-  if (short) {
+  const rest: Part[] = first ? testParts({ ...c, at: inner }, first)
+    : [pick('What is tested', '', d => conditionLefts(d, inner), (_, words) => words === 'at all', { shown: 'at all' })]
+  if (short && first) {
     const id = pathOf((first as Extract<Test, { t: 'cmp' }>).left)![1]!
     rest[0] = { ...(rest[0] as Exclude<Part, string>), said: propFor(def, inner, 'x', id)?.name ?? id }
   }
-  const tail: Part[] = [{ said: short ? '' : 'where', word: 'where' }, ...rest]
+  const tail: Part[] = [{ said: short || !first ? '' : 'where', word: 'where' }, ...rest]
   if (more.length) tail.push({ said: `${t.where.join} ${more.map(m => said(testParts({ ...c, at: inner }, m))).join(` ${t.where.join} `)}`, word: `${t.where.join} more (Advanced)` })
   if (t.t === 'count') tail.push(...compare(c, entryFor(def, at, call('count', t.set)), t.op, t.right, true))
   const open = !isHole(t.set)
@@ -395,7 +470,24 @@ function ofSet(c: Ctx, t: Extract<Test, { t: 'any' | 'count' }>, word: string, s
 }
 
 const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] } = {
+  near: ({ def, at }, t) => {
+    const kind = kindName(def, kindOfRoot(def, at, 'this'))
+    const board = def.boards?.find(b => b.id === spaceRoot(def, at, 'target'))
+    const parts: Part[] = [
+      pick('What is tested', `${say(def, t.space, at)} is`, d => conditionLefts(d, at), ast => (ast as Test).t === 'near', { shown: 'where the chosen space is' }),
+      pick('Where it is', REL_WORDS[t.rel], () => relations(at), ast => ast === t.rel),
+      `this ${kind}`,
+    ]
+    if (t.rel !== 'painted') return parts
+    const spelled = t.offsets.map(sayStep).join(', ')
+    return [...parts, { slot: 'grid', said: spelled ? `(${spelled})` : '(…)', rows: board?.generate.rows ?? 1, cols: board?.generate.cols ?? 1,
+      chosen: t.offsets, tick: o => step(at, o), piece: kind }]
+  },
   cmp: (c, t) => {
+    if (isEmptyTest(c.def, c.at, t)) {
+      const words = `${say(c.def, (t.left as { args: Expr[] }).args[0]!, c.at)} is empty`
+      return [pick('What is tested', words, d => conditionLefts(d, c.at), ast => same(about(c.def, c.at, ast as Test), about(c.def, c.at, t)))]
+    }
     const parts = [left(c, t, say(c.def, t.left, c.at)), ...compare(c, entryFor(c.def, c.at, t.left), t.op, t.right, numeric(c.def, t.left, t.right, c.at))]
     return isHole(t.left) ? [parts[0]!, ...parts.slice(1).map(hide)] : parts
   },
@@ -443,7 +535,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   },
   move: ({ def, at }, d) => {
     const from = say(def, d.what, at)
-    const whole = pathOf(d.what) !== null && def.zones.some(z => z.id === pathOf(d.what)!.at(-1))
+    const whole = pathOf(d.what) !== null && (allPlaces(def).some(z => z.id === pathOf(d.what)!.at(-1)) || !!spaceRoot(def, at, pathOf(d.what)![0]!))
     const what = d.top === 1 ? `the top of ${from}` : typeof d.top === 'number' ? `the top ${d.top} of ${from}`
       : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${from}` : whole ? `everything in ${from}` : from
     return [
@@ -476,6 +568,7 @@ export function eachParts(def: Def, at: At, set: Expr): Part[] {
 export function lineWords(def: Def, line: Line, at: At): string {
   const sayDo = (d: Do) => said(doParts({ def, at }, d))
   switch (line.kind) {
+    case 'where': return line.cond.tests.length ? `To a space where ${sayCond(def, line.cond, at)}` : 'To any space' 
     case 'do': return sayDo(line.do)
     case 'if': return `If ${sayCond(def, line.cond, at)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
     case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`

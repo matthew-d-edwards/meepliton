@@ -1,5 +1,6 @@
 // Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`, `check`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
+import { isBoard, places, spacesOf } from './boards'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
@@ -54,11 +55,12 @@ export function actionsInto(def: Def, zone: string): string[] {
 // ── guards ────────────────────────────────────────────────────────────────
 
 const isKind = (root: string, kind: string): Expr => bin('==', path(root, 'kind'), lit(kind))
-/** `every ⟨kind⟩ in ⟨place⟩`. */
-export const kindIn = (place: Expr, kind: string): Expr => call('filter', place, lambda('x', isKind('x', kind)))
+/** `every ⟨kind⟩ in ⟨place⟩`; `others` leaves out the piece the event is about. */
+export const kindIn = (place: Expr, kind: string, others = false): Expr =>
+  call('filter', place, lambda('x', others ? bin('&&', isKind('x', kind), bin('!=', ref('x'), ref('piece'))) : isKind('x', kind)))
 
 /** The kind and place a set of pieces is about: `pieces("k")` or `filter(place, x => x.kind == "k")`. */
-export function setParts(set: Arg): { kind: string; place?: Expr } | null {
+export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean } | null {
   if (!isNode(set) || set.op !== 'call') return null
   const [a, b] = set.args as Arg[]
   if (set.fn === 'pieces') {
@@ -66,13 +68,15 @@ export function setParts(set: Arg): { kind: string; place?: Expr } | null {
     return typeof kind === 'string' && set.args.length === 1 ? { kind } : null
   }
   if (set.fn !== 'filter' || !a || !b || !pathOf(a) || !isNode(b) || b.op !== 'lambda') return null
-  const body = b.body
+  const others = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&'
+  const body = others ? (b.body as { left: Expr }).left : b.body
   const kind = isNode(body) && body.op === 'binary' ? litOf(body.right) : undefined
-  return typeof kind === 'string' && same(set, kindIn(a as Expr, kind)) ? { kind, place: a as Expr } : null
+  return typeof kind === 'string' && same(set, kindIn(a as Expr, kind, others)) ? { kind, place: a as Expr, ...(others ? { others } : {}) } : null
 }
 
 /** True of the place this event is on, on the side (`to` or `from`) the piece moved. */
 function here(def: Def, zone: string, side: 'to' | 'from'): Expr {
+  if (isBoard(def, zone)) return call('contains', spacesOf(zone), ref(side))
   const each = def.zones.find(z => z.id === zone)?.scope === 'player'
   return each ? call('any', ref('players'), lambda('x', bin('==', path('x', zone), ref(side)))) : bin('==', ref(side), ref(zone))
 }
@@ -143,14 +147,15 @@ const a = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
 
 /** The sentence of an event, as the object it is looked at from (`viewer`) says it. */
 export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on): string {
+  const board = info.zone !== undefined && isBoard(def, info.zone)
   if (viewer.on === 'piece' && (info.name === 'arrive' || info.name === 'leave')) {
-    return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? 'arrives at' : 'leaves'} ${placeName(def, info.zone!)}`
+    return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? (board ? 'arrives on' : 'arrives at') : 'leaves'} ${placeName(def, info.zone!)}`
   }
   const kind = info.kind ? kindName(def, info.kind) : 'piece'
   const piece = def.components.length > 1 && info.kind ? a(kind) : 'a piece'
   switch (info.name) {
-    case 'arrive': return `${piece} arrives here`
-    case 'leave': return `${piece} leaves here`
+    case 'arrive': return board ? `${piece} arrives on a space` : `${piece} arrives here`
+    case 'leave': return board ? `${piece} leaves a space` : `${piece} leaves here`
     // It refuses these methods altogether, so it names them.
     case 'before': return `refuse ${actionsInto(def, info.zone!).map(id => def.actions.find(x => x.id === id)!.label).join(' or ') || 'a move here'} when…`
     case 'moves': return `this ${kind} moves (anywhere)`
@@ -172,7 +177,7 @@ const moveEvent = (def: Def, { name, zone, kind }: EventInfo): RulesetRef | unde
 
 /** The arrivals and departures of a kind of piece, which sit on the places. */
 const movesOf = (def: Def, on: ObjRef): RulesetRef[] => (on.on !== 'piece' ? []
-  : def.zones.flatMap(z => storedOn(def, { on: 'place', id: z.id }).filter(at => eventInfo(def, at)!.kind === on.id)))
+  : places(def).flatMap(z => storedOn(def, { on: 'place', id: z.id }).filter(at => eventInfo(def, at)!.kind === on.id)))
 
 /** The events that go when this object goes. */
 export const ownEvents = (def: Def, on: ObjRef): RulesetRef[] => [...storedOn(def, on), ...movesOf(def, on)]
@@ -192,7 +197,8 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes({ kind: on.id }) }
   if (on.on === 'place') {
     for (const name of ['arrive', 'leave'] as const) def.components.forEach(k => infos.push({ name, on, zone: on.id, kind: k.id }))
-    infos.push({ name: 'before', on, zone: on.id })
+    // A board's spaces are refused by what a method may pick.
+    if (!isBoard(def, on.id)) infos.push({ name: 'before', on, zone: on.id })
   }
   namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
   const has = new Set(eventsOf(def, on).map(at => eventWords(def, eventInfo(def, at)!, on)))
@@ -202,7 +208,7 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
 
 /** "This Token arrives at…": the places it can be said of. `addEvent` opens the event when the place has it already. */
 export const moveChoices = (def: Def, kind: string, name: 'arrive' | 'leave'): EventChoice[] =>
-  def.zones.map(z => ({ words: placeName(def, z.id), info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind } }))
+  places(def).map(z => ({ words: z.name, info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind } }))
 
 // ── commands ───────────────────────────────────────────────────────────────
 

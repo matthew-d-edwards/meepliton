@@ -1,7 +1,7 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
-import { AddForm } from './Pick'
-import { addKind, addPlace, keyOf as keyOfRef, objects, type Def, type ObjRef, type Sees } from './model/objects'
+import { AddForm, NumberInput } from './Pick'
+import { addBoard, addKind, addPlace, keyOf as keyOfRef, objects, type Def, type ObjRef, type Sees } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 
@@ -34,7 +34,7 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
       <ul>
         {all.filter(o => o.ref.on === 'game' || o.ref.on === 'player').map(o => item(o.ref, o.name))}
         {group('piece', 'Pieces', 'Piece kind', <AddForm label="Name" autoFocus onAdd={name => done('Add piece', addKind(def, { name }))} />)}
-        {group('place', 'Places', 'Place', <PlaceForm def={def} onAdd={p => done('Add place', addPlace(def, p))} />)}
+        {group('place', 'Places', 'Place', <PlaceForm def={def} onAdd={p => done('Add place', p.board ? addBoard(def, { name: p.name, ...p.board }) : addPlace(def, p))} />)}
       </ul>
     </nav>
   )
@@ -63,23 +63,40 @@ export function PlaceChoices({ each, sees, onEach, onSees }: ChoicesProps) {
   )
 }
 
-export interface NewPlace { name: string; each: boolean; sees: Sees; startsWith?: string }
+export interface NewPlace { name: string; each: boolean; sees: Sees; startsWith?: string; board?: { rows: number; cols: number } }
 
 function PlaceForm({ def, onAdd }: { def: Def; onAdd: (p: NewPlace) => void }) {
   const [each, setEach] = useState(false)
   const [sees, setSees] = useState<Sees>('everyone')
   const [kind, setKind] = useState('')
+  const [board, setBoard] = useState(false)
+  const [size, setSize] = useState({ rows: 5, cols: 5 })
   const kinds = objects(def).filter(o => o.ref.on === 'piece')
   return (
-    <AddForm label="Name" autoFocus onAdd={name => onAdd({ name, each, sees, ...(kind ? { startsWith: kind } : {}) })}>
-      <PlaceChoices each={each} sees={sees} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
-      {kinds.length > 0 && (
-        <label>Starts with
-          <select value={kind} onChange={e => setKind(e.target.value)}>
-            <option value="">nothing</option>
-            {kinds.map(k => <option key={keyOfRef(k.ref)} value={'id' in k.ref ? k.ref.id : ''}>{k.name}</option>)}
-          </select>
-        </label>
+    <AddForm label="Name" autoFocus onAdd={name => onAdd(board ? { name, each: false, sees: 'everyone', board: size } : { name, each, sees, ...(kind ? { startsWith: kind } : {}) })}>
+      <label>Made of
+        <select value={board ? 'board' : 'pile'} onChange={e => setBoard(e.target.value === 'board')}>
+          <option value="pile">a pile or row</option>
+          <option value="board">a board of squares</option>
+        </select>
+      </label>
+      {board ? (
+        <>
+          <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
+          <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
+        </>
+      ) : (
+        <>
+          <PlaceChoices each={each} sees={sees} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
+          {kinds.length > 0 && (
+            <label>Starts with
+              <select value={kind} onChange={e => setKind(e.target.value)}>
+                <option value="">nothing</option>
+                {kinds.map(k => <option key={keyOfRef(k.ref)} value={'id' in k.ref ? k.ref.id : ''}>{k.name}</option>)}
+              </select>
+            </label>
+          )}
+        </>
       )}
     </AddForm>
   )

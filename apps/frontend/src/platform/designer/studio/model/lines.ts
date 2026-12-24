@@ -2,7 +2,7 @@
 // The law: writeRuleset(readRuleset(ast)) equals ast. It holds by construction: a statement becomes a line only when
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
-import { bin, call, cmd, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { isCheckGuard, setParts } from './events'
 import type { Rule } from './objects'
 
@@ -15,6 +15,8 @@ export type Test =
   | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[] }
   | { t: 'any'; not: boolean; set: Expr; where: Cond }
   | { t: 'count'; set: Expr; where: Cond; op: Cmp; right: Expr }
+  /** Where a space is from a piece's space: a relation, or the steps painted around the piece (`"row,col"` differences). */
+  | { t: 'near'; space: Expr; of: Expr; rel: Rel; offsets: string[] }
 
 /** Never mixes and with or. */
 export interface Cond { join: 'and' | 'or'; tests: Test[] }
@@ -35,11 +37,16 @@ export type Do =
   /** End the turn: it passes once everything the ruleset caused has happened. */
   | { do: 'pass' }
 
+export type Rel = 'side' | 'around' | 'line' | 'diagonal' | 'painted'
+export const RELS: Rel[] = ['side', 'around', 'line', 'diagonal', 'painted']
+
 export type Line =
   | { kind: 'do'; do: Do }
   | { kind: 'if'; cond: Cond; then: Do[]; stop?: boolean }
   | { kind: 'each'; each: Expr; lines: Line[] }
   | { kind: 'refuse'; cond: Cond; message: string }
+  /** The spaces a method may pick: a condition alone. */
+  | { kind: 'where'; cond: Cond }
   | { kind: 'raw'; stmt: Stmt }
   | { kind: 'rawRefuse'; require: Require }
 
@@ -63,13 +70,17 @@ export const isHole = (v: unknown): boolean => same(v, HOLE)
 
 const holes = (v: unknown): boolean => isHole(v) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
 
-/** Every slot of every test is filled. */
-export const tested = (c: Cond): boolean => !holes(c) && !c.tests.some(t => t.t === 'oneOf' && t.of.length === 0)
+/** Every slot of the test is filled, and of the tests inside it. */
+const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.length === 0) && !(t.t === 'near' && t.rel === 'painted' && t.offsets.length === 0)
+  && !((t.t === 'any' || t.t === 'count') && !t.where.tests.every(filled))
+export const tested = (c: Cond): boolean => c.tests.every(filled)
 
 /** Every slot of the line itself is filled (for a For each: and at least one line inside is). */
 export function ready(l: Line): boolean {
   if (l.kind === 'raw' || l.kind === 'rawRefuse') return true
   if (l.kind === 'each') return !holes(l.each) && l.lines.some(ready)
+  // What is not finished in it is left out on its own.
+  if (l.kind === 'where') return true
   if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset) && !(l.do.do === 'raise' && !l.do.event)
   if (!tested(l.cond)) return false
   if (l.kind === 'refuse') return l.message !== ''
@@ -81,9 +92,9 @@ export const isRefuse = (l: Line) => l.kind === 'refuse' || l.kind === 'rawRefus
 /** The lines that go into the definition; Refuse lines first, where a method has them. */
 export const written = (lines: Line[]): Line[] => lines.filter(ready)
   .sort((a, b) => Number(isRefuse(b)) - Number(isRefuse(a)))
-  .map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l))
+  .map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l.kind === 'where' ? { ...l, cond: { ...l.cond, tests: l.cond.tests.filter(filled) } } : l))
 
-export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'each' && l.lines.some(unfinished))
+export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'where' && !tested(l.cond)) || (l.kind === 'each' && l.lines.some(unfinished))
 
 // ── values ────────────────────────────────────────────────────────────────
 
@@ -92,13 +103,61 @@ export function isValue(e: Arg): e is Expr {
   if (litOf(e) !== undefined) return true
   const p = pathOf(e)
   if (p) return p.length <= 3
-  if (!isNode(e) || e.op !== 'call' || e.args.length !== 1) return false
+  if (!isNode(e) || e.op !== 'call') return false
+  if (e.fn === 'random') return e.args.length === 2 && e.args.every(a => typeof litOf(a as Expr) === 'number')
+  // The steps from a piece's space to another.
+  if (e.fn === 'distance') return e.args.length === 2 && spaceOfPiece(e.args[0] as Expr) && pathOf(e.args[1]!) !== null
+  if (e.args.length !== 1) return false
   return ['count', 'first', 'last', 'next', 'prev', 'owner'].includes(e.fn) && pathOf(e.args[0]!) !== null
+}
+
+const spaceOfPiece = (e: Expr) => isNode(e) && e.op === 'call' && e.fn === 'spaceOf' && pathOf(e.args[0]!) !== null
+
+// ── where a space is from a piece ─────────────────────────────────────────
+
+function writeNear(t: Extract<Test, { t: 'near' }>): Expr {
+  const d = (prop: string) => bin('-', get(t.space, prop), get(t.of, prop))
+  const [row, col] = [d('row'), d('col')]
+  const [up, over] = [call('abs', row), call('abs', col)]
+  switch (t.rel) {
+    case 'side': return bin('==', bin('+', up, over), 1)
+    case 'around': return bin('==', call('max', up, over), 1)
+    case 'line': return bin('!=', bin('==', row, 0), bin('==', col, 0))
+    // Equal and not nothing, as one comparison.
+    case 'diagonal': return bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
+    case 'painted': return call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', row), lit(',')), call('str', col)))
+  }
+}
+
+/** The space and the piece's space of the first row difference in an expression. */
+function rowsIn(e: unknown): { space: Expr; of: Expr } | null {
+  if (typeof e !== 'object' || e === null) return null
+  const n = e as { op?: string; operator?: string; left?: Expr; right?: Expr }
+  if (n.op === 'binary' && n.operator === '-' && isNode(n.left!) && n.left.op === 'get' && n.left.prop === 'row' && isNode(n.right!) && n.right.op === 'get')
+    return { space: n.left.target, of: n.right.target }
+  for (const v of Object.values(e)) {
+    const found = rowsIn(v)
+    if (found) return found
+  }
+  return null
+}
+
+function parseNear(e: Expr): Test | null {
+  const rows = rowsIn(e)
+  if (!rows || !pathOf(rows.space) || !spaceOfPiece(rows.of)) return null
+  const painted = isNode(e) && e.op === 'call' && e.fn === 'contains' && isNode(e.args[0]!) && (e.args[0] as { op: string }).op === 'list'
+  const offsets = painted ? (e as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) : []
+  for (const rel of RELS) {
+    const t: Test = { t: 'near', ...rows, rel, offsets }
+    if (same(writeNear(t as Extract<Test, { t: 'near' }>), e)) return t
+  }
+  return null
 }
 
 // ── conditions ────────────────────────────────────────────────────────────
 
 export function writeTest(t: Test): Expr {
+  if (t.t === 'near') return writeNear(t)
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
   if (t.t === 'oneOf') return call('contains', list(...t.of.map(lit)), t.value)
   if (t.t === 'count') return bin(t.op, call('count', t.set, lambda('x', writeCond(t.where))), t.right)
@@ -107,13 +166,18 @@ export function writeTest(t: Test): Expr {
 }
 
 export function writeCond(c: Cond): Expr {
-  return c.tests.map(writeTest).reduce((a, b) => bin(c.join === 'and' ? '&&' : '||', a, b))
+  return c.tests.length ? c.tests.map(writeTest).reduce((a, b) => bin(c.join === 'and' ? '&&' : '||', a, b)) : true
 }
 
 const lambdaBody = (a: Arg | undefined): Expr | undefined => (a !== undefined && isNode(a) && a.op === 'lambda' ? a.body : undefined)
 
+/** The condition of a lambda: `true` asks nothing. */
+const parseWhere = (body: Expr | undefined): Cond | null => (body === undefined ? null : body === true ? { join: 'and', tests: [] } : parseCond(body))
+
 function parseTest(e: Expr): Test | null {
   if (!isNode(e)) return null
+  const near = parseNear(e)
+  if (near) return near
   if (e.op === 'unary' && e.operator === '!') {
     const t = parseTest(e.operand)
     return t?.t === 'any' && !t.not ? { ...t, not: true } : null
@@ -126,8 +190,7 @@ function parseTest(e: Expr): Test | null {
   }
   if (e.op === 'call' && e.fn === 'any') {
     const [set, l] = e.args
-    const body = lambdaBody(l)
-    const where = body === undefined ? null : parseCond(body)
+    const where = parseWhere(lambdaBody(l))
     return where && set && isSet(set) ? { t: 'any', not: false, set: set as Expr, where } : null
   }
   if (e.op !== 'binary' || !CMP.includes(e.operator) || !isValue(e.right)) return null
@@ -135,8 +198,7 @@ function parseTest(e: Expr): Test | null {
   const op = e.operator as Cmp
   if (isNode(left) && left.op === 'call' && left.fn === 'count' && left.args.length === 2) {
     const [set, l] = left.args as Arg[]
-    const body = lambdaBody(l)
-    const where = body === undefined ? null : parseCond(body)
+    const where = parseWhere(lambdaBody(l))
     return where && set && isSet(set) ? { t: 'count', set: set as Expr, where, op, right } : null
   }
   return isValue(left) ? { t: 'cmp', left, op, right } : null
@@ -146,7 +208,8 @@ function parseCond(e: Expr): Cond | null {
   const joined = isNode(e) && e.op === 'binary' && (e.operator === '&&' || e.operator === '||') ? e.operator : null
   const parts: Expr[] = []
   let rest = e
-  while (joined && isNode(rest) && rest.op === 'binary' && rest.operator === joined) {
+  // A relation written with `&&` of its own would be one test.
+  while (joined && isNode(rest) && rest.op === 'binary' && rest.operator === joined && !parseNear(rest)) {
     parts.unshift(rest.right)
     rest = rest.left
   }
@@ -306,4 +369,22 @@ export function readCheck(rules: Rule[]): Line[] {
       ? { kind: 'refuse', cond, message: r.deny! }
       : { kind: 'rawRefuse', require: { when: e, message: r.deny! } }
   })
+}
+
+// ── the spaces a method may pick: the second parameter's list ───────────────
+
+export function readWhere(action: ActionDef): Line[] {
+  const from = action.params?.[1]?.from
+  if (from === undefined || !isNode(from) || from.op !== 'call' || from.fn !== 'filter') return []
+  const cond = parseWhere(lambdaBody(from.args[1]))
+  return cond ? [{ kind: 'where', cond }] : [{ kind: 'raw', stmt: cmd('where', lambdaBody(from.args[1])!) }]
+}
+
+/** `spaces` is every space of the board picked from. */
+export function writeWhere(action: ActionDef, lines: Line[], spaces: Expr): ActionDef {
+  const [first, second] = action.params!
+  const [line] = lines
+  const test = line?.kind === 'where' ? writeCond(line.cond) : line?.kind === 'raw' && line.stmt.op === 'do' ? line.stmt.args[0]! : true
+  const from = test === true ? spaces : call('filter', spaces, lambda('target', test))
+  return { ...action, params: [first!, { ...second!, from }] }
 }

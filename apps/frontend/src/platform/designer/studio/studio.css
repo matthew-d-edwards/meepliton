@@ -111,6 +111,16 @@
 .st-values legend { font-family: var(--font-mono); font-size: .72rem; padding: 0; }
 .st-raw code { display: block; font-size: .72rem; overflow-wrap: anywhere; }
 
+/* boards: squares to paint, place pieces on and step to */
+.st-grid-wrap { max-width: 100%; overflow: auto; }
+.st-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(32px, 56px)); gap: 2px; width: max-content; }
+.st-page .st-square { aspect-ratio: 1; min-width: 0; padding: 1px; overflow: hidden; overflow-wrap: anywhere; font-size: .68rem; line-height: 1.15; background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation; }
+.st-page .st-square[aria-pressed=true] { border: 2px solid var(--neon-cyan); background: var(--surface-overlay); }
+.st-page .st-square:disabled { opacity: 1; cursor: default; }
+.st-page .st-square[data-centre] { background: var(--surface-raised); border-style: dashed; }
+.st-line .st-grid-wrap { flex-basis: 100%; }
+.st-where { grid-template-columns: minmax(0, 1fr); margin-top: var(--space-2); }
+
 /* try it */
 .st-try { display: flex; flex-direction: column; gap: var(--space-2); }
 .st-problems { list-style: none; margin: 0; padding: var(--space-2); border: 1px solid var(--status-error); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }

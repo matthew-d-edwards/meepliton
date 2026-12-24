@@ -1,7 +1,8 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 import { useState, type ReactNode } from 'react'
-import { create, placeName, type Def, type NewThing } from './model/objects'
+import { places } from './model/boards'
+import { create, type Def, type NewThing } from './model/objects'
 
 export interface Choice { words: string; group?: string }
 
@@ -94,8 +95,8 @@ export const newPlace = (done: New['done']): New => ({ words: 'New place…', ki
 /** A dropdown of places, ending with "New place…". */
 export function PlacePick({ def, label, value, shown = 'choose a place', onPick }: { def: Def; label: string; value: string; shown?: string; onPick: (place: string, def: Def) => void }) {
   return (
-    <Pick label={label} def={def} choices={def.zones.map(z => ({ words: placeName(def, z.id) }))} at={def.zones.findIndex(z => z.id === value)}
-      shown={shown} onPick={i => onPick(def.zones[i]!.id, def)} news={[newPlace((next, id) => onPick(id, next))]} />
+    <Pick label={label} def={def} choices={places(def).map(z => ({ words: z.name }))} at={places(def).findIndex(z => z.id === value)}
+      shown={shown} onPick={i => onPick(places(def)[i]!.id, def)} news={[newPlace((next, id) => onPick(id, next))]} />
   )
 }
 

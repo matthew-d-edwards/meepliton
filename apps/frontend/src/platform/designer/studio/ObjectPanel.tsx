@@ -2,16 +2,18 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { written, type Line } from './model/lines'
 import { same } from './model/ast'
+import { isBoard, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
-  setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setRuleset, setTo, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
 import { AddForm, NewName, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { Properties } from './Properties'
-import { RulesetEditor, RulesetWords } from './RulesetEditor'
+import { RulesetEditor, RulesetWords, SpaceEditor } from './RulesetEditor'
+import { BoardFacts, StartSquares } from './Board'
 
 interface Props {
   def: Def
@@ -47,6 +49,19 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
+  const change = (next: Def, at: RulesetRef) => (lines: Line[], from: Def = next) => {
+    setDraft(at, lines)
+    const after = setRuleset(from, { ref: at, lines: written(lines) })
+    if (!same(after, def)) commit(rulesetName(after, at), after, true)
+  }
+  /** The spaces a method picks: its sentence, or its editor when the method is open. */
+  const where = (method: Ruleset, isOpen: boolean) => {
+    if (!method.action || !toOf(method.action)) return null
+    const at = `where.${method.action.id}`
+    const lines = shownLines(def, at, drafts[at])
+    if (isOpen) return <SpaceEditor def={def} at={atFor(def, at)} lines={lines} onChange={change(def, at)} />
+    return <RulesetWords def={def} at={atFor(def, at)} lines={lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }]} />
+  }
   function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
     const isOpen = open === named.ref
@@ -65,14 +80,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           )}
           {deletable && <button type="button" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove({ on: 'ruleset', ref: named.ref })}>×</button>}
         </div>
+        {where(named, isOpen)}
         {!isOpen && <RulesetWords def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} />}
         {isOpen && (
           <RulesetEditor def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} label={named.title}
-            onChange={(lines, next = def) => {
-              setDraft(named.ref, lines)
-              const after = setRuleset(next, { ref: named.ref, lines: written(lines) })
-              if (!same(after, def)) commit(rulesetName(after, named.ref), after, true)
-            }} />
+            onChange={change(def, named.ref)} />
         )}
       </li>
     )
@@ -101,7 +113,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           <>
             <input type="text" className="st-title" aria-label="Name" value={obj.name}
               onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} />
-            <span className="st-type">{object.on === 'piece' ? 'kind of piece' : 'place'}</span>
+            <span className="st-type">{object.on === 'piece' ? 'kind of piece' : isBoard(def, object.id) ? 'board' : 'place'}</span>
             <button type="button" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
           </>
         ) : <h1 className="st-title">{obj.name}</h1>}
@@ -114,8 +126,13 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
           </span>
         )}
-        {object.on === 'place' ? <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />
-          : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} />}
+        {object.on === 'place' && !isBoard(def, object.id) ? <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} /> : (
+          <>
+            {object.on === 'place' && <BoardFacts def={def} id={object.id} commit={commit} />}
+            <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} />
+            {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
+          </>
+        )}
       </Section>
 
       <Section title="Methods" hint="Players can">
@@ -126,6 +143,20 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               return row(m, object.on === 'piece' && (
                 <span className="st-row st-word">from
                   <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => commit('From', setFrom(next, { method: action.id, place }))} />
+                  {!!def.boards?.length && (
+                    <>
+                      to
+                      <select aria-label={`${action.label} to`} value={toOf(action)} onChange={e => {
+                        const result = setTo(def, { method: action.id, board: e.target.value })
+                        if ('uses' in result) return onUsed(result.uses)
+                        commit('To a space', result.def)
+                        setOpen(m.ref)
+                      }}>
+                        <option value="">— nothing more</option>
+                        {def.boards.map(b => <option key={b.id} value={b.id}>a space on {b.label}</option>)}
+                      </select>
+                    </>
+                  )}
                 </span>
               ))
             })}
