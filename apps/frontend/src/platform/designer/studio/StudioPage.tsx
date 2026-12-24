@@ -110,7 +110,7 @@ function Studio({ id }: { id: string }) {
     setSelected(object); setOpen(at ?? null); setTab('edit'); setNote(null)
     if (move) focusSoon(() => (at ? document.querySelector(`[data-ref="${at}"]`)?.querySelector(FIELD) : document.querySelector('.st-head .st-title')))
   }
-  const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : places(def)).some(x => x.id === selected.id)
+  const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : selected.on === 'stage' ? def.phases : places(def)).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first line still to finish: where it is, its number there and what it needs.
   const half = allRefs(def).flatMap(at => {

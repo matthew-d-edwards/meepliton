@@ -772,7 +772,8 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
 
 /** The players who can be the one to act in a stage: those the game can name with nothing else chosen. */
 export const stagePlayers = (def: Def): Option<Expr>[] => playerValues(def, { owner: { on: 'game' }, trigger: 'event', ref: 'setup' })
-  .filter(o => !isTurn(o.ast) && pathOf(o.ast)?.[0] !== 'current' && !same(o.ast, ref('current')))
+  // A stage has no lines around it, so nobody who needs a second choice: no turn step, no piece to point at.
+  .filter(o => !isTurn(o.ast) && pathOf(o.ast)?.[0] !== 'current' && !same(o.ast, ref('current')) && !o.words.endsWith("'s owner"))
 
 /** Who a piece can be shown to. */
 export function showTo(def: Def, at: At): Option<Expr>[] {

@@ -82,8 +82,10 @@ interface StripProps {
 }
 
 /** One stable place to read what a piece does, plus a list of every piece that has a detail (for pieces nobody can focus). */
-export function AboutStrip({ shown, all }: StripProps) {
+export function AboutStrip({ shown: kept, all }: StripProps) {
   if (all.length === 0) return null
+  // A piece read earlier may have gone out of sight since (moved, turned over): only what is in view is said.
+  const shown = kept && all.some(i => aboutKey(i) === aboutKey(kept)) ? kept : null
   return (
     <section className={styles.about} aria-label="About the pieces">
       <p className={styles.aboutLine}>

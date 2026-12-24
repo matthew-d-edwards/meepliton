@@ -93,7 +93,7 @@ export function TryIt({ def, onShow }: Props) {
       )}
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
       <div className="st-table-box" onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
-        {view && <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
+        {view && <CustomGame key={t.seat} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
           rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={ruledOut} />}
       </div>
     </div>

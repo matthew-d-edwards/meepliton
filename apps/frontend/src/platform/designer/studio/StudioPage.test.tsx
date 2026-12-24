@@ -48,6 +48,12 @@ describe('the Studio page', () => {
     expect(writes).toBe(0)
   })
 
+  it('opens a stage from the object list', () => {
+    open(blank('g'))
+    click('Play')
+    expect(host.textContent).toContain('the current player, in turn')
+  })
+
   it('drops the unfinished lines of a deleted method, so one of the same name starts empty', () => {
     open(blank('g'))
     const add = () => {
