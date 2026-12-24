@@ -4,8 +4,8 @@ import { call, get, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { eventInfo, kindIn, namedEvents } from './events'
 import { withCond } from './lineEdits'
 import { HOLE, isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
-import { kindName, kindOf, namedRulesets, pieceProps, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
-import { isPlayers, kindOfRoot, say, sayOne, sayOp, type At } from './words'
+import { kindName, kindOf, namedRulesets, pieceProps, rulesetName, vars, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
+import { isPlayers, kindOfRoot, say, sayCond, sayOne, sayOp, sayWinners, type At } from './words'
 
 export type { At }
 
@@ -146,27 +146,26 @@ const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
 /** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
 export function verbs(at: At, line?: Line): Option<string>[] {
   const make = (words: string, apply: Option['apply']): Option<string> => ({ words, ast: words, apply })
-  const does = (words: string, d: Do) => make(words, (l, i = 0) => editDo(l, i, () => d))
   const test: Cond = { join: 'and', tests: [EMPTY] }
   // Before a piece is put somewhere, the only thing to do is refuse it.
   if (at.event?.name === 'before') return [make('If…', () => ({ kind: 'refuse', cond: test, message: '' }))]
-  const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, how, value: HOLE })
   return [
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
     // A line of its own: it goes above the other lines of the method.
     ...(line || at.loop || at.trigger !== 'method' ? [] : [make('Refuse', () => ({ kind: 'refuse', cond: test, message: '' }))]),
-    does('Set', set('to')),
-    does('Add', set('add')),
-    does('Subtract', set('subtract')),
-    does('Move', { do: 'move', what: HOLE, to: HOLE }),
-    does('Shuffle', { do: 'shuffle', place: HOLE }),
-    does('Run', { do: 'run', ruleset: '' }),
-    does('Raise', { do: 'raise', event: '' }),
-    does('End the turn', { do: 'pass' }),
-    does('End the game', { do: 'end', winners: { who: 'player', player: HOLE } }),
+    ...VERBS.map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d))),
     ...(line || at.loop ? [] : [make('For each', () => ({ kind: 'each', each: HOLE, lines: [] }))]),
   ]
 }
+
+const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, how, value: HOLE })
+/** Each verb, with its slots empty. `doParts` says what the slots are. */
+const VERBS: [string, Do][] = [
+  ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }],
+  ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
+  ['End the turn', { do: 'pass' }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
+]
+const HOW_WORDS = { to: 'Set', add: 'Add', subtract: 'Subtract' } as const
 
 const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: HOLE })
 /** "me" or "this card" on its own is not something to test; of places, only where a moved piece was or went. */
@@ -274,7 +273,7 @@ export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 't
 
 export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
   const hows = entry.type === 'number' ? (['to', 'add', 'subtract'] as const) : (['to'] as const)
-  return hows.map(how => ({ words: how === 'to' ? 'Set' : how === 'add' ? 'Add' : 'Subtract', ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), how })) }))
+  return hows.map(how => ({ words: HOW_WORDS[how], ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), how })) }))
 }
 
 export function moveWhats(def: Def, at: At): Option<Do>[] {
@@ -344,3 +343,73 @@ export function forEachSets(def: Def, at: At): Option<Expr>[] {
 }
 
 export const refuseWith = (message: string): Option<string> => ({ words: message, ast: message, apply: line => ({ ...(line as Extract<Line, { kind: 'refuse' }>), message }) })
+
+// ── what a statement is made of: its row in the editor and its sentence are both read from this ──
+
+/** A word (`said` in the sentence, `word` in the row where they differ), a dropdown, a Set's value or how many to move. */
+export type Part =
+  | string
+  | { said: string; word: string }
+  | { said: string; pick: string; options: (def: Def) => Option[]; is: (ast: unknown, words: string) => boolean; shown?: string; news?: News[] }
+  | { said: string; value: Expr; entry?: Entry }
+  | { said: ''; count: number }
+export type News = NewThing | { kind: 'player' | 'game'; numberOnly: true }
+
+export function doParts(def: Def, at: At, d: Do, line?: Line): Part[] {
+  /** A dropdown; `filled` is false while nothing is chosen, so it shows what it is for. */
+  const pick = (name: string, said: string, options: (def: Def) => Option[], is: (ast: unknown, words: string) => boolean, filled: boolean, news?: News[], shown = said): Part =>
+    ({ pick: name, said, options, is, shown: filled ? shown : undefined, news })
+  const chosen = (ast: unknown) => same(ast, d)
+  switch (d.do) {
+    case 'pass': return ['End the turn']
+    case 'set': {
+      const empty = isHole(d.target)
+      const entry = empty ? undefined : entryFor(def, at, d.target)
+      const target = pick('What changes', pathOf(d.target)?.join('.') === 'current' ? "the game's current player" : say(def, d.target, at), n => setTargets(n, at, d.how),
+        ast => same((ast as typeof d).target, d.target), !empty, d.how === 'to' ? ['player', 'game'] : [{ kind: 'player', numberOnly: true }, { kind: 'game', numberOnly: true }])
+      // Only a number can be added to, so only it has the choice of verb.
+      const hows = empty || entry!.type === 'number' ? (def: Def) => setHows({ ...entryFor(def, at, d.target), type: 'number' }) : null
+      const verb = hows ? pick('How it changes', HOW_WORDS[d.how], hows, ast => ast === d.how, true) : HOW_WORDS[d.how]
+      const value: Part = { said: say(def, d.value, at), value: d.value, entry }
+      return d.how === 'to' ? [verb, target, 'to', value] : [verb, value, d.how === 'add' ? 'to' : 'from', target]
+    }
+    case 'move': {
+      const from = say(def, d.what, at)
+      const whole = pathOf(d.what) !== null && def.zones.some(z => z.id === pathOf(d.what)!.at(-1))
+      const what = d.top === 1 ? `the top of ${from}` : typeof d.top === 'number' ? `the top ${d.top} of ${from}`
+        : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${from}` : whole ? `everything in ${from}` : from
+      return [
+        'Move',
+        pick('What moves', what, n => moveWhats(n, at), ast => { const o = ast as typeof d; return same(o.what, d.what) && (o.top !== undefined) === (d.top !== undefined) },
+          !isHole(d.what), ['place'], from),
+        ...(typeof d.top === 'number' ? [{ said: '' as const, count: d.top }] : []),
+        'to',
+        pick('Where it goes', `${d.bottom ? 'the bottom of ' : ''}${say(def, d.to, at)}`, n => moveWheres(n, at),
+          (ast, words) => same(ast, d.to) && words.startsWith('the bottom of ') === !!d.bottom, !isHole(d.to), ['place'], say(def, d.to, at)),
+      ]
+    }
+    case 'shuffle': return ['Shuffle', pick('Place', say(def, d.place, at), n => shufflePlaces(n, at), chosen, !isHole(d.place), ['place'])]
+    case 'run': return ['Run', pick('Ruleset', d.ruleset ? `“${rulesetName(def, `procedures.${d.ruleset}`)}”` : '…', n => runTargets(n, at), chosen, !!d.ruleset, ['ruleset'], d.ruleset)]
+    case 'raise': return ['Raise', pick('Event', d.event ? `“${namedEvents(def).find(e => e.id === d.event)?.name ?? d.event}”` : '…', raiseTargets, chosen, !!d.event, ['event'], d.event)]
+    case 'end': return [{ said: 'End the game,', word: 'End the game, winner' },
+      pick('Winner', sayWinners(def, d.winners, at), n => endWinners(n, at, line), chosen, !(d.winners.who === 'player' && isHole(d.winners.player)), [{ kind: 'player', numberOnly: true }], 'players who match')]
+  }
+}
+
+export const sayDo = (def: Def, d: Do, at: At): string => doParts(def, at, d).map(p => (typeof p === 'string' ? p : p.said)).filter(Boolean).join(' ')
+
+export function lineWords(def: Def, line: Line, at: At): string {
+  switch (line.kind) {
+    case 'do': return sayDo(def, line.do, at)
+    case 'if': {
+      const then = [...line.then.map(d => sayDo(def, d, at)), ...(line.stop ? ['Stop'] : [])]
+      return `If ${sayCond(def, line.cond, at)} → ${then.join('. ')}`
+    }
+    case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`
+    case 'each': {
+      const inner: At = { ...at, loop: line.each }
+      return `For each ${sayOne(def, line.each, at)} → ${line.lines.map(l => lineWords(def, l, inner)).join('. ')}`
+    }
+    default: return 'Advanced'
+  }
+}

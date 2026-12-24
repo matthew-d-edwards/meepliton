@@ -1,5 +1,6 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
+import { AddForm } from './Pick'
 import { addKind, addPlace, keyOf as keyOfRef, objects, type Def, type ObjRef, type Sees } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
@@ -32,20 +33,10 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     <nav className="st-list" aria-label="Objects">
       <ul>
         {all.filter(o => o.ref.on === 'game' || o.ref.on === 'player').map(o => item(o.ref, o.name))}
-        {group('piece', 'Pieces', 'Piece kind', <KindForm onAdd={name => done('Add piece', addKind(def, { name }))} />)}
+        {group('piece', 'Pieces', 'Piece kind', <AddForm label="Name" autoFocus onAdd={name => done('Add piece', addKind(def, { name }))} />)}
         {group('place', 'Places', 'Place', <PlaceForm def={def} onAdd={p => done('Add place', addPlace(def, p))} />)}
       </ul>
     </nav>
-  )
-}
-
-function KindForm({ onAdd }: { onAdd: (name: string) => void }) {
-  const [name, setName] = useState('')
-  return (
-    <form className="st-form" onSubmit={e => { e.preventDefault(); if (name.trim()) onAdd(name.trim()) }}>
-      <label>Name<input type="text" autoFocus value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
-      <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>Add</button>
-    </form>
   )
 }
 
@@ -75,17 +66,12 @@ export function PlaceChoices({ each, sees, onEach, onSees }: ChoicesProps) {
 export interface NewPlace { name: string; each: boolean; sees: Sees; startsWith?: string }
 
 function PlaceForm({ def, onAdd }: { def: Def; onAdd: (p: NewPlace) => void }) {
-  const [name, setName] = useState('')
   const [each, setEach] = useState(false)
   const [sees, setSees] = useState<Sees>('everyone')
   const [kind, setKind] = useState('')
   const kinds = objects(def).filter(o => o.ref.on === 'piece')
   return (
-    <form className="st-form" onSubmit={e => {
-      e.preventDefault()
-      if (name.trim()) onAdd({ name: name.trim(), each, sees, ...(kind ? { startsWith: kind } : {}) })
-    }}>
-      <label>Name<input type="text" autoFocus value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
+    <AddForm label="Name" autoFocus onAdd={name => onAdd({ name, each, sees, ...(kind ? { startsWith: kind } : {}) })}>
       <PlaceChoices each={each} sees={sees} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
       {kinds.length > 0 && (
         <label>Starts with
@@ -95,7 +81,6 @@ function PlaceForm({ def, onAdd }: { def: Def; onAdd: (p: NewPlace) => void }) {
           </select>
         </label>
       )}
-      <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim()}>Add</button>
-    </form>
+    </AddForm>
   )
 }

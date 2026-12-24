@@ -92,6 +92,8 @@ export const isCheckGuard = (e: unknown): boolean =>
 
 export const checkPrefix = (zone: string) => `before_${zone}_`
 export const zoneOfCheck = (r: Rule): string | null => (r.on === 'check' ? (/^before_([A-Za-z0-9]+)_\d+$/.exec(r.id)?.[1] ?? null) : null)
+/** The ruleset a rule belongs to: the refusals of one place are one. */
+export const refOfRule = (r: Rule): RulesetRef => { const zone = zoneOfCheck(r); return zone ? `check.${zone}` : `rules.${r.id}` }
 
 /** The methods that can put a piece somewhere change with the rules, so every "before" condition follows them. */
 export function syncChecks(def: Def): Def {
@@ -178,7 +180,7 @@ export const ownEvents = (def: Def, on: ObjRef): RulesetRef[] => [...storedOn(de
 
 /** The events on one object, in the order of the definition. A kind of piece also shows the arrivals and departures that are about it. */
 export function eventsOf(def: Def, on: ObjRef): { ref: RulesetRef; name: string }[] {
-  const order = [...(def.rules ?? []).map(r => { const zone = zoneOfCheck(r); return zone ? `check.${zone}` : `rules.${r.id}` }), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
+  const order = [...(def.rules ?? []).map(refOfRule), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
   return ownEvents(def, on).sort((x, y) => order.indexOf(x) - order.indexOf(y)).map(at => ({ ref: at, name: eventWords(def, eventInfo(def, at)!, on) }))
 }
 
@@ -247,13 +249,14 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
   return done({ ...def, rules: [...rules, rule] }, `rules.${id}`)
 }
 
-/** Takes an event off its object, with what made it happen. */
-export function dropEvent(def: Def, at: RulesetRef): Def {
+/** Takes a method, ruleset or event off the game, with what made it happen. */
+export function dropRuleset(def: Def, at: RulesetRef): Def {
   const [section, id] = at.split('.')
   const rulesets = Object.fromEntries(Object.entries(studioOf(def).rulesets).filter(([k]) => k !== at))
-  const calls = (s: unknown) => stmtsOf(s).some(x => x.op === 'do' && x.fn === id)
-  const rules = def.rules?.filter(r => (section === 'check' ? zoneOfCheck(r) !== id : section === 'rules' ? r.id !== id : !calls(r.do)))
-  const procedures = section !== 'procedures' ? def.procedures
-    : def.procedures?.filter(p => p.id !== id).map(p => (calls(p.body) ? { ...p, body: stmtsOf(p.body).filter(x => !(x.op === 'do' && x.fn === id)) } : p))
-  return withStudio({ ...def, ...(rules ? { rules } : {}), ...(procedures ? { procedures } : {}) }, { rulesets })
+  const calls = (s: unknown) => section === 'procedures' && stmtsOf(s).some(x => x.op === 'do' && x.fn === id)
+  const actions = def.actions.filter(a => `actions.${a.id}` !== at)
+  const rules = def.rules?.filter(r => refOfRule(r) !== at && !calls(r.do))
+  const procedures = def.procedures?.filter(p => `procedures.${p.id}` !== at)
+    .map(p => (calls(p.body) ? { ...p, body: stmtsOf(p.body).filter(x => !(x.op === 'do' && x.fn === id)) } : p))
+  return withStudio({ ...def, actions, ...(rules ? { rules } : {}), ...(procedures ? { procedures } : {}) }, { rulesets })
 }

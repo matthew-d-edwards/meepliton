@@ -1,8 +1,8 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { isNode, litOf, pathOf, type Expr } from './ast'
-import { namedEvents, setParts, type EventInfo } from './events'
-import { isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
-import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Prop } from './objects'
+import { setParts, type EventInfo } from './events'
+import { isHole, type Cmp, type Cond, type Test, type Winners } from './lines'
+import { kindName, pieceProps, vars, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
 export interface At {
@@ -60,6 +60,8 @@ export function say(def: Def, e: Expr, at: At): string {
   }
 }
 
+const WHOSE: Partial<Record<string, string>> = { me: 'my', current: "the current player's", player: "this player's", each: "that player's" }
+
 function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
   const last = rest[rest.length - 1]
   const event = at.event?.name
@@ -69,7 +71,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
     return root === 'from' ? 'where it came from' : 'where it went'
   }
   const kind = () => kindName(def, kindOfRoot(def, at, root))
-  const players = root === 'me' || root === 'current' || root === 'player' || (root === 'each' && isPlayers(at.loop)) || (root === 'x' && isPlayers(at.within))
+  const players = root === 'me' || root === 'current' || root === 'player' || !ofPieces(at, root) && (root === 'each' || root === 'x')
   const piece = root === 'piece' && event === 'arrive' ? 'the piece that arrived' : root === 'piece' && event === 'leave' ? 'the piece that left'
     : root === 'each' ? `each ${kind()}` : root === 'x' ? `one ${kind()}` : `this ${kind()}`
   // Before a piece is put somewhere, the player moving it is named for what they are doing.
@@ -86,7 +88,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
   }
   const whose = !players
     ? (root === 'piece' && event === 'arrive' ? "the arrived piece's" : root === 'piece' && event === 'leave' ? "the leaving piece's" : `${piece}'s`)
-    : mover ? "the mover's" : root === 'me' ? 'my' : root === 'current' ? "the current player's" : root === 'player' ? "this player's" : root === 'each' ? "that player's" : 'their'
+    : mover ? "the mover's" : WHOSE[root] ?? 'their'
   const name = players ? (zoneLabel(def, last) ?? propFor(def, at, root, last)?.name) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`
 }
@@ -130,7 +132,7 @@ function sayTest(def: Def, t: Test, at: At): string {
 
 export const sayCond = (def: Def, c: Cond, at: At): string => c.tests.map(t => sayTest(def, t, at)).join(` ${c.join} `)
 
-function sayWinners(def: Def, w: Winners, at: At): string {
+export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'
   if (w.who === 'matching') return 'that player wins'
   if (w.who === 'player') {
@@ -139,41 +141,3 @@ function sayWinners(def: Def, w: Winners, at: At): string {
   }
   return `the player with the ${w.who} ${vars(def, 'player').find(v => v.id === w.prop)?.name ?? w.prop} wins`
 }
-
-export function sayDo(def: Def, d: Do, at: At): string {
-  switch (d.do) {
-    case 'set': {
-      const target = pathOf(d.target)?.join('.') === 'current' ? "the game's current player" : say(def, d.target, at)
-      const value = say(def, d.value, at)
-      return d.how === 'add' ? `Add ${value} to ${target}` : d.how === 'subtract' ? `Subtract ${value} from ${target}` : `Set ${target} to ${value}`
-    }
-    case 'move': {
-      const from = say(def, d.what, at)
-      const whole = pathOf(d.what) && zoneLabel(def, pathOf(d.what)!.slice(-1)[0]!) !== undefined
-      const what = d.top !== undefined ? (d.top === 1 ? `the top of ${from}` : typeof d.top === 'number' ? `the top ${d.top} of ${from}` : `${say(def, d.top, at)} from the top of ${from}`) : whole ? `everything in ${from}` : from
-      return `Move ${what} to ${d.bottom ? 'the bottom of ' : ''}${say(def, d.to, at)}`
-    }
-    case 'shuffle': return `Shuffle ${say(def, d.place, at)}`
-    case 'end': return `End the game, ${sayWinners(def, d.winners, at)}`
-    case 'run': return d.ruleset ? `Run “${rulesetName(def, `procedures.${d.ruleset}`)}”` : 'Run …'
-    case 'pass': return 'End the turn'
-    case 'raise': return d.event ? `Raise “${namedEvents(def).find(e => e.id === d.event)?.name ?? d.event}”` : 'Raise …'
-  }
-}
-
-export function lineWords(def: Def, line: Line, at: At): string {
-  switch (line.kind) {
-    case 'do': return sayDo(def, line.do, at)
-    case 'if': {
-      const then = [...line.then.map(d => sayDo(def, d, at)), ...(line.stop ? ['Stop'] : [])]
-      return `If ${sayCond(def, line.cond, at)} → ${then.join('. ')}`
-    }
-    case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`
-    case 'each': {
-      const inner: At = { ...at, loop: line.each }
-      return `For each ${sayOne(def, line.each, at)} → ${line.lines.map(l => lineWords(def, l, inner)).join('. ')}`
-    }
-    default: return 'Advanced'
-  }
-}
-

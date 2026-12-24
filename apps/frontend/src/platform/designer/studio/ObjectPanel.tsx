@@ -8,13 +8,11 @@ import {
   setRuleset, startIn, updateProperty, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
-import { NewName, PlacePick } from './Pick'
+import { AddForm, NewName, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { PieceTable } from './PieceTable'
 import { PropertyForm, StartInput, TypeSelect } from './PropertyForm'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
-import { ValuesEditor } from './ValuesEditor'
-import { WhatRuns } from './WhatRuns'
 
 interface Props {
   def: Def
@@ -130,7 +128,6 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                         </td>
                         <td>
                           <TypeSelect def={def} target={{ on: 'property', id: p.id }} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
-                          {p.type === 'list' && <ValuesEditor def={def} target={{ on: 'property', id: p.id }} name={p.name} commit={commit} onUsed={onUsed} />}
                         </td>
                         <td>
                           <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start} />
@@ -217,13 +214,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             )}
             <h3>Rulesets</h3>
             <ul className="st-behaviours">{obj.rulesets.map(r => row(r))}</ul>
-            <NameForm label="New ruleset" onAdd={name => {
+            <AddForm label="New ruleset" row onAdd={name => {
               const next = addRuleset(def, { name })
               commit('Add ruleset', next)
               setOpen(`procedures.${next.procedures![next.procedures!.length - 1]!.id}`)
             }} />
-            <h3>What runs when</h3>
-            <WhatRuns def={def} />
           </>
         )}
       </Section>
@@ -257,32 +252,17 @@ function NameEvent({ def, commit }: { def: Def; commit: Props['commit'] }) {
     onAdd={name => { commit('Add event', create(def, 'event', name, '').def); setNaming(false) }} />
 }
 
-function NameForm({ label, onAdd }: { label: string; onAdd: (name: string) => void }) {
-  const [name, setName] = useState('')
-  return (
-    <form className="st-form st-form-row" aria-label={label} onSubmit={e => { e.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName('') } }}>
-      <label>{label}<input type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
-      <button type="submit" className="btn btn-secondary btn-sm" disabled={!name.trim()}>Add</button>
-    </form>
-  )
-}
-
 /** A method of a piece kind says which place the piece is in; a method of the game is a button. */
 function MethodForm({ def, kind, piece, commit, onAdd }: { def: Def; kind: string; piece: boolean; commit: Props['commit']; onAdd: (name: string, from?: string) => void }) {
   const [from, setFrom] = useState('')
-  const [name, setName] = useState('')
-  const blocked = !name.trim() || (piece && !def.zones.some(z => z.id === from))
   return (
-    <div className="st-form st-form-row" role="group" aria-label="New method">
-      <label>New method<input type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off"
-        onKeyDown={e => { if (e.key === 'Enter' && !blocked) { e.preventDefault(); onAdd(name.trim(), from || undefined); setName('') } }} /></label>
+    <AddForm label="New method" row ready={!piece || def.zones.some(z => z.id === from)} onAdd={name => onAdd(name, from || undefined)}>
       {!piece && <span className="st-word st-says">a button players can press</span>}
       {piece && (
         <span className="st-row st-word st-says">players do this with a {kind} from
           <PlacePick def={def} label="From" value={from} onPick={(place, next) => { if (next !== def) commit('Add place', next); setFrom(place) }} />
         </span>
       )}
-      <button type="button" className="btn btn-secondary btn-sm" disabled={blocked} onClick={() => { onAdd(name.trim(), from || undefined); setName('') }}>Add</button>
-    </div>
+    </AddForm>
   )
 }

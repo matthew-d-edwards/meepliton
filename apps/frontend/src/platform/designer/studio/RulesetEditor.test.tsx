@@ -8,7 +8,7 @@ import { linesOf, rowsOf, type Def, type RulesetRef } from './model/objects'
 import { PieceTable } from './PieceTable'
 import { RulesetEditor } from './RulesetEditor'
 import { HOLE, readScript, written, writeRuleset, type Line } from './model/lines'
-import { lineWords } from './model/words'
+import { lineWords } from './model/reach'
 
 import { atFor } from './model/reach'
 

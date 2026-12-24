@@ -7,7 +7,7 @@ import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
   runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './reach'
-import { lineWords } from './words'
+import { lineWords } from './reach'
 
 const def = JSON.parse(readFileSync(new URL('../__built__/coin-or-power.json', import.meta.url), 'utf8')) as Def
 const play = atFor(def, 'actions.play')

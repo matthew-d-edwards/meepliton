@@ -4,7 +4,7 @@ import { call, get, lit, ref } from './ast'
 import { readMethod, readScript } from './lines'
 import { addProperty, addRuleset, addValue, setRuleset, valuesOf, columns, removeValue, renameValue, rowsOf, setPlace, uses, type Def, type ListTarget } from './objects'
 import { atFor } from './reach'
-import { lineWords } from './words'
+import { lineWords } from './reach'
 import { problems } from './problems'
 
 const def = JSON.parse(readFileSync(new URL('../__built__/coin-or-power.json', import.meta.url), 'utf8')) as Def

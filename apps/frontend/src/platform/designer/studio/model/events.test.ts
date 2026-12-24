@@ -9,7 +9,8 @@ import {
 } from './objects'
 import { problems } from './problems'
 import { atFor, conditionLefts, forEachSets, reach, rightsFor, entryFor, verbs } from './reach'
-import { lineWords, say } from './words'
+import { say } from './words'
+import { lineWords } from './reach'
 
 const item: ObjRef = { on: 'piece', id: 'item' }
 const hand: ObjRef = { on: 'place', id: 'hand' }

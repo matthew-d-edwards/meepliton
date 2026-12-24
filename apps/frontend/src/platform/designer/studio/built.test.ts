@@ -11,7 +11,7 @@ import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
   raiseTargets, refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './model/reach'
-import { lineWords } from './model/words'
+import { lineWords } from './model/reach'
 
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {

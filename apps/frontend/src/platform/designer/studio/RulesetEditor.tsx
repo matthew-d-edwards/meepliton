@@ -5,11 +5,11 @@ import { dropDo, dropTest, moveLine, setJoin, setStop } from './model/lineEdits'
 import { HOLE, isHole, isRefuse, ready, tested, type Cmp, type Do, type Line, type Test } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import {
-  conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, raiseTargets,
-  refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Entry, type Option,
+  conditionLefts, doParts, entryFor, forEachSets, lineWords, literal, moveCount, operatorsFor, refuseWith, rightsFor, testSets, verbs,
+  type At, type Entry, type News, type Option,
 } from './model/reach'
-import { lineWords, say, sayOne } from './model/words'
-import { useState } from 'react'
+import { say, sayOne } from './model/words'
+import { Fragment, useState } from 'react'
 import { newPlace, NumberInput, Pick, type New } from './Pick'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
@@ -86,7 +86,7 @@ interface SlotProps<O> {
   is: (o: O) => boolean
   shown?: string
   onPick: (o: O, def?: Def) => void
-  news?: (NewThing | { kind: 'player' | 'game'; numberOnly: true })[]
+  news?: News[]
 }
 
 const TYPES: [string, string][] = [['number', 'number'], ['text', 'text'], ['yesno', 'yes/no']]
@@ -278,48 +278,15 @@ function Value({ def, at, line, i, entry, value, into, onEdit }: { def: Def; at:
 }
 
 function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line; d: Do; i: number; onEdit: Edit }) {
-  const apply = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
-  switch (d.do) {
-    case 'pass': return <span className="st-word">End the turn</span>
-    case 'set': {
-      const empty = isHole(d.target)
-      const entry = entryFor(def, at, d.target)
-      const target = <Slot def={def} label="What changes" options={n => setTargets(n, at, d.how)} is={o => same(o.entry.path, d.target)} shown={empty ? undefined : say(def, d.target, at)}
-        news={d.how === 'to' ? ['player', 'game'] : [{ kind: 'player', numberOnly: true }, { kind: 'game', numberOnly: true }]} onPick={apply} />
-      const hows = empty || entry.type === 'number' ? setHows({ ...entry, type: 'number' }) : []
-      const verb = hows.length === 0 ? <span className="st-word">Set</span>
-        : <Pick label="How it changes" choices={hows} at={hows.findIndex(h => h.ast === d.how)} onPick={n => apply(hows[n]!)} />
-      const value = empty ? <span className="st-word">…</span> : <Value def={def} at={at} line={line} i={i} entry={entry} value={d.value} into="set" onEdit={onEdit} />
-      if (d.how === 'to') return <>{verb}{target}<span className="st-word">to</span>{value}</>
-      return <>{verb}{value}<span className="st-word">{d.how === 'add' ? 'to' : 'from'}</span>{target}</>
-    }
-    case 'move':
-      return (
-        <>
-          <span className="st-word">Move</span>
-          <Slot def={def} label="What moves" options={n => moveWhats(n, at)} is={o => o.ast.do === 'move' && same(o.ast.what, d.what) && (o.ast.top !== undefined) === (d.top !== undefined)}
-            shown={isHole(d.what) ? undefined : say(def, d.what, at)} news={['place']} onPick={apply} />
-          {typeof d.top === 'number' && <><span className="st-word">×</span><NumberInput label="How many" min={1} value={d.top} onCommit={n => apply(moveCount(n))} /></>}
-          <span className="st-word">to</span>
-          <Slot def={def} label="Where it goes" options={n => moveWheres(n, at)} is={o => same(o.ast, d.to) && o.words.startsWith('the bottom of ') === !!d.bottom}
-            shown={isHole(d.to) ? undefined : say(def, d.to, at)} news={['place']} onPick={apply} />
-        </>
-      )
-    case 'shuffle':
-      return <><span className="st-word">Shuffle</span><Slot def={def} label="Place" options={n => shufflePlaces(n, at)} is={o => same(o.ast, d)} shown={isHole(d.place) ? undefined : say(def, d.place, at)} news={['place']} onPick={apply} /></>
-    case 'raise':
-      return <><span className="st-word">Raise</span><Slot def={def} label="Event" options={raiseTargets} is={o => same(o.ast, d)} shown={d.event || undefined} news={['event']} onPick={apply} /></>
-    case 'run':
-      return <><span className="st-word">Run</span><Slot def={def} label="Ruleset" options={n => runTargets(n, at)} is={o => same(o.ast, d)} shown={d.ruleset || undefined} news={['ruleset']} onPick={apply} /></>
-    case 'end': {
-      const empty = d.winners.who === 'player' && isHole(d.winners.player)
-      return (
-        <>
-          <span className="st-word">End the game, winner</span>
-          <Slot def={def} label="Winner" options={n => endWinners(n, at, line)} is={o => same(o.ast, d)} shown={empty ? undefined : 'players who match'}
-            news={[{ kind: 'player', numberOnly: true }]} onPick={apply} />
-        </>
-      )
-    }
-  }
+  return (
+    <>
+      {doParts(def, at, d, line).map((p, n) => {
+        if (typeof p === 'string') return <span className="st-word" key={n}>{p}</span>
+        if ('word' in p) return <span className="st-word" key={n}>{p.word}</span>
+        if ('count' in p) return <Fragment key={n}><span className="st-word">×</span><NumberInput label="How many" min={1} value={p.count} onCommit={c => onEdit(moveCount(c).apply(line, i))} /></Fragment>
+        if ('value' in p) return p.entry ? <Value key={n} def={def} at={at} line={line} i={i} entry={p.entry} value={p.value} into="set" onEdit={onEdit} /> : <span className="st-word" key={n}>…</span>
+        return <Slot key={n} def={def} label={p.pick} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
+      })}
+    </>
+  )
 }

@@ -1,6 +1,6 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { create, type Def, type NewThing } from './model/objects'
 
 export interface Choice { words: string; group?: string }
@@ -56,6 +56,35 @@ export function NewName({ label, types, onAdd, onCancel }: { label: string; type
       <button type="button" className="st-quiet" disabled={!name.trim()} onClick={add}>Add</button>
       <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>
     </span>
+  )
+}
+
+interface AddProps {
+  label: string
+  /** False while something else the thing needs is missing. */
+  ready?: boolean
+  row?: boolean
+  autoFocus?: boolean
+  onAdd: (name: string) => void
+  children?: ReactNode
+}
+
+/** The one form that makes a named thing: its name, whatever else it needs, and Add. */
+export function AddForm({ label, ready = true, row, autoFocus, onAdd, children }: AddProps) {
+  const [name, setName] = useState('')
+  const blocked = !name.trim() || !ready
+  return (
+    <form className={row ? 'st-form st-form-row' : 'st-form'} aria-label={label} onSubmit={e => {
+      e.preventDefault()
+      if (blocked) return
+      onAdd(name.trim())
+      ;(document.activeElement as HTMLElement | null)?.blur()
+      setName('')
+    }}>
+      <label>{label}<input type="text" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
+      {children}
+      <button type="submit" className="btn btn-secondary btn-sm" disabled={blocked}>Add</button>
+    </form>
   )
 }
 
