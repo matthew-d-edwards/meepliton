@@ -135,13 +135,25 @@ internal sealed partial class Binder
 
     // ---- structure ----
 
+    /// <summary>Pieces start on a space of a board everyone shares (one player's own boards have no key until the game starts).</summary>
+    private void CheckSpace(string path, string key)
+    {
+        var at = key.IndexOf('@');
+        if (at < 0 || !_model.BoardById.TryGetValue(key[..at], out var b) || b.PerPlayer || !b.SpaceById.ContainsKey(key[(at + 1)..]))
+            _bag.Error(path, $"'{key}' is not a space of a shared board.");
+    }
+
     private void CheckStructure()
     {
         for (var i = 0; i < _model.ComponentSets.Count; i++)
         {
             var set = _model.ComponentSets[i];
             var zone = set.Zone;
-            if (!_model.ZoneById.TryGetValue(zone, out var z))
+            foreach (var item in set.ItemList)
+                foreach (var key in item.At ?? [])
+                    CheckSpace($"components[{i}].items[{set.ItemList.ToList().IndexOf(item)}].at", key);
+            if (ComponentLayout.IsSpace(zone)) CheckSpace($"components[{i}].zone", zone);
+            else if (!_model.ZoneById.TryGetValue(zone, out var z))
                 _bag.Error($"components[{i}].zone", $"Unknown zone '{zone}'.");
             else if (set.PerPlayer && !z.PerPlayer)
                 _bag.Error($"components[{i}].zone", $"Per-player pieces must start in a player zone, but '{zone}' is a shared zone.");

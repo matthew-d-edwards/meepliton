@@ -515,6 +515,9 @@ Added so that board and tile games use the same building blocks as card games.
 - **Spaces are places.** Every space is a stacked place with the key
   `"<boardId>@<row>,<col>"`; whose it is and who sees into it are the board's settings (32.2).
   All zone functions and commands work on spaces (`move(piece, s)`, `last(s)`, `count(s)`).
+- **Starting on a space.** A shared board's space key (`"<boardId>@<row>,<col>"`) may stand where a component set names its
+  `zone`, and an item may say `at`: that key, or a list of keys in seat order for a set each player has (a seat with no entry
+  starts in the set's `zone`). Pieces that start on a space do not "arrive" there: no `moved` rule fires.
 - **Player pieces.** A component set with `"scope": "player"` is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
   `owner` (the player). Instance ids for these sets are assigned after all shared sets, player by
   player in seat order (for each player, each per-player set in definition order).

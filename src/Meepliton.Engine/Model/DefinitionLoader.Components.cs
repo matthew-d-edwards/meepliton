@@ -127,7 +127,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, ipath) in Items(set, path, "items"))
         {
-            WarnUnknown(el, ipath, "id", "count", "props", "abilities", "rules", "modifiers");
+            WarnUnknown(el, ipath, "id", "count", "props", "at", "abilities", "rules", "modifiers");
             var id = Id(el, ipath, seen, forExpressions: false);
             var hasCount = el.TryGetProperty("count", out var c) && c.ValueKind != JsonValueKind.Null;
             var (itemCount, itemCountExpr) = hasCount ? LoadCount(el, ipath, 1, "") : (1, null);
@@ -150,7 +150,7 @@ internal sealed partial class DefinitionLoader
             var modifiers = LoadModifiers(el, ipath);
             if (id is not null)
                 items.Add(new ItemDef(id, hasCount ? itemCount : null, props, abilities, rules, modifiers)
-                    { Kind = PieceKind.Merge(setKind, abilities, rules, modifiers), CountExpr = itemCountExpr });
+                    { Kind = PieceKind.Merge(setKind, abilities, rules, modifiers), CountExpr = itemCountExpr, At = LoadAt(el, ipath) });
         }
         if (items.Count > 0)
         {
@@ -160,6 +160,16 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(Join(path, "items"), $"'{ItemProperty}' is set for you on pieces made from items (it holds the item's id); do not define it yourself.");
         }
         return items;
+    }
+
+    /// <summary>An item's <c>at</c>: one space key, or a list of them in seat order.</summary>
+    private IReadOnlyList<string>? LoadAt(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("at", out var at) || at.ValueKind == JsonValueKind.Null) return null;
+        var keys = at.ValueKind == JsonValueKind.Array ? at.EnumerateArray().ToList() : [at];
+        if (keys.Count > 0 && keys.All(k => k.ValueKind == JsonValueKind.String)) return [.. keys.Select(k => k.GetString()!)];
+        _bag.Error(Join(path, "at"), "'at' is a space (\"board@row,col\"), or a list of them in seat order.");
+        return null;
     }
 
     // ---- abilities, piece rules and modifiers ----

@@ -38,6 +38,12 @@ internal static partial class Normalizer
                     w.WriteString("id", item.Id);
                     WriteCount(w, item.Count ?? 0, item.CountExpr, always: item.Count is not null);
                     WriteKeyed(w, "props", item.Props);
+                    if (item.At is { } at)
+                    {
+                        w.WriteStartArray("at");
+                        foreach (var key in at) w.WriteStringValue(key);
+                        w.WriteEndArray();
+                    }
                     WriteBehaviour(w, item.Abilities, item.Rules, item.Modifiers);
                     w.WriteEndObject();
                 }

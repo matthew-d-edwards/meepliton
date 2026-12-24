@@ -55,7 +55,7 @@ internal static class ComponentLayout
         if (!sets.Any(s => s.PerPlayer)) return list;
         foreach (var p in playersInSeatOrder)
             foreach (var set in sets.Where(s => s.PerPlayer))
-                Expand(set, p.Id, list, PlaceContainer.KeyOf(set.Zone, p.Id), firstNumber, countOf);
+                Expand(set, p.Id, list, IsSpace(set.Zone) ? set.Zone : PlaceContainer.KeyOf(set.Zone, p.Id), firstNumber, countOf, p.Seat);
         return list;
     }
 
@@ -67,8 +67,11 @@ internal static class ComponentLayout
         new(id, type.Id, startZone, ComponentTable.Combinations(type, item)[0], type.Vars.ToDictionary(v => v.Id, v => v.Initial),
             item?.Id, item?.Kind ?? type.Kind, item is null ? 0 : type.ItemList.ToList().IndexOf(item));
 
+    /// <summary>A board space's key ("board@space"): a zone's id has no '@'.</summary>
+    public static bool IsSpace(string key) => key.Contains('@');
+
     private static void Expand(
-        ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null)
+        ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null, int seat = 0)
     {
         var state = new Dictionary<string, object?>();
         foreach (var v in set.Vars) state[v.Id] = v.Initial;
@@ -77,7 +80,7 @@ internal static class ComponentLayout
         if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state, ref index);
         else
             foreach (var item in set.ItemList)
-                ExpandKind(set, item, countOf(set, item), owner, into, startZone, firstNumber, state, ref index);
+                ExpandKind(set, item, countOf(set, item), owner, into, item.At is { } at && seat < at.Count ? at[seat] : startZone, firstNumber, state, ref index);
     }
 
     private static void ExpandKind(

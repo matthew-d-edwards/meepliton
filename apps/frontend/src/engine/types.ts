@@ -254,6 +254,8 @@ export interface ItemDef {
   rules?: PieceRuleDef[]
   modifiers?: Record<string, Expr>
   when?: Expr
+  /** The board spaces these pieces start on (`board@row,col`); a list is by seat, for a player's own pieces. */
+  at?: string | string[]
 }
 
 /** Section 19.1: one image that holds a grid of pictures. */
@@ -403,6 +405,8 @@ export interface BoardDef {
   /** Section 33.2: who is told how many pieces each place holds. */
   counts?: ValueVisibility
   generate?: BoardGenerator
+  /** How each space is drawn, with `space` bound (section 12.3). */
+  view?: { space?: { color?: Expr; image?: Expr; label?: Expr } }
   /** Entries `{ id, off: true }` switch a generated space off (section 26); see `HoleEntry`. */
   spaces?: { id: string; label?: string; x: number; y: number; w?: number; h?: number; outline?: SpaceOutline; color?: string; props?: Record<string, PropValue>; initial?: Record<string, Json> }[]
   /** `draw` says whether this link is drawn (section 25.4); `initial` its starting values (section 33.1). */
@@ -436,6 +440,8 @@ export type ValueVisibility = 'public' | 'owner' | 'hidden'
 /** Section 33.1: one value on a piece type, a zone or a board; `on: 'link'` (boards only) makes it a value of each link. */
 export interface ValueDef extends PropertyDecl {
   id: string
+  label?: string
+  show?: boolean
   on?: 'space' | 'link'
   visibility?: ValueVisibility
 }
