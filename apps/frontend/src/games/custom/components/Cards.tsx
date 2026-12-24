@@ -48,7 +48,16 @@ const FACT_FONT = MIN_FONT
  * A face too small for that shows the title alone; the detail is still behind its "i".
  */
 export function fitFace(label: string, detail: string | null | undefined, area: { w: number; h: number }, measure: Measure) {
-  const title = (h: number, maxFont: number) => fitLabel(label, area.w, h, measure, { maxFont, minFont: MIN_FONT, maxLines: MAX_LINES })
+  // A name that does not fit whole is cut once: one line, without the owner it may start with ("Ada's Pawn": the colour
+  // says whose), and where hardly any of it would show, its initial.
+  const title = (h: number, maxFont: number) => {
+    const opts = { maxFont, minFont: MIN_FONT }
+    const whole = fitLabel(label, area.w, h, measure, { ...opts, maxLines: MAX_LINES })
+    if (!whole?.truncated) return whole
+    const short = label.replace(/^.+?['’]s\s+(?=\S)/, '')
+    const one = fitLabel(short, area.w, h, measure, { ...opts, maxLines: 1 })!
+    return one.truncated && one.lines[0]!.length < 4 ? { ...one, lines: [short.charAt(0).toUpperCase()] } : one
+  }
   if (detail?.includes('\n')) {
     const fits = detail.split('\n').filter(l => l.trim() !== '').map(l => fitLabel(l, area.w, FACT_FONT * LINE_HEIGHT * 2, measure, { maxFont: FACT_FONT, minFont: FACT_FONT, maxLines: 2 }))
     const facts = fits.flatMap(f => f?.lines ?? [])

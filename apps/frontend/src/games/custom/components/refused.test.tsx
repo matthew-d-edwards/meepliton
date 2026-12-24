@@ -76,4 +76,15 @@ describe('refused choices', () => {
     expect(sent([{ ...on('play', 'other'), reason: 'Needs more coins' }])).toBe('spend')
     expect(sent([{ ...on('spend', card), reason: 'No.' }])).toBe('spend')
   })
+
+  it('never takes a space for the player, and keeps refused spaces until a piece is picked', () => {
+    const index = { ids: new Set(['p', 'field@0,0', 'field@0,1']), parts: new Set<string>() }
+    const step = (target: string) => ({ type: 'step', label: 'Step', params: { this: 'p', target }, paramLabels: {} })
+    const picked = pickTarget([step('field@0,1')], [], 'p', index)
+    expect(picked.dispatch).toBeNull()
+    expect(pickTarget([step('field@0,1')], picked.selected, 'field@0,1', index).dispatch).toEqual(step('field@0,1'))
+    const refused = [{ ...step('field@0,0'), reason: 'Roll first' }]
+    expect(buildActionBar([], [], index, refused).refused).toEqual([])
+    expect(buildActionBar([step('field@0,1')], picked.selected, index, refused).refused.map(r => r.action.reason)).toEqual(['Roll first'])
+  })
 })

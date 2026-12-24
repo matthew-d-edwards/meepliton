@@ -72,7 +72,8 @@ export function fitLabel(label: string, w: number, h: number, measure: Measure, 
   // Last resort: the minimum size, long words and the last line ellipsized.
   const size = opts.minFont
   const rows = Math.max(1, Math.min(opts.maxLines, Math.floor(h / (size * LINE_HEIGHT))))
-  const cut = words.map(x => (measure(x, size) > w ? ellipsize(x, w, size, measure) : x))
+  // On one line the text is cut once, at its end.
+  const cut = (rows === 1 ? [text] : words).map(x => (measure(x, size) > w ? ellipsize(x, w, size, measure) : x))
   const all = wrap(cut, w, size, measure) ?? cut
   if (all.length <= rows) return { lines: all, font: size, truncated: cut.join(' ') !== text }
   const kept = all.slice(0, rows)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CustomAction, CustomView, PlayerView, ZoneView as ZoneModel } from '../../engine/types'
-import { useActionPicker } from './useActionPicker'
+import type { CustomAction, CustomView, PlayerView, RefusedAction, ZoneView as ZoneModel } from '../../engine/types'
+import { narrowActions, useActionPicker } from './useActionPicker'
 import { describeCard } from './components/Cards'
 import { describeAction } from './components/RoundStatus'
 import { shownZone, zoneActionable } from './display'
@@ -355,7 +355,11 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
 
   const explain = (key: string): (() => void) | undefined => {
     if (!canAct || prompt) return undefined
-    const why = [...new Set((view.refusedActions ?? []).filter(a => Object.values(a.params).some(v => keyOf(v, targetIx) === key)).map(a => `${a.label}: ${a.reason}`))]
+    const here = (a: RefusedAction) => Object.values(a.params).some(v => keyOf(v, targetIx) === key)
+    // With something chosen, the reasons are those for taking it there. A space is only asked about that way.
+    const chosen = picker.selected.length ? narrowActions(view.refusedActions ?? [], picker.selected).filter(here) : []
+    const asked = chosen.length || key.includes('@') ? chosen : (view.refusedActions ?? []).filter(here)
+    const why = [...new Set(asked.map(a => `${a.label}: ${a.reason}`))]
     return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
   }
   const table: TableState = {

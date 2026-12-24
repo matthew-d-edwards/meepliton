@@ -54,6 +54,9 @@ export function selectableTargets(
   return out
 }
 
+/** A board's space, as a parameter value. */
+const isSpace = (v: Json, ix: TargetIndex): boolean => typeof v === 'string' && v.includes('@') && keyOf(v, ix) !== null
+
 export interface PickResult {
   selected: Selection[]
   /** Set when exactly one candidate remains and no other action is refused for the same picks: send it now. */
@@ -75,8 +78,10 @@ export function pickTarget(
   if (param === undefined) return { selected, dispatch: null }
   const next = [...selected, { param, value: valueOfKey(key), key }]
   const remaining = narrowActions(legal, next)
-  // Another action refused for this target: show the choices and the reason instead of taking the only legal one.
+  // Another action refused for this target: show the choices and the reason instead of taking the only legal one. A space
+  // still to be gone to is never taken for the player: picking the piece and then the space is the move.
   const sole = remaining.length === 1 && !narrowActions(refused, next).some(r => r.type !== remaining[0].type)
+    && !Object.entries(remaining[0].params).some(([p, v]) => !next.some(s => s.param === p) && isSpace(v, ix))
   return { selected: next, dispatch: sole ? remaining[0] : null }
 }
 
@@ -137,8 +142,8 @@ export function buildActionBar(
   ix: TargetIndex,
   refusedAll: RefusedAction[] = [],
 ): ActionBarModel {
-  const isSpace = (v: Json): boolean => typeof v === 'string' && v.includes('@') && keyOf(v, ix) !== null
-  const refused = refusedChoices(refusedAll, candidates, selected, isSpace)
+  const space = (v: Json): boolean => isSpace(v, ix)
+  const refused = refusedChoices(refusedAll, candidates, selected, space)
   if (selected.length > 0) {
     const skip = new Set(selected.map(s => s.param))
     const byType = new Map<string, ChoiceGroup>()
@@ -148,8 +153,8 @@ export function buildActionBar(
       g.choices.push({ action: a, text: joinLabels(a, skip) || a.label })
     }
     // Many spaces of a board are tapped there: a button for each would cover the board itself.
-    const space = (a: LegalAction): boolean => Object.entries(a.params).some(([k, v]) => !skip.has(k) && isSpace(v))
-    return { buttons: [], targetActionLabels: [], groups: [...byType.values()].map(g => (g.choices.length > MANY_SPACES && g.choices.every(c => space(c.action)) ? { ...g, choices: [] } : g)), refused }
+    const toSpace = (a: LegalAction): boolean => Object.entries(a.params).some(([k, v]) => !skip.has(k) && space(v))
+    return { buttons: [], targetActionLabels: [], groups: [...byType.values()].map(g => (g.choices.length > MANY_SPACES && g.choices.every(c => toSpace(c.action)) ? { ...g, choices: [] } : g)), refused }
   }
   const buttons: ActionBarModel['buttons'] = []
   const targetLabels: string[] = []
@@ -161,9 +166,10 @@ export function buildActionBar(
     const extra = joinLabels(a, new Set())
     buttons.push({ action: a, text: extra ? `${a.label}: ${extra}` : a.label })
   }
-  // A piece that can be clicked lists its refused choices then, not up front.
+  // A piece that can be clicked lists its refused choices then, not up front; and where a piece may go waits for the piece.
   const clickable = targetActionNames(candidates, ix, selected)
-  return { buttons, targetActionLabels: targetLabels, groups: [], refused: refused.filter(r => !Object.values(r.action.params).some(v => clickable.has(keyOf(v, ix) ?? ''))) }
+  const waits = (params: Json[]) => params.some(v => clickable.has(keyOf(v, ix) ?? '')) || (params.some(space) && params.filter(v => keyOf(v, ix) !== null).length > 1)
+  return { buttons, targetActionLabels: targetLabels, groups: [], refused: refused.filter(r => !waits(Object.values(r.action.params))) }
 }
 
 // ── Richer inputs (section 15.1) ─────────────────────────────────────────────

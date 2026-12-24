@@ -475,7 +475,7 @@ function ofSet(c: Ctx, t: Extract<Test, { t: 'any' | 'count' }>, word: string, s
       const id = pathOf((first as Extract<Test, { t: 'cmp' }>).left)![1]!
       rest[0] = { ...(rest[0] as Exclude<Part, string>), said: propFor(def, inner, 'x', id)?.name ?? id }
     }
-    tail = [{ said: short ? '' : 'where', word: 'where' }, ...rest, filter('×', 'Remove where', [])]
+    tail = [{ said: short ? '' : 'where', word: 'where' }, ...rest, filter('− where', 'Remove where', [])]
     if (more.length) tail.push({ said: `${t.where.join} ${more.map(m => said(testParts({ ...c, at: inner }, m))).join(` ${t.where.join} `)}`, word: `${t.where.join} more (Advanced)` })
   }
   const which = pick('Which', short ? `${one}'s` : stated, d => testSets(d, at, t), ast => same((ast as typeof t).set, t.set), { shown: open ? one : 'which?' })

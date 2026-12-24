@@ -447,10 +447,12 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 ].join(' ')
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
                 const name = `${gridPlace(sp.id, sp.label)}${sp.label ? `${spoken(sp.label)}, ` : ''}${contents(sp.cards, sp.count)}${stateText ? `, ${stateText}` : ''}`
+                // Nothing to choose here, but a press says why not: a space for what is chosen, or a piece on it.
+                const why = target !== null || multi ? undefined : table.explain(sp.key) ?? sp.cards.map(c => table.explain(c.id)).find(f => f !== undefined)
                 const info = aboutOn(sp.cards)
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && sp.cards.length === 0 && !sp.count && !why ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && !isPoint(sp) && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
@@ -459,7 +461,9 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                     </PlacePieces>
                     {multi
                       ? <button type="button" className={styles.hit} aria-expanded={openKey === sp.key} aria-describedby={desc} aria-label={`${name}, open to choose between ${ch.length} things${selected ? ', one is selected' : ''}`} title={name} onClick={e => openPanel(sp.key, e.currentTarget)} />
-                      : target === null
+                      : why
+                        ? <button type="button" className={styles.hit} aria-disabled="true" aria-describedby={desc} title={name} aria-label={name} onClick={why} />
+                        : target === null
                         ? (sp.cards.length > 0 || !!sp.count) && <span className="sr-only">{name}</span>
                         : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} title={name} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
                     {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
