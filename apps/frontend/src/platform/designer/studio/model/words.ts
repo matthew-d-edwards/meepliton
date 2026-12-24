@@ -1,7 +1,7 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { isNode, litOf, pathOf, type Expr } from './ast'
 import { setParts, type EventInfo } from './events'
-import { isHole, type Cmp, type Cond, type Test, type Winners } from './lines'
+import { isHole, type Cmp, type Winners } from './lines'
 import { kindName, pieceProps, vars, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -107,30 +107,6 @@ const SIGN: Record<Cmp, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤
 export function sayOp(op: Cmp, numeric: boolean): string {
   return numeric || (op !== '==' && op !== '!=') ? SIGN[op] : op === '==' ? 'is' : 'is not'
 }
-
-function numeric(def: Def, left: Expr, right: Expr, at: At): boolean {
-  if (typeof right === 'number' || (isNode(left) && left.op === 'call' && left.fn === 'count')) return true
-  const p = pathOf(left)
-  if (p?.[0] === 'old' || p?.[0] === 'new') return at.event?.prop?.type === 'number'
-  if (!p || p.length < 2) return vars(def, 'shared').some(v => v.id === p?.[0] && v.type === 'number')
-  return propFor(def, at, p[0]!, p[p.length - 1]!)?.type === 'number'
-}
-
-function sayTest(def: Def, t: Test, at: At): string {
-  if (t.t === 'cmp') return `${say(def, t.left, at)} ${sayOp(t.op, numeric(def, t.left, t.right, at))} ${say(def, t.right, at)}`
-  if (t.t === 'oneOf') return `${say(def, t.value, at)} is one of ${t.of.map(v => say(def, typeof v === 'string' ? { op: 'lit', value: v } : v, at)).join(', ')}`
-  const inner: At = { ...at, within: t.set }
-  const one = sayOne(def, t.set, at)
-  if (t.t === 'count') return `the number of ${one} where ${sayCond(def, t.where, inner)} ${sayOp(t.op, true)} ${say(def, t.right, at)}`
-  const some = t.not ? 'no' : 'any'
-  const [only, more] = t.where.tests
-  const p = only?.t === 'cmp' ? pathOf(only.left) : null
-  if (only?.t === 'cmp' && !more && p?.[0] === 'x' && p.length === 2)
-    return `${some} ${one}'s ${propFor(def, inner, 'x', p[1]!)?.name ?? p[1]} ${sayOp(only.op, numeric(def, only.left, only.right, inner))} ${say(def, only.right, inner)}`
-  return `${some} ${one} where ${sayCond(def, t.where, inner)}`
-}
-
-export const sayCond = (def: Def, c: Cond, at: At): string => c.tests.map(t => sayTest(def, t, at)).join(` ${c.join} `)
 
 export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'

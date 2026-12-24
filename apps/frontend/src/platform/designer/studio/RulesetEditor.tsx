@@ -1,14 +1,11 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
-import { litOf, same, type Expr } from './model/ast'
+import { litOf, same } from './model/ast'
 import { dropDo, dropTest, moveLine, setJoin, setStop } from './model/lineEdits'
-import { HOLE, isHole, isRefuse, ready, tested, type Cmp, type Do, type Line, type Test } from './model/lines'
+import { HOLE, isHole, isRefuse, ready, tested, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import {
-  conditionLefts, doParts, entryFor, forEachSets, lineWords, literal, moveCount, operatorsFor, refuseWith, rightsFor, testSets, verbs,
-  type At, type Entry, type News, type Option,
-} from './model/reach'
-import { say, sayOne } from './model/words'
+import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
+import { sayOne } from './model/words'
 import { Fragment, useState } from 'react'
 import { newPlace, NumberInput, Pick, type New } from './Pick'
 
@@ -126,23 +123,17 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
     case 'do':
       return (
         <span className="st-row">
-          <DoSlots def={def} at={at} line={line} d={line.do} i={0} onEdit={onEdit} />
+          <Parts def={def} line={line} i={0} parts={doParts({ def, at, line }, line.do)} onEdit={onEdit} />
         </span>
       )
-    case 'each': {
-      const chosen = !isHole(line.each)
+    case 'each':
       return (
         <>
-          <span className="st-row">
-            <span className="st-word">For</span>
-            <Slot def={def} label="Each" options={d => forEachSets(d, at)} is={o => same(o.ast, line.each)} shown={chosen ? `each ${sayOne(def, line.each, at)}` : undefined}
-              news={['place']} onPick={(o, next) => onEdit(o.apply(line), next)} />
-          </span>
-          {chosen && <RulesetEditor def={def} at={{ ...at, loop: line.each }} lines={line.lines} label={`For each ${sayOne(def, line.each, at)}`}
+          <span className="st-row"><Parts def={def} line={line} i={0} parts={eachParts(def, at, line.each)} onEdit={onEdit} /></span>
+          {!isHole(line.each) && <RulesetEditor def={def} at={{ ...at, loop: line.each }} lines={line.lines} label={`For each ${sayOne(def, line.each, at)}`}
             onChange={(inner, next) => onEdit({ ...line, lines: inner }, next)} />}
         </>
       )
-    }
     default: {
       const then = line.kind === 'if' ? line.then : []
       const tests = line.cond.tests.length
@@ -155,7 +146,7 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
               {i > 0 && (
                 <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
               )}
-              <TestSlots def={def} at={at} line={line} t={t} i={i} onEdit={onEdit} />
+              <Parts def={def} line={line} i={i} parts={testParts({ def, at }, t)} onEdit={onEdit} />
               {tests > 1 && <button type="button" className="st-icon" aria-label={`Remove test ${i + 1}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
             </span>
           ))}
@@ -174,7 +165,7 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
               {then.map((d, i) => (
                 <span className="st-row st-outcome" key={i}>
                   {i > 0 && <span className="st-word">, </span>}
-                  <DoSlots def={def} at={at} line={line} d={d} i={i} onEdit={onEdit} />
+                  <Parts def={def} line={line} i={i} parts={doParts({ def, at, line }, d)} onEdit={onEdit} />
                   <button type="button" className="st-icon" aria-label={`Remove outcome ${i + 1}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
                 </span>
               ))}
@@ -195,98 +186,49 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
   }
 }
 
-/** What a test is about, however it is compared: the "what is tested" choice it came from. */
-const about = (t: Test) => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : [t.t === 'any' && t.not, t.t])
-
-interface TestProps { def: Def; at: At; line: Line; t: Test; i: number; onEdit: Edit }
-
-function TestSlots({ def, at, line, t, i, onEdit }: TestProps) {
-  const left = <Slot def={def} label="What is tested" options={d => conditionLefts(d, at)} is={o => same(about(o.ast), about(t))}
-    shown={t.t === 'cmp' && isHole(t.left) ? undefined : t.t === 'cmp' ? say(def, t.left, at) : 'Advanced'}
-    news={['player', 'game']} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
-  if (t.t === 'any' || t.t === 'count') {
-    const inner: At = { ...at, within: t.set }
-    const first = t.where.tests[0]!
-    const which = <Slot def={def} label="Which" options={d => testSets(d, at, t)} is={o => same((o.ast as typeof t).set, t.set)}
-      shown={isHole(t.set) ? 'which?' : sayOne(def, t.set, at)} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
-    if (isHole(t.set)) return <>{left}{which}</>
-    return (
-      <>
-        {left}
-        {which}
-        <span className="st-word">where</span>
-        <TestSlots def={def} at={inner} line={line} t={first} i={i} onEdit={onEdit} />
-        {t.where.tests.length > 1 && <span className="st-word">{`${t.where.join} more (Advanced)`}</span>}
-        {t.t === 'count' && <Compare def={def} at={at} line={line} i={i} onEdit={onEdit} entry={entryFor(def, at, { op: 'call', fn: 'count', args: [t.set] })} op={t.op} right={t.right} />}
-      </>
-    )
-  }
-  if (t.t === 'cmp' && isHole(t.left)) return left
-  const entry = entryFor(def, at, t.t === 'cmp' ? t.left : t.value)
-  if (t.t === 'oneOf') {
-    const ops = operatorsFor(entry.type, at)
-    return (
-      <>
-        {left}
-        <Pick label="Compare" choices={ops} at={ops.findIndex(o => o.ast === 'oneOf')} onPick={n => onEdit(ops[n]!.apply(line, i))} />
-        <fieldset className="st-values">
-          <legend className="sr-only">Any of</legend>
-          {(entry.values ?? []).map(v => (
-            <label key={v}>
-              <input type="checkbox" checked={t.of.includes(v)} onChange={() => onEdit(literal(at, v, 'test').apply(line, i))} />{v}
-            </label>
-          ))}
-        </fieldset>
-      </>
-    )
-  }
-  return <>{left}<Compare def={def} at={at} line={line} i={i} onEdit={onEdit} entry={entry} op={t.op} right={t.right} /></>
-}
-
-function Compare({ def, at, line, i, entry, op, right, onEdit }: { def: Def; at: At; line: Line; i: number; entry: Entry; op: Cmp; right: Expr; onEdit: Edit }) {
-  const ops = operatorsFor(entry.type, at)
+/** The words and slots of one test or outcome, from the slot table; choosing puts it into the line at `i`. */
+function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: number; parts: Part[]; onEdit: Edit }) {
+  const put = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
   return (
     <>
-      <Pick label="Compare" choices={ops} at={ops.findIndex(o => o.ast === op)} onPick={n => onEdit(ops[n]!.apply(line, i))} />
-      <Value def={def} at={at} line={line} i={i} entry={entry} value={right} into="test" onEdit={onEdit} />
+      {parts.map((p, n) => {
+        if (typeof p === 'string') return <span className="st-word" key={n}>{p}</span>
+        if (p.hidden) return null
+        if ('word' in p) return <span className="st-word" key={n}>{p.word}</span>
+        switch (p.slot) {
+          case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={put} />
+          case 'value': return <Value key={n} slot={p} onPick={put} />
+          case 'count': return <Fragment key={n}><span className="st-word">×</span><NumberInput label="How many" min={1} value={p.value} onCommit={c => put(p.type(c))} /></Fragment>
+          case 'values': return (
+            <fieldset className="st-values" key={n}>
+              <legend className="sr-only">Any of</legend>
+              {p.values.map(v => <label key={v}><input type="checkbox" checked={p.chosen.includes(v)} onChange={() => put(p.tick(v))} />{v}</label>)}
+            </fieldset>
+          )
+        }
+      })}
     </>
   )
 }
 
-/** The right side of a test or the value of a Set: one dropdown of what is in reach; a number or text of your own is its first choice. */
-function Value({ def, at, line, i, entry, value, into, onEdit }: { def: Def; at: At; line: Line; i: number; entry: Entry; value: Expr; into: 'test' | 'set'; onEdit: Edit }) {
+/** One dropdown of what is in reach; a number or text of your own is its first choice. */
+function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPick: (o: Option) => void }) {
   const [typing, setTyping] = useState(false)
-  const rights = rightsFor(def, at, entry, into)
-  const pick = (o: Option<Expr>) => onEdit(o.apply(line, i))
-  const shown = isHole(value) ? 'choose…' : say(def, value, at)
-  const found = rights.findIndex(o => same(o.ast, value))
-  const numeric = entry.type === 'number'
-  if (!numeric && entry.type !== 'text')
-    return <Pick label="Value" choices={rights} at={found} shown={shown} onPick={n => pick(rights[n]!)} />
-  const given = litOf(value)
+  const rights = slot.options()
+  const shown = isHole(slot.value) ? 'choose…' : slot.said
+  const found = rights.findIndex(o => same(o.ast, slot.value))
+  if (!slot.typed) return <Pick label="Value" choices={rights} at={found} shown={shown} onPick={n => onPick(rights[n]!)} />
+  const numeric = slot.typed === 'number'
+  const given = litOf(slot.value)
   const own = typeof given === (numeric ? 'number' : 'string')
   const open = typing || own
   return (
     <>
       <Pick label="Value" choices={[{ words: numeric ? 'number…' : 'text…' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
-        onPick={n => { setTyping(n === 0); if (n > 0) pick(rights[n - 1]!) }} />
+        onPick={n => { setTyping(n === 0); if (n > 0) onPick(rights[n - 1]!) }} />
       {open && (numeric
-        ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => pick(literal(at, n, into))} />
-        : <input type="text" aria-label="Typed value" autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => pick(literal(at, e.target.value, into))} />)}
-    </>
-  )
-}
-
-function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line; d: Do; i: number; onEdit: Edit }) {
-  return (
-    <>
-      {doParts(def, at, d, line).map((p, n) => {
-        if (typeof p === 'string') return <span className="st-word" key={n}>{p}</span>
-        if ('word' in p) return <span className="st-word" key={n}>{p.word}</span>
-        if ('count' in p) return <Fragment key={n}><span className="st-word">×</span><NumberInput label="How many" min={1} value={p.count} onCommit={c => onEdit(moveCount(c).apply(line, i))} /></Fragment>
-        if ('value' in p) return p.entry ? <Value key={n} def={def} at={at} line={line} i={i} entry={p.entry} value={p.value} into="set" onEdit={onEdit} /> : <span className="st-word" key={n}>…</span>
-        return <Slot key={n} def={def} label={p.pick} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
-      })}
+        ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
+        : <input type="text" aria-label="Typed value" autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => onPick(slot.type(e.target.value))} />)}
     </>
   )
 }
