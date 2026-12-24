@@ -76,7 +76,7 @@ const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'The turn goes to…', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Needs')
     expect(written(lines)).toEqual([])
@@ -175,7 +175,7 @@ describe('the ruleset editor', () => {
     choose(2, 'There is, or how many', 'the number of')
     number(2, '0')
     choose(2, 'do… what happens to line 2', 'End the game')
-    choose(2, 'Who wins', 'the player with the most Points')
+    choose(2, 'Who wins', 'whoever has the most Points (ties share)')
     add('End the turn')
     expect(lines).toEqual(linesOf(def, 'procedures.afterATurn'))
   })

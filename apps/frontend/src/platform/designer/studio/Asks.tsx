@@ -1,16 +1,16 @@
 // What a method asks the player for, one row each: its piece, a space, a number, a player, one of a list, several pieces.
-import { useState, type ReactNode } from 'react'
-import type { ActionDef, ZoneLayout } from '../../../engine/types'
+import type { ReactNode } from 'react'
+import type { ActionDef } from '../../../engine/types'
 import { places, toOf } from './model/boards'
 import { a } from './model/events'
-import { askOf, litOf, same, type AskSort, type Expr } from './model/ast'
+import { askOf, same, type AskSort, type Expr } from './model/ast'
 import type { Line } from './model/lines'
 import {
-  addAsk, fromOf, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, setPlace, studioOf, takesTop,
+  addAsk, fromOf, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, studioOf, takesTop,
   type Def, type ObjRef, type Ruleset, type RulesetRef,
 } from './model/objects'
 import { atFor, doParts, needs, whereNoun } from './model/reach'
-import { LAYOUTS, Pick, PlacePick } from './Pick'
+import { Pick, PlacePick } from './Pick'
 import { Parts } from './RulesetEditor'
 import { shownLines, type Drafts } from './ObjectPanel'
 
@@ -51,22 +51,6 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: 'this' | 'target') => {
     const all = [['', '— nothing'] as const, ...options]
     return <Pick label={label} choices={all.map(([, words]) => ({ words }))} at={all.findIndex(([v]) => v === value)} onPick={i => set(pick, all[i]![0])} />
-  }
-
-  /** A method that takes from a pile can only be given its top piece; what the place is made of is changed here. */
-  const pile = () => {
-    const z = def.zones.find(x => x.id === fromOf(action))
-    if (!z || (z.layout ?? 'pile') !== 'pile') return null
-    return (
-      <span className="st-row st-type">pile: only the top can be chosen
-        <select aria-label={`${placeName(def, z.id)} made of`} value="pile" onChange={e => {
-          const result = setPlace(def, { id: z.id, layout: e.target.value as ZoneLayout })
-          if ('def' in result) commit('Place', result.def)
-        }}>
-          {LAYOUTS.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
-        </select>
-      </span>
-    )
   }
 
   /** Which of them: the sentence, or its one line when the method is open. */
@@ -112,11 +96,14 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   const more: { words: string; go: () => void }[] = (action.params?.length ?? 0) >= MOST ? [] : [
     ...(kind ? [] : pieces.map(x => ({ words: `${x.a} from ${placeName(def, x.place)}`, go: () => set('this', `${x.kind}|${x.place}`) }))),
     ...(toOf(action) ? [] : spaces.map(([value, words]) => ({ words, go: () => set('target', value) }))),
-    ...(['number', 'player', 'choice'] as const).map(sort => ({ words: sort === 'choice' ? 'one of a list' : `a ${sort}`, go: () => add(sort) })),
+    ...(['number', 'player'] as const).map(sort => ({ words: `a ${sort}`, go: () => add(sort) })),
+    ...(listsOf(def).length ? [{ words: 'one of a list', go: () => add('choice') }] : []),
     ...pieces.map(x => ({ words: `several ${x.words.replace(' from ', 's from ')}`, go: () => add('several', x.kind, x.place) })),
   ]
   function add(sort: AskSort, of?: string, place?: string) {
-    commit('Ask for', addAsk(def, { method: action.id, sort, kind: of, place }))
+    const next = addAsk(def, { method: action.id, sort, kind: of, place })
+    const name = next.actions.find(x => x.id === action.id)!.params!.find(p => !action.params?.some(q => q.name === p.name))!.name
+    commit('Ask for', sort === 'choice' ? setList(next, { method: action.id, name, of: listsOf(def)[0]!.of }) : next)
     setOpen(method.ref)
   }
 
@@ -125,7 +112,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
       {kind && (
         <li className="st-row st-word">
           choose {list(`${action.label} picks`, `${kind}|${fromOf(action)}`, pieces.map(x => [`${x.kind}|${x.place}`, `${x.a} from ${placeName(def, x.place)}`] as const), 'this')}
-          {takesTop(def, action) ? <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span> : pile()}
+          {takesTop(def, action) ? <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span> : null}
         </li>
       )}
       {toOf(action) && (
@@ -164,34 +151,20 @@ function fromPlaceOf(p: Param): string {
   return e.op === 'get' ? e.prop! : e.name!
 }
 
-/** "one of": the values of a list property, or words typed here. */
+/** The list properties there are, to offer "one of" their values. */
+const listsOf = (def: Def) => objects(def).flatMap(o => o.properties.filter(x => x.type === 'list').map(x => ({
+  words: `${o.name}'s ${x.name}`, of: { id: x.id, ...('id' in o.ref ? { kind: o.ref.id } : {}) },
+})))
+
+/** "one of": the values of a list property. */
 function ListAsk({ def, method, param, commit }: { def: Def; method: string; param: Param; commit: Props['commit'] }) {
-  const [typed, setTyped] = useState<string | null>(null)
-  const lists = objects(def).flatMap(o => o.properties.filter(x => x.type === 'list').map(x => ({
-    words: `${o.name}'s ${x.name}`, of: { id: x.id, ...('id' in o.ref ? { kind: o.ref.id } : {}) },
-  })))
+  const lists = listsOf(def)
   const had = studioOf(def).lists?.[`${method}.${param.name}`]
-  const at = had ? lists.findIndex(l => l.of.id === had.id && l.of.kind === had.kind) : lists.length
-  const from = param.from as { items?: Expr[] }
-  const words = (from.items ?? []).map(x => String(litOf(x))).join(', ')
-  const to = (more: Omit<Parameters<typeof setList>[1], 'method' | 'name'>) => commit('Choose', setList(def, { method, name: param.name, ...more }), true)
   return (
     <>
       <span className="st-word">one of</span>
-      <Pick label={`${param.label}: which list`} choices={[...lists.map(l => ({ words: `${l.words} values` })), { words: 'words typed here' }]} at={at}
-        onPick={i => to(lists[i] ? { of: lists[i]!.of } : { values: (from.items ?? []).map(x => String(litOf(x))) })} />
-      {!had && (
-        <>
-          <label>Called <input type="text" className="st-name" value={param.label} onChange={e => to({ label: e.target.value })} /></label>
-          <label>Words <input type="text" className="st-name" value={typed ?? words} onChange={e => setTyped(e.target.value)}
-            onBlur={() => {
-              const values = [...new Set((typed ?? words).split(',').map(x => x.trim()).filter(Boolean))]
-              if (typed !== null && values.length) to({ values })
-              setTyped(null)
-            }}
-            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
-        </>
-      )}
+      <Pick label={`${param.label}: which list`} choices={lists.map(l => ({ words: `${l.words} values` }))} at={lists.findIndex(l => l.of.id === had?.id && l.of.kind === had?.kind)}
+        onPick={i => commit('Choose', setList(def, { method, name: param.name, of: lists[i]!.of }))} />
     </>
   )
 }

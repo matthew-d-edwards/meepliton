@@ -283,7 +283,30 @@
           }
         }
       ],
-      "require": [],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": ">=",
+              "left": {
+                "op": "call",
+                "fn": "count",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "row"
+                  }
+                ]
+              },
+              "right": 6
+            }
+          },
+          "message": "Row is full"
+        }
+      ],
       "effect": [
         {
           "op": "do",
@@ -436,11 +459,6 @@
           "on": "place:row",
           "as": "event",
           "event": "arrive"
-        },
-        "check.row": {
-          "on": "place:row",
-          "as": "event",
-          "event": "before"
         },
         "rules.onChanges": {
           "on": "player",
@@ -792,49 +810,6 @@
           "args": []
         }
       ]
-    },
-    {
-      "id": "before_row_1",
-      "on": "check",
-      "if": {
-        "op": "binary",
-        "operator": "&&",
-        "left": {
-          "op": "call",
-          "fn": "contains",
-          "args": [
-            {
-              "op": "list",
-              "items": [
-                {
-                  "op": "lit",
-                  "value": "place"
-                }
-              ]
-            },
-            {
-              "op": "ref",
-              "name": "action"
-            }
-          ]
-        },
-        "right": {
-          "op": "binary",
-          "operator": ">=",
-          "left": {
-            "op": "call",
-            "fn": "count",
-            "args": [
-              {
-                "op": "ref",
-                "name": "row"
-              }
-            ]
-          },
-          "right": 6
-        }
-      },
-      "deny": "Row is full"
     },
     {
       "id": "onChanges",

@@ -82,7 +82,7 @@ describe('reach', () => {
       else expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
-    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'The turn goes to…', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
   it('"End the turn" asks for the turn to pass once everything has happened', () => {
@@ -91,7 +91,7 @@ describe('reach', () => {
     expect(readRuleset(writeRuleset([line]))).toEqual([line])
     // Passing at once is still a line, read as the Set it is.
     const atOnce = readRuleset([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
-    expect(lineWords(def, atOnce[0]!, play)).toBe("The turn goes to the next player after the current player")
+    expect(lineWords(def, atOnce[0]!, play)).toBe("End the turn, next is the next player after the current player")
   })
 
   it('does not offer the current player\'s places to move to while going through the players', () => {
@@ -198,8 +198,8 @@ describe('set tests', () => {
     ['Gems on Field', 'there is no', 'there is no Gem on Field'],
     ['Gems on Field', 'there is a', 'there is a Gem on Field'],
     ['Gems on Field', 'the number of', 'the number of Gems on Field = 0'],
-    ['Pawns on the chosen space', undefined, 'the chosen space has a Pawn'],
-    ['Pawns on the chosen space', 'has no Pawn', 'the chosen space has no Pawn'],
+    ['Pawns on the chosen space', undefined, 'there is a Pawn on the chosen space'],
+    ['Pawns on the chosen space', 'there is no', 'there is no Pawn on the chosen space'],
     ['Gems anywhere', 'there is no', 'there is no Gem anywhere'],
   ])('%s, %s, is finished with no filter', (left, how, words) => {
     const line = made(left, how)
@@ -219,7 +219,7 @@ describe('set tests', () => {
   })
 
   it('keeps the number slot of a count of 0', () => {
-    const line = made('Pawns on the chosen space', 'has … of Pawn (how many)')
+    const line = made('Pawns on the chosen space', 'the number of')
     expect(lineWords(dash, line, at)).toBe('A space where the number of Pawns on the chosen space = 0')
   })
 

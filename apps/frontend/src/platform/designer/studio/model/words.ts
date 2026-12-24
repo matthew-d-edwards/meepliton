@@ -28,9 +28,6 @@ export const kindOfSet = (def: Def, set: Expr): string => setParts(set)?.kind ??
 /** What a name stands for, in one place: the kind of piece or the board it is, and how it is said alone and as an owner. */
 export interface Named { is: 'player' | 'piece' | 'space' | 'other'; kind?: string; board?: string; word: string; whose: string }
 
-/** Where only the current player can move, the one moving a piece is named as that player. */
-export const onlyCurrentMoves = (def: Def): boolean => (def.phases?.[0]?.active ?? 'current') === 'current'
-
 export function named(def: Def, at: At, root: string): Named {
   const player = (word: string, whose = `${word}'s`): Named => ({ is: 'player', word, whose })
   const piece = (kind: string, word?: (name: string) => string, whose?: string): Named => {
@@ -53,7 +50,7 @@ export function named(def: Def, at: At, root: string): Named {
       : other(`the ${nth}chosen ${kindName(def, ask.kind!)}s`)
   }
   switch (root) {
-    case 'me': return event !== 'before' ? player('the player who did this', 'my') : player(onlyCurrentMoves(def) ? 'the current player' : 'the mover')
+    case 'me': return player('the player who did this', 'my')
     case 'actor': return player('the player who did this', "that player's")
     case 'current': return player('the current player')
     case 'player': return player('this player')
@@ -164,7 +161,7 @@ export function say(def: Def, e: Expr, at: At): string {
   if (!isNode(e) || e.op !== 'call') return 'Advanced'
   if (setParts(e)) return sayOne(def, e, at)
   const rank = rankOf(e)
-  if (rank) return `the player with the ${rank.who} ${properties(def, { on: 'player' }).find(v => v.id === rank.prop)?.name ?? rank.prop}`
+  if (rank) return `the first player with the ${rank.who} ${properties(def, { on: 'player' }).find(v => v.id === rank.prop)?.name ?? rank.prop}`
   if (pointedSet(e)) return sayPointed(def, at, e)
   if (e.fn === 'spaceBetween') return `the space between ${say(def, e.args[0] as Expr, at)} and ${say(def, e.args[1] as Expr, at)}`
   if (e.fn === 'spaceStep') {
@@ -263,5 +260,5 @@ export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'
   if (w.who === 'matching') return 'that player wins'
   if (w.who === 'player') return pathOf(w.player)?.join('.') === 'each' ? 'that player wins' : `${say(def, w.player, at)} wins`
-  return `the player with the ${w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} wins`
+  return `whoever has the ${w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} (ties share) wins`
 }

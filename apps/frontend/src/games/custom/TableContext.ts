@@ -22,7 +22,7 @@ export interface TableState {
   players: readonly PlayerView[]
   /** Ids of the players whose name is on a piece. */
   marked?: ReadonlySet<string>
-  /** "your card", "Bob's card": where a part sits, for accessible names. */
+  /** "your piece", "Bob's piece": where a part sits, for accessible names. */
   whose: (owner: string | null) => string
   /** Section 21.3: the key being dragged, or null. */
   dragging: string | null
@@ -38,7 +38,7 @@ export interface TableState {
 
 export const TableContext = createContext<TableState>({
   selectable: new Map<string, string>(), selectedIds: new Set<string>(), actionNames: new Map<string, string[]>(), badges: new Map<string, number>(), dimUnselectable: false, keepOpen: false, players: [],
-  onPick: () => undefined, explain: () => undefined, whose: () => 'the card',
+  onPick: () => undefined, explain: () => undefined, whose: () => 'the piece',
   dragging: null, dropTargets: new Set<string>(), bind: () => undefined, draggable: new Set<string>(),
 })
 export const useTable = () => useContext(TableContext)

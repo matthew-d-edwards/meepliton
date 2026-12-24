@@ -8,7 +8,7 @@ import {
   uses, type Def, type ObjRef,
 } from './objects'
 import { problems } from './problems'
-import { atFor, conditionLefts, forEachSets, reach, rightsFor, entryFor, verbs } from './reach'
+import { atFor, conditionLefts, forEachSets, reach, rightsFor, entryFor } from './reach'
 import { say } from './words'
 import { lineWords } from './reach'
 
@@ -47,21 +47,11 @@ describe('events', () => {
     let def = game()
     def = addNamedEvent(def, 'Done').def
     expect(words(def, { on: 'game' })).toEqual(['a turn starts', 'Round changes', 'when Done happens'])
-    expect(words(def, { on: 'player' })).toEqual(['Points changes', "this player's turn starts", 'when Done happens'])
+    expect(words(def, { on: 'player' })).toEqual(['Points changes', 'when Done happens'])
     expect(words(def, item)).toEqual(['this Item moves (anywhere)', 'when Done happens'])
-    expect(words(def, hand)).toEqual(['a piece arrives here', 'a piece leaves here', 'refuse a move here when…', 'when Done happens'])
-    // It names the methods it refuses.
-    expect(words(def, pile)).toContain('refuse a move here when…')
-    expect(words(setRuleset(def, { ref: 'actions.take', lines: [{ kind: 'do', do: { do: 'move', what: ref('this'), to: ref('pile') } }] }), pile)).toContain('refuse Take when…')
+    expect(words(def, hand)).toEqual(['a piece arrives here', 'a piece leaves here', 'when Done happens'])
     def = add(def, hand, 'a piece arrives here').def
     expect(words(def, hand)).not.toContain('a piece arrives here')
-  })
-
-  it('lists events in the order of the definition, refusals among them', () => {
-    let next = add(game(), hand, 'a piece arrives here')
-    next = add(next.def, hand, 'refuse a move here when…')
-    const def = setRuleset(next.def, { ref: next.ref, lines: [{ kind: 'refuse', cond: { join: 'and', tests: [{ t: 'cmp', left: call('count', ref('pile')), op: '>', right: 9 }] }, message: 'No' }] })
-    expect(objects(def).find(o => o.ref.on === 'place' && o.name === 'Hand')!.events.map(e => e.name)).toEqual(['a piece arrives here', 'refuse a move here when…'])
   })
 
   /** One of every sort of event, each using what it is given; `gamecheck` is run on the dump of this by hand. */
@@ -72,11 +62,9 @@ describe('events', () => {
     const lines: [ObjRef, string, (at: string) => Line[]][] = [
       [hand, 'a piece arrives here', () => [moveLine('piece', 'pile')]],
       [hand, 'a piece leaves here', () => [{ kind: 'do', do: { do: 'raise', event: 'event_done' } }]],
-      [pile, 'refuse a move here when…', () => [{ kind: 'refuse', cond: { join: 'and', tests: [{ t: 'cmp', left: call('count', ref('pile')), op: '>', right: 99 }] }, message: 'No' }]],
       [item, 'this Item moves (anywhere)', () => [addRound]],
       [{ on: 'game' }, 'a turn starts', () => [addRound]],
       [{ on: 'game' }, 'Round changes', () => [{ kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: ref('new'), op: '>', right: 90 }] }, then: [{ do: 'end', winners: { who: 'nobody' } }] }]],
-      [{ on: 'player' }, "this player's turn starts", () => [addRound]],
       [{ on: 'player' }, 'Points changes', () => [addRound]],
       [{ on: 'player' }, 'when Done happens', () => [addRound]],
     ]
@@ -99,8 +87,6 @@ describe('events', () => {
     expect(say(def, ref('to'), arrive)).toBe('this place')
     expect(say(def, ref('from'), arrive)).toBe('where it came from')
     expect(reach(def, arrive).map(e => e.words)).not.toContain('me')
-    expect(reach(def, atFor(def, 'check.pile')).map(e => e.words)).toContain('the current player')
-    expect(verbs(atFor(def, 'check.pile')).map(v => v.words)).toEqual(['If…'])
   })
 
   it('has one arrival, asked from the kind of piece or from the place', () => {

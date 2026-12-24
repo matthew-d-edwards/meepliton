@@ -89,7 +89,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           </tbody>
         </table>
       )}
-      <PropertyForm def={def} label="New property" each={board ? 'painted on squares' : object.on === 'piece' ? 'typed for each piece' : undefined}
+      <PropertyForm def={def} label="New property" each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined}
         onAdd={p => {
           const next = addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p })
           commit('Add property', next)

@@ -89,7 +89,7 @@ describe('focus in Studio', () => {
     expect(focused().textContent).toContain('Go')
     change(field('+ line'), 'End the turn')
     await later()
-    expect(named()).toBe('Delete line 1')
+    expect(named()).toBe('Who is next')
     change(field('+ line'), 'Set')
     await later()
     expect(focused().closest('li.st-line')!.getAttribute('data-words')).toContain('Set')

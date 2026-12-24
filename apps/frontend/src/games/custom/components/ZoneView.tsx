@@ -57,7 +57,7 @@ function Spread({ cards, label, className, art, render }: { cards: CardView[]; l
   const wasCapped = limit !== null && cards.length > limit
   return (
     <>
-      <div ref={ref} className={className} data-art={art} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
+      <div ref={ref} className={className} data-art={art} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'piece' : 'pieces'}, scrollable`}>
         {shown.map(render)}
       </div>
       {(capped || (all && wasCapped)) && (
@@ -103,14 +103,14 @@ function Fan({ cards, label, className, render }: { cards: CardView[]; label: st
     ro.observe(el)
     return () => ro.disconnect()
   }, [cards.length])
-  const name = `${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}`
+  const name = `${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'piece' : 'pieces'}`
   return (
     <>
       <div ref={ref} className={className} data-art="true" data-fit="true" data-more={fit.more || undefined} role="group" tabIndex={0}
         aria-label={`${name}${fit.more ? ', scrollable' : ''}`} style={{ ['--fan-overlap' as string]: `${fit.overlap}px` }}>
         {cards.map(render)}
       </div>
-      {fit.more && <p className={styles.fanHint}><span aria-hidden="true">{'\u2194'} </span>Slide sideways to see all {cards.length} cards.</p>}
+      {fit.more && <p className={styles.fanHint}><span aria-hidden="true">{'\u2194'} </span>Slide sideways to see all {cards.length} pieces.</p>}
     </>
   )
 }
@@ -129,7 +129,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   if (zone.display === 'count') return <CountChip label={label} count={count} />
   // A count the viewer is not shown: the cards they do see are what there is to count.
   const shown: number | null = count ?? (cards === null ? null : cards.length)
-  const noun = shown === 1 ? 'card' : 'cards'
+  const noun = shown === 1 ? 'piece' : 'pieces'
   const renderCard = (c: CardView) => {
     const carries = (c.on?.length ?? 0) > 0 || selectable.has(onKey(c.id)) || selectedIds.has(onKey(c.id))
     if (carries) return <PieceTree key={c.id} card={c} zoneLabel={label} owner={zone.owner} dimmed={dimUnselectable} />
@@ -147,19 +147,21 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
     )
   }
 
+  // A look never limits what can be chosen: a stack with a buried piece on offer is laid out so it can be reached.
+  const stacked = layout === 'pile' && !cards?.slice(0, -1).some(c => selectable.has(c.id) || selectedIds.has(c.id))
   let body: ReactNode
   if (cards === null) {
     body = count === 0 ? null : <CardBack count={count} label={label} back={zone.back} spread={layout !== 'pile'} />
   } else if (cards.length === 0) {
     body = null
-  } else if (visibility === 'top' || layout === 'pile') {
+  } else if (visibility === 'top' || stacked) {
     const top = cards[cards.length - 1]
     body = (
       <div
         className={`${styles.pile} ${(shown ?? 0) > 1 ? styles.stacked : ''}`}
         data-art={hasArt([top]) ? 'true' : undefined}
         role="group"
-        aria-label={`${spoken(label)}: top card ${describeCard(top)},${shown} ${noun}`}
+        aria-label={`${spoken(label)}: top piece ${describeCard(top)},${shown} ${noun}`}
       >
         {renderCard(top)}
         {(shown ?? 0) > 1 && <span className={styles.badge} aria-hidden="true">{shown}</span>}
@@ -181,7 +183,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
       : layout === 'row' && !interactive && cards.length > 8
       ? <Spread cards={cards} label={label} className={cls} art={artAttr} render={renderCard} />
       : (
-        <div className={cls} data-art={artAttr} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}, scrollable`}>
+        <div className={cls} data-art={artAttr} role="group" tabIndex={0} aria-label={`${spoken(label)}, ${cards.length} ${cards.length === 1 ? 'piece' : 'pieces'}, scrollable`}>
           {cards.map(renderCard)}
           {backs}
         </div>
@@ -191,7 +193,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   if (count === 0 && (cards === null || cards.length === 0)) {
     return <p className={styles.zoneEmptyLine} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
-  const compact = (cards === null || visibility === 'top' || layout === 'pile') && !mat
+  const compact = (cards === null || visibility === 'top' || stacked) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>

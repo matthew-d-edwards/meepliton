@@ -5,15 +5,15 @@ import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spac
 import { spaceProps } from './words'
 import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { HELPER_NAMES, pointed, pointedSet, withHelpers } from './point'
-import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventInfo, type EventName } from './events'
-import { COMMANDS, readCheck, readMethod, readScript, readWhere, readWorked, writeCheck, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Line } from './lines'
+import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
+import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
 /** `min` and `max`: what a typed number is meant to be within. A row outside them is marked; nothing is changed. */
 export interface Column { id: string; name: string; type: T; values?: string[]; min?: number; max?: number }
 /**
  * `actions.<id>` (a method), `procedures.<id>` (a named ruleset, a named event or a listener), `rules.<id>` (an event of the
- * engine), `check.<place>` (what is refused before a piece is put there), `where.<action>` (the spaces a method may pick),
+ * engine), `where.<action>` (the spaces a method may pick),
  * `where.<action>.<ask>` (which players or pieces it may be asked for), `limit.<action>.<ask>.<min|max>` (the limits of a
  * number asked for, or how many pieces),
  * `worked.<object>.<property>` (how a worked-out value is found) or `setup` (the game starts).
@@ -155,8 +155,7 @@ export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
       : section === 'limit' ? [() => (param ? readWorked(param[bound] as Expr) : []),
         l => (action && param ? withAction(setLimit(action, param.name, bound, writeWorked(l, param[bound] as Expr))) : def)]
       : section === 'actions' ? [() => (action ? readMethod(action) : []), l => (action ? withAction(writeMethod(action, l)) : def)]
-        : section === 'check' ? [() => readCheck((def.rules ?? []).filter(r => zoneOfCheck(r) === id)), l => setChecks(def, id, l)]
-          : section === 'rules' ? [() => readScript(def.rules?.find(r => r.id === id)?.do), l => ({ ...def, rules: def.rules?.map(r => (r.id === id ? { ...r, do: writeRuleset(l) } : r)) })]
+        : section === 'rules' ? [() => readScript(def.rules?.find(r => r.id === id)?.do), l => ({ ...def, rules: def.rules?.map(r => (r.id === id ? { ...r, do: writeRuleset(l) } : r)) })]
             : [() => readScript(def.procedures?.find(p => p.id === id)?.body), l => ({ ...def, procedures: def.procedures?.map(p => (p.id === id ? { ...p, body: writeRuleset(l) } : p)) })]
 
   return {
@@ -358,7 +357,7 @@ export function sync(def0: Def): Def {
     return { ...action, ...(a.params ? { params: [...params].sort((x, y) => clicked(x) - clicked(y)) } : {}), ...(input ? { input } : {}) }
   })
   const drawn = def.boards?.map(b => look(b, properties(def, { on: 'place', id: b.id })))
-  return withHelpers(syncChecks({ ...def, actions, phases: [phase, ...others], view: { ...def.view, card }, ...(drawn ? { boards: drawn } : {}) }))
+  return withHelpers({ ...def, actions, phases: [phase, ...others], view: { ...def.view, card }, ...(drawn ? { boards: drawn } : {}) })
 }
 
 export const withStudio = (def: Def, studio: Partial<Studio>): Def => ({ ...def, builder: { ...def.builder, studio: { ...studioOf(def), ...studio } } })
@@ -462,16 +461,6 @@ export function addMethod(def: Def, { on, name, from }: { on: ObjRef; name: stri
 export function addRuleset(def: Def, { name, as = 'ruleset', id = newId(def, name) }: { name: string; as?: 'ruleset' | 'named'; id?: string }): Def {
   const rulesets = { ...studioOf(def).rulesets, [`procedures.${id}`]: { on: 'game', as, name } }
   return withStudio({ ...def, procedures: [...(def.procedures ?? []), { id, params: [], body: [] }] }, { rulesets })
-}
-
-/** The `check` rules of one place, one for each Refuse line, kept where they are among the rules. */
-function setChecks(def: Def, zone: string, lines: Line[]): Def {
-  const rules = def.rules ?? []
-  const first = rules.findIndex(r => zoneOfCheck(r) === zone)
-  const others = rules.filter(r => zoneOfCheck(r) !== zone)
-  const made = lines.map((line, i): Rule => ({ id: `${checkPrefix(zone)}${i + 1}`, ...writeCheck(line, checkGuard(def, zone)) }))
-  others.splice(first < 0 ? others.length : first, 0, ...made)
-  return { ...def, rules: others }
 }
 
 export type Target =
@@ -600,7 +589,7 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     ...Object.fromEntries(def.vars.filter(v => v.scope === 'shared' && held.has(v.id)).map(v => [v.id, held.get(v.id)])) }
   script(def.setup, base)
   for (const r of def.rules ?? []) {
-    at = refOfRule(r)
+    at = `rules.${r.id}`
     const info = eventInfo(def, at)
     const kind = info?.kind ?? '?'
     const board = info?.zone && isBoard(def, info.zone) ? info.zone : undefined
@@ -758,7 +747,7 @@ export function removeValue(def: Def, { target, value }: { target: PropRef; valu
   return found.size ? { uses: [...found] } : { def: withValues(def, target, valuesOf(def, target).filter(v => v !== value)) }
 }
 
-const rowCount = (def: Def, kind: string, n: number) => (isBoard(def, kind) ? `${n} ${placeName(def, kind)} ${n === 1 ? 'square' : 'squares'}` : `${n} ${kindName(def, kind)} ${n === 1 ? 'row' : 'rows'}`)
+const rowCount = (def: Def, kind: string, n: number) => (isBoard(def, kind) ? `${n} ${placeName(def, kind)} ${n === 1 ? 'space' : 'spaces'}` : `${n} ${kindName(def, kind)} ${n === 1 ? 'row' : 'rows'}`)
 
 /** Whether making this a list would have no words to start from, so they are asked for. */
 export const needsValues = (def: Def, { kind, id }: PropRef): boolean =>
@@ -975,14 +964,11 @@ export function removeAsk(def: Def, { method, name }: { method: string; name: st
   return { def: withParams(withStudio(def, { lists }), method, () => params) }
 }
 
-/** What "one of a list" offers: a list property's values (`of`), or words typed here under a name of their own. */
-export function setList(def: Def, { method, name, of, label, values }: { method: string; name: string; of?: { id: string; kind?: string }; label?: string; values?: string[] }): Def {
-  const key = listKey(method, name)
-  const { [key]: had, ...others } = studioOf(def).lists ?? {}
-  const lists = of ? { ...others, [key]: of } : values ? others : { ...others, ...(had ? { [key]: had } : {}) }
-  const named = of ? propAt(def, { on: 'property', ...of })!.name : label
-  const from = of ? wordList(valuesOf(def, { on: 'property', ...of })) : values ? wordList(values) : undefined
-  return withParams(withStudio(def, { lists }), method, params => params.map(p => (p.name === name ? { ...p, ...(named ? { label: named } : {}), ...(from ? { from } : {}) } : p)))
+/** What "one of a list" offers: a list property's values. */
+export function setList(def: Def, { method, name, of }: { method: string; name: string; of: { id: string; kind?: string } }): Def {
+  const lists = { ...studioOf(def).lists, [listKey(method, name)]: of }
+  const to = { label: propAt(def, { on: 'property', ...of })!.name, from: wordList(valuesOf(def, { on: 'property', ...of })) }
+  return withParams(withStudio(def, { lists }), method, params => params.map(p => (p.name === name ? { ...p, ...to } : p)))
 }
 
 /** The place "several" pieces are chosen from; their kind and the filter stay. */
@@ -1038,7 +1024,7 @@ export function whereIs(def: Def, path: string): { object: ObjRef; ruleset?: Rul
   const at = (ref: RulesetRef) => ({ object: ruleset(def, ref).owner, ruleset: ref })
   if (section === 'actions') return def.actions[n] ? at(`actions.${def.actions[n]!.id}`) : null
   if (section === 'procedures') return def.procedures?.[n] ? at(`procedures.${def.procedures[n]!.id}`) : null
-  if (section === 'rules') return def.rules?.[n] ? at(refOfRule(def.rules[n]!)) : null
+  if (section === 'rules') return def.rules?.[n] ? at(`rules.${def.rules[n]!.id}`) : null
   const holding = (of: ObjRef, v: ValueDef | undefined) => (v && (v as VarDef).compute !== undefined ? { object: of, ruleset: workedRef(of, v.id) } : { object: of })
   // `components[0].vars[1].compute` is one of the thing's worked-out values.
   const nth = Number(/vars\[(\d+)\]/.exec(path)?.[1] ?? -1)

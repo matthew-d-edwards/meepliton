@@ -20,3 +20,6 @@ const plain = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').tr
 export function repeatsLabel(prompt: string, label: string): boolean {
   return plain(prompt) === plain(label)
 }
+
+/** "a piece", "an Item": the word with its article, by first letter. */
+export const a = (word: string): string => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`

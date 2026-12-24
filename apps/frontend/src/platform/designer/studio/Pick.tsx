@@ -162,7 +162,7 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
 }
 
 export type Made = ZoneLayout | 'board'
-export const LAYOUTS: [ZoneLayout, string][] = [['pile', 'a pile'], ['row', 'a row'], ['fan', 'a fan']]
+export const LAYOUTS: [ZoneLayout, string][] = [['pile', 'stacked'], ['row', 'side by side'], ['fan', 'overlapping']]
 interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; board?: boolean }
 
 /** What a place is made of, whose it is and who sees it, every option in view. `board`: it may be made of squares. */
@@ -180,7 +180,7 @@ export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, board }
   }
   return (
     <>
-      {radios<Made>('Made of', made, [...LAYOUTS, ...(board ? [['board', 'a board of squares'] as [Made, string]] : [])], onMade)}
+      {radios<Made>('Made of', made, [...LAYOUTS, ...(board ? [['board', 'a board'] as [Made, string]] : [])], onMade)}
       {made !== 'board' && radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
       {made !== 'board' && radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>

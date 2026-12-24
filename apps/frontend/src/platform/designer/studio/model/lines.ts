@@ -3,9 +3,8 @@
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
-import { isCheckGuard, setParts } from './events'
+import { setParts } from './events'
 import { ahead, isPiece, isPlace, isPlayer, maybeNothing, readOff, relativeWay, way } from './point'
-import type { Rule } from './objects'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
 const CMP: string[] = ['==', '!=', '<', '<=', '>', '>=']
@@ -563,26 +562,6 @@ export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
   const body = writeRuleset(lines.slice(top.length))
   const from = swap(body, STOOD, ref(START)) as Stmt[]
   return { ...action, ...(require.length || action.require ? { require } : {}), effect: same(from, body) ? body : [startOf, ...from] }
-}
-
-// ── before a piece is put somewhere: Refuse lines are `check` rules ─────────
-
-const checkWhen = (cond: Cond, guard: Expr): Expr => bin('&&', guard, writeCond(cond))
-
-export function writeCheck(line: Line, guard: Expr): Omit<Rule, 'id'> {
-  if (line.kind === 'refuse') return { on: 'check', if: checkWhen(line.cond, guard), deny: line.message }
-  if (line.kind === 'raw' && line.refuses) return { on: 'check', if: (line.code as Require).when, deny: (line.code as Require).message }
-  throw new Error('Before a piece is put somewhere, a line can only refuse.')
-}
-
-export function readCheck(rules: Rule[]): Line[] {
-  return rules.map((r): Line => {
-    const e = r.if!
-    const cond = isNode(e) && e.op === 'binary' && e.operator === '&&' && isCheckGuard(e.left) ? parseCond(e.right) : null
-    return cond && same(checkWhen(cond, (e as { left: Expr }).left), e)
-      ? { kind: 'refuse', cond, message: r.deny! }
-      : { kind: 'raw', code: { when: e, message: r.deny! }, refuses: true }
-  })
 }
 
 // ── the spaces a method may pick: the `target` parameter's list ─────────────

@@ -7,7 +7,7 @@ import { behind, between, everyPiece, isPiece, isPlace, isTurn, keepPoint, playe
 import { isConditional, withCond } from './lineEdits'
 import { ARITHMETIC, calc, calcOf, EMPTY, HOLE, NO_TESTS, isHole, lambdaBody, otherwise, parseWhere, writeCalc, writeCond, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
 import { isRef, kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, heldAt, isPlayers, isSpace, kindOfPiece, kindOfRoot, kindOfSet, onlyCurrentMoves, propFor, propName, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
+import { boardOf, heldAt, isPlayers, isSpace, kindOfPiece, kindOfRoot, kindOfSet, propFor, propName, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
 export type { At }
 
@@ -151,8 +151,6 @@ export function reach(def: Def, at: At): Entry[] {
       if (event.on.on === 'player') player('player', 'This player')
       if (event.on.on === 'piece') piece('thing', `This ${kindWord('thing')}`)
       break
-    // Nothing has happened yet, so there is no piece; the player trying to move it is known.
-    case 'before': if (!onlyCurrentMoves(def)) player('me', 'Players'); break
   }
   // `me` is nothing in setup and in rules, so there it is the current player, and `actor` whoever's move set it off.
   if (at.trigger === 'method') {
@@ -160,7 +158,7 @@ export function reach(def: Def, at: At): Entry[] {
     add(ref('current'), 'player', 'The game')
   } else {
     player('current', 'Players')
-    if (at.ref !== 'setup' && event?.name !== 'before') player('actor', 'Players')
+    if (at.ref !== 'setup') player('actor', 'Players')
   }
   game()
   return out
@@ -260,8 +258,6 @@ const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option
 export function verbs(at: At, line?: Line): Option<string>[] {
   const make = (words: string, apply: Option['apply']): Option<string> => ({ words, ast: words, apply })
   const test: Cond = { join: 'and', tests: [EMPTY] }
-  // Before a piece is put somewhere, the only thing to do is refuse it.
-  if (at.event?.name === 'before') return [make('If…', () => ({ kind: 'refuse', cond: test, message: '' }))]
   return [
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
     // A line of its own: it goes above the other lines of the method.
@@ -275,8 +271,6 @@ const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, 
 /** Each verb, with its slots empty. `doParts` says what the slots are. */
 const VERBS: [string, Do][] = [
   ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }],
-  // Setting whose turn it is, said its own way.
-  ['The turn goes to…', { do: 'set', target: ref('current'), how: 'to', value: HOLE }],
   ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
   ['End the turn', { do: 'pass' }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
 ]
@@ -300,24 +294,10 @@ const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
 /** A test about one space: where it is, what stands on it or a property of it. */
 interface Spot { space: Expr; rel: string }
 
-/** Another player's: the pieces whose owner is not the one acting. */
-const actor = (at: At): Expr => ref(at.trigger === 'method' ? 'me' : 'current')
-const others = (at: At): Cond => ({ join: 'and', tests: [{ t: 'cmp', left: get(ref('x'), 'owner'), op: '!=', right: actor(at) }] })
-
 export function spotOf(def: Def, at: At, t: Test): Spot | null {
   if (t.t === 'near') return { space: t.space, rel: !t.n ? t.rel : t.rel === 'line' ? 'lineN' : t.rel === 'around' ? 'aroundN' : t.n === 1 ? 'diag1' : 'diagN' }
-  if (t.t === 'any') {
-    const set = setParts(t.set)
-    if (!set?.place || set.others || !isSpace(def, at, set.place)) return null
-    return { space: set.place, rel: `${!t.not && same(t.where, others(at)) ? 'other' : t.not ? 'no' : 'has'}:${set.kind}` }
-  }
   if (t.t !== 'cmp' || !isNode(t.left)) return null
   if (t.left.op === 'call' && t.left.fn === 'distance') return { space: t.left.args[1] as Expr, rel: 'steps' }
-  if (t.left.op === 'call' && t.left.fn === 'count') {
-    const space = t.left.args[0] as Expr
-    // Where there is one kind, "none of it" says the same and is how the count is written.
-    return def.components.length > 1 && t.left.args.length === 1 && t.op === '==' && t.right === 0 && isSpace(def, at, space) ? { space, rel: 'empty' } : null
-  }
   // A named space's property is listed by its name; one related to another is chosen part by part.
   const off = pointed(t.left)
   return off && isSpace(def, at, off.of) ? { space: off.of, rel: `prop:${off.prop}` } : null
@@ -325,6 +305,8 @@ export function spotOf(def: Def, at: At, t: Test): Spot | null {
 
 /** The space the method's piece stands on. */
 const here = (): Expr => call('spaceOf', ref('this'))
+
+const actor = (at: At): Expr => ref(at.trigger === 'method' ? 'me' : 'current')
 
 /** Whose forward is meant until the designer says. */
 function someone(def: Def, at: At): Expr {
@@ -336,12 +318,6 @@ function someone(def: Def, at: At): Expr {
 function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test {
   const [what, id] = rel.split(':') as [string, string]
   const was = old?.t === 'near' ? old : undefined
-  if (what === 'has' || what === 'no' || what === 'other') {
-    const where = what === 'other' ? others(at) : old?.t === 'any' && !same(old.where, others(at)) && setParts(old.set)?.kind === id ? old.where : NO_TESTS
-    return { t: 'any', not: what === 'no', set: kindIn(space, id), where }
-  }
-  if (what === 'count') return asStored(def, at, { t: 'count', set: kindIn(space, id), where: NO_TESTS, op: '>=', right: HOLE })
-  if (what === 'empty') return { t: 'cmp', left: call('count', space), op: '==', right: 0 }
   if (what === 'prop') return { t: 'cmp', left: get(space, id), op: '==', right: HOLE }
   if (what === 'steps') return { t: 'cmp', left: call('distance', here(), space), op: '==', right: HOLE }
   const exact = { diag1: ['diagonal', 1], diagN: ['diagonal', 2], lineN: ['line', 2], aroundN: ['around', 2] }[rel as 'diag1' | 'diagN' | 'lineN' | 'aroundN'] as [Rel, number] | undefined
@@ -372,11 +348,6 @@ export function relations(def: Def, at: At, t: Test): Option<string>[] {
   const board = boardOf(def, at, spot.space)
   return [
     ...POSITION.filter(([rel]) => (rel === 'steps' ? fromBoard(def, at) : true)).map(make('Position')),
-    ...([...(def.components.length > 1 ? [['empty', 'has no pieces']] : []), ...def.components.flatMap(c => [
-      [`no:${c.id}`, `has no ${kindName(def, c.id)}`], [`has:${c.id}`, `has a ${kindName(def, c.id)}`],
-      ...(c.scope === 'player' ? [[`other:${c.id}`, `has another player's ${kindName(def, c.id)}`]] : []),
-      [`count:${c.id}`, `has … of ${kindName(def, c.id)} (how many)`],
-    ])] as [string, string][]).map(make('Contents')),
     ...(board ? spaceProps(def, board) : []).map(p => make('Property')([`prop:${p.id}`, `${p.name} …`])),
   ]
 }
@@ -402,15 +373,17 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
   // What a space has that no property says: where it is, and what stands on it.
   const near = namedSpaces(def, at).map(s => testOption(def, `where ${say(def, s.ast, at)} is`, 'Places', at, spotTest(def, at, s.ast, 'side')))
   // Only where nothing is being decided can it be asked whether a player has a move.
-  const stuck = at.trigger === 'method' || at.trigger === 'worked' || at.event?.name === 'before' ? []
+  const stuck = at.trigger === 'method' || at.trigger === 'worked' ? []
     : entries.filter(e => e.type === 'player' && !pointed(e.path))
       .map(e => testOption(def, `${e.words} can do nothing`, 'Players', at, { t: 'stuck', player: e.path }))
   // Of the move's own two places only "this place" is counted, and only where it has no name of its own (one per player).
-  const here = def.zones.find(z => z.id === at.event?.zone)?.scope === 'player' ? (at.event?.name === 'leave' ? 'from' : 'to') : ''
+  const moved = def.zones.find(z => z.id === at.event?.zone)?.scope === 'player' ? (at.event?.name === 'leave' ? 'from' : 'to') : ''
   // A place holding one kind is counted as the set of that kind; any other also as all its pieces.
-  const whole = places(entries).filter(p => (!['to', 'from'].includes(root(p)!) || root(p) === here) && !soleSet(def, at, p.path)).map(p => counted(def, at, p))
+  const whole = places(entries).filter(p => (!['to', 'from'].includes(root(p)!) || root(p) === moved) && !soleSet(def, at, p.path)).map(p => counted(def, at, p))
   // The set comes first; "any", "no" or "how many" of it is chosen beside it.
-  const ofSets = sets(def, at).map(({ set, group }): Option<Test> => ({ words: setWords(def, at, set, group, true), group, ast: { t: 'any', not: false, set, where: NO_TESTS },
+  const from = fromBoard(def, at) ? here() : HOLE
+  const far = def.boards?.length ? def.components.map(c => ({ set: kindIn(between(from, spaceRoot(def, at, 'target') && from !== HOLE ? ref('target') : HOLE), c.id), group: 'Places' })) : []
+  const ofSets = [...sets(def, at), ...far].map(({ set, group }): Option<Test> => ({ words: setWords(def, at, set, group, true), group, ast: { t: 'any', not: false, set, where: NO_TESTS },
     apply: (line, i = 0) => editTest(line, i, at, old => {
       const was = old && asSet(def, at, old)
       return was ? asStored(def, at, { ...was, set, where: same(was.set, set) ? was.where : NO_TESTS }) : { t: 'any', not: false, set, where: NO_TESTS }
@@ -433,7 +406,7 @@ function playerValues(def: Def, at: At): Option<Expr>[] {
   return [
     ...reach(def, at).filter(e => e.type === 'player').map(e => choice(e.words, e.group, e.path, e.deep)),
     ...properties(def, { on: 'player' }).filter(p => p.type === 'number').flatMap(p =>
-      (['most', 'fewest'] as const).map(who => choice(`the player with the ${who} ${p.name}`, 'Players', playerWith(who, p.id)))),
+      (['most', 'fewest'] as const).map(who => choice(`the first player with the ${who} ${p.name}`, 'Players', playerWith(who, p.id)))),
     choice('the next player after…', 'Players', call('next', ref('current'))),
     choice('the previous player before…', 'Players', call('prev', ref('current'))),
   ]
@@ -608,9 +581,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
   const [exactly, away] = words.split(' … ')
   const rel = pick('Where it is', away ? exactly! : words.replace(/ (\(nothing between\)|…)$/, ''), d => relations(d, at, t), ast => ast === s.rel, { shown: words })
   const before: Part[] = [...subject, ...(isPosition(s.rel) && s.rel !== 'steps' ? ['is'] : [])]
-  if (t.t === 'any') return [...before, rel, ...(s.rel.startsWith('other:') ? [] : whereParts(c, t, true))]
   if (t.t === 'cmp') {
-    if (s.rel === 'empty') return [...before, rel]
     const entry = entryFor(def, at, t.left)
     if (s.rel === 'steps') return [...subject, 'is', rel, `this ${kindName(def, kindOfRoot(def, at, 'this'))}`, ...compare(c, entry, t.op, t.right),
       { said: 'steps away', word: 'steps' }]
@@ -769,7 +740,8 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
   return [
     ...entries.filter(e => e.type === 'piece' && ['this', 'each', 'piece', 'thing'].includes(root(e)!)).map(e => move(e.words, e.group, e.path)),
     ...chosenSets(def, at).map(x => move(say(def, x.set, at), x.group, x.set)),
-    ...pointable(def, at).map(o => move(o.words, o.group!, o.ast)),
+    // With one kind, "the top Card of…" is "the top of".
+    ...pointable(def, at).filter(o => def.components.length > 1 || !/^the top /.test(o.words)).map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
     ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
   ]
@@ -813,7 +785,10 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
     ...(isPlayers(at.loop) ? [end('that player', { who: 'player', player: ref('each') }, 'Players')]
       : test ? [end('that player', { who: 'matching', where: test.where }, 'Players')] : []),
     ...playerValues(def, at).filter(o => pathOf(o.ast)?.join('.') !== 'each')
-      .map(o => end(o.words, rankOf(o.ast) ?? { who: 'player', player: o.ast }, o.group!)),
+      .map(o => {
+      const rank = rankOf(o.ast)
+      return rank ? end(sayWinners(def, rank, at).replace(/ wins$/, ''), rank, o.group!) : end(o.words, { who: 'player', player: o.ast }, o.group!)
+    }),
     end('nobody', { who: 'nobody' }, 'Players'),
   ]
 }
@@ -994,7 +969,13 @@ function ofSet(c: Ctx, t: SetTest, word: string): Part[] {
     ...(['there is a', 'there is no'] as const).map(w => many(w, old => ({ t: 'any', not: w === 'there is no', set: old.set, where: old.where }))),
     many('the number of', old => (old.t === 'count' ? old : { t: 'count', set: old.set, where: old.where, op: '==', right: HOLE })),
   ], ast => ast === word)
-  return [how, left(c, t, stated), ...whereParts(c, t, t.t === 'any'), ...count]
+  const place = setParts(t.set)?.place
+  const found = place && !pathOf(place) && !(isNode(place) && place.op === 'call' && place.fn === 'spaceOf' && pathOf(place.args[0] as Expr))
+  // Shown for choosing only: the sentence has said it with the set.
+  const moved: Part[] = found ? spot(c, place, 'Where that is', () => spaceValues(def, at), next => (line, i = 0) =>
+    editTest(line, i, at, old => asStored(def, at, { ...asSet(def, at, old!)!, set: kindIn(next, kindOfSet(def, t.set)) })))
+    .map((p): Part => (typeof p === 'string' ? { said: '', word: p } : { ...p, said: '' })) : []
+  return [how, left(c, t, stated), ...moved, ...whereParts(c, t, t.t === 'any'), ...count]
 }
 
 /** One test edited as the only test of a line of its own, and put back where it stands. */
@@ -1035,10 +1016,7 @@ const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] 
       { slot: 'values', said: '', values: entry.values ?? [], chosen: t.of, tick: v => literal(c.at, v, 'test') },
     ]
   },
-  any: (c, t) => {
-    const space = spotOf(c.def, c.at, t)
-    return space ? spotParts(c, t, space) : ofSet(c, t, t.not ? 'there is no' : 'there is a')
-  },
+  any: (c, t) => ofSet(c, t, t.not ? 'there is no' : 'there is a'),
   count: (c, t) => ofSet(c, t, 'the number of'),
 }
 
@@ -1056,7 +1034,9 @@ function sayCond(def: Def, c: Cond, at: At): string {
 }
 
 const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = {
-  pass: () => ['End the turn'],
+  // One verb: who is next is the next player, or a player of the designer's choosing (which sets whose turn it is).
+  pass: ({ def, at }) => ['End the turn', { slot: 'pick', label: 'Who is next', said: '', shown: 'next: the next player', is: () => false,
+    options: () => playerValues(def, at).map(o => ({ ...o, apply: (line, i = 0) => editDo(line, i, () => ({ do: 'set', target: ref('current'), how: 'to', value: o.ast })) })) }],
   give: ({ def, at }, d) => {
     // Its type is the worked-out property's; a limit is a number.
     if (at.ref!.startsWith('limit.')) return value(def, at, { path: HOLE, words: '', type: 'number', group: '', writable: false }, d.value, 'set')
@@ -1064,7 +1044,9 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
     return value(def, at, { path: HOLE, words: '', type: own.type, group: '', writable: false, ...(own.values ? { values: own.values } : {}) }, d.value, 'set')
   },
   set: ({ def, at }, d) => {
-    if (isCurrent(d.target)) return ['The turn goes to', ...value(def, at, { path: d.target, words: '', type: 'player', group: '', writable: true }, d.value, 'set')]
+    // Whose turn it is, said as ending the turn: who is next is a player value like any other.
+    if (isCurrent(d.target)) return ['End the turn, next is', ...value(def, at, { path: d.target, words: '', type: 'player', group: '', writable: true }, d.value, 'set')
+      .map(p => (typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === 'Value' && same(p.value, d.value) ? { ...p, options: () => [asUsual, ...p.options()] } : p))]
     const empty = isHole(d.target)
     const entry = empty ? undefined : entryFor(def, at, d.target)
     const target = pick('What changes', say(def, d.target, at), n => setTargets(n, at, d.how),
@@ -1109,6 +1091,9 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   },
 }
 
+/** The turn ends the usual way: on to the next player. */
+const asUsual: Option<Expr> = { words: 'the next player', ast: ref('?next'), apply: (line, i = 0) => editDo(line, i, () => ({ do: 'pass' })) }
+
 export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) => Part[])(c, d)
 
 export function eachParts(def: Def, at: At, set: Expr): Part[] {
@@ -1130,7 +1115,7 @@ function missing(parts: Part[]): string | null {
     if (p.slot === 'pick' && p.shown === undefined) return NEEDS[p.label] ?? (/^(Where the|Among which)/.test(p.label) ? 'a place' : p.label.toLowerCase())
     if (p.slot === 'value' && isHole(p.value)) return NEEDS[p.label]!
     if (p.slot === 'values' && !p.chosen.length) return 'a value'
-    if (p.slot === 'grid' && !p.chosen.length) return 'painted squares'
+    if (p.slot === 'grid' && !p.chosen.length) return 'painted steps'
   }
   return null
 }

@@ -111,7 +111,7 @@ export function FreeTable({ model: m, table }: Props) {
         <div className={free.chrome}>
           <div className={free.skips}>
             <a href="#actions" className={styles.skipLink} onClick={toActions}>Skip to actions</a>
-            <a href="#hand" className={styles.skipLink} onClick={toHand}>Skip to your hand</a>
+            <a href="#hand" className={styles.skipLink} onClick={toHand}>Skip to your pieces</a>
           </div>
           {m.me && !m.gameOver && !m.bare && (
             <TableSettingsButton

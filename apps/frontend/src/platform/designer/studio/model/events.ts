@@ -1,14 +1,14 @@
-// Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`, `check`), or a
+// Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { isBoard, places, spacesOf } from './boards'
 import { isPlace } from './point'
-import { askOf, bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
-export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'before' | 'turn' | 'happens'
+export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'turn' | 'happens'
 
 /** An event on an object, with what its ruleset is given. */
 export interface EventInfo {
@@ -24,34 +24,7 @@ export interface EventInfo {
 
 export interface EventChoice { words: string; info: EventInfo }
 
-// ── what moves where ───────────────────────────────────────────────────────
-
 const stmtsOf = (script: unknown): Stmt[] => (Array.isArray(script) ? (script as Stmt[]) : [])
-
-/** Where every move in a script goes, and (through `calls`) in the procedures it runs. */
-function moves(script: unknown, calls: (fn: string) => unknown): Expr[] {
-  return stmtsOf(script).flatMap((st): Expr[] => {
-    if (st.op === 'if') return [...moves(st.then, calls), ...moves(st.else, calls)]
-    if (st.op === 'foreach') return moves(st.do, calls)
-    if (st.op !== 'do') return []
-    return st.fn === 'move' ? [st.args[1]!] : moves(calls(st.fn), calls)
-  })
-}
-
-const last = (e: Expr): string | undefined => pathOf(e)?.slice(-1)[0]
-
-/** The players' methods that can move a piece into the place, directly or through what they run. */
-export function actionsInto(def: Def, zone: string): string[] {
-  return def.actions.filter(a => {
-    const seen = new Set<string>()
-    const calls = (fn: string) => {
-      if (seen.has(fn)) return []
-      seen.add(fn)
-      return def.procedures?.find(p => p.id === fn)?.body
-    }
-    return moves(a.effect, calls).some(to => last(to) === zone)
-  }).map(a => a.id)
-}
 
 // ── guards ────────────────────────────────────────────────────────────────
 
@@ -89,28 +62,6 @@ function guardKind(e: unknown): string | undefined {
   if (e.operator === '&&') return guardKind(e.right)
   const k = litOf(e.right)
   return pathOf(e.left)?.join('.') === 'piece.kind' && typeof k === 'string' ? k : undefined
-}
-
-/** A `check` rule's condition is `⟨the methods that put a piece here⟩ && ⟨the line's condition⟩`. */
-export const checkGuard = (def: Def, zone: string): Expr => call('contains', list(...actionsInto(def, zone).map(lit)), ref('action'))
-
-export const isCheckGuard = (e: unknown): boolean =>
-  isNode(e) && e.op === 'call' && e.fn === 'contains' && pathOf(e.args[1]!)?.join('.') === 'action'
-
-export const checkPrefix = (zone: string) => `before_${zone}_`
-export const zoneOfCheck = (r: Rule): string | null => (r.on === 'check' ? (/^before_([A-Za-z0-9]+)_\d+$/.exec(r.id)?.[1] ?? null) : null)
-/** The ruleset a rule belongs to: the refusals of one place are one. */
-export const refOfRule = (r: Rule): RulesetRef => { const zone = zoneOfCheck(r); return zone ? `check.${zone}` : `rules.${r.id}` }
-
-/** The methods that can put a piece somewhere change with the rules, so every "before" condition follows them. */
-export function syncChecks(def: Def): Def {
-  if (!def.rules?.some(zoneOfCheck)) return def
-  return { ...def, rules: def.rules.map(r => {
-    const zone = zoneOfCheck(r)
-    const c = r.if
-    if (!zone || !isNode(c) || c.op !== 'binary' || !isCheckGuard(c.left)) return r
-    return { ...r, if: bin('&&', checkGuard(def, zone), c.right) }
-  }) }
 }
 
 // ── reading ────────────────────────────────────────────────────────────────
@@ -159,8 +110,6 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
   switch (info.name) {
     case 'arrive': return board ? `${piece} arrives on a space` : `${piece} arrives here`
     case 'leave': return board ? `${piece} leaves a space` : `${piece} leaves here`
-    // It refuses these methods altogether, so it names them.
-    case 'before': return `refuse ${actionsInto(def, info.zone!).map(id => def.actions.find(x => x.id === id)!.label).join(' or ') || 'a move here'} when…`
     case 'moves': return `this ${kind} moves (anywhere)`
     case 'changes': return info.on.on === 'piece' ? `${info.prop?.name ?? '…'} of this ${kind} changes` : `${info.prop?.name ?? '…'} changes`
     case 'turn': return info.on.on === 'player' ? "this player's turn starts" : 'a turn starts'
@@ -187,7 +136,7 @@ export const ownEvents = (def: Def, on: ObjRef): RulesetRef[] => [...storedOn(de
 
 /** The events on one object, in the order of the definition. A kind of piece also shows the arrivals and departures that are about it. */
 export function eventsOf(def: Def, on: ObjRef): RulesetRef[] {
-  const order = [...(def.rules ?? []).map(refOfRule), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
+  const order = [...(def.rules ?? []).map(r => `rules.${r.id}`), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
   return ownEvents(def, on).sort((x, y) => order.indexOf(x) - order.indexOf(y))
 }
 
@@ -196,12 +145,10 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   const infos: EventInfo[] = []
   const changes = (more: Partial<EventInfo> = {}) => properties(def, on).filter(p => !p.fixed && !p.worked).forEach(prop => infos.push({ name: 'changes', on, prop, ...more }))
   if (on.on === 'game') { infos.push({ name: 'turn', on }); changes() }
-  if (on.on === 'player') { changes(); infos.push({ name: 'turn', on }) }
+  if (on.on === 'player') changes()
   if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes({ kind: on.id }) }
   if (on.on === 'place') {
     for (const name of ['arrive', 'leave'] as const) def.components.forEach(k => infos.push({ name, on, zone: on.id, kind: k.id }))
-    // A board's spaces are refused by what a method may pick.
-    if (!isBoard(def, on.id)) infos.push({ name: 'before', on, zone: on.id })
   }
   namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
   const has = new Set(eventsOf(def, on).map(at => eventWords(def, eventInfo(def, at)!, on)))
@@ -231,7 +178,6 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
     def: withStudio(next, { rulesets: { ...studioOf(next).rulesets, [at]: { on: keyOf(on), as: 'event' as const, event: name } } }),
     ref: at,
   })
-  if (name === 'before') return done(def, `check.${info.zone}`)
   if (name === 'turn' || name === 'happens') {
     const id = newId(def, name === 'turn' ? 'turn starts' : 'when heard')
     const body = [cmd(id)]
@@ -262,7 +208,7 @@ export function dropRuleset(def: Def, at: RulesetRef): Def {
   const rulesets = Object.fromEntries(Object.entries(studioOf(def).rulesets).filter(([k]) => k !== at))
   const calls = (s: unknown) => called !== undefined && stmtsOf(s).some(x => x.op === 'do' && x.fn === called)
   const actions = def.actions.filter(a => `actions.${a.id}` !== at)
-  const rules = def.rules?.filter(r => refOfRule(r) !== at && !calls(r.do))
+  const rules = def.rules?.filter(r => `rules.${r.id}` !== at && !calls(r.do))
   const procedures = def.procedures?.filter(p => `procedures.${p.id}` !== at)
     .map(p => (calls(p.body) ? { ...p, body: stmtsOf(p.body).filter(x => !(x.op === 'do' && x.fn === called)) } : p))
   return withStudio({ ...def, actions, ...(rules ? { rules } : {}), ...(procedures ? { procedures } : {}) }, { rulesets })

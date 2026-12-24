@@ -304,7 +304,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
               : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
       {seat >= 0 && !named && <span className={styles.ownerMark} aria-hidden="true">{seat + 1}</span>}
-      {card.mark && <span className={styles.stateMark} aria-hidden="true">★</span>}
+      {card.mark && <span className={styles.stateMark} aria-hidden="true">●</span>}
     </span>
   )
 }
@@ -314,7 +314,7 @@ export function describeFace(card: CardView): string {
   const parts = card.parts ?? []
   if (parts.length === 0) return describeCard(card)
   const shown = parts.map(p => p.label || String(p.value)).join(', ')
-  const name = card.label.trim() === '' ? 'Card' : describeCard(card)
+  const name = card.label.trim() === '' ? 'Piece' : describeCard(card)
   return `${name}, showing ${shown}`
 }
 
@@ -431,7 +431,7 @@ interface BackProps {
 export function CardBack({ count, label, back, spread = false }: BackProps) {
   const art = useBack(back)
   if (count === 0) return <div className={styles.empty}>Empty</div>
-  const name = count === null ? `${spoken(label)}: face down` : `${spoken(label)}: ${count} ${count === 1 ? 'card' : 'cards'}, face down`
+  const name = count === null ? `${spoken(label)}: face down` : `${spoken(label)}: ${count} ${count === 1 ? 'piece' : 'pieces'}, face down`
   const num = count !== null && <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>
   if (art.ref && spread && count !== null && count > 1) {
     const shown = Math.min(count, MAX_SPREAD)

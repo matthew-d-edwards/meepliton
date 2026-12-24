@@ -62,7 +62,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
                 <div className="st-line-body" data-list="" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ` (${lacks})`}`}>
                   <LineView def={def} at={at} line={line} alone={lines.length === 1} name={`line ${i + 1}`} onEdit={(l, next) => replace(i, l, next)} />
                   {/* Under an If, or the last "Otherwise if" of one. */}
-                  {line.kind === 'if' && line.cond.tests.length > 0 && line.then[0]?.do !== 'give' && at.event?.name !== 'before' && !isElse(lines[i + 1]) && (
+                  {line.kind === 'if' && line.cond.tests.length > 0 && line.then[0]?.do !== 'give' && !isElse(lines[i + 1]) && (
                     <span className="st-row">
                       {([['otherwise', false], ['otherwise if', true]] as const).map(([words, test]) => (
                         <button type="button" key={words} className="st-quiet st-join" data-add="" aria-label={`+ ${words}, under line ${i + 1}`}

@@ -9,7 +9,7 @@ import {
   addMethod, addRuleset, create, kindName, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
-import { atFor, verbs } from './model/reach'
+import { atFor } from './model/reach'
 import { focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
@@ -106,13 +106,12 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   /** How a worked-out value is found, under its row. */
   const working = (at: RulesetRef) => body(at, open === at, rulesetName(def, at))
   const choices = eventChoices(def, object)
-  /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
+  /** Makes the event, or opens it when the game has it already. */
   const add = (choice: EventChoice, from: Def = def) => {
     const made = addEvent(from, choice)
     if (made.def !== def) {
       focusAdded()
       commit('Add event', made.def)
-      if (choice.info.name === 'before') setDraft(made.ref, [verbs(atFor(made.def, made.ref))[0]!.apply()])
     }
     setOpen(made.ref)
   }

@@ -34,7 +34,7 @@ describe('the table', () => {
     show(view)
     act(() => { button('Plant').focus(); button('Plant').click() })
     expect((document.activeElement as HTMLElement).dataset.target).toBe(first.key)
-    expect(said()).toBe('Plant: choose a square, 1 offered. Escape cancels')
+    expect(said()).toBe('Plant: choose a space, 1 offered. Escape cancels')
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
     expect(document.activeElement).toBe(button('Plant'))
   })

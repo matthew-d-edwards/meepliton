@@ -115,7 +115,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
     <div className="st-facts">
       <span className="st-row st-word">
         <NumberInput label="Rows" min={1} value={rows} onCommit={n => resize({ rows: n })} /> rows ×
-        <NumberInput label="Columns" min={1} value={cols} onCommit={n => resize({ cols: n })} /> columns of squares
+        <NumberInput label="Columns" min={1} value={cols} onCommit={n => resize({ cols: n })} /> columns
       </span>
       <span className="st-row st-word" role="group" aria-label="Forward">Forward is
         {forwards(def, id).slice(0, def.meta.maxPlayers).map((way, seat) => (
@@ -168,7 +168,7 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
             <select aria-label="Piece to place" value={chosen} onChange={e => setAt(Number(e.target.value))}>
               {pieces.map((p, i) => <option key={i} value={i}>{name(p)}</option>)}
             </select>
-            on a square
+            on a space
           </span>
           <GridPicture rows={board.generate.rows} cols={board.generate.cols} label={`Where each ${kindName(def, kind)} starts`}
             onCell={(r, c) => {

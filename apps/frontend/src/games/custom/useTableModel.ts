@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomAction, CustomView, PlayerView, RefusedAction, ZoneView as ZoneModel } from '../../engine/types'
 import { narrowActions, useActionPicker } from './useActionPicker'
 import { describeCard, ownerSeat } from './components/Cards'
+import { a } from './text'
 import { describeAction } from './components/RoundStatus'
 import { shownZone, zoneActionable } from './display'
 import { clockItems, useClocks } from './components/Clocks'
@@ -73,7 +74,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const { labels: targetLabels, index: targetIx } = useMemo(() => collectTargets(view, describeCard), [view])
 
   const hasRoutes = view.boards.some(b => b.links.some(l => l.key !== null))
-  const baseNoun = view.boards.length === 0 ? 'card' : hasRoutes ? 'card, piece, space or route' : 'card, piece or space'
+  const baseNoun = view.boards.length === 0 ? 'piece' : hasRoutes ? 'piece, space or route' : 'piece or space'
   const targetNoun = targetIx.parts.size > 0 ? `${baseNoun} or part` : baseNoun
   const simultaneous = view.mode === 'simultaneous'
 
@@ -155,7 +156,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
       const first = [...(stage?.querySelectorAll<HTMLElement>('[data-target]') ?? [])].find(e => picker.selectable.has(e.dataset.target!))
       ;(first ?? actionsRef.current)?.focus()
       const label = pickerLegal.find(a => a.type === picker.armed)?.label ?? picker.armed
-      setNote(`${label}: choose a ${offered.every(k => k.includes('@')) ? 'square' : targetNoun}, ${offered.length} offered. Escape cancels`)
+      setNote(`${label}: choose ${a(offered.every(k => k.includes('@')) ? 'space' : targetNoun)}, ${offered.length} offered. Escape cancels`)
     } else if (!waiting && arming.current) {
       const was = arming.current
       arming.current = null
@@ -206,7 +207,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const clocks = useMemo(() => (promptClock ? [...tableClocks, promptClock] : tableClocks), [tableClocks, promptClock])
   const clockState = useClocks(clocks, me && !gameOver ? sendRaw : null)
 
-  const whose = useCallback((owner: string | null) => (owner === null ? 'the card' : owner === myPlayerId ? 'your card' : `${nameOf(owner)}'s card`), [myPlayerId, view.players]) // eslint-disable-line react-hooks/exhaustive-deps
+  const whose = useCallback((owner: string | null) => (owner === null ? 'the piece' : owner === myPlayerId ? 'your piece' : `${nameOf(owner)}'s piece`), [myPlayerId, view.players]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // What is drawn (section 18.1): hidden things come back while they can be chosen.
   const pickSel = canAct && !ask ? picker.selectable : NO_TARGETS
