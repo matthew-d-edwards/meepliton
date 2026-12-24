@@ -39,7 +39,7 @@ describe('editing after creation', () => {
 
   it('says a game\'s problems plainly', () => {
     const noStart = { ...def, components: def.components.map(c => ({ ...c, zone: '' })) }
-    expect(problems(noStart, [{ severity: 'error', path: 'components[0].zone', message: "Unknown zone ''." }]).map(p => p.words)).toEqual(['Item has no starting place'])
+    expect(problems(noStart, [{ severity: 'error', path: 'components[0].zone', message: "Unknown zone ''." }]).map(p => p.words)).toEqual(['Item has no starting place — choose one under Item'])
     expect(problems(def, [{ severity: 'error', path: 'actions[1].effect[0]', message: 'engine words' }])[0]).toMatchObject({ words: 'Problem in Item · Play', detail: 'engine words' })
   })
 })

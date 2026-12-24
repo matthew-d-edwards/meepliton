@@ -155,7 +155,7 @@ describe('Coin or Power, built from Blank', () => {
     expect(say('actions.endTurn')).toEqual([
       'Set my Coins this turn to 0', "If Draw pile's count > 0 → Move the top of Draw pile to my Hand", 'Run “After a turn”',
     ])
-    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move 3 from the top of Draw pile to that player's Hand"])
+    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 of Draw pile to that player's Hand"])
   })
 
   it('gives the same lines back through objects()', () => {

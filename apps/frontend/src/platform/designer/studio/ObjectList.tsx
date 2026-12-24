@@ -1,4 +1,4 @@
-// The objects of the game as a tree: Game, Player, each kind of piece, each place. "+" adds a kind or a place.
+// The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
 import { addKind, addPlace, keyOf as keyOfRef, objects, type Def, type ObjRef, type Sees } from './model/objects'
 
@@ -16,7 +16,7 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     <li>
       <span className="st-group">
         <span>{title}</span>
-        {!readOnly && <button type="button" className="st-icon" aria-label={add} aria-expanded={adding === on} onClick={() => setAdding(adding === on ? null : on)}>+</button>}
+        {!readOnly && <button type="button" className="st-quiet st-add" aria-expanded={adding === on} onClick={() => setAdding(adding === on ? null : on)}>+ {add}</button>}
       </span>
       {adding === on && form}
       <ul>{all.filter(o => o.ref.on === on).map(o => item(o.ref, o.name))}</ul>
@@ -32,8 +32,8 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     <nav className="st-list" aria-label="Objects">
       <ul>
         {all.filter(o => o.ref.on === 'game' || o.ref.on === 'player').map(o => item(o.ref, o.name))}
-        {group('piece', 'Pieces', 'Add a kind of piece', <KindForm onAdd={name => done('Add piece', addKind(def, { name }))} />)}
-        {group('place', 'Places', 'Add a place', <PlaceForm def={def} onAdd={p => done('Add place', addPlace(def, p))} />)}
+        {group('piece', 'Pieces', 'Piece kind', <KindForm onAdd={name => done('Add piece', addKind(def, { name }))} />)}
+        {group('place', 'Places', 'Place', <PlaceForm def={def} onAdd={p => done('Add place', addPlace(def, p))} />)}
       </ul>
     </nav>
   )

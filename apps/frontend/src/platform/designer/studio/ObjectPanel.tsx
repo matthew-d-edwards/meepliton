@@ -4,14 +4,14 @@ import { written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addColumn, addMethod, addProperty, addRuleset, columns, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
+  addColumn, addMethod, addProperty, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
   setRuleset, startIn, updateProperty, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
-import { NewName, NumberInput, PlacePick } from './Pick'
+import { NewName, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { PieceTable } from './PieceTable'
-import { PropertyForm, TypeSelect } from './PropertyForm'
+import { PropertyForm, StartInput, TypeSelect } from './PropertyForm'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { ValuesEditor } from './ValuesEditor'
 import { WhatRuns } from './WhatRuns'
@@ -134,13 +134,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                           {p.type === 'list' && <ValuesEditor def={def} target={{ on: 'property', id: p.id }} name={p.name} commit={commit} onUsed={onUsed} />}
                         </td>
                         <td>
-                          {p.type === 'number' ? <NumberInput label={`${p.name} starts at`} value={Number(p.start) || 0} onCommit={start} />
-                            : p.type === 'yesno' ? <input type="checkbox" aria-label={`${p.name} starts as yes`} checked={p.start === true} onChange={e => start(e.target.checked)} />
-                            : p.type === 'list' ? (
-                              <select aria-label={`${p.name} starts at`} value={String(p.start ?? '')} onChange={e => start(e.target.value)}>
-                                {p.values?.map(x => <option key={x} value={x}>{x}</option>)}
-                              </select>
-                            ) : <input type="text" aria-label={`${p.name} starts at`} value={String(p.start ?? '')} onChange={e => start(e.target.value)} />}
+                          <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start} />
                         </td>
                         <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={v.show === true} onChange={e => commit('Show', updateProperty(def, { id: p.id, show: e.target.checked }))} /></td>
                         <td><button type="button" className="st-icon" aria-label={`Delete ${p.name}`} onClick={() => onRemove({ on: 'property', id: p.id })}>×</button></td>
@@ -197,7 +191,8 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             return <PlacePick key={name} def={def} label={words} shown={words} value=""
               onPick={(place, next) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next)} />
           })}
-          {choices.map(c => <button type="button" key={c.words} className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
+          {/* A property of the game or a player offers its event on its row. */}
+          {choices.filter(c => object.on === 'piece' || !c.info.prop).map(c => <button type="button" key={c.words} className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
           {object.on === 'game' && <NameEvent def={def} commit={commit} />}
         </div>
         {object.on === 'game' && (
@@ -239,7 +234,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
 
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = def.zones.find(x => x.id === id)!
-  const starts = def.components.filter(c => c.zone === id).map(c => `${kindName(def, c.id)} (${c.items?.length ?? 0}${columns(def, c.id).length ? '' : ', no properties'})`)
+  const starts = def.components.filter(c => c.zone === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
   const change = (to: { each?: boolean; sees?: Sees }) => {
     const result = setPlace(def, { id, ...to })
     if ('uses' in result) onUsed(result.uses)

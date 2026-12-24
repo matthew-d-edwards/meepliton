@@ -25,6 +25,13 @@ const removed = (d: Def, target: Target): Def => {
 }
 
 describe('commands', () => {
+  it('keeps the starting value chosen for a property of any type', () => {
+    let d = addProperty(game(), { on: 'game', name: 'Last', type: 'list', values: ['Red', 'None'], start: 'None' })
+    d = addProperty(d, { on: 'player', name: 'Done', type: 'yesno', start: true })
+    d = addProperty(d, { on: 'player', name: 'Motto', type: 'text', start: 'go' })
+    expect(d.vars.slice(-3).map(v => v.initial)).toEqual(['None', true, 'go'])
+  })
+
   it('leaves the definition it was given alone', () => {
     const before = game()
     const copy = structuredClone(before)

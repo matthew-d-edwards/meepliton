@@ -159,7 +159,7 @@ export function sayDo(def: Def, d: Do, at: At): string {
     case 'move': {
       const from = say(def, d.what, at)
       const whole = pathOf(d.what) && zoneLabel(def, pathOf(d.what)!.slice(-1)[0]!) !== undefined
-      const what = d.top !== undefined ? (d.top === 1 ? `the top of ${from}` : `${say(def, d.top, at)} from the top of ${from}`) : whole ? `everything in ${from}` : from
+      const what = d.top !== undefined ? (d.top === 1 ? `the top of ${from}` : typeof d.top === 'number' ? `the top ${d.top} of ${from}` : `${say(def, d.top, at)} from the top of ${from}`) : whole ? `everything in ${from}` : from
       return `Move ${what} to ${d.bottom ? 'the bottom of ' : ''}${say(def, d.to, at)}`
     }
     case 'shuffle': return `Shuffle ${say(def, d.place, at)}`

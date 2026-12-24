@@ -90,7 +90,7 @@ function Studio({ id }: { id: string }) {
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>
-        <button type="button" className="st-quiet st-try-toggle" aria-pressed={!tryShut} onClick={() => setTryShut(s => !s)}>Try it</button>
+        <button type="button" className="st-quiet st-try-toggle" aria-expanded={!tryShut} onClick={() => setTryShut(s => !s)}>{tryShut ? 'Show' : 'Hide'} Try it</button>
         <button type="button" className="btn btn-primary btn-sm" disabled={readOnly || !dirty} onClick={() => void save()}>Save</button>
       </header>
       <div className="st-tabs" role="group" aria-label="Show">

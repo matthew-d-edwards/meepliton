@@ -1,7 +1,8 @@
 // Try it: the real table, played from every seat, with the game's problems listed above it.
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import CustomGame from '../../../games/custom/components/CustomGame'
+import { VarValue } from '../../../games/custom/components/VarValue'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
 import type { Def, ObjRef, RulesetRef } from './model/objects'
@@ -50,7 +51,15 @@ export function TryIt({ def, onShow }: Props) {
       {t.refusal && <p className="st-msg" role="alert"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
       {t.error && t.diagnostics.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
       {t.dropped && <p className="st-msg" role="status">The game changed; replayed {t.dropped.kept} of {t.dropped.total} moves.</p>}
-      {view?.result && <p className="st-msg st-over" role="status"><strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>}
+      {view?.result && (
+        <div className="st-msg st-over" role="status">
+          <strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}
+          {/* Why: what each player ended with. */}
+          {view.players.map(p => (
+            <div key={p.id}>{p.name} — {p.vars.filter(v => v.display !== 'none').map((v, i) => <Fragment key={v.id}>{i > 0 && ', '}{v.label} <VarValue v={v} /></Fragment>)}</div>
+          ))}
+        </div>
+      )}
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
       <div className="st-table-box" onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
