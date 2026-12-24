@@ -26,7 +26,8 @@ export type Def = Omit<GameDefinition, 'builder' | 'meta' | 'rules'> & {
 }
 
 export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: string } | { on: 'place'; id: string }
-export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown }
+/** A property of the game, a player or a kind of piece. `fixed` ones are typed in for each piece; the others start somewhere and change. */
+export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown; show?: boolean }
 export interface Named { ref: RulesetRef; name: string }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Named[]; events: Named[]; rulesets: Named[] }
 
@@ -43,16 +44,20 @@ export const columns = (def: Def, kind: string): Column[] => studioOf(def).kinds
 const FROM_ENGINE: Partial<Record<string, T>> = { toggle: 'yesno', choice: 'list' }
 const TO_ENGINE: Partial<Record<T, VarDef['type']>> = { yesno: 'toggle', list: 'choice' }
 
-export function propOf(v: VarDef | ValueDef): Prop {
+function propOf(v: VarDef | ValueDef): Prop {
   const type = FROM_ENGINE[v.type ?? ''] ?? ((v.type as T | undefined) ?? (typeof v.initial === 'boolean' ? 'yesno' : typeof v.initial === 'string' ? 'text' : 'number'))
-  return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(v.values ? { values: v.values.map(String) } : {}) }
+  return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, show: 'show' in v && v.show === true, ...(v.values ? { values: v.values.map(String) } : {}) }
 }
 
-export const vars = (def: Def, scope: 'shared' | 'player'): Prop[] => def.vars.filter(v => v.scope === scope).map(propOf)
-
-export function pieceProps(def: Def, kind: string): Prop[] {
-  const own = def.components.find(c => c.id === kind)?.vars ?? []
-  return [...columns(def, kind).map(c => ({ ...c, fixed: true })), ...own.map(propOf)]
+/**
+ * The one list of an object's properties, however the engine stores them: a kind of piece has typed columns (and its own
+ * `vars`), the game and the players have `vars`. Reading is here and writing is in `addProperty`, `updateProperty` and
+ * `remove`; nothing else knows the difference.
+ */
+export function properties(def: Def, of: ObjRef): Prop[] {
+  if (of.on === 'place') return []
+  if (of.on !== 'piece') return def.vars.filter(v => v.scope === (of.on === 'game' ? 'shared' : 'player')).map(propOf)
+  return [...columns(def, of.id).map(c => ({ ...c, fixed: true })), ...(def.components.find(c => c.id === of.id)?.vars ?? []).map(propOf)]
 }
 
 /** The kind a method belongs to, or null for a method of the game. */
@@ -94,13 +99,13 @@ export function objects(def: Def): Obj[] {
   const obj = (at: ObjRef, name: string, more: Partial<Obj> = {}): Obj => ({ ref: at, name, properties: [], methods: [], events: eventsOf(def, at), rulesets: [], ...more })
   return [
     obj({ on: 'game' }, 'Game', {
-      properties: vars(def, 'shared'),
+      properties: properties(def, { on: 'game' }),
       methods: methods(null),
       events: [{ ref: 'setup', name: rulesetName(def, 'setup') }, ...eventsOf(def, { on: 'game' })],
       rulesets: namedRulesets(def),
     }),
-    obj({ on: 'player' }, 'Player', { properties: vars(def, 'player') }),
-    ...def.components.map(c => obj({ on: 'piece', id: c.id }, kindName(def, c.id), { properties: pieceProps(def, c.id), methods: methods(c.id) })),
+    obj({ on: 'player' }, 'Player', { properties: properties(def, { on: 'player' }) }),
+    ...def.components.map(c => obj({ on: 'piece', id: c.id }, kindName(def, c.id), { properties: properties(def, { on: 'piece', id: c.id }), methods: methods(c.id) })),
     ...def.zones.map(z => obj({ on: 'place', id: z.id }, z.label ?? z.id)),
   ]
 }
@@ -236,14 +241,6 @@ export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<s
   return sync({ ...def, components: def.components.map(c => (c.id === kind ? { ...c, items } : c)) })
 }
 
-export function addColumn(def: Def, { kind, name, type, values }: { kind: string; name: string; type: T; values?: string[] }): Def {
-  const entry = studioOf(def).kinds[kind]!
-  const id = unused(name, new Set([...RESERVED_COLUMNS, ...entry.columns.map(c => c.id)]))
-  const next = withStudio(def, { kinds: { ...studioOf(def).kinds, [kind]: { ...entry, columns: [...entry.columns, { id, name, type, ...(values ? { values } : {}) }] } } })
-  const rows = def.components.find(c => c.id === kind)?.items?.map(i => i.props ?? {}) ?? []
-  return setRows(next, { kind, rows })
-}
-
 /** Where a kind's pieces begin ('' for nowhere yet). A place of each player gives every player their own set. */
 export function startIn(def: Def, { kind, place }: { kind: string; place: string }): Def {
   const each = def.zones.find(z => z.id === place)?.scope === 'player'
@@ -265,11 +262,17 @@ export function addPlace(def: Def, { name, each, sees, startsWith }: { name: str
 
 const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type === 'yesno' ? false : type === 'text' ? '' : type === 'list' ? (values?.[0] ?? '') : null)
 
-export function addProperty(def: Def, { on, name, type, start, values }: { on: 'game' | 'player'; name: string; type: T; start?: number | string | boolean; values?: string[] }): Def {
-  const initial = start ?? initialFor(type, values)
+/** A new property: a column of a kind of piece, or a value of the game or of each player. */
+export function addProperty(def: Def, { name, type, values, start, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; start?: number | string | boolean }): Def {
+  if ('kind' in of) {
+    const entry = studioOf(def).kinds[of.kind]!
+    const id = unused(name, new Set([...RESERVED_COLUMNS, ...entry.columns.map(c => c.id)]))
+    const next = withStudio(def, { kinds: { ...studioOf(def).kinds, [of.kind]: { ...entry, columns: [...entry.columns, { id, name, type, ...(values ? { values } : {}) }] } } })
+    return setRows(next, { kind: of.kind, rows: rowsOf(def, of.kind) })
+  }
   const v: VarDef = {
-    id: newId(def, name), scope: on === 'game' ? 'shared' : 'player', type: TO_ENGINE[type] ?? (type as VarDef['type']),
-    ...(values ? { values } : {}), initial, label: name, show: true,
+    id: newId(def, name), scope: of.on === 'game' ? 'shared' : 'player', type: TO_ENGINE[type] ?? (type as VarDef['type']),
+    ...(values ? { values } : {}), initial: start ?? initialFor(type, values), label: name, show: true,
   }
   return { ...def, vars: [...def.vars, v] }
 }
@@ -313,8 +316,8 @@ export function setRuleset(def: Def, { ref: at, lines }: { ref: RulesetRef; line
 
 export type Target =
   | Exclude<ObjRef, { on: 'game' } | { on: 'player' }>
-  | { on: 'column'; kind: string; id: string }
-  | { on: 'property'; id: string }
+  /** Of a kind of piece when `kind` is said, else of the game or the players. */
+  | { on: 'property'; id: string; kind?: string }
   | { on: 'ruleset'; ref: RulesetRef }
 
 /** Changes what is shown; ids, and so rules, stay as they are. */
@@ -323,9 +326,8 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
   const label = <X extends { id: string }>(all: X[], id: string) => all.map(x => (x.id === id ? { ...x, label: name } : x))
   switch (target.on) {
     case 'piece': return sync(withStudio(def, { kinds: { ...studio.kinds, [target.id]: { ...studio.kinds[target.id]!, name } } }))
-    case 'column': return sync(withColumn(def, target, c => ({ ...c, name })))
     case 'place': return { ...def, zones: label(def.zones, target.id) }
-    case 'property': return withVar(def, target.id, v => ({ ...v, label: name }))
+    case 'property': return updateProperty(def, { ...target, name })
     case 'ruleset': {
       const [section, id] = target.ref.split('.')
       if (section === 'actions') return { ...def, actions: label(def.actions, id!) }
@@ -336,11 +338,18 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 
 // ── changing what is declared ──
 
-const withColumn = (def: Def, { kind, id }: { kind: string; id: string }, change: (c: Column) => Column): Def => {
+/** Changes what is said about a property; a key given as undefined is taken off. */
+export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; values?: string[]; start?: number | string | boolean | null; show?: boolean }): Def {
+  const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
+  const { name, type, start, ...rest } = to
+  if (kind === undefined) {
+    const more = { ...rest, ...(name === undefined ? {} : { label: name }), ...(type === undefined ? {} : { type: TO_ENGINE[type] ?? (type as VarDef['type']) }), ...('start' in to ? { initial: start } : {}) }
+    return { ...def, vars: def.vars.map(v => (v.id === id ? change(v, more) : v)) }
+  }
   const entry = studioOf(def).kinds[kind]!
-  return withStudio(def, { kinds: { ...studioOf(def).kinds, [kind]: { ...entry, columns: entry.columns.map(c => (c.id === id ? change(c) : c)) } } })
+  const cols = entry.columns.map(c => (c.id === id ? change(c, { ...rest, ...(name === undefined ? {} : { name }), ...(type === undefined ? {} : { type }) }) : c))
+  return sync(withStudio(def, { kinds: { ...studioOf(def).kinds, [kind]: { ...entry, columns: cols } } }))
 }
-const withVar = (def: Def, id: string, change: (v: VarDef) => VarDef): Def => ({ ...def, vars: def.vars.map(v => (v.id === id ? change(v) : v)) })
 
 // ── uses ─────────────────────────────────────────────────────────────────
 
@@ -422,8 +431,8 @@ function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
   }
   const [first, ...rest] = path
   const prop = rest[rest.length - 1]
-  if (target.on === 'piece' || target.on === 'column') {
-    const kind = target.on === 'piece' ? target.id : target.kind
+  if (target.on === 'piece' || (target.on === 'property' && target.kind !== undefined)) {
+    const kind = target.on === 'piece' ? target.id : target.kind!
     if (target.on === 'piece' && own() === kind) return false // its methods go with it
     const cols = target.on === 'piece' ? columns(def, target.id).map(c => c.id) : [target.id]
     if (target.on === 'piece' && first === 'pieces') return rest[0] === kind
@@ -451,22 +460,25 @@ export function uses(def: Def, target: Target): string[] {
 
 // ── changing things after they are made ──────────────────────────────────
 
-export type ListTarget = Extract<Target, { on: 'column' | 'property' }>
+export type PropRef = Extract<Target, { on: 'property' }>
 
-export const valuesOf = (def: Def, target: ListTarget): string[] =>
-  (target.on === 'column' ? columns(def, target.kind).find(c => c.id === target.id)?.values : def.vars.find(v => v.id === target.id)?.values?.map(String)) ?? []
+/** The property itself. */
+const propAt = (def: Def, { id, kind }: PropRef): Prop | undefined =>
+  (kind === undefined ? def.vars.map(propOf) : properties(def, { on: 'piece', id: kind })).find(p => p.id === id)
 
-function withValues(def: Def, target: ListTarget, values: string[], old?: string, next?: string): Def {
+export const valuesOf = (def: Def, target: PropRef): string[] => propAt(def, target)?.values ?? []
+
+function withValues(def: Def, target: PropRef, values: string[], old?: string, next?: string): Def {
   const swap = (v: unknown) => (old !== undefined && v === old ? next! : v)
-  if (target.on === 'property') return withVar(def, target.id, v => ({ ...v, values, initial: swap(v.initial) as VarDef['initial'] }))
-  const rows = rowsOf(def, target.kind).map(r => ({ ...r, [target.id]: swap(r[target.id]) }))
-  return setRows(withColumn(def, target, c => ({ ...c, values })), { kind: target.kind, rows })
+  const { kind, id } = target
+  if (kind === undefined) return updateProperty(def, { ...target, values, start: swap(propAt(def, target)!.start) as string })
+  return setRows(updateProperty(def, { ...target, values }), { kind, rows: rowsOf(def, kind).map(r => ({ ...r, [id]: swap(r[id]) })) })
 }
 
 /** Rules that copy one list into another: the second must keep every word of the first. */
-function copies(def: Def): { at: RulesetRef; from: ListTarget; to: ListTarget }[] {
-  const lists: ListTarget[] = [
-    ...def.components.flatMap(c => columns(def, c.id).filter(x => x.type === 'list').map(x => ({ on: 'column' as const, kind: c.id, id: x.id }))),
+function copies(def: Def): { at: RulesetRef; from: PropRef; to: PropRef }[] {
+  const lists: PropRef[] = [
+    ...def.components.flatMap(c => columns(def, c.id).filter(x => x.type === 'list').map(x => ({ on: 'property' as const, kind: c.id, id: x.id }))),
     ...def.vars.filter(v => propOf(v).type === 'list').map(v => ({ on: 'property' as const, id: v.id })),
   ]
   const found: ReturnType<typeof copies> = []
@@ -478,7 +490,7 @@ function copies(def: Def): { at: RulesetRef; from: ListTarget; to: ListTarget }[
 }
 
 /** A new word also goes on every list this one is copied into. */
-export function addValue(def: Def, { target, value }: { target: ListTarget; value: string }): Def {
+export function addValue(def: Def, { target, value }: { target: PropRef; value: string }): Def {
   const values = valuesOf(def, target)
   if (!value || values.includes(value)) return def
   return copies(def).filter(c => same(c.from, target)).reduce((d, c) => addValue(d, { target: c.to, value }), withValues(def, target, [...values, value]))
@@ -486,7 +498,7 @@ export function addValue(def: Def, { target, value }: { target: ListTarget; valu
 
 /** The new word takes the old one's place in the list, in every cell and starting value, and in every rule; lists copied
  *  from or into this one change with it. */
-export function renameValue(def: Def, { target, from, to }: { target: ListTarget; from: string; to: string }): Def {
+export function renameValue(def: Def, { target, from, to }: { target: PropRef; from: string; to: string }): Def {
   const linked = [target]
   const all = copies(def)
   for (const t of linked) for (const c of all) for (const [a, b] of [[c.from, c.to], [c.to, c.from]])
@@ -500,35 +512,36 @@ export function renameValue(def: Def, { target, from, to }: { target: ListTarget
   }, def)
 }
 
-export function removeValue(def: Def, { target, value }: { target: ListTarget; value: string }): { def: Def } | { uses: string[] } {
+export function removeValue(def: Def, { target, value }: { target: PropRef; value: string }): { def: Def } | { uses: string[] } {
   const found = new Set<string>()
   walk(def, () => undefined, () => undefined, (seen, text) => { if (text.value === value && refersTo(def, target, seen)) found.add(rulesetName(def, seen.at)) })
   for (const c of copies(def)) if (same(c.to, target) && valuesOf(def, c.from).includes(value)) found.add(rulesetName(def, c.at))
-  if (target.on === 'column') {
+  if (target.kind !== undefined) {
     const n = rowsOf(def, target.kind).filter(r => r[target.id] === value).length
-    if (n) found.add(`${n} ${kindName(def, target.kind)} ${n === 1 ? 'row' : 'rows'}`)
-  } else if (def.vars.find(v => v.id === target.id)?.initial === value) found.add('Starts at')
+    if (n) found.add(rowCount(def, target.kind, n))
+  } else if (propAt(def, target)?.start === value) found.add('Starts at')
   return found.size ? { uses: [...found] } : { def: withValues(def, target, valuesOf(def, target).filter(v => v !== value)) }
 }
 
+const rowCount = (def: Def, kind: string, n: number) => `${n} ${kindName(def, kind)} ${n === 1 ? 'row' : 'rows'}`
+
 /** Whether making this a list would have no words to start from, so they are asked for. */
-export const needsValues = (def: Def, target: ListTarget): boolean =>
-  target.on === 'property' || rowsOf(def, target.kind).every(r => ['', '0', 'false', 'undefined'].includes(String(r[target.id])))
+export const needsValues = (def: Def, { kind, id }: PropRef): boolean =>
+  kind === undefined || rowsOf(def, kind).every(r => ['', '0', 'false', 'undefined'].includes(String(r[id])))
 
 /** A property's type changes only while no rule uses it and no typed cell would be lost. */
-export function setType(def: Def, { target, type, values: given }: { target: ListTarget; type: T; values?: string[] }): { def: Def } | { uses: string[] } {
+export function setType(def: Def, { target, type, values: given }: { target: PropRef; type: T; values?: string[] }): { def: Def } | { uses: string[] } {
   const used = uses(def, target)
   if (used.length) return { uses: used }
-  const rows = target.on === 'column' ? rowsOf(def, target.kind) : []
-  const cells = [...new Set(rows.map(r => String(r[target.id] ?? '')).filter(Boolean))]
+  const { kind, id } = target
+  const rows = kind === undefined ? [] : rowsOf(def, kind)
+  const cells = [...new Set(rows.map(r => String(r[id] ?? '')).filter(Boolean))]
   const values = type === 'list' ? (given ?? (cells.length ? cells : ['Value 1'])) : undefined
-  const typed = <X extends { type?: unknown; values?: unknown }>({ values: _old, ...x }: X) => ({ ...x, ...(values ? { values } : {}) })
-  if (target.on === 'property')
-    return { def: withVar(def, target.id, v => ({ ...typed(v), type: TO_ENGINE[type] ?? (type as VarDef['type']), initial: initialFor(type, values) })) }
-  const next: Column = { ...typed(columns(def, target.kind).find(c => c.id === target.id)!), type }
-  const lost = rows.filter(r => ![undefined, '', 0, false].includes(r[target.id] as never) && String(cell(next, r[target.id])) !== String(r[target.id])).length
-  if (lost) return { uses: [`${lost} ${kindName(def, target.kind)} ${lost === 1 ? 'row' : 'rows'}`] }
-  return { def: setRows(withColumn(def, target, () => next), { kind: target.kind, rows }) }
+  if (kind === undefined) return { def: updateProperty(def, { ...target, type, values, start: initialFor(type, values) }) }
+  const next = { ...columns(def, kind).find(c => c.id === id)!, type, values }
+  const lost = rows.filter(r => ![undefined, '', 0, false].includes(r[id] as never) && String(cell(next, r[id])) !== String(r[id])).length
+  if (lost) return { uses: [rowCount(def, kind, lost)] }
+  return { def: setRows(updateProperty(def, { ...target, type, values }), { kind, rows }) }
 }
 
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */
@@ -576,13 +589,13 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
       const next = { ...rest, components: not(rest.components, target.id), actions: rest.actions.filter(a => !gone.includes(a.id)) }
       return { def: sync(withStudio(next, { kinds: without(studio.kinds, [target.id]), rulesets: without(studio.rulesets, gone.map(id => `actions.${id}`)) })) }
     }
-    case 'column': {
+    case 'place': return { def: { ...rest, zones: not(rest.zones, target.id) } }
+    case 'property': {
+      if (target.kind === undefined) return { def: { ...rest, vars: not(rest.vars, target.id) } }
       const kind = studio.kinds[target.kind]!
       const next = withStudio(rest, { kinds: { ...studio.kinds, [target.kind]: { ...kind, columns: not(kind.columns, target.id) } } })
-      return { def: setRows(next, { kind: target.kind, rows: rest.components.find(c => c.id === target.kind)?.items?.map(i => i.props ?? {}) ?? [] }) }
+      return { def: setRows(next, { kind: target.kind, rows: rowsOf(rest, target.kind) }) }
     }
-    case 'place': return { def: { ...rest, zones: not(rest.zones, target.id) } }
-    case 'property': return { def: { ...rest, vars: not(rest.vars, target.id) } }
     case 'ruleset': return { def: sync(dropRuleset(rest, target.ref)) }
   }
 }
@@ -599,11 +612,6 @@ export function setFrom(def: Def, { method, place }: { method: string; place: st
   if (!zone) return def
   const from = zone.scope === 'player' ? get(ref('me'), zone.id) : ref(zone.id)
   return sync({ ...def, actions: def.actions.map(a => (a.id === method && a.params?.[0] ? { ...a, params: [{ ...a.params[0], from }] } : a)) })
-}
-
-/** The starting value of a property of the game or a player, and whether the table shows it. */
-export function updateProperty(def: Def, { id, start, show }: { id: string; start?: number | string | boolean; show?: boolean }): Def {
-  return withVar(def, id, v => ({ ...v, ...(start === undefined ? {} : { initial: start }), ...(show === undefined ? {} : { show }) }))
 }
 
 export const rowsOf = (def: Def, kind: string): Record<string, unknown>[] => def.components.find(c => c.id === kind)?.items?.map(i => i.props ?? {}) ?? []

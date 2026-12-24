@@ -2,7 +2,7 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
-  keyOf, kindName, newId, objOf, pieceProps, studioOf, unused, vars, withStudio,
+  keyOf, kindName, newId, objOf, properties, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
@@ -131,7 +131,7 @@ export function eventInfo(def: Def, at: RulesetRef): EventInfo | undefined {
   if (on.on === 'piece') info.kind = on.id
   if (info.name === 'changes' && rule?.of !== undefined) {
     const id = pathOf(rule.of)?.slice(-1)[0]
-    const prop = (on.on === 'piece' ? pieceProps(def, on.id) : vars(def, on.on === 'game' ? 'shared' : 'player')).find(p => p.id === id)
+    const prop = properties(def, on).find(p => p.id === id)
     if (prop) info.prop = prop
   }
   const named = info.name === 'happens' ? namedEvents(def).find(e => e.listeners.includes(at))?.id : undefined
@@ -187,10 +187,10 @@ export function eventsOf(def: Def, on: ObjRef): { ref: RulesetRef; name: string 
 /** The events this object can have and does not have yet. */
 export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   const infos: EventInfo[] = []
-  const changes = (props: Prop[], more: Partial<EventInfo> = {}) => props.forEach(prop => infos.push({ name: 'changes', on, prop, ...more }))
-  if (on.on === 'game') { infos.push({ name: 'turn', on }); changes(vars(def, 'shared')) }
-  if (on.on === 'player') { changes(vars(def, 'player')); infos.push({ name: 'turn', on }) }
-  if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes(pieceProps(def, on.id).filter(p => !p.fixed), { kind: on.id }) }
+  const changes = (more: Partial<EventInfo> = {}) => properties(def, on).filter(p => !p.fixed).forEach(prop => infos.push({ name: 'changes', on, prop, ...more }))
+  if (on.on === 'game') { infos.push({ name: 'turn', on }); changes() }
+  if (on.on === 'player') { changes(); infos.push({ name: 'turn', on }) }
+  if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes({ kind: on.id }) }
   if (on.on === 'place') {
     for (const name of ['arrive', 'leave'] as const) def.components.forEach(k => infos.push({ name, on, zone: on.id, kind: k.id }))
     infos.push({ name: 'before', on, zone: on.id })

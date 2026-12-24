@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { call, cmd, get, lit, path, ref } from './ast'
 import {
-  addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, blank, columns, objects, remove, rename, rulesetName, setRows,
+  addKind, addMethod, addPlace, addProperty, addRuleset, blank, columns, objects, remove, rename, rulesetName, setRows,
   setRuleset, setType, type Def, type Target,
 } from './objects'
 
 function game(): Def {
   let d = addKind(blank('G'), { name: 'Chip' })
-  d = addColumn(d, { kind: 'chip', name: 'Title', type: 'text' })
-  d = addColumn(d, { kind: 'chip', name: 'Worth', type: 'number' })
+  d = addProperty(d, { kind: 'chip', name: 'Title', type: 'text' })
+  d = addProperty(d, { kind: 'chip', name: 'Worth', type: 'number' })
   d = addPlace(d, { name: 'Box', each: false, sees: 'nobody', startsWith: 'chip' })
   d = addPlace(d, { name: 'Mine', each: true, sees: 'owner' })
   d = addProperty(d, { on: 'player', name: 'Total', type: 'number' })
@@ -36,7 +36,7 @@ describe('commands', () => {
     const before = game()
     const copy = structuredClone(before)
     addKind(before, { name: 'Other' })
-    addColumn(before, { kind: 'chip', name: 'More', type: 'yesno' })
+    addProperty(before, { kind: 'chip', name: 'More', type: 'yesno' })
     remove(before, { target: { on: 'piece', id: 'chip' } })
     expect(before).toEqual(copy)
   })
@@ -57,10 +57,10 @@ describe('commands', () => {
 
   it('changes a type only while nothing uses the property and no cell would be lost', () => {
     let d = setRows(game(), { kind: 'chip', rows: [{ title: 'Anvil', worth: 3 }] })
-    const worth = { on: 'column', kind: 'chip', id: 'worth' } as const
+    const worth = { on: 'property', kind: 'chip', id: 'worth' } as const
     const asText = setType(d, { target: worth, type: 'text' })
     expect('def' in asText && asText.def.components[0]!.items![0]!.props!['worth']).toBe('3')
-    expect(setType(d, { target: { on: 'column', kind: 'chip', id: 'title' }, type: 'number' })).toEqual({ uses: ['1 Chip row'] })
+    expect(setType(d, { target: { on: 'property', kind: 'chip', id: 'title' }, type: 'number' })).toEqual({ uses: ['1 Chip row'] })
     const round = setType(d, { target: { on: 'property', id: 'round' }, type: 'yesno' })
     expect('def' in round && round.def.vars.find(v => v.id === 'round')).toMatchObject({ type: 'toggle', initial: false })
     d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'do', do: { do: 'set', target: ref('round'), how: 'to', value: 2 } }] })
@@ -68,14 +68,14 @@ describe('commands', () => {
   })
 
   it('fills blank and wrong cells by type', () => {
-    let d = addColumn(game(), { kind: 'chip', name: 'Red', type: 'yesno' })
-    d = addColumn(d, { kind: 'chip', name: 'Sort', type: 'list', values: ['a', 'b'] })
+    let d = addProperty(game(), { kind: 'chip', name: 'Red', type: 'yesno' })
+    d = addProperty(d, { kind: 'chip', name: 'Sort', type: 'list', values: ['a', 'b'] })
     d = setRows(d, { kind: 'chip', rows: [{}, { title: 'T', worth: '7', red: 'yes', sort: 'zz' }] })
     expect(d.components[0]!.items).toEqual([
       { id: 'r1', props: { title: '', worth: 0, red: false, sort: 'a' } },
       { id: 'r2', props: { title: 'T', worth: 7, red: true, sort: 'a' } },
     ])
-    expect(addColumn(d, { kind: 'chip', name: 'New', type: 'number' }).components[0]!.items![1]!.props).toMatchObject({ worth: 7, new: 0 })
+    expect(addProperty(d, { kind: 'chip', name: 'New', type: 'number' }).components[0]!.items![1]!.props).toMatchObject({ worth: 7, new: 0 })
   })
 
   it('makes one id per name across the game, and never a reserved one', () => {
@@ -86,8 +86,8 @@ describe('commands', () => {
     d = addProperty(d, { on: 'game', name: '3 lives!', type: 'number' })
     expect(d.vars.slice(2).map(v => v.id)).toEqual(['box2', 'this2', 'move2', 'n3Lives'])
     expect(d.procedures!.map(p => p.id)).toEqual(['tidyUp', 'box3'])
-    d = addColumn(d, { kind: 'chip', name: 'Kind', type: 'text' })
-    d = addColumn(d, { kind: 'chip', name: 'Owner', type: 'text' })
+    d = addProperty(d, { kind: 'chip', name: 'Kind', type: 'text' })
+    d = addProperty(d, { kind: 'chip', name: 'Owner', type: 'text' })
     expect(columns(d, 'chip').map(c => c.id)).toEqual(['title', 'worth', 'kind2', 'owner2'])
   })
 
@@ -109,7 +109,7 @@ describe('commands', () => {
 
   it('renames what is shown, not ids', () => {
     let d = rename(game(), { target: { on: 'piece', id: 'chip' }, name: 'Card' })
-    d = rename(d, { target: { on: 'column', kind: 'chip', id: 'worth' }, name: 'Value' })
+    d = rename(d, { target: { on: 'property', kind: 'chip', id: 'worth' }, name: 'Value' })
     d = rename(d, { target: { on: 'ruleset', ref: 'procedures.tidyUp' }, name: 'Sweep' })
     d = rename(d, { target: { on: 'ruleset', ref: 'actions.use' }, name: 'Play' })
     d = rename(d, { target: { on: 'place', id: 'box' }, name: 'Crate' })
@@ -128,7 +128,7 @@ describe('commands', () => {
     d = setRuleset(d, { ref: 'procedures.tidyUp', lines: [{ kind: 'raw', stmt: cmd('log', call('str', ref('round'))) }] })
     expect(remove(d, { target: { on: 'property', id: 'total' } })).toEqual({ uses: ['Chip · Use'] })
     expect(remove(d, { target: { on: 'property', id: 'round' } })).toEqual({ uses: ['Tidy up'] })
-    expect(remove(d, { target: { on: 'column', kind: 'chip', id: 'worth' } })).toEqual({ uses: ['Chip · Use'] })
+    expect(remove(d, { target: { on: 'property', kind: 'chip', id: 'worth' } })).toEqual({ uses: ['Chip · Use'] })
     expect(remove(d, { target: { on: 'place', id: 'box' } })).toEqual({ uses: ['Game starts', 'Chip starts here'] })
     expect(remove(d, { target: { on: 'place', id: 'mine' } })).toEqual({ uses: ['Chip · Use'] })
     expect(remove(d, { target: { on: 'ruleset', ref: 'procedures.tidyUp' } })).toEqual({ uses: ['Chip · Use'] })
@@ -136,7 +136,7 @@ describe('commands', () => {
 
   it('removes what nothing uses, and a kind takes its methods with it', () => {
     let d = game()
-    d = removed(d, { on: 'column', kind: 'chip', id: 'worth' })
+    d = removed(d, { on: 'property', kind: 'chip', id: 'worth' })
     d = removed(d, { on: 'property', id: 'total' })
     d = removed(d, { on: 'ruleset', ref: 'procedures.tidyUp' })
     d = removed(d, { on: 'ruleset', ref: 'actions.done' })

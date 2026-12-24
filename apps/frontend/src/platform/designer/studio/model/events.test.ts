@@ -4,7 +4,7 @@ import { call, get, lit, ref, same } from './ast'
 import { addEvent, addNamedEvent, eventChoices, kindIn, moveChoices } from './events'
 import { readRuleset, writeRuleset, type Line } from './lines'
 import {
-  addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, renameValue, setRows, setRuleset,
+  addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, renameValue, setRows, setRuleset,
   uses, type Def, type ObjRef,
 } from './objects'
 import { problems } from './problems'
@@ -18,7 +18,7 @@ const pile: ObjRef = { on: 'place', id: 'pile' }
 
 function game(kinds = 1): Def {
   let def = addKind(blank('g'), { name: 'Item' })
-  def = addColumn(def, { kind: 'item', name: 'Colour', type: 'list', values: ['Red', 'Blue'] })
+  def = addProperty(def, { kind: 'item', name: 'Colour', type: 'list', values: ['Red', 'Blue'] })
   def = setRows(def, { kind: 'item', rows: [{ colour: 'Red' }, { colour: 'Blue' }, { colour: 'Red' }] })
   def = addPlace(def, { name: 'Pile', each: false, sees: 'nobody', startsWith: 'item' })
   def = addPlace(def, { name: 'Hand', each: true, sees: 'owner' })
@@ -194,14 +194,14 @@ describe('events', () => {
 
   it('leaves another kind\'s property alone when one is renamed or deleted', () => {
     let def = game(2)
-    def = addColumn(def, { kind: 'coin', name: 'Colour', type: 'list', values: ['Red', 'Gold'] })
+    def = addProperty(def, { kind: 'coin', name: 'Colour', type: 'list', values: ['Red', 'Gold'] })
     const made = add(def, hand, 'a Coin arrives here')
     def = setRuleset(made.def, { ref: made.ref, lines: [{ kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: get(ref('piece'), 'colour'), op: '==', right: lit('Red') }] }, then: [{ do: 'end', winners: { who: 'nobody' } }] }] })
-    const item = { on: 'column', kind: 'item', id: 'colour' } as const
+    const item = { on: 'property', kind: 'item', id: 'colour' } as const
     const next = renameValue(def, { target: item, from: 'Red', to: 'Crimson' })
     expect(lineWords(next, linesOf(next, made.ref)[0]!, atFor(next, made.ref))).toContain('is “Red”')
     expect(uses(def, item)).toEqual([])
-    expect(uses(def, { on: 'column', kind: 'coin', id: 'colour' })).toEqual(['Hand · a Coin arrives here'])
+    expect(uses(def, { on: 'property', kind: 'coin', id: 'colour' })).toEqual(['Hand · a Coin arrives here'])
   })
 
   it('words the player whose turn it is one way, whatever the event', () => {

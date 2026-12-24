@@ -2,7 +2,7 @@
 import { isNode, litOf, pathOf, type Expr } from './ast'
 import { setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Winners } from './lines'
-import { kindName, pieceProps, vars, type Def, type ObjRef, type Prop } from './objects'
+import { kindName, properties, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
 export interface At {
@@ -32,7 +32,7 @@ export function kindOfRoot(def: Def, at: At, root: string): string {
 const ofPieces = (at: At, root: string) => root === 'this' || root === 'piece' || root === 'thing' || (root === 'each' && !isPlayers(at.loop)) || (root === 'x' && at.within !== undefined && !isPlayers(at.within))
 
 export function propFor(def: Def, at: At, root: string, id: string): Prop | undefined {
-  return (ofPieces(at, root) ? pieceProps(def, kindOfRoot(def, at, root)) : vars(def, 'player')).find(p => p.id === id)
+  return properties(def, ofPieces(at, root) ? { on: 'piece', id: kindOfRoot(def, at, root) } : { on: 'player' }).find(p => p.id === id)
 }
 
 const zoneLabel = (def: Def, id: string): string | undefined => {
@@ -84,7 +84,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
     if (['this', 'each', 'x', 'piece', 'thing'].includes(root)) return players ? (root === 'x' ? 'they' : 'that player') : piece
     const zone = zoneLabel(def, root)
     if (zone) return zone
-    return `the game's ${vars(def, 'shared').find(v => v.id === root)?.name ?? root}`
+    return `the game's ${properties(def, { on: 'game' }).find(v => v.id === root)?.name ?? root}`
   }
   const whose = !players
     ? (root === 'piece' && event === 'arrive' ? "the arrived piece's" : root === 'piece' && event === 'leave' ? "the leaving piece's" : `${piece}'s`)
@@ -115,5 +115,5 @@ export function sayWinners(def: Def, w: Winners, at: At): string {
     const root = pathOf(w.player)?.[0]
     return root === 'me' ? 'I win' : root === 'each' ? 'that player wins' : `${say(def, w.player, at)} wins`
   }
-  return `the player with the ${w.who} ${vars(def, 'player').find(v => v.id === w.prop)?.name ?? w.prop} wins`
+  return `the player with the ${w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} wins`
 }

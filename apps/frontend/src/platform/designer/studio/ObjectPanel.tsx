@@ -4,14 +4,13 @@ import { written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addColumn, addMethod, addProperty, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
-  setRuleset, startIn, updateProperty, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
+  addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
+  setRuleset, startIn, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
 import { AddForm, NewName, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
-import { PieceTable } from './PieceTable'
-import { PropertyForm, StartInput, TypeSelect } from './PropertyForm'
+import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 
 interface Props {
@@ -80,7 +79,6 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     )
   }
 
-  const scope = object.on === 'game' ? 'shared' : 'player'
   const choices = eventChoices(def, object)
   /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
   const add = (choice: EventChoice, from: Def = def) => {
@@ -111,49 +109,14 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       </header>
 
       <Section title="Properties">
-        {(object.on === 'game' || object.on === 'player') && (
-          <>
-            {obj.properties.length > 0 && (
-              <table className="st-table st-props">
-                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Delete</span></th></tr></thead>
-                <tbody>
-                  {obj.properties.map(p => {
-                    const v = def.vars.find(x => x.id === p.id && x.scope === scope)!
-                    const start = (s: number | string | boolean) => commit('Start', updateProperty(def, { id: p.id, start: s }), true)
-                    return (
-                      <tr key={p.id}>
-                        <td>
-                          <input type="text" aria-label={`Name of ${p.name}`} value={p.name} onChange={e => commit('Rename', rename(def, { target: { on: 'property', id: p.id }, name: e.target.value }), true)} />
-                          <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => whenChanged(p.id)}>when it changes</button>
-                        </td>
-                        <td>
-                          <TypeSelect def={def} target={{ on: 'property', id: p.id }} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
-                        </td>
-                        <td>
-                          <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start} />
-                        </td>
-                        <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={v.show === true} onChange={e => commit('Show', updateProperty(def, { id: p.id, show: e.target.checked }))} /></td>
-                        <td><button type="button" className="st-icon" aria-label={`Delete ${p.name}`} onClick={() => onRemove({ on: 'property', id: p.id })}>×</button></td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            )}
-            <PropertyForm key={object.on} label="New property" withStart onAdd={p => commit('Add property', addProperty(def, { on: object.on, ...p }))} />
-          </>
-        )}
         {object.on === 'piece' && (
-          <>
-            <span className="st-row st-word">Starts in
-              <PlacePick def={def} label="Starts in" value={def.components.find(c => c.id === object.id)?.zone ?? ''}
-                onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
-            </span>
-            <PieceTable key={object.id} def={def} kind={object.id} commit={commit} onRemove={onRemove} onUsed={onUsed} />
-            <PropertyForm key={`p-${object.id}`} label="New property" onAdd={p => commit('Add property', addColumn(def, { kind: object.id, ...p }))} />
-          </>
+          <span className="st-row st-word">Starts in
+            <PlacePick def={def} label="Starts in" value={def.components.find(c => c.id === object.id)?.zone ?? ''}
+              onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
+          </span>
         )}
-        {object.on === 'place' && <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />}
+        {object.on === 'place' ? <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />
+          : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} />}
       </Section>
 
       <Section title="Methods" hint="Players can">

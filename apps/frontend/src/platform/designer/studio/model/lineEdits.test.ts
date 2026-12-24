@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ref } from './ast'
 import { dropDo, dropTest, moveLine, setStop, withCond } from './lineEdits'
 import { readRuleset, writeLine, type Line } from './lines'
-import { addColumn, addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setFrom, updateProperty, whereIs } from './objects'
+import { addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setFrom, updateProperty, whereIs } from './objects'
 import { atFor, conditionLefts, endWinners, literal, testSets } from './reach'
 
 const test = (v: string) => ({ t: 'cmp' as const, left: ref(v), op: '>' as const, right: 0 })
@@ -42,9 +42,9 @@ describe('line edits', () => {
 
 describe('commands the screens use', () => {
   let def = addKind(blank('g'), { name: 'Item' })
-  def = addColumn(def, { kind: 'item', name: 'Name', type: 'text' })
-  def = addColumn(def, { kind: 'item', name: 'Cost', type: 'number' })
-  def = addColumn(def, { kind: 'item', name: 'Power', type: 'list', values: ['Draw', 'None'] })
+  def = addProperty(def, { kind: 'item', name: 'Name', type: 'text' })
+  def = addProperty(def, { kind: 'item', name: 'Cost', type: 'number' })
+  def = addProperty(def, { kind: 'item', name: 'Power', type: 'list', values: ['Draw', 'None'] })
   def = addPlace(def, { name: 'Pile', each: false, sees: 'nobody', startsWith: 'item' })
   def = addPlace(def, { name: 'Hand', each: true, sees: 'owner' })
   def = addMethod(def, { on: { on: 'piece', id: 'item' }, name: 'Play', from: 'hand' })

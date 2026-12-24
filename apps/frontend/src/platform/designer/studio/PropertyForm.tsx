@@ -1,12 +1,12 @@
-// "New property": a name, a type and, for a list, its values. Used for a piece kind's properties and for the game's and players' properties.
+// The controls of one property (its type, its list of values, where it starts) and the "New property" form.
 import { useState } from 'react'
 import { AddForm, NumberInput } from './Pick'
-import { addValue, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type ListTarget, type T } from './model/objects'
+import { addValue, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type PropRef, type T } from './model/objects'
 
 export const TYPE_WORDS: Record<T, string> = { number: 'number', text: 'text', yesno: 'yes/no', list: 'list', player: 'player', piece: 'piece', place: 'place' }
 const OFFERED: T[] = ['number', 'text', 'yesno', 'list']
 
-interface ValuesProps { def: Def; target: ListTarget; name: string; commit: (label: string, next: Def) => void; onUsed: (uses: string[]) => void }
+interface ValuesProps { def: Def; target: PropRef; name: string; commit: (label: string, next: Def) => void; onUsed: (uses: string[]) => void }
 
 /** The words of a list, editable after it is made. Renaming one rewrites what uses it; one in use cannot be removed. */
 function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {

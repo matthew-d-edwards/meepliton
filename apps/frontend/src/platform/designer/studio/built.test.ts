@@ -5,7 +5,7 @@ import { ref } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
 import { ready, type Line } from './model/lines'
 import {
-  addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, setRows, setRuleset, type Def, type ObjRef,
+  addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, setRows, setRuleset, type Def, type ObjRef,
 } from './model/objects'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
@@ -69,10 +69,10 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   let def = blank('Coin or Power')
   def = addKind(def, { name: 'Item' })
   const kind = def.components[0]!.id
-  def = addColumn(def, { kind, name: 'Name', type: 'text' })
-  def = addColumn(def, { kind, name: 'Cost', type: 'number' })
-  def = addColumn(def, { kind, name: 'Coins', type: 'number' })
-  def = addColumn(def, { kind, name: 'Power', type: 'list', values: [GAIN, DRAW, 'None'] })
+  def = addProperty(def, { kind, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind, name: 'Cost', type: 'number' })
+  def = addProperty(def, { kind, name: 'Coins', type: 'number' })
+  def = addProperty(def, { kind, name: 'Power', type: 'list', values: [GAIN, DRAW, 'None'] })
   const rows: [string, number, number, string][] = [
     ['Acorn', 1, 1, 'None'], ['Bell', 2, 1, GAIN], ['Candle', 2, 2, 'None'], ['Drum', 3, 1, DRAW],
     ['Ember', 3, 2, GAIN], ['Flask', 4, 2, DRAW], ['Gear', 1, 1, DRAW], ['Harp', 4, 3, 'None'],
@@ -170,9 +170,9 @@ function relay() {
   let def = blank('Relay')
   def = addKind(def, { name: 'Token' })
   const kind = def.components[0]!.id
-  def = addColumn(def, { kind, name: 'Name', type: 'text' })
-  def = addColumn(def, { kind, name: 'Value', type: 'number' })
-  def = addColumn(def, { kind, name: 'Colour', type: 'list', values: ['Red', 'Blue', 'Green'] })
+  def = addProperty(def, { kind, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind, name: 'Value', type: 'number' })
+  def = addProperty(def, { kind, name: 'Colour', type: 'list', values: ['Red', 'Blue', 'Green'] })
   const colours = ['Red', 'Blue', 'Green']
   def = setRows(def, { kind, rows: Array.from({ length: 15 }, (_, i) => ({ name: `T${i + 1}`, value: (i % 5) + 1, colour: colours[Math.floor(i / 5)] })) })
   def = addPlace(def, { name: 'Bag', each: false, sees: 'nobody', startsWith: kind })

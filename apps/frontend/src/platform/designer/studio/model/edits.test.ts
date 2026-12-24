@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { call, get, lit, ref } from './ast'
 import { readMethod, readScript } from './lines'
-import { addProperty, addRuleset, addValue, setRuleset, valuesOf, columns, removeValue, renameValue, rowsOf, setPlace, uses, type Def, type ListTarget } from './objects'
+import { addProperty, addRuleset, addValue, setRuleset, valuesOf, columns, removeValue, renameValue, rowsOf, setPlace, uses, type Def, type PropRef } from './objects'
 import { atFor } from './reach'
 import { lineWords } from './reach'
 import { problems } from './problems'
 
 const def = JSON.parse(readFileSync(new URL('../__built__/coin-or-power.json', import.meta.url), 'utf8')) as Def
-const power: ListTarget = { on: 'column', kind: 'item', id: 'power' }
+const power: PropRef = { on: 'property', kind: 'item', id: 'power' }
 const play = (d: Def) => readMethod(d.actions.find(a => a.id === 'play')!).map(l => lineWords(d, l, atFor(d, 'actions.play')))
 
 describe('editing after creation', () => {
@@ -23,7 +23,7 @@ describe('editing after creation', () => {
 
   it('keeps a list that another is copied into able to hold every word', () => {
     let d = addProperty(def, { on: 'game', name: 'Last', type: 'list', values: ['Gain 2 points', 'Draw a card', 'None'] })
-    const last: ListTarget = { on: 'property', id: 'last' }
+    const last: PropRef = { on: 'property', id: 'last' }
     d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'each', each: call('pieces', lit('item')), lines: [{ kind: 'do', do: { do: 'set', target: ref('last'), how: 'to', value: get(ref('each'), 'power') } }] }] })
     for (const target of [power, last]) {
       const next = renameValue(d, { target, from: 'None', to: 'Nothing' })

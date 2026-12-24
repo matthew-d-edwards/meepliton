@@ -4,7 +4,7 @@ import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './a
 import { eventInfo, kindIn, namedEvents } from './events'
 import { withCond } from './lineEdits'
 import { HOLE, isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
-import { kindName, kindOf, namedRulesets, pieceProps, rulesetName, vars, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
+import { kindName, kindOf, namedRulesets, properties, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindOfRoot, propFor, say, sayOne, sayOp, sayWinners, type At } from './words'
 
 export type { At }
@@ -28,13 +28,13 @@ export function reach(def: Def, at: At): Entry[] {
   const prop = (base: Expr, p: Prop, group: string) => add(get(base, p.id), p.type, group, { writable: !p.fixed, ...(p.values ? { values: p.values } : {}) })
   const player = (root: string, group: string, writable = false) => {
     add(ref(root), 'player', group, { writable })
-    vars(def, 'player').forEach(p => prop(ref(root), p, group))
+    properties(def, { on: 'player' }).forEach(p => prop(ref(root), p, group))
     def.zones.filter(z => z.scope === 'player').forEach(z => add(get(ref(root), z.id), 'place', 'Places'))
   }
   const piece = (root: string, group: string) => {
     const kind = kindOfRoot(def, at, root)
     add(ref(root), 'piece', group, { kind })
-    pieceProps(def, kind).forEach(p => prop(ref(root), p, group))
+    properties(def, { on: 'piece', id: kind }).forEach(p => prop(ref(root), p, group))
   }
   const kindWord = (root: string) => kindName(def, kindOfRoot(def, at, root))
 
@@ -75,7 +75,7 @@ export function reach(def: Def, at: At): Entry[] {
     player('me', 'Me')
     add(ref('current'), 'player', 'The game', { writable: true })
   } else player('current', 'Current player', true)
-  vars(def, 'shared').forEach(p => add(ref(p.id), p.type, 'The game', { writable: true, ...(p.values ? { values: p.values } : {}) }))
+  properties(def, { on: 'game' }).forEach(p => add(ref(p.id), p.type, 'The game', { writable: true, ...(p.values ? { values: p.values } : {}) }))
   def.zones.filter(z => z.scope === 'shared').forEach(z => add(ref(z.id), 'place', 'Places'))
   return out
 }
@@ -328,7 +328,7 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
     // Going through the players, "that player" is the one the loop is on.
     ...(isPlayers(at.loop) ? [end('that player', { who: 'player', player: ref('each') }, 'One player')]
       : test ? [end('that player', { who: 'matching', where: test.where }, 'One player')] : []),
-    ...vars(def, 'player').filter(p => p.type === 'number').flatMap(p =>
+    ...properties(def, { on: 'player' }).filter(p => p.type === 'number').flatMap(p =>
       (['most', 'fewest'] as const).map(who => end(`the player with the ${who} ${p.name}`, { who, prop: p.id }, p.name))),
     end('nobody', { who: 'nobody' }, 'Nobody'),
   ]
@@ -437,7 +437,7 @@ function numeric(def: Def, leftSide: Expr, right: Expr, at: At): boolean {
   if (typeof right === 'number' || (isNode(leftSide) && leftSide.op === 'call' && leftSide.fn === 'count')) return true
   const p = pathOf(leftSide)
   if (p?.[0] === 'old' || p?.[0] === 'new') return at.event?.prop?.type === 'number'
-  if (!p || p.length < 2) return vars(def, 'shared').some(v => v.id === p?.[0] && v.type === 'number')
+  if (!p || p.length < 2) return properties(def, { on: 'game' }).some(v => v.id === p?.[0] && v.type === 'number')
   return propFor(def, at, p[0]!, p[p.length - 1]!)?.type === 'number'
 }
 

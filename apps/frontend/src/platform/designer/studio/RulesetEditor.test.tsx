@@ -5,7 +5,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { linesOf, rowsOf, type Def, type RulesetRef } from './model/objects'
-import { PieceTable } from './PieceTable'
+import { Properties } from './Properties'
 import { RulesetEditor } from './RulesetEditor'
 import { HOLE, readScript, written, writeRuleset, type Line } from './model/lines'
 import { lineWords } from './model/reach'
@@ -245,7 +245,7 @@ describe('the ruleset editor', () => {
 describe('the piece table', () => {
   it('edits typed cells', () => {
     let next = def
-    const render = () => act(() => root.render(<PieceTable def={next} kind="item" commit={(_, d) => { next = d }} onRemove={() => undefined} onUsed={() => undefined} />))
+    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'item' }} commit={(_, d) => { next = d }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} />))
     render()
     const at = <E extends Element>(label: string) => host.querySelector<E>(`[aria-label="${label}"]`)!
     type(at<HTMLInputElement>('Cost, row 1'), '7'); render()
