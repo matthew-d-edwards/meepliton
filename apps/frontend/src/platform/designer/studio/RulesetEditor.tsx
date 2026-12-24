@@ -139,7 +139,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
             </span>
           ))}
           {line.cond.tests[tests - 1]!.t !== 'cmp' || (line.cond.tests[tests - 1] as { left: Expr }).left !== HOLE ? (
-            <Pick label="+ test" choices={joins.map(join => ({ words: `${join}…` }))}
+            <Pick label="+ test" shown="+" choices={joins.map(join => ({ words: `${join}…` }))}
               onPick={n => onEdit(setJoin({ ...line, cond: { ...line.cond, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] } }, joins[n]!))} />
           ) : null}
           <span className="st-word" aria-label="then">→</span>
@@ -264,7 +264,7 @@ function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line
       const verb = hows.length === 0 ? <span className="st-word">Set</span>
         : <Pick label="How it changes" choices={hows.map(h => ({ words: h.ast === 'to' ? 'Set' : h.ast === 'add' ? 'Add' : 'Subtract' }))} at={hows.findIndex(h => h.ast === d.how)} onPick={n => apply(hows[n]!)} />
       const value = empty ? <span className="st-word">…</span> : <Value def={def} at={at} line={line} i={i} entry={entry} value={d.value} into="set" onEdit={onEdit} />
-      if (d.how === 'to' || empty) return <>{verb}{target}{d.how === 'to' && <><span className="st-word">to</span>{value}</>}</>
+      if (d.how === 'to') return <>{verb}{target}<span className="st-word">to</span>{value}</>
       return <>{verb}{value}<span className="st-word">{d.how === 'add' ? 'to' : 'from'}</span>{target}</>
     }
     case 'move':

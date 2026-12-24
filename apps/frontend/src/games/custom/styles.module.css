@@ -632,6 +632,8 @@ button.pieceRow.selected { transform: none; border-color: var(--g-accent); }
   display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--g-edge-strong);
   font-family: var(--g-f-mono); font-size: .6rem; font-weight: 700; line-height: 1; color: var(--g-bright); background: var(--g-overlay);
 }
+/* A pile has its count on the right corner. */
+.pile .infoMark { right: auto; left: 0; }
 .infoMarkInline {
   display: inline-grid; place-items: center; width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%;
   border: 1px solid var(--g-edge-strong); font-size: .6rem; font-weight: 700; line-height: 1; color: var(--g-bright); background: var(--g-overlay);

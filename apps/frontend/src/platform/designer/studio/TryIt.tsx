@@ -1,22 +1,22 @@
 // Try it: the real table, played from every seat, with the game's problems listed above it.
 import { useMemo, useState } from 'react'
-import type { Diagnostic, GameDefinition } from '../../../engine/types'
+import type { GameDefinition } from '../../../engine/types'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
 import type { Def, ObjRef, RulesetRef } from './model/objects'
 import { problems } from './model/problems'
 
-interface Props { def: Def; diagnostics: Diagnostic[]; onShow: (object: ObjRef, ruleset?: RulesetRef) => void }
+interface Props { def: Def; onShow: (object: ObjRef, ruleset?: RulesetRef) => void }
 
-export function TryIt({ def, diagnostics, onShow }: Props) {
+export function TryIt({ def, onShow }: Props) {
   const { minPlayers, maxPlayers } = def.meta
   const [players, setPlayers] = useState(minPlayers)
   const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
   const t = useTry(sent, true, players)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null
-  const all = [...diagnostics, ...t.diagnostics.filter(d => !diagnostics.some(x => x.path === d.path && x.message === d.message))]
-  const listed = problems(def, all)
+  // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
+  const listed = problems(def, t.diagnostics)
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   return (
     <div className="st-try">
@@ -48,7 +48,7 @@ export function TryIt({ def, diagnostics, onShow }: Props) {
         </ul>
       )}
       {t.refusal && <p className="st-msg" role="alert"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
-      {t.error && all.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
+      {t.error && t.diagnostics.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
       {t.dropped && <p className="st-msg" role="status">The game changed; replayed {t.dropped.kept} of {t.dropped.total} moves.</p>}
       {view?.result && <p className="st-msg st-over" role="status"><strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}</p>}
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}

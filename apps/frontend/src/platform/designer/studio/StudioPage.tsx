@@ -109,7 +109,7 @@ function Studio({ id }: { id: string }) {
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">
           <h2 className="st-try-title">Try it</h2>
-          <TryIt def={def} diagnostics={editor.diagnostics} onShow={show} />
+          <TryIt def={def} onShow={show} />
         </aside>
       </div>
     </div>

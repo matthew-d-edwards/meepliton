@@ -15,14 +15,11 @@ function placeName(def: Def, at: NonNullable<Problem['at']>): string {
 }
 
 export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
-  const out = diagnostics.flatMap((d): Problem[] => {
+  const out = diagnostics.map((d): Problem => {
     const at = whereIs(def, d.path)
-    // An empty game has nothing wrong with it; a game without methods has only that.
-    if (/has no actions/.test(d.message))
-      return def.components.length || def.zones.length ? [{ severity: d.severity, words: 'Nothing for players to do yet', at: null }] : []
     const kind = at?.object.on === 'piece' ? def.components.find(c => c.id === (at.object as { id: string }).id) : undefined
-    if (kind && !def.zones.some(z => z.id === kind.zone)) return [{ severity: d.severity, words: `${kindName(def, kind.id)} has no starting place`, at: { object: at!.object } }]
-    return [{ severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: d.message }]
+    if (kind && !def.zones.some(z => z.id === kind.zone)) return { severity: d.severity, words: `${kindName(def, kind.id)} has no starting place`, at: { object: at!.object } }
+    return { severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: d.message }
   })
   return out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i)
 }
