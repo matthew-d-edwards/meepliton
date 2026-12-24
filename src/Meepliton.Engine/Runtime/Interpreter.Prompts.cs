@@ -30,7 +30,7 @@ internal sealed partial class Interpreter
             return;
         }
         State.Hold ??= new TurnHold { Player = State.HoldingFor };
-        State.Hold.Winners = winners;
+        State.Hold.Winners ??= winners;
         State.Hold.Phase = null;
     }
 

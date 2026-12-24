@@ -186,7 +186,7 @@ describe('the ruleset editor', () => {
     choose(1, 'do…', 'End the game', 0, each)
     choose(1, 'Winner', 'that player', 0, each)
     const stmts = writeRuleset(written(lines))
-    expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }, { op: 'do', fn: 'stop' }] }] }])
+    expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }] }] }])
     expect(readScript(stmts)).toEqual(written(lines))
     expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe("For each player → If that player's Points ≥ 4 → End the game, that player wins")
   })

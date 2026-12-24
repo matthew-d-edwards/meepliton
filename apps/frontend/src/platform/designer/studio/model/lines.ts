@@ -186,36 +186,19 @@ function parseWinners(e: Expr): Winners | null {
   return where && { who: 'matching', where }
 }
 
-const writeEnd = (winners: Winners): Stmt[] => [cmd('endGame', writeWinners(winners)), STOP]
-
-/** Ending the game also leaves the ruleset, so nothing below can name another winner: it is two statements. */
-export function writeDo(d: Do): Stmt[] {
+export function writeDo(d: Do): Stmt {
   switch (d.do) {
-    case 'set': return [{ op: 'assign', target: d.target, value: d.how === 'to' ? d.value : bin(d.how === 'add' ? '+' : '-', d.target, d.value) }]
-    case 'move': return [cmd('move', d.top === undefined ? d.what : call('take', call('reverse', d.what), d.top), d.to, ...(d.bottom ? [lit('bottom')] : []))]
-    case 'shuffle': return [cmd('shuffle', d.place)]
-    case 'end': return writeEnd(d.winners)
-    case 'run': return [cmd(d.ruleset)]
-    case 'raise': return [cmd(d.event)]
-    case 'pass': return [cmd('finishTurn')]
+    case 'set': return { op: 'assign', target: d.target, value: d.how === 'to' ? d.value : bin(d.how === 'add' ? '+' : '-', d.target, d.value) }
+    case 'move': return cmd('move', d.top === undefined ? d.what : call('take', call('reverse', d.what), d.top), d.to, ...(d.bottom ? [lit('bottom')] : []))
+    case 'shuffle': return cmd('shuffle', d.place)
+    case 'end': return cmd('endGame', writeWinners(d.winners))
+    case 'run': return cmd(d.ruleset)
+    case 'raise': return cmd(d.event)
+    case 'pass': return cmd('finishTurn')
   }
 }
 
-const endOf = (s: Stmt): Do | null => {
-  const winners = s.op === 'do' && s.fn === 'endGame' && s.args[0] !== undefined ? parseWinners(s.args[0]) : null
-  return winners && same(writeEnd(winners)[0], s) ? { do: 'end', winners } : null
-}
-
-/** The statements, with those of one ending kept together. */
-function group(stmts: Stmt[]): Stmt[][] {
-  const out: Stmt[][] = []
-  for (let i = 0; i < stmts.length; i++) out.push(endOf(stmts[i]!) && same(stmts[i + 1], STOP) ? [stmts[i]!, stmts[++i]!] : [stmts[i]!])
-  return out
-}
-
-function parseDo([s, stop]: Stmt[]): Do | null {
-  if (!s) return null
-  if (stop) return endOf(s)
+function parseDo(s: Stmt): Do | null {
   if (s.op === 'assign') {
     const { target, value } = s
     if (!pathOf(target)) return null
@@ -237,18 +220,19 @@ function parseDo([s, stop]: Stmt[]): Do | null {
   }
   if (s.fn === 'shuffle') return a !== undefined && isValue(a) ? { do: 'shuffle', place: a } : null
   if (s.fn === 'finishTurn' && s.args.length === 0) return { do: 'pass' }
+  if (s.fn === 'endGame') {
+    const winners = a === undefined ? null : parseWinners(a)
+    return winners && { do: 'end', winners }
+  }
   if (COMMANDS.includes(s.fn) || s.args.length > 0) return null
   // A named event's id starts `event_`, which no name the designer types can make.
   return s.fn.startsWith('event_') ? { do: 'raise', event: s.fn } : { do: 'run', ruleset: s.fn }
 }
 
-/** Stop is written once: ending the game has already left. */
-const stops = (l: Extract<Line, { kind: 'if' }>) => l.stop && l.then[l.then.length - 1]?.do !== 'end'
-
 export function writeLine(l: Line): Stmt[] {
   switch (l.kind) {
-    case 'do': return writeDo(l.do)
-    case 'if': return [{ op: 'if', cond: writeCond(l.cond), then: [...l.then.flatMap(writeDo), ...(stops(l) ? [STOP] : [])] }]
+    case 'do': return [writeDo(l.do)]
+    case 'if': return [{ op: 'if', cond: writeCond(l.cond), then: [...l.then.map(writeDo), ...(l.stop ? [STOP] : [])] }]
     case 'each': return [{ op: 'foreach', var: 'each', in: l.each, do: writeRuleset(l.lines) }]
     case 'raw': return [l.stmt]
     default: throw new Error('A Refuse line belongs at the top of a method.')
@@ -257,28 +241,25 @@ export function writeLine(l: Line): Stmt[] {
 
 export const writeRuleset = (lines: Line[]): Stmt[] => lines.flatMap(writeLine)
 
-function parseLine(stmts: Stmt[], inEach: boolean): Line | null {
-  const s = stmts[0]!
+function parseLine(s: Stmt, inEach: boolean): Line | null {
   if (s.op === 'if') {
     const cond = parseCond(s.cond)
-    const groups = group(s.then)
-    const stop = same(groups[groups.length - 1], [STOP])
-    const then = (stop ? groups.slice(0, -1) : groups).map(parseDo)
+    const stop = same(s.then[s.then.length - 1], STOP)
+    const then = (stop ? s.then.slice(0, -1) : s.then).map(parseDo)
     return cond && then.every(d => d !== null) ? { kind: 'if', cond, then: then as Do[], ...(stop ? { stop } : {}) } : null
   }
   if (s.op === 'foreach')
-    return !inEach && isSet(s.in) ? { kind: 'each', each: s.in, lines: group(s.do).map(x => readLine(x, true)) } : null
-  const d = parseDo(stmts)
+    return !inEach && isSet(s.in) ? { kind: 'each', each: s.in, lines: s.do.map(x => readLine(x, true)) } : null
+  const d = parseDo(s)
   return d && { kind: 'do', do: d }
 }
 
-function readLine(stmts: Stmt[], inEach: boolean): Line {
-  const line = parseLine(stmts, inEach)
-  // Only an ending takes two statements, and it always reads back.
-  return line && same(writeLine(line), stmts) ? line : { kind: 'raw', stmt: stmts[0]! }
+function readLine(stmt: Stmt, inEach: boolean): Line {
+  const line = parseLine(stmt, inEach)
+  return line && same(writeLine(line), [stmt]) ? line : { kind: 'raw', stmt }
 }
 
-export const readRuleset = (stmts: Stmt[]): Line[] => group(stmts).map(g => readLine(g, false))
+export const readRuleset = (stmts: Stmt[]): Line[] => stmts.map(s => readLine(s, false))
 
 // ── methods: Refuse lines are the action's `require` ───────────────────────
 

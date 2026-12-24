@@ -181,8 +181,8 @@ properties are not.
 - `at(l, i)` is an error when `i` is out of range. `top`/`bottom`/`first`/`last` of an empty list or
   zone are `null`. `top`/`bottom` also accept a plain list. `opponents`/`teammates` use seat parity when
   `meta.teams` is `"seatParity"`; with no teams `teammates` is empty and `opponents` is everyone else.
-- `endGame` records the result immediately but does not stop the script that called it; any pending
-  `goto` is dropped and no further `entered` rule runs.
+- `endGame` records the result at once and nothing after it runs, in that script or in its callers;
+  any pending `goto` is dropped. The first `endGame` therefore decides the winners.
 - A function body sees only its own parameters, globals, zones and built-ins (not the caller's locals).
 - A local that shares a name with a variable, zone, function, parameter or built-in is allowed and
   hides it inside that rule; the validator warns.
@@ -211,7 +211,7 @@ Lambdas are marked `x => …`.
 | `shuffle(zone)` | Fisher–Yates with the game's seeded generator |
 | `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `entered` rules then run |
 | `log(text)` | Append a public log line (the log keeps the last 50) |
-| `endGame(winners)` | End the game; `winners` is a list of players (empty = draw). It does not stop the script |
+| `endGame(winners)` | End the game; `winners` is a list of players (empty = draw). No statement after it runs |
 | `finishTurn()` | End the turn once everything this caused has happened (13.5): `current = next(current)` is applied later, so the rules set off by the same move or change still see the same player as current |
 | `stop()` | Leave the current ruleset (an action's effect, a rule's or setup script, an ability, a procedure), keeping its changes. Inside `if` or `foreach` it leaves the whole ruleset, not just the block; a procedure returns to its caller, which carries on |
 
@@ -941,8 +941,9 @@ do; it then goes back to step 3.
 - `endGame` anywhere in the same action wins: no turn is handed on.
 - If something else changes `current` first (an assignment, a standing rule), the request is dropped, so no one is skipped.
   `goto`, `enter` and `leave` are applied first, with the same player still current.
-- It may be written in an action's effect, any rule, a procedure or a question's answer. In `setup` and everything else that
-  runs while the game is being created it does nothing. With `"endTurn": "manual"` (20.3) the change is held for "End
+- It may be written in an action's effect, any rule, a procedure or a question's answer. In `setup`, and in rules set off by
+  what `setup` did, it does nothing. From the first phase's `entered` rules on it ends the first turn.
+- A change of `current` made by `setup` chooses who starts; `turn` rules do not hear it. With `"endTurn": "manual"` (20.3) the change is held for "End
   turn" like any other.
 - A standing rule's condition is checked before the turn is handed on, so like any standing rule it has to make its own
   condition false; `finishTurn()` alone does not.

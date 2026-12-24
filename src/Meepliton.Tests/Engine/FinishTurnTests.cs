@@ -15,7 +15,7 @@ public class FinishTurnTests
           "components": [ { "id": "token", "zone": "bag", "count": 9 } ],
           "zones": [ { "id": "bag", "scope": "shared", "visibility": "public" }, { "id": "row", "scope": "shared", "visibility": "public" } ],
           "vars": [ { "id": "seen", "scope": "player", "initial": 0 }, { "id": "turns", "scope": "shared", "initial": 0 } ],
-          "procedures": [ { "id": "done", "params": [], "body": "finishTurn();" } ],
+          "procedures": [ { "id": "done", "params": [], "body": "finishTurn();" }, { "id": "win", "params": [], "body": "endGame([current]);" } ],
           "setup": "{{setup}}",
           "phases": [ { "id": "play", "active": "current", "actions": ["go"] } ],
           "actions": [ { "id": "go", "label": "Go", "effect": "{{effect}}" } ],
@@ -78,6 +78,30 @@ public class FinishTurnTests
     {
         var state = TestKit.Start(Game(Move, setup: "finishTurn(); move(last(bag), row);", onArrive: "finishTurn();"), 3, 1);
         Assert.Equal("p1", TestKit.Current(state));
+    }
+
+    [Fact]
+    public void The_first_stage_can_end_the_first_turn()
+    {
+        var state = TestKit.Start(Game(Move, extraRules: ", { \"id\": \"first\", \"on\": \"entered\", \"phase\": \"play\", \"do\": \"finishTurn();\" }"), 3, 1);
+        Assert.Equal(("p2", 1), (TestKit.Current(state), TestKit.GlobalVar(state, "turns").GetInt32()));
+    }
+
+    [Fact]
+    public void Setup_choosing_who_starts_is_not_a_change_of_turn()
+    {
+        var state = TestKit.Start(Game(Move, setup: "current = next(current);"), 3, 1);
+        Assert.Equal(("p2", 0), (TestKit.Current(state), TestKit.GlobalVar(state, "turns").GetInt32()));
+    }
+
+    [Theory]
+    [InlineData("endGame([current]); endGame([]); turns += 5;")]
+    [InlineData("win(); endGame([]); turns += 5;")]
+    public void The_first_ending_wins_and_nothing_after_it_runs(string effect)
+    {
+        var json = Game(effect);
+        var now = Go(json);
+        Assert.Equal(("p1", 0), (now.State.RootElement.GetProperty("result").GetProperty("winners")[0].GetString(), now.Turns));
     }
 
     [Fact]

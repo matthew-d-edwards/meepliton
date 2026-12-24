@@ -45,6 +45,12 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 state.Quiet = false;
             }
         }
+        // Setup choosing who starts is not a change of turn: a 'turn' rule would run the first turn's start twice.
+        for (var n = state.Events.Count; n > 0; n--)
+        {
+            var ev = state.Events.Dequeue();
+            if (ev is not TurnChanged) state.Events.Enqueue(ev);
+        }
         PrimeWatches(); // how things stand after setup is what watched values are first compared with
         if (state.PendingChange is null && !state.IsOver) state.PendingChange = new PhaseChange(PhaseChangeKind.Goto, model.Phases[0].Id);
         Run();
@@ -323,6 +329,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             case PhaseChangeKind.Goto:
                 Fire(RuleDef.Left, leaving);
                 state.Phase = change.Target!;
+                state.Starting = false; // setup is over: the first stage is entered in the first turn
                 Fire(RuleDef.Entered, model.PhaseById[state.Phase]);
                 break;
 

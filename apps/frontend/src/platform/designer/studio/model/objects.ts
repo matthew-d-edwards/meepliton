@@ -1,7 +1,7 @@
 // The definition seen as objects with properties, methods and events, and the commands that change it.
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef } from '../../../../engine/types'
-import { bin, call, get, isNode, lambda, lit, pathOf, ref, type Arg, type Expr, type Stmt } from './ast'
+import { bin, call, get, isNode, lambda, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { addNamedEvent, checkGuard, checkPrefix, dropEvent, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, syncChecks, zoneOfCheck, type EventName } from './events'
 import { COMMANDS, readCheck, readMethod, readScript, writeCheck, writeMethod, writeRuleset, type Line } from './lines'
 
@@ -346,7 +346,8 @@ type Literal = { op: 'lit'; value: unknown }
 const isLiteral = (e: unknown): e is Literal => isNode(e) && e.op === 'lit'
 
 /** Every path and command name in every ruleset, with what its first word stands for; and every text set on or compared with a path. */
-function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: string) => void, value: (s: Seen, text: Literal) => void = () => undefined): void {
+function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: string) => void,
+  value: (s: Seen, text: Literal) => void = () => undefined, copy: (to: Seen, from: Seen) => void = () => undefined): void {
   let at: RulesetRef = 'setup'
   type Env = Record<string, string | undefined>
   const rootOf = (set: Arg): string => (pathOf(set)?.[0] === 'players' || (isNode(set) && set.op === 'call' && pathOf(set.args[0]!)?.[0] === 'players') ? '@' : (setParts(set)?.kind ?? '?'))
@@ -374,7 +375,11 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   }
   const script = (s: unknown, env: Env): void => {
     for (const st of Array.isArray(s) ? (s as Stmt[]) : []) {
-      if (st.op === 'assign') { beside(st.target, st.value, env); expr(st.target, env); expr(st.value, env) }
+      if (st.op === 'assign') {
+        const [to, from] = [pathOf(st.target), pathOf(st.value)]
+        if (to && from) copy(seen(to, env), seen(from, env))
+        beside(st.target, st.value, env); expr(st.target, env); expr(st.value, env)
+      }
       else if (st.op === 'var') expr(st.value, env)
       else if (st.op === 'do') { ran(at, st.fn); st.args.forEach(a => expr(a, env)) }
       else if (st.op === 'if') { expr(st.cond, env); script(st.then, env); script(st.else, env) }
@@ -457,23 +462,47 @@ function withValues(def: Def, target: ListTarget, values: string[], old?: string
   return setRows(withStudio(def, { kinds: { ...studioOf(def).kinds, [target.kind]: { ...entry, columns: cols } } }), { kind: target.kind, rows })
 }
 
-export function addValue(def: Def, { target, value }: { target: ListTarget; value: string }): Def {
-  const values = valuesOf(def, target)
-  return !value || values.includes(value) ? def : withValues(def, target, [...values, value])
+/** Rules that copy one list into another: the second must keep every word of the first. */
+function copies(def: Def): { at: RulesetRef; from: ListTarget; to: ListTarget }[] {
+  const lists: ListTarget[] = [
+    ...def.components.flatMap(c => columns(def, c.id).filter(x => x.type === 'list').map(x => ({ on: 'column' as const, kind: c.id, id: x.id }))),
+    ...def.vars.filter(v => propOf(v).type === 'list').map(v => ({ on: 'property' as const, id: v.id })),
+  ]
+  const found: ReturnType<typeof copies> = []
+  walk(def, () => undefined, () => undefined, undefined, (to, from) => {
+    const [a, b] = [from, to].map(seen => lists.find(t => refersTo(def, t, seen)))
+    if (a && b) found.push({ at: to.at, from: a, to: b })
+  })
+  return found
 }
 
-/** The new word takes the old one's place in the list, in every cell and starting value, and in every rule. */
-export function renameValue(def: Def, { target, from, to }: { target: ListTarget; from: string; to: string }): Def {
+/** A new word also goes on every list this one is copied into. */
+export function addValue(def: Def, { target, value }: { target: ListTarget; value: string }): Def {
   const values = valuesOf(def, target)
-  if (!to || values.includes(to)) return def
-  const next = structuredClone(def)
-  walk(next, () => undefined, () => undefined, (seen, text) => { if (text.value === from && refersTo(next, target, seen)) text.value = to })
-  return withValues(next, target, values.map(v => (v === from ? to : v)), from, to)
+  if (!value || values.includes(value)) return def
+  return copies(def).filter(c => same(c.from, target)).reduce((d, c) => addValue(d, { target: c.to, value }), withValues(def, target, [...values, value]))
+}
+
+/** The new word takes the old one's place in the list, in every cell and starting value, and in every rule; lists copied
+ *  from or into this one change with it. */
+export function renameValue(def: Def, { target, from, to }: { target: ListTarget; from: string; to: string }): Def {
+  const linked = [target]
+  const all = copies(def)
+  for (const t of linked) for (const c of all) for (const [a, b] of [[c.from, c.to], [c.to, c.from]])
+    if (same(a, t) && !linked.some(x => same(x, b))) linked.push(b!)
+  const holding = linked.filter(t => valuesOf(def, t).includes(from))
+  if (!to || holding.some(t => valuesOf(def, t).includes(to))) return def
+  return holding.reduce((d, t) => {
+    const next = structuredClone(d)
+    walk(next, () => undefined, () => undefined, (seen, text) => { if (text.value === from && refersTo(next, t, seen)) text.value = to })
+    return withValues(next, t, valuesOf(d, t).map(v => (v === from ? to : v)), from, to)
+  }, def)
 }
 
 export function removeValue(def: Def, { target, value }: { target: ListTarget; value: string }): { def: Def } | { uses: string[] } {
   const found = new Set<string>()
   walk(def, () => undefined, () => undefined, (seen, text) => { if (text.value === value && refersTo(def, target, seen)) found.add(rulesetName(def, seen.at)) })
+  for (const c of copies(def)) if (same(c.to, target) && valuesOf(def, c.from).includes(value)) found.add(rulesetName(def, c.at))
   if (target.on === 'column') {
     const n = rowsOf(def, target.kind).filter(r => r[target.id] === value).length
     if (n) found.add(`${n} ${kindName(def, target.kind)} ${n === 1 ? 'row' : 'rows'}`)

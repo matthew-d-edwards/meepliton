@@ -41,14 +41,14 @@ const shapes: Record<string, Stmt | Stmt[]> = {
   all: cmd('move', ref('pile'), ref('other')),
   draw,
   shuffle: cmd('shuffle', ref('pile')),
-  endMe: [cmd('endGame', list(ref('me'))), cmd('stop')],
-  endNobody: [cmd('endGame', list()), cmd('stop')],
-  endMatching: [cmd('endGame', call('filter', ref('players'), x(rich))), cmd('stop')],
-  endMost: [cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('max', call('map', ref('players'), x(path('x', 'points')))))))), cmd('stop')],
-  endFewest: [cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('min', call('map', ref('players'), x(path('x', 'points')))))))), cmd('stop')],
+  endMe: cmd('endGame', list(ref('me'))),
+  endNobody: cmd('endGame', list()),
+  endMatching: cmd('endGame', call('filter', ref('players'), x(rich))),
+  endMost: cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('max', call('map', ref('players'), x(path('x', 'points')))))))),
+  endFewest: cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('min', call('map', ref('players'), x(path('x', 'points')))))))),
   run: cmd('afterATurn'),
   condition: when(tests['compare']!, move),
-  endThenMore: when(tests['compare']!, cmd('endGame', list()), cmd('stop'), move),
+  endThenMore: when(tests['compare']!, cmd('endGame', list()), move),
   several: when(tests['and']!, move, draw, cmd('stop')),
   stopOnly: when(tests['or']!, cmd('stop')),
   forEach: each(ref('players'), draw, when(tests['any']!, move)),
@@ -63,7 +63,6 @@ const raws: Record<string, Stmt> = {
   goto: cmd('leave'),
   ruleWithArgs: cmd('deal', 3),
   bareStop: cmd('stop'),
-  endWithoutStop: cmd('endGame', list()),
   stopFirst: when(tests['compare']!, cmd('stop'), move),
   nestedIf: when(tests['compare']!, when(tests['compare']!, move)),
   mixed: when(bin('&&', bin('||', tests['compare']!, tests['text']!), tests['top']!), move),
@@ -96,11 +95,6 @@ describe('lines', () => {
     expect(read).toEqual({ kind: 'raw', stmt })
     expect((read as Extract<Line, { kind: 'raw' }>).stmt).toBe(stmt)
     law([stmt])
-  })
-
-  it('writes no second Stop after an ending', () => {
-    const [read] = readRuleset([when(tests['compare']!, cmd('endGame', list()), cmd('stop'))])
-    expect(writeRuleset([{ ...(read as Extract<Line, { kind: 'if' }>), stop: true }])).toEqual([when(tests['compare']!, cmd('endGame', list()), cmd('stop'))])
   })
 
   it('keeps what it does not know inside For each', () => {

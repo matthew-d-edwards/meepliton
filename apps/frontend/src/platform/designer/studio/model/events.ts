@@ -150,7 +150,8 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
   switch (info.name) {
     case 'arrive': return `${piece} arrives here`
     case 'leave': return `${piece} leaves here`
-    case 'before': return 'refuse a piece here when…'
+    // It refuses these methods altogether, so it names them.
+    case 'before': return `refuse ${actionsInto(def, info.zone!).map(id => def.actions.find(x => x.id === id)!.label).join(' or ') || 'a move here'} when…`
     case 'moves': return `this ${kind} moves (anywhere)`
     case 'changes': return info.on.on === 'piece' ? `${info.prop?.name ?? '…'} of this ${kind} changes` : `${info.prop?.name ?? '…'} changes`
     case 'turn': return info.on.on === 'player' ? "this player's turn starts" : 'a turn starts'

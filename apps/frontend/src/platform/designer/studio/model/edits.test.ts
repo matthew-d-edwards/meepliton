@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { call, get, lit, ref } from './ast'
 import { readMethod, readScript } from './lines'
-import { addRuleset, columns, removeValue, renameValue, rowsOf, setPlace, uses, type Def, type ListTarget } from './objects'
+import { addProperty, addRuleset, addValue, setRuleset, valuesOf, columns, removeValue, renameValue, rowsOf, setPlace, uses, type Def, type ListTarget } from './objects'
 import { atFor } from './reach'
 import { lineWords } from './words'
 import { problems } from './problems'
@@ -18,6 +19,18 @@ describe('editing after creation', () => {
     expect(rowsOf(next, 'item').some(r => r['power'] === 'Draw a card')).toBe(false)
     expect(play(next).at(-1)).toBe("If this Item's Power is “Take one” → Move the top of Draw pile to my Hand")
     expect(play(def).at(-1)).toContain('Draw a card')
+  })
+
+  it('keeps a list that another is copied into able to hold every word', () => {
+    let d = addProperty(def, { on: 'game', name: 'Last', type: 'list', values: ['Gain 2 points', 'Draw a card', 'None'] })
+    const last: ListTarget = { on: 'property', id: 'last' }
+    d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'each', each: call('pieces', lit('item')), lines: [{ kind: 'do', do: { do: 'set', target: ref('last'), how: 'to', value: get(ref('each'), 'power') } }] }] })
+    for (const target of [power, last]) {
+      const next = renameValue(d, { target, from: 'None', to: 'Nothing' })
+      expect([valuesOf(next, power), valuesOf(next, last)].every(v => v.includes('Nothing') && !v.includes('None'))).toBe(true)
+    }
+    expect(valuesOf(addValue(d, { target: power, value: 'Swap' }), last)).toContain('Swap')
+    expect(removeValue(d, { target: last, value: 'None' })).toMatchObject({ uses: ['Game starts'] })
   })
 
   it('refuses to remove a value in use, saying where', () => {

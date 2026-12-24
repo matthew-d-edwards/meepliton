@@ -213,7 +213,7 @@ function relay() {
     line(set(at, "the current player's Score", 'Add', from("the arrived piece's Value"))),
     line(pick(raiseTargets(b.def), 'Token placed').apply))
 
-  const before = event(row, 'refuse a piece here when…')
+  const before = event(row, 'refuse Place when…')
   at = atFor(b.def, before)
   const full = line(() => pick(verbs(at), 'If…').apply(), when(at, "Row's count", '≥', 6), refuseWith('Row is full').apply)
   save(before, full)

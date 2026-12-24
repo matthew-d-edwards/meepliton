@@ -98,7 +98,7 @@ internal static partial class Commands
                 (it, _) => it.State.FinishTurn()),
             new("log", flow, "Add a line to the public game log (the last 50 are kept).", [E("text")],
                 (it, a) => it.State.AddLog(Values.Str(a[0]))),
-            new("endGame", flow, "End the game. The winners are a list of players; an empty list is a draw.", [E("winners")],
+            new("endGame", flow, "End the game. The winners are a list of players; an empty list is a draw. Nothing after it runs.", [E("winners")],
                 (it, a) =>
                 {
                     if (a[0] is not List<object?> list) throw new RuleException("endGame() needs a list of winners, such as [me].");

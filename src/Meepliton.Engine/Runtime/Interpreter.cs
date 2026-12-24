@@ -59,6 +59,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
     {
         StackGuard.Check();
         _budget.Tick();
+        if (State.IsOver) return; // endGame: nothing after it runs, in this script or its callers
         switch (stmt)
         {
             case VarStmt v:
