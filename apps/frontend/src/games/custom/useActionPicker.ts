@@ -131,7 +131,14 @@ function refusedChoices(refused: RefusedAction[], candidates: LegalAction[], sel
     const text = k === undefined ? a.label : a.paramLabels[k] ?? String(a.params[k])
     found.set(`${a.type}|${text}|${a.reason}`, { action: a, text, space: k !== undefined && isSpace(a.params[k]) })
   }
-  const list = [...found.values()]
+  // An action refused everywhere for one reason is said once, by its name.
+  let list = [...found.values()]
+  for (const type of new Set(list.map(r => r.action.type))) {
+    const mine = list.filter(r => r.action.type === type)
+    const [first] = mine
+    if (mine.length > 1 && !candidates.some(c => c.type === type) && mine.every(r => r.space && r.action.reason === first!.action.reason))
+      list = [...list.filter(r => r.action.type !== type), { ...first!, text: first!.action.label, space: false }]
+  }
   const spaces = list.filter(r => r.space).length + candidates.filter(c => open(c).some(k => isSpace(c.params[k]))).length
   return spaces > MANY_SPACES ? list.filter(r => !r.space) : list
 }
@@ -285,11 +292,15 @@ export function useActionPicker(
   refused: RefusedAction[] = NO_REFUSED,
 ) {
   const key = useMemo(() => legalKey(legal), [legal])
-  const [state, setState] = useState<{ key: string; items: Selection[]; form: FormState | null }>({ key, items: [], form: null })
+  /** `armed`: the button action pressed, whose choices are now clicked on the table. */
+  const [state, setState] = useState<{ key: string; items: Selection[]; form: FormState | null; armed?: string }>({ key, items: [], form: null })
   // A selection or a half-filled form belongs to one set of legal actions; a new set discards it.
   const fresh = state.key === key
   const selected = useMemo(() => (fresh ? state.items : []), [state, fresh])
   const form = fresh ? state.form : null
+  const armed = fresh ? state.armed : undefined
+  // What a click on the table can do: after a button, that action; otherwise everything that has no button of its own to press first.
+  const offered = useMemo(() => legal.filter(a => (armed ? a.type === armed : !a.input?.button)), [legal, armed])
   /** The form that was just sent, kept so a rejection can bring it back with its values. */
   const pending = useRef<FormState | null>(null)
 
@@ -299,9 +310,13 @@ export function useActionPicker(
       setState({ key, items: [], form: newForm(a, ix) })
       return
     }
+    if (a.input?.button && armed !== a.type && legal.some(l => l.type === a.type && Object.values(l.params).some(v => isSpace(v, ix)))) {
+      setState({ key, items: [], form: null, armed: a.type })
+      return
+    }
     setState({ key, items: [], form: null })
     dispatch({ type: a.type, params: a.params } satisfies CustomAction)
-  }, [dispatch, key, ix])
+  }, [dispatch, key, ix, armed, legal])
 
   const activeInput = useMemo(
     () => (form ? (form.action.inputs ?? []).find(i => i.name === form.active) ?? null : null),
@@ -327,10 +342,10 @@ export function useActionPicker(
       setValue(input.name, toggleValue(input, cur, cand.value))
       return
     }
-    const r = pickTarget(legal, selected, target, ix, refused)
+    const r = pickTarget(offered, selected, target, ix, refused)
     if (r.dispatch) send(r.dispatch)
-    else setState({ key, items: r.selected, form: null })
-  }, [form, activeInput, ix, setValue, legal, selected, send, key, refused])
+    else setState({ key, items: r.selected, form: null, armed })
+  }, [form, activeInput, ix, setValue, offered, selected, send, key, refused, armed])
 
   /** Sends the form. Returns false (and sends nothing) while an input is incomplete. */
   const confirm = useCallback((): boolean => {
@@ -356,13 +371,13 @@ export function useActionPicker(
   const settle = useCallback(() => { pending.current = null }, [])
 
   const cancel = useCallback(() => {
-    setState(s => (s.key === key ? (s.form ? { key, items: [], form: null } : { key, items: s.items.slice(0, -1), form: null }) : s))
+    setState(s => (s.key === key ? (s.form || !s.items.length ? { key, items: [], form: null } : { ...s, items: s.items.slice(0, -1) }) : s))
   }, [key])
   const clear = useCallback(() => setState({ key, items: [], form: null }), [key])
   /** Puts the picks a drag, key or gesture already made in place, as if they had been tapped. */
   const setSelection = useCallback((items: Selection[]) => setState({ key, items, form: null }), [key])
 
-  const open = selected.length > 0 || form !== null
+  const open = selected.length > 0 || form !== null || armed !== undefined
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') clear() }
@@ -370,11 +385,17 @@ export function useActionPicker(
     return () => window.removeEventListener('keydown', onKey)
   }, [open, clear])
 
-  const candidates = useMemo(() => narrowActions(legal, selected), [legal, selected])
+  const candidates = useMemo(() => narrowActions(offered, selected), [offered, selected])
   const normalSelectable = useMemo(() => selectableTargets(candidates, ix, selected), [candidates, ix, selected])
   const normalNames = useMemo(() => targetActionNames(candidates, ix, selected), [candidates, ix, selected])
   const normalSelectedIds = useMemo(() => new Set(selected.map(s => s.key)), [selected])
-  const bar = useMemo(() => buildActionBar(candidates, selected, ix, refused), [candidates, selected, ix, refused])
+  const bar = useMemo((): ActionBarModel => {
+    const built = buildActionBar(candidates, selected, ix, refused)
+    if (armed) return { ...built, buttons: [], targetActionLabels: [], groups: [{ type: armed, label: candidates[0]?.label ?? '', choices: [] }] }
+    if (selected.length) return built
+    const pressed = new Map(legal.filter(a => a.input?.button).map(a => [a.type, { action: a, text: a.label }]))
+    return { ...built, buttons: [...pressed.values(), ...built.buttons] }
+  }, [candidates, selected, ix, refused, armed, legal])
 
   // While a form is open the table offers only the active input's candidates.
   const table = useMemo(() => {
@@ -408,7 +429,7 @@ export function useActionPicker(
     selectable: table?.selectable ?? (form ? new Map<string, string>() : normalSelectable),
     actionNames: table?.names ?? (form ? new Map<string, string[]>() : normalNames),
     badges: table?.badges ?? NO_BADGES,
-    bar, pick, send, cancel, clear, setSelection,
+    armed, bar, pick, send, cancel, clear, setSelection,
     form, setValue, setActive, confirm, reopen, settle,
   }
 }

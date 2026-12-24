@@ -44,7 +44,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error(ipath, "'input' must be an object like { \"drag\": { \"piece\": \"card\", \"to\": \"discard\" }, \"key\": \"e\" }.");
             return null;
         }
-        WarnUnknown(inp, ipath, "drag", "key", "gesture");
+        WarnUnknown(inp, ipath, "drag", "key", "gesture", "button");
         DragDef? drag = null;
         if (inp.TryGetProperty("drag", out var d) && d.ValueKind != JsonValueKind.Null)
         {
@@ -61,7 +61,8 @@ internal sealed partial class DefinitionLoader
         }
         var key = OptionalText(inp, "key", ipath);
         var gesture = OptionalText(inp, "gesture", ipath);
-        return drag is null && key is null && gesture is null ? null : new InputDef(drag, key, gesture);
+        var button = inp.TryGetProperty("button", out var b) && b.ValueKind == JsonValueKind.True;
+        return drag is null && key is null && gesture is null && !button ? null : new InputDef(drag, key, gesture, button);
     }
 
     private string? OptionalText(JsonElement el, string prop, string path)

@@ -347,6 +347,8 @@ export interface ActionInputDef {
   drag?: { piece: string; to: string }
   key?: string
   gesture?: 'doubleClick' | 'longPress'
+  /** The button is pressed first, then what it offers is clicked. */
+  button?: true
 }
 
 export interface PromptChoiceDef { id: string; label?: string; image?: string; do?: Script }
@@ -796,6 +798,7 @@ export interface LegalInputMap {
   /** One lower-case letter or digit, Enter, Space or an arrow key. */
   key?: string
   gesture?: { kind: 'doubleClick' | 'longPress'; piece: string }
+  button?: true
 }
 
 export interface ActionInput {

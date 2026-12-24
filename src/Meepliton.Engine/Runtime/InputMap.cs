@@ -10,6 +10,6 @@ internal static class InputMap
         LegalGesture? gesture = null;
         if (input.Gesture is { } kind && model.ActionById.TryGetValue(action.Type, out var def) && def.Params.Count > 0)
             gesture = new LegalGesture(kind, def.Params[0].Name);
-        return drag is null && input.Key is null && gesture is null ? null : new LegalInputMap(drag, input.Key, gesture);
+        return drag is null && input.Key is null && gesture is null && !input.Button ? null : new LegalInputMap(drag, input.Key, gesture, input.Button);
     }
 }

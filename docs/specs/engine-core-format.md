@@ -1908,6 +1908,10 @@ keys onto actions; the table offers them only when the action is legal.
   Keys reserved by the platform or the browser are refused by the validator. The table
   shows the key beside the action and lists all keys under "Keys for this game".
 - `gesture`: `"doubleClick"` or `"longPress"` on the piece named by the first parameter.
+- `button: true`: the action is taken from its button. Pressing it either takes it (nothing to
+  choose) or arms it, and only then are the spaces it offers clickable. Without it, an action
+  whose parameters are on the table is taken by clicking them. A refusal of every choice for
+  one reason is shown once, on the button's name.
 - `hover` is not an action: `view.card.detail` (17/18) and `view.space.detail` give the text
   shown on hover, focus or tap.
 - View: each legal action carries `input?: { drag?, key?, gesture? }` resolved to the

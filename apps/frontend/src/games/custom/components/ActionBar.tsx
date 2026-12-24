@@ -16,9 +16,11 @@ interface Props {
   onCancel: () => void
   /** A refused choice was pressed: say why. */
   onRefused: (text: string) => void
+  /** A button has been pressed and its choice is waited for. */
+  armed?: boolean
 }
 
-export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel, onRefused }: Props) {
+export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel, onRefused, armed }: Props) {
   const multi = bar.groups.length > 1
   const host = useEditHost()
   return (
@@ -39,7 +41,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
       )}
       {bar.groups.map(g => (
         <div key={g.type} className={styles.group} role={multi ? 'group' : undefined} aria-label={multi ? `${spoken(g.label)} options` : undefined}>
-          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && ', choose a space'}</p>
+          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && `${selectedLabel ? ', ' : ''}choose a space`}</p>
           <div className={styles.buttonRow}>
             {g.choices.map(c => (
               <button
@@ -72,7 +74,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
           ))}
         </div>
       )}
-      {selected.length > 0 && (
+      {(selected.length > 0 || armed) && (
         <div className={styles.buttonRow}>
           <button type="button" className={`btn btn-secondary btn-sm ${styles.actionBtn}`} onClick={onCancel}>Cancel</button>
         </div>

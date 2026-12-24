@@ -282,7 +282,8 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
         {!template && (
           <div className="dz-field">
             <span className="dz-label" id="dz-new-players">Players</span>
-            <span role="group" aria-labelledby="dz-new-players" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
+            {/* Enter in a number box is not "Create": the other number may still be to type. */}
+            <span role="group" aria-labelledby="dz-new-players" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}>
               <input type="number" min={1} max={8} value={min} aria-label="Fewest players" style={{ width: '5em' }} onChange={e => setMin(Math.trunc(Number(e.target.value)) || 0)} />
               {'\u2013'}
               <input type="number" min={1} max={8} value={max} aria-label="Most players" style={{ width: '5em' }} onChange={e => setMax(Math.trunc(Number(e.target.value)) || 0)} />

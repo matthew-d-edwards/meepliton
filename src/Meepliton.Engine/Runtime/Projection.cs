@@ -151,6 +151,7 @@ internal static class Projection
         void WriteInputMap(Utf8JsonWriter writer, LegalInputMap map)
         {
             writer.WriteStartObject("input");
+            if (map.Button) writer.WriteBoolean("button", true);
             if (map.Drag is { } drag)
             {
                 writer.WriteStartObject("drag");

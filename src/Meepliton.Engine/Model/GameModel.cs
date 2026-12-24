@@ -203,7 +203,7 @@ internal sealed record DragDef(string Piece, string? ToParam, string? ToPlace)
 /// <summary>How players may take an action other than pressing its button (format reference, 21.3).</summary>
 /// <param name="Key">One key: a lower-case letter or digit, Enter, Space or an arrow.</param>
 /// <param name="Gesture">"doubleClick" or "longPress", on the piece chosen by the first parameter.</param>
-internal sealed record InputDef(DragDef? Drag, string? Key, string? Gesture);
+internal sealed record InputDef(DragDef? Drag, string? Key, string? Gesture, bool Button = false);
 
 internal sealed record ActionDef(
     string Id, string Label, IReadOnlyList<ActionParamDef> Params, IReadOnlyList<RequireDef> Require, CompiledScript Effect,

@@ -186,7 +186,8 @@ public sealed record LegalActionList(IReadOnlyList<LegalAction> Actions, string?
 /// <param name="Drag">Drag the piece chosen for one parameter onto a target.</param>
 /// <param name="Key">One key: a lower-case letter or digit, Enter, Space or an arrow, such as "ArrowUp".</param>
 /// <param name="Gesture">A double click or long press on a piece.</param>
-public sealed record LegalInputMap(LegalDrag? Drag, string? Key, LegalGesture? Gesture);
+/// <param name="Button">Its button is pressed first, then what it offers is clicked.</param>
+public sealed record LegalInputMap(LegalDrag? Drag, string? Key, LegalGesture? Gesture, bool Button = false);
 
 /// <summary>Dragging the piece named by <paramref name="Piece"/> (a parameter) onto <paramref name="To"/> (another parameter) or onto <paramref name="Place"/> (a fixed place).</summary>
 public sealed record LegalDrag(string Piece, string? To, string? Place);

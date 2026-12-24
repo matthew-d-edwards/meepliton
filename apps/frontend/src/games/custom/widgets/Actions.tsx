@@ -7,6 +7,7 @@ import { GameOverPanel } from '../components/GameOverPanel'
 import { InputForm } from '../components/InputForm'
 import { PromptPanel, TurnControls } from '../components/PromptPanel'
 import { describeAction } from '../components/RoundStatus'
+import { RichText } from '../richText'
 import { END_TURN, UNDO } from '../prompts'
 import type { TableModel } from '../useTableModel'
 import { WidgetFrame } from './WidgetFrame'
@@ -115,6 +116,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
                 shortcuts={shortcutsOn}
                 onSend={picker.send}
                 onCancel={cancelPick}
+                armed={picker.armed !== undefined}
                 onRefused={m.announce}
               />
             )}
@@ -122,7 +124,13 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
         </>
       )
     case 'stuck':
-      return <p className={styles.waiting} role="status">This game looks stuck: nobody can move. Tell whoever made the game so they can fix it.</p>
+      return (
+        <div className={styles.waiting} role="status">
+          <p>This game looks stuck: nobody can move. Tell whoever made the game so they can fix it.</p>
+          {/* Why: the first reason of each thing that is refused. */}
+          <ul>{[...new Map([...(view.refusedActions ?? [])].reverse().map(a => [a.label, a.reason]))].reverse().map(([label, reason]) => <li key={label}>{label}: <RichText text={reason} /></li>)}</ul>
+        </div>
+      )
     case 'idle':
       return <p className={styles.waiting}>No moves available. The game will continue when others act.</p>
     case 'waiting': {

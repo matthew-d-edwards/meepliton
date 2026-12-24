@@ -198,6 +198,7 @@ internal static partial class Normalizer
                     }
                     if (input.Key is not null) w.WriteString("key", input.Key);
                     if (input.Gesture is not null) w.WriteString("gesture", input.Gesture);
+                    if (input.Button) w.WriteBoolean("button", true);
                     w.WriteEndObject();
                 }
                 w.WriteEndObject();
