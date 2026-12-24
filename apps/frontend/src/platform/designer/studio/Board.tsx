@@ -1,5 +1,6 @@
 // The grid pictures: a board's squares, to paint and to put pieces on, and the steps painted around a piece.
-import { useRef, useState, type CSSProperties } from 'react'
+import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { Announce } from './focus'
 import { placeName, squares, startPlace, startsOf } from './model/boards'
 import { cell, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, type Def } from './model/objects'
 import { sayStep } from './model/words'
@@ -11,15 +12,32 @@ export interface Cell { words: string; name: string; on?: boolean; centre?: bool
 /** A grid of squares. A square is pressed with a click, a tap or the keyboard; a mouse held down goes on over the others. */
 function GridPicture({ rows, cols, label, cell, onCell }: { rows: number; cols: number; label: string; cell: (row: number, col: number) => Cell; onCell?: (row: number, col: number) => void }) {
   const mouse = useRef(false)
+  // The grid is one Tab stop: the arrows, Home and End move about it.
+  const [at, setAt] = useState(0)
+  const open = (i: number) => !cell(Math.floor(i / cols), i % cols).centre
+  const stop = at < rows * cols && open(at) ? at : open(0) ? 0 : 1
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const [r, c] = [Math.floor(stop / cols), stop % cols]
+    const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [-cols, -1], ArrowDown: [cols, -1], Home: [1, r * cols], End: [-1, r * cols + cols - 1] } as Record<string, number[]>)[e.key]
+    if (!step) return
+    e.preventDefault()
+    const [by, from] = step as [number, number]
+    const inside = (i: number) => (Math.abs(by) === cols ? i >= 0 && i < rows * cols : i >= r * cols && i < (r + 1) * cols)
+    let to = e.key === 'Home' || e.key === 'End' ? from : r * cols + c + by
+    while (inside(to) && !open(to)) to += by
+    if (!inside(to)) return
+    setAt(to)
+    ;(e.currentTarget.children[to] as HTMLElement).focus()
+  }
   return (
     <div className="st-grid-wrap">
-      <div className="st-grid" role="group" aria-label={label} style={{ '--cols': cols } as CSSProperties}>
+      <div className="st-grid" role="group" aria-label={label} style={{ '--cols': cols } as CSSProperties} onKeyDown={onKeyDown}>
         {Array.from({ length: rows * cols }, (_, i) => {
           const [r, c] = [Math.floor(i / cols), i % cols]
           const s = cell(r, c)
           return (
             <button type="button" key={i} className="st-square" aria-label={s.name} title={s.name} aria-pressed={s.on} data-centre={s.centre || undefined}
-              disabled={!onCell || s.centre}
+              disabled={!onCell || s.centre} tabIndex={i === stop ? 0 : -1} onFocus={() => setAt(i)}
               onPointerDown={e => { if (e.pointerType === 'mouse' && e.button === 0) { mouse.current = true; onCell?.(r, c) } }}
               onPointerEnter={e => { if (e.pointerType === 'mouse' && e.buttons === 1 && mouse.current) onCell?.(r, c) }}
               onClick={e => { if (!(mouse.current && e.detail > 0)) onCell?.(r, c); mouse.current = false }}>
@@ -120,6 +138,7 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   const set = def.components.find(c => c.id === kind)!
   const board = def.boards?.find(b => b.id === startPlace(set))
   const [at, setAt] = useState(0)
+  const announce = useContext(Announce)
   if (!board) return null
   const each = set.scope === 'player'
   const seats = each ? def.meta.maxPlayers : 1
@@ -145,6 +164,7 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
               const p = pieces[chosen]!
               commit('Start square', setStart(def, { kind, row: p.row, seat: p.seat, key: `${board.id}@${all[r * board.generate.cols + c]}` }))
               setAt((chosen + 1) % pieces.length)
+              announce(`Placed ${name(p)}; now ${name(pieces[(chosen + 1) % pieces.length]!)}`)
             }}
             cell={(r, c) => {
               const key = `${board.id}@${r},${c}`

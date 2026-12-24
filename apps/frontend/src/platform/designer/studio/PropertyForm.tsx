@@ -1,5 +1,6 @@
 // The controls of one property (its type, its list of values, where it starts) and the "New property" form.
-import { useState } from 'react'
+import { useContext, useRef, useState } from 'react'
+import { Announce, focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput } from './Pick'
 import { addValue, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type PropRef, type T } from './model/objects'
 
@@ -12,9 +13,14 @@ interface ValuesProps { def: Def; target: PropRef; name: string; commit: (label:
 function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
   const values = valuesOf(def, target)
   const [added, setAdded] = useState('')
-  const add = () => { if (added.trim()) { commit('Add value', addValue(def, { target, value: added.trim() })); setAdded('') } }
+  const announce = useContext(Announce)
+  const add = () => {
+    if (!added.trim()) return
+    if (values.includes(added.trim())) return announce(`${added.trim()} is already in the list`)
+    focusAdded(); commit('Add value', addValue(def, { target, value: added.trim() })); setAdded('')
+  }
   return (
-    <details className="st-list-values">
+    <details className="st-list-values" data-list="">
       <summary aria-label={`${name}: list of values`}>list ({values.length})</summary>
       <ul>
         {values.map((v, i) => (
@@ -24,9 +30,9 @@ function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
               onBlur={e => {
                 const to = e.target.value.trim()
                 if (to && to !== v && !values.includes(to)) commit('Rename value', renameValue(def, { target, from: v, to }))
-                else e.target.value = v
+                else { if (values.includes(to) && to !== v) announce(`${to} is already in the list`); e.target.value = v }
               }} />
-            <button type="button" className="st-icon" aria-label={`Remove ${v}`} disabled={values.length < 2} onClick={() => {
+            <button type="button" className="st-icon" data-del="value" aria-label={`Remove ${v}`} disabled={values.length < 2} onClick={() => {
               const result = removeValue(def, { target, value: v })
               if ('uses' in result) onUsed(result.uses)
               else commit('Remove value', result.def)
@@ -34,7 +40,7 @@ function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
           </li>
         ))}
         <li>
-          <input type="text" aria-label={`New ${name} value`} placeholder="New value" value={added} onChange={e => setAdded(e.target.value)}
+          <input type="text" data-add="" aria-label={`New ${name} value`} placeholder="New value" value={added} onChange={e => setAdded(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
           <button type="button" className="st-quiet" disabled={!added.trim()} onClick={add}>Add</button>
         </li>
@@ -51,16 +57,18 @@ const options = OFFERED.map(t => <option key={t} value={t}>{TYPE_WORDS[t]}</opti
 /** The type of a property already made, and a list's words; a change is refused, with what uses it, while a change would break something. */
 export function TypeSelect({ def, target, name, type, warn, commit, onUsed }: TypeProps) {
   const [asking, setAsking] = useState<string | null>(null)
+  const select = useRef<HTMLSelectElement>(null)
   const change = (next: T, values?: string[]) => {
     const result = setType(def, { target, type: next, ...(values ? { values } : {}) })
     if ('uses' in result) onUsed(result.uses)
     else if (!warn || window.confirm(warn)) commit('Type', result.def)
+    if (asking !== null) focusSoon(() => select.current)
     setAsking(null)
   }
   const list = words(asking ?? '')
   return (
     <>
-      <select aria-label={`Type of ${name}`} value={asking === null ? type : 'list'} onChange={e => {
+      <select ref={select} aria-label={`Type of ${name}`} value={asking === null ? type : 'list'} onChange={e => {
         const next = e.target.value as T
         if (next === 'list' && needsValues(def, target)) setAsking('')
         else change(next)
@@ -72,7 +80,7 @@ export function TypeSelect({ def, target, name, type, warn, commit, onUsed }: Ty
         <span className="st-ask">
           <textarea rows={3} autoFocus aria-label={`${name} values, one per line`} placeholder="values, one per line" value={asking} onChange={e => setAsking(e.target.value)} />
           <button type="button" className="st-quiet" disabled={list.length === 0} onClick={() => change('list', list)}>OK</button>
-          <button type="button" className="st-icon" aria-label="Cancel" onClick={() => setAsking(null)}>×</button>
+          <button type="button" className="st-icon" aria-label="Cancel" onClick={() => { setAsking(null); focusSoon(() => select.current) }}>×</button>
         </span>
       )}
       {type === 'list' && <ValuesEditor def={def} target={target} name={name} commit={commit} onUsed={onUsed} />}

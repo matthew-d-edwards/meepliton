@@ -40,6 +40,11 @@ export function describeCard(card: CardView): string {
   return label
 }
 
+/** The seat whose name a piece's label starts with ("Ada's Pawn"), or -1. */
+export function ownerSeat(label: string, players: readonly { name: string }[]): number {
+  return players.findIndex(p => label.startsWith(`${p.name}'s `) || label.startsWith(`${p.name}\u2019s `))
+}
+
 /** Text size of the lines under a face's title. */
 const FACT_FONT = MIN_FONT
 
@@ -239,6 +244,10 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
     faceVars['--pcell'] = `${Math.floor(grid.cell)}px`
   }
   const live = interactiveParts && showParts
+  // A face that does not show its owner's name is marked with their seat number, so whose it is is not told by colour alone.
+  const { players } = useTable()
+  const seat = ownerSeat(card.label, players)
+  const named = seat >= 0 && fit !== null && !faceFull && !faceFramed && !imageOk && fit.lines.join('').replace(/\s/g, '').startsWith(players[seat]!.name.replace(/\s/g, ''))
   const whereText = where ?? describeCard(card)
 
   return (
@@ -289,6 +298,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
               )
               : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
+      {seat >= 0 && !named && <span className={styles.ownerMark} aria-hidden="true">{seat + 1}</span>}
     </span>
   )
 }

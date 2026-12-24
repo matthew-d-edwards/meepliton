@@ -30,7 +30,7 @@ export function TurnWidget(p: WidgetProps) {
       <Scroll label="Turn">
         <div className={css.turn}>
           {view.phaseLabel && <span className={styles.phasePill}><RichText text={view.phaseLabel} /></span>}
-          <div className={`${styles.turnBlock} ${css.turnBlock}`} aria-live="polite" aria-atomic="true">
+          <div className={`${styles.turnBlock} ${css.turnBlock}`}>
             {view.phaseLabel && <span className="sr-only">{spoken(view.phaseLabel)}. </span>}
             <p className={`${styles.turnLine} ${yourTurn ? styles.myTurn : ''}`}>
               {yourTurn && <span aria-hidden="true" className={styles.diamond}>{'\u25C6'} </span>}

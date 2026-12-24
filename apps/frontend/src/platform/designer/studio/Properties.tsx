@@ -4,6 +4,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { isBoard } from './model/boards'
 import { addProperty, isChosen, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { focusAdded } from './focus'
 import { NumberInput } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 
@@ -49,7 +50,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
       ))}
     </span>
   )
-  const remove = (p: Prop) => <button type="button" className="st-icon" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
+  const remove = (p: Prop) => <button type="button" className="st-icon" data-del="property" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
       {object.on === 'piece' && <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}</>} />}
@@ -65,7 +66,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                   <tr>
                     <td>
                       {name(p)}
-                      {object.on !== 'place' && !at && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
+                      {object.on !== 'place' && !at && <button type="button" className="st-link st-when" aria-label={`when it changes: ${p.name}`} onClick={() => onWhen(p.id)}>when it changes</button>}
                     </td>
                     <td data-label="Type">
                       {type(p)}
@@ -114,7 +115,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   const paste = (text: string, row: number, col: number) => commit('Paste', pasteRows(def, { kind, cells: parseTsv(text), row, col }))
 
   return (
-    <>
+    <div style={{ display: 'contents' }} data-list="">
       <div className="st-table-wrap">
         <table className="st-table" aria-label="Pieces">
           <thead>
@@ -139,23 +140,23 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
                     {outside(c, rows[r]![c.id]) && <span className="st-mark">{outside(c, rows[r]![c.id])}</span>}
                   </td>
                 ))}
-                <td><button type="button" className="st-icon" aria-label={`Delete row ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
+                <td><button type="button" className="st-icon" data-del="row" aria-label={`Delete row ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="st-row">
-        <button type="button" className="st-quiet" onClick={() => set([...rows, {}])}>+ Row</button>
+        <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); set([...rows, {}]) }}>+ Row</button>
         <button type="button" className="st-quiet" aria-expanded={pasting !== null} onClick={() => setPasting(pasting === null ? '' : null)}>Paste rows</button>
         <span className="st-type">{rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</span>
       </div>
       {pasting !== null && (
-        <form className="st-form" onSubmit={e => { e.preventDefault(); paste(pasting, rows.length, 0); setPasting(null) }}>
+        <form className="st-form" onSubmit={e => { e.preventDefault(); focusAdded(); paste(pasting, rows.length, 0); setPasting(null) }}>
           <label>Cells from a spreadsheet: {props.map(c => c.name).join(', ')}<textarea rows={6} autoFocus value={pasting} onChange={e => setPasting(e.target.value)} /></label>
           <button type="submit" className="btn btn-primary btn-sm" disabled={!pasting.trim()}>Add rows</button>
         </form>
       )}
-    </>
+    </div>
   )
 }

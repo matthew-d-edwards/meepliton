@@ -1,6 +1,8 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
-import { useState, type ReactNode } from 'react'
+// The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
+import { useContext, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
 import { create, type Def, type NewThing } from './model/objects'
 
@@ -18,17 +20,23 @@ interface PickProps {
   onPick: (index: number) => void
   news?: New[]
   def?: Def
+  /** Drawn as an add control: after a delete empties its list, focus comes here. */
+  add?: boolean
 }
 
-export function Pick({ label, choices, at = -1, shown, onPick, news = [], def }: PickProps) {
+export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, add }: PickProps) {
   const [making, setMaking] = useState<New | null>(null)
   const [type, setType] = useState('')
+  const [held, setHeld] = useState<number | null>(null)
+  const browsing = useRef(false)
+  const select = useRef<HTMLSelectElement>(null)
+  const back = () => focusSoon(() => select.current)
   if (making && def) {
     const label = making.words.replace('…', '')
     const sort = type || (making.types?.[0]?.[0] ?? '')
     return (
-      <AddForm label={label} onCancel={() => setMaking(null)}
-        onAdd={name => { const made = create(def, making.kind, name, sort); setMaking(null); making.done(made.def, made.id) }}>
+      <AddForm label={label} onCancel={() => { setMaking(null); back() }}
+        onAdd={name => { const made = create(def, making.kind, name, sort); setMaking(null); back(); making.done(made.def, made.id) }}>
         {making.types && making.types.length > 1 && (
           <select aria-label={`${label} type`} value={sort} onChange={e => setType(e.target.value)}>
             {making.types.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
@@ -40,9 +48,22 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def }:
   const all: Choice[] = [...choices, ...news]
   const groups = [...new Set(all.map(c => c.group))]
   const option = (c: Choice) => <option key={all.indexOf(c)} value={all.indexOf(c)}>{c.words}</option>
+  const take = (i: number) => {
+    setHeld(null)
+    if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i)
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (held !== null && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation() }
+    if (e.key === 'Escape') setHeld(null)
+    else if (e.key === 'Enter' && held !== null) take(held)
+    // The keys that change a closed list's value. Space and Alt+arrow open it, and a choice made there is meant.
+    browsing.current = !e.altKey && !e.ctrlKey && !e.metaKey && (/^(Arrow|Home$|End$|Page)/.test(e.key) || (e.key.length === 1 && e.key !== ' '))
+  }
   return (
-    <select className={at < 0 && !shown ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={at < 0 ? -1 : at}
-      onChange={e => { const i = Number(e.target.value); if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i) }}>
+    <select ref={select} data-add={add ? '' : undefined} className={add || (at < 0 && !shown) ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={held ?? (at < 0 ? -1 : at)}
+      onKeyDown={onKeyDown} onPointerDown={() => { browsing.current = false }}
+      onBlur={() => { if (held !== null && held !== at && held < choices.length) take(held); else setHeld(null) }}
+      onChange={e => { const i = Number(e.target.value); if (browsing.current) setHeld(i); else take(i); browsing.current = false }}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
       {groups.map(g => {
         const mine = all.filter(c => c.group === g).map(option)
@@ -70,8 +91,8 @@ export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, 
   const blocked = !name.trim() || !ready
   const add = () => {
     if (blocked) return
+    if (!onCancel) focusAdded()
     onAdd(name.trim())
-    ;(document.activeElement as HTMLElement | null)?.blur()
     setName('')
   }
   const Tag = onCancel ? 'span' : 'form'
@@ -81,7 +102,7 @@ export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, 
       onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
-        : <label>{label}<input type="text" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
+        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
       <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>Add</button>
       {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}
@@ -103,9 +124,11 @@ export function PlacePick({ def, label, value, shown = 'choose a place', onPick 
 /** A typed whole number, taken on Enter or on leaving the field, so no half-typed one is ever applied. */
 export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
+  const announce = useContext(Announce)
   const take = () => {
     const n = Math.trunc(Number(typed))
     if (typed !== null && !typed.trim() && value !== null) onClear?.()
+    if (typed?.trim() && Number.isFinite(n) && min !== undefined && n < min) announce(`${label}: at least ${min}`)
     if (typed?.trim() && Number.isFinite(n) && (min === undefined || n >= min) && n !== value) onCommit(n)
     setTyped(null)
   }

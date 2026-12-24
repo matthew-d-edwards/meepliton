@@ -6,7 +6,8 @@ import { isHole, isRefuse, otherwise, tested, unfinished, type Line } from './mo
 import type { Def, NewThing } from './model/objects'
 import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
 import { sayOne } from './model/words'
-import { Fragment, useState } from 'react'
+import { Fragment, useContext, useRef, useState } from 'react'
+import { Announce, FIELD, focusAdded, focusSoon } from './focus'
 import { newPlace, NumberInput, Pick, type New } from './Pick'
 import { StepGrid } from './Board'
 
@@ -34,8 +35,17 @@ interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def
 export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
   const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : lines.filter((_, n) => n !== i), next)
   const worked = at.trigger === 'worked'
+  const own = useRef<HTMLDivElement>(null)
+  const announce = useContext(Announce)
+  const row = (i: number) => own.current?.querySelectorAll(':scope > ol > li')[i]
+  /** Focus follows the line, so pressing again moves it on. */
+  const move = (next: Line[], to: number, way: 'up' | 'down') => {
+    onChange(next)
+    announce(`Line moved to ${to + 1}`)
+    focusSoon(() => row(to)?.querySelector(`[aria-label="Move line ${to + 1} ${way}"]:not(:disabled)`) ?? row(to)?.querySelector('.st-line-tools button:not(:disabled)'))
+  }
   return (
-    <div className="st-ruleset" role="group" aria-label={label}>
+    <div className="st-ruleset" role="group" aria-label={label} ref={own} data-list="">
       {lines.length > 0 && (
         <ol className="st-lines">
           {lines.map((line, i) => {
@@ -46,15 +56,15 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
             return (
               <li key={i} className={line.kind === 'where' ? 'st-line st-where' : 'st-line'} data-words={words} data-incomplete={done ? undefined : true}>
                 {line.kind !== 'where' && <span className="st-line-no" aria-hidden="true">{i + 1}</span>}
-                <div className="st-line-body" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ' (not finished)'}`}>
+                <div className="st-line-body" data-list="" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ' (not finished)'}`}>
                   <LineView def={def} at={at} line={line} alone={lines.length === 1} name={`line ${i + 1}`} onEdit={(l, next) => replace(i, l, next)} />
                   {!done && <span className="st-mark">Not finished</span>}
                 </div>
                 {/* "Otherwise" stays last. */}
                 {line.kind !== 'where' && !otherwise(line) && <span className="st-line-tools">
-                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && onChange(up)}>↑</button>
-                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && onChange(down)}>↓</button>
-                  <button type="button" className="st-icon" aria-label={`Delete line ${i + 1}`} onClick={() => replace(i, null)}>×</button>
+                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && move(up, i - 1, 'up')}>↑</button>
+                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && move(down, i + 1, 'down')}>↓</button>
+                  <button type="button" className="st-icon" data-del="line" aria-label={`Delete line ${i + 1}`} onClick={() => replace(i, null)}>×</button>
                 </span>}
               </li>
             )
@@ -63,7 +73,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
       )}
       {worked ? lines[0]?.kind !== 'raw' && (
         <div className="st-add-line">
-          <button type="button" className="st-quiet" onClick={() => onChange(addIf(lines))}>+ If</button>
+          <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>
         </div>
       ) : lines[0]?.kind !== 'where' && <div className="st-add-line">
         <Verbs label="+ line" choices={verbs(at)} onPick={o => {
@@ -71,6 +81,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
           const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
           onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
+          focusSoon(() => row(rest < 0 ? lines.length : rest)?.querySelector(FIELD))
         }} />
       </div>}
     </div>
@@ -78,8 +89,8 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
 }
 
 /** The one control that starts a line or an outcome: a short list of verbs. */
-function Verbs({ label, choices, onPick }: { label: string; choices: Option<string>[]; onPick: (o: Option<string>) => void }) {
-  return <Pick label={label} choices={choices} onPick={n => onPick(choices[n]!)} />
+function Verbs({ label, name = label, choices, onPick }: { label: string; name?: string; choices: Option<string>[]; onPick: (o: Option<string>) => void }) {
+  return <Pick label={name} shown={label} add choices={choices} onPick={n => onPick(choices[n]!)} />
 }
 
 interface SlotProps<O> {
@@ -149,9 +160,9 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       return (
         <span className="st-row st-sentence">
           {!otherwiseLine && <span className="st-word">{!where ? 'If' : line.cond.tests.length ? 'A space where' : 'Any space'}</span>}
-          {!otherwiseLine && <Tests def={def} at={at} line={line} onEdit={onEdit} />}
+          {!otherwiseLine && <Tests def={def} at={at} line={line} name={name} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
-          {!where && !(otherwiseLine && alone) && <span className="st-word" aria-label="then">→</span>}
+          {!where && !(otherwiseLine && alone) && <span className="st-word"><span aria-hidden="true">→</span><span className="sr-only">then</span></span>}
           {gives ? (
             <>
               {!(otherwiseLine && alone) && <span className="st-word">give back</span>}
@@ -168,13 +179,13 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
                 <span className="st-row st-outcome" key={i}>
                   {i > 0 && <span className="st-word">, </span>}
                   <Parts def={def} line={line} i={i} parts={doParts({ def, at, line }, d)} onEdit={onEdit} />
-                  <button type="button" className="st-icon" aria-label={`Remove outcome ${i + 1}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
+                  <button type="button" className="st-icon" data-del="outcome" aria-label={`Remove outcome ${i + 1} of ${name}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
                 </span>
               ))}
               {/* Ending the game always stops, so nothing can follow it. */}
               {then[then.length - 1]?.do !== 'end' && (
                 <>
-                  <Verbs label={then.length ? '+ also' : 'do…'} choices={verbs(at, line)} onPick={o => onEdit(o.apply(line, then.length))} />
+                  <Verbs label={then.length ? '+ also' : 'do…'} name={`${then.length ? '+ also' : 'do…'} what happens to ${name}`} choices={verbs(at, line)} onPick={o => { focusAdded(); onEdit(o.apply(line, then.length)) }} />
                   <label className="st-row st-word st-stop">
                     <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />stop
                   </label>
@@ -190,7 +201,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
 }
 
 /** A condition: its tests, joined by "and" or "or", and the buttons that add one. A method's "to a space" may have none. */
-function Tests({ def, at, line, onEdit }: { def: Def; at: At; line: Conditional; onEdit: Edit }) {
+function Tests({ def, at, line, name, onEdit }: { def: Def; at: At; line: Conditional; name: string; onEdit: Edit }) {
   const tests = line.cond.tests
   return (
     <>
@@ -200,10 +211,10 @@ function Tests({ def, at, line, onEdit }: { def: Def; at: At; line: Conditional;
             <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
           )}
           <Parts def={def} line={line} i={i} parts={testParts({ def, at }, t)} onEdit={onEdit} />
-          {(tests.length > 1 || line.kind === 'where') && <button type="button" className="st-icon" aria-label={`Remove test ${i + 1}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
+          {(tests.length > 1 || line.kind === 'where') && <button type="button" className="st-icon" data-del="test" aria-label={`Remove test ${i + 1} of ${name}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
         </span>
       ))}
-      {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" onClick={() => onEdit(addTest(line, 'and'))}>+ test</button>}
+      {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" data-add="" onClick={() => { focusAdded(); onEdit(addTest(line, 'and')) }}>+ test</button>}
     </>
   )
 }
@@ -215,7 +226,7 @@ function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit
   return (
     <>
       {(tests.length > 1 ? [join] : ['and', 'or'] as const).map(j => (
-        <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`} onClick={() => onEdit(addTest(line, j))}>+ {j}</button>
+        <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`} onClick={() => { focusAdded(); onEdit(addTest(line, j)) }}>+ {j}</button>
       ))}
     </>
   )

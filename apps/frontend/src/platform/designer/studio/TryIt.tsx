@@ -1,14 +1,15 @@
 // Try it: the real table, played from every seat, with the game's problems listed above it.
-import { Fragment, useMemo, useState } from 'react'
+import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import { VarValue } from '../../../games/custom/components/VarValue'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
+import { Announce } from './focus'
 import type { Def, ObjRef, RulesetRef } from './model/objects'
 import { problems, type Problem } from './model/problems'
 
-const CUT: Problem = { severity: 'warning', words: 'Too much to work out at once: some values on the table are missing', at: null }
+const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
 
 interface Props { def: Def; onShow: (object: ObjRef, ruleset?: RulesetRef) => void }
 
@@ -23,6 +24,18 @@ export function TryIt({ def, onShow }: Props) {
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
   const listed = [...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
+  // Said by Studio's one live region. The table says for itself what happens in play.
+  const announce = useContext(Announce)
+  const words = listed.map(p => p.words)
+  const before = useRef<string[]>([])
+  useEffect(() => {
+    const fresh = words.filter(w => !before.current.includes(w))
+    if (fresh.length) announce(`${words.length} ${words.length === 1 ? 'problem' : 'problems'}: ${fresh.at(-1)}`)
+    else if (!words.length && before.current.length) announce('No problems')
+    before.current = words
+  }, [words.join('\n')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const replayed = t.dropped ? `The game changed; replayed ${t.dropped.kept} of ${t.dropped.total} moves. Move ${t.dropped.kept + 1} is no longer allowed${t.dropped.why ? ` (${t.dropped.why})` : ''}.` : ''
+  useEffect(() => { if (replayed) announce(replayed) }, [replayed]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="st-try">
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">
@@ -39,7 +52,7 @@ export function TryIt({ def, onShow }: Props) {
         <button type="button" className="st-quiet" onClick={t.startAgain}>Restart</button>
         <button type="button" className="st-quiet" onClick={t.newShuffle}>New shuffle</button>
         <button type="button" className="st-quiet" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
-        {t.loading && <span className="st-type" role="status">Working…</span>}
+        {t.loading && <span className="st-type">Working…</span>}
       </div>
       {listed.length > 0 && (
         <ul className="st-problems" aria-label="Problems">
@@ -52,11 +65,11 @@ export function TryIt({ def, onShow }: Props) {
           ))}
         </ul>
       )}
-      {t.refusal && <p className="st-msg" role="alert"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
+      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
       {t.error && t.diagnostics.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
-      {t.dropped && <p className="st-msg" role="status">The game changed; replayed {t.dropped.kept} of {t.dropped.total} moves. Move {t.dropped.kept + 1} is no longer allowed{t.dropped.why ? ` (${t.dropped.why})` : ''}.</p>}
+      {replayed && <p className="st-msg">{replayed}</p>}
       {view?.result && (
-        <div className="st-msg st-over" role="status">
+        <div className="st-msg st-over">
           <strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}
           {/* Why: what each player ended with. */}
           {view.players.map(p => (

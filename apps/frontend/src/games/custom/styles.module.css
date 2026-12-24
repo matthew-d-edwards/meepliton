@@ -367,7 +367,10 @@ g[data-color='plain'] { --lc: var(--g-text); }
 .spaceFill .face { box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
 .spaceArt { position: absolute; inset: var(--bw, 1px); width: calc(100% - 2 * var(--bw, 1px)); height: calc(100% - 2 * var(--bw, 1px)); object-fit: cover; border-radius: var(--radius-sm); pointer-events: none; }
 .space[data-outline='round'] .spaceArt { border-radius: 50%; }
-.spaceLabel { position: absolute; left: 2px; top: 2px; z-index: 3; max-width: calc(100% - 4px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; padding: 0 3px; border-radius: var(--radius-sm); font-family: var(--g-f-mono); font-size: .6rem; line-height: 1.25; color: var(--g-bright); background: var(--g-overlay); }
+.spaceLabel { position: absolute; left: 2px; top: 2px; z-index: 3; max-width: calc(100% - 4px); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; pointer-events: none; padding: 0 3px; border-radius: var(--radius-sm); font-family: var(--g-f-mono); font-size: .6rem; line-height: 1.25; color: var(--g-bright); background: var(--g-overlay); }
+.hit[data-why]:not(:focus-visible) { outline: 1px dashed var(--g-bright); outline-offset: -4px; }
+.ownerMark { position: absolute; right: 0; bottom: 0; z-index: 2; min-width: 12px; padding: 0 2px; border-radius: var(--radius-sm); font: 700 .65rem/12px var(--g-f-mono); text-align: center; color: var(--g-bright); background: var(--g-overlay); border: 1px solid var(--g-bright); pointer-events: none; }
+.seatMark { display: inline-block; min-width: 1.4em; margin-right: var(--space-1); border: 1px solid currentColor; border-radius: var(--radius-sm); font-family: var(--g-f-mono); font-size: .75rem; text-align: center; }
 .space.spaceTarget { --ring: var(--g-cue); --bw: 3px; filter: drop-shadow(0 0 3px var(--g-cue)); z-index: 3; }
 .space.spaceSelected { --ring: var(--g-accent); --bw: 4px; --fill: var(--g-accent-dim); filter: drop-shadow(0 0 3px var(--g-accent)); z-index: 3; }
 .shape, .shape::after { position: absolute; display: block; }

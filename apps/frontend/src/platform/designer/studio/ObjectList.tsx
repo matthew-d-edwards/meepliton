@@ -1,6 +1,7 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
+import { focusSoon } from './focus'
 import { AddForm, NumberInput } from './Pick'
 import { addBoard, addKind, addPlace, keyOf as keyOfRef, objects, type Def, type ObjRef, type Sees } from './model/objects'
 
@@ -9,6 +10,7 @@ interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; c
 export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props) {
   const all = objects(def)
   const [adding, setAdding] = useState<'piece' | 'place' | null>(null)
+  const heading = useId()
   const item = (ref: ObjRef, name: string) => (
     <li key={keyOfRef(ref)}>
       <button type="button" className="st-obj" aria-current={keyOfRef(ref) === keyOfRef(selected) ? 'true' : undefined} onClick={() => onSelect(ref)}>{name || '(no name)'}</button>
@@ -17,11 +19,11 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
   const group = (on: 'piece' | 'place', title: string, add: string, form: ReactNode) => (
     <li>
       <span className="st-group">
-        <span>{title}</span>
+        <span id={`${heading}${on}`}>{title}</span>
         {!readOnly && <button type="button" className="st-quiet st-add" aria-expanded={adding === on} onClick={() => setAdding(adding === on ? null : on)}>+ {add}</button>}
       </span>
       {adding === on && form}
-      <ul>{all.filter(o => o.ref.on === on).map(o => item(o.ref, o.name))}</ul>
+      <ul aria-labelledby={`${heading}${on}`}>{all.filter(o => o.ref.on === on).map(o => item(o.ref, o.name))}</ul>
     </li>
   )
   const done = (label: string, next: Def) => {
@@ -29,6 +31,7 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     setAdding(null)
     const added = objects(next).filter(o => !all.some(a => keyOfRef(a.ref) === keyOfRef(o.ref)))[0]
     if (added) onSelect(added.ref)
+    focusSoon(() => document.querySelector('.st-head .st-title'))
   }
   return (
     <nav className="st-list" aria-label="Objects">

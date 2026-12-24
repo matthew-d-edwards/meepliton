@@ -125,8 +125,8 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
       )
     case 'stuck':
       return (
-        <div className={styles.waiting} role="status">
-          <p>This game looks stuck: nobody can move. Tell whoever made the game so they can fix it.</p>
+        <div className={styles.waiting}>
+          <Stuck say={m.announce} />
           {/* Why: the first reason of each thing that is refused. */}
           <ul>{[...new Map([...(view.refusedActions ?? [])].reverse().map(a => [a.label, a.reason]))].reverse().map(([label, reason]) => <li key={label}>{label}: <RichText text={reason} /></li>)}</ul>
         </div>
@@ -141,6 +141,13 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
     default:
       return null
   }
+}
+
+const STUCK = 'This game looks stuck: nobody can move. Tell whoever made the game so they can fix it.'
+
+function Stuck({ say }: { say: (words: string) => void }) {
+  useEffect(() => say(STUCK), []) // eslint-disable-line react-hooks/exhaustive-deps
+  return <p>{STUCK}</p>
 }
 
 /** Section 24: the list of moves was cut short; one line, nothing else. */

@@ -18,6 +18,8 @@ export interface TableState {
   explain: (key: string) => (() => void) | undefined
   /** Who is at the table, to name a player a value holds. */
   players: readonly PlayerView[]
+  /** Ids of the players whose name is on a piece. */
+  marked?: ReadonlySet<string>
   /** "your card", "Bob's card": where a part sits, for accessible names. */
   whose: (owner: string | null) => string
   /** Section 21.3: the key being dragged, or null. */

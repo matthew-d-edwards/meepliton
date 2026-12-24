@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CustomAction, CustomView, PlayerView, RefusedAction, ZoneView as ZoneModel } from '../../engine/types'
 import { narrowActions, useActionPicker } from './useActionPicker'
-import { describeCard } from './components/Cards'
+import { describeCard, ownerSeat } from './components/Cards'
 import { describeAction } from './components/RoundStatus'
 import { shownZone, zoneActionable } from './display'
 import { clockItems, useClocks } from './components/Clocks'
@@ -138,6 +138,30 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   ], describeCard), [view])
   const picker = useActionPicker(pickerLegal, targetIx, guarded, prompt ? undefined : view.refusedActions)
 
+  // A pressed button waits for its choice: focus goes to the first offered one, and back if the player gives it up.
+  const pressed = useRef('')
+  const notePressed = (e: { target: EventTarget }) => { pressed.current = (e.target as Element).closest('button')?.textContent ?? '' }
+  const arming = useRef<{ view: CustomView; own: number; opener: string } | null>(null)
+  useEffect(() => {
+    const stage = stageRef.current
+    if (picker.armed !== undefined && !arming.current) {
+      arming.current = { view, own: lastOwn.current, opener: pressed.current }
+      const offered = [...picker.selectable.keys()]
+      const first = [...(stage?.querySelectorAll<HTMLElement>('[data-target]') ?? [])].find(e => picker.selectable.has(e.dataset.target!))
+      ;(first ?? actionsRef.current)?.focus()
+      const label = pickerLegal.find(a => a.type === picker.armed)?.label ?? picker.armed
+      setNote(`${label}: choose a ${offered.every(k => k.includes('@')) ? 'square' : targetNoun}, ${offered.length} offered. Escape cancels`)
+    } else if (picker.armed === undefined && arming.current) {
+      const was = arming.current
+      arming.current = null
+      // Sent, or overtaken by a new view: not a cancel.
+      if (was.own !== lastOwn.current || was.view !== view) return
+      setNote('')
+      const opener = [...(stage?.querySelectorAll('button') ?? [])].find(b => was.opener !== '' && b.textContent === was.opener)
+      ;(opener ?? actionsRef.current)?.focus()
+    }
+  }, [picker.armed]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // "Choose a worker", when everything that can be chosen is one kind of piece with a word for a name.
   const names = new Set([...picker.selectable.keys()].map(k => targetLabels.get(k) ?? ''))
   const [only = ''] = names
@@ -160,6 +184,8 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     const race = view.activePlayerIds.length > 1
     setNotice({ id: rejection.id, text: rejection.reason || (race ? 'Too late. Someone else moved first. Choose again.' : 'That move was not accepted. Choose again.') })
   }, [rejection]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A refusal is said by the table's one live region, not by the box that shows it.
+  useEffect(() => { if (notice) setNote(was => (was === notice.text ? `${notice.text}\u00a0` : notice.text)) }, [notice])
   useEffect(() => {
     if (!notice) return
     const t = window.setTimeout(() => setNotice(null), NOTICE_MS)
@@ -243,6 +269,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const prevLog = useRef<{ len: number; last: string | undefined }>({ len: view.log.length, last: view.log[view.log.length - 1] })
   const prevRound = useRef({ submitted: view.submittedPlayerIds.length, phase: view.phase, mode: view.mode })
   const [announcement, setAnnouncement] = useState('')
+  const prevTurn = useRef(turnText)
   useEffect(() => {
     const prev = prevLog.current
     const last = view.log[view.log.length - 1]
@@ -259,8 +286,13 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
       const left = view.activePlayerIds.length - view.submittedPlayerIds.length
       fresh = [...fresh, left > 0 ? `A player locked in. ${left} still choosing.` : 'Everyone is in.']
     }
+    if (turnText !== prevTurn.current) {
+      prevTurn.current = turnText
+      const winners = view.result?.winners.map(nameOf)
+      fresh = [...fresh, winners?.length ? `${turnText}. Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : turnText]
+    }
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
-  }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds])
+  }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds, turnText]) // eslint-disable-line react-hooks/exhaustive-deps
   // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
   const eventText = editHost !== null && !editHost.playing ? '' : spoken(note !== '' && !picker.form ? note : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
 
@@ -297,7 +329,8 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   }, [view])
   useEffect(() => {
     if (!note) return
-    const t = window.setTimeout(() => setNote(''), 5000)
+    // The older line is dropped with it, so it is not read a second time.
+    const t = window.setTimeout(() => { setNote(''); setAnnouncement('') }, 5000)
     return () => window.clearTimeout(t)
   }, [note])
   const takeBack = () => { undoSent.current = Date.now(); sendRaw(undoAction()) }
@@ -363,7 +396,13 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     const why = [...new Map(asked.map(a => [a.label, `${a.label}: ${a.reason}`])).values()]
     return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
   }
+  // Players whose name is on a piece: their seat number marks their panel, as it marks their shortened pieces.
+  const marked = useMemo(() => {
+    const labels = [...view.zones.flatMap(z => z.cards), ...view.boards.flatMap(b => [...b.spaces.flatMap(s => s.cards), ...b.links.flatMap(l => l.cards)])].map(c => c?.label ?? '')
+    return new Set(view.players.filter((_, i) => labels.some(l => ownerSeat(l, view.players) === i)).map(p => p.id))
+  }, [view])
   const table: TableState = {
+    marked,
     explain,
     selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,
@@ -425,7 +464,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     // about strip
     about, aboutAll, setAboutDock,
     // focus
-    actionsRef, stageRef, cancelPick, clickPlace,
+    actionsRef, stageRef, cancelPick, clickPlace, notePressed,
   }
 }
 

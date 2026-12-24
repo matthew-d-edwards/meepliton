@@ -1,5 +1,5 @@
 // Studio: the objects of a game on the left, the selected one in the middle, Try it on the right (tabs on a narrow screen).
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
@@ -7,6 +7,7 @@ import { editKey, useHistory } from '../workshop/useHistory'
 import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { allRefs, keyOf, opensInStudio, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
@@ -31,6 +32,30 @@ function Studio({ id }: { id: string }) {
   const [drafts, setDrafts] = useState<Drafts>(() => JSON.parse(sessionStorage.getItem(`studio:${id}`) ?? '{}') as Drafts)
   useEffect(() => sessionStorage.setItem(`studio:${id}`, JSON.stringify(drafts)), [id, drafts])
   const [tryShut, setTryShut] = useState(false)
+  // The one live region. What is said together is said as one line.
+  const [said, setSaid] = useState('')
+  const waiting = useRef<string[]>([])
+  const announce = useCallback((words: string) => {
+    if (!waiting.current.length) setTimeout(() => {
+      const line = waiting.current.splice(0).join('. ')
+      // The same words again are still news: a no-break space makes the text differ.
+      setSaid(was => (was === line ? `${line}\u00a0` : line))
+    }, 50)
+    waiting.current.push(words)
+  }, [])
+  // A warning mark that appears on the object in view is said once.
+  const panel = useRef<HTMLElement>(null)
+  const marked = useRef({ at: '', marks: [] as string[] })
+  useEffect(() => {
+    const at = keyOf(selected)
+    const marks = [...(panel.current?.querySelectorAll('.st-mark') ?? [])].map(m => m.textContent!.trim())
+    if (marked.current.at === at) {
+      const old = [...marked.current.marks]
+      const fresh = marks.filter(m => { const i = old.indexOf(m); if (i >= 0) old.splice(i, 1); return i < 0 })
+      if (fresh.length) announce([...new Set(fresh)].join('. '))
+    }
+    marked.current = { at, marks }
+  })
   // The studio model and the engine's type describe the same JSON; the model is stricter about `builder`.
   const def = editor.definition as unknown as Def | null
   const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
@@ -61,7 +86,7 @@ function Studio({ id }: { id: string }) {
       if (!(e.ctrlKey || e.metaKey)) return
       const key = e.key.toLowerCase()
       if (key === 's') { e.preventDefault(); if (!readOnly) void save() }
-      else if ((key === 'z' || key === 'y') && !(e.target as HTMLElement).matches('input[type=text], textarea')) { e.preventDefault(); step(key === 'z' && !e.shiftKey) }
+      else if ((key === 'z' || key === 'y') && !(e.target as HTMLElement).matches('input:not([type=checkbox]):not([type=radio]), select, textarea')) { e.preventDefault(); step(key === 'z' && !e.shiftKey) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -80,7 +105,10 @@ function Studio({ id }: { id: string }) {
   if (!opensInStudio(def))
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to={`/designer/${id}`} className="st-link">Open it in the Workshop</Link></p>
 
-  const show = (object: ObjRef, at?: RulesetRef) => { setSelected(object); setOpen(at ?? null); setTab('edit'); setNote(null) }
+  const show = (object: ObjRef, at?: RulesetRef, move = true) => {
+    setSelected(object); setOpen(at ?? null); setTab('edit'); setNote(null)
+    if (move) focusSoon(() => (at ? document.querySelector(`[data-ref="${at}"]`)?.querySelector(FIELD) : document.querySelector('.st-head .st-title')))
+  }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : places(def)).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first ruleset with a line still to finish, and the object it is on.
@@ -94,7 +122,9 @@ function Studio({ id }: { id: string }) {
   }
 
   return (
-    <div className="st-page" data-tab={tab} data-try={tryShut ? 'shut' : undefined}>
+    <Announce.Provider value={announce}>
+    <div className="st-page" data-tab={tab} data-try={tryShut ? 'shut' : undefined} onClickCapture={e => focusRemoved(e.target)}>
+      <p className="sr-only" role="status">{said}</p>
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
         <span className="st-game">{def.meta.name}</span>
@@ -116,9 +146,9 @@ function Studio({ id }: { id: string }) {
       )}
       <div className="st-areas">
         <div className="st-area st-area-objects">
-          <ObjectList def={def} selected={object} readOnly={readOnly} commit={commit} onSelect={o => show(o)} />
+          <ObjectList def={def} selected={object} readOnly={readOnly} commit={commit} onSelect={o => show(o, undefined, !!window.matchMedia?.('(max-width: 999px)').matches)} />
         </div>
-        <main className="st-area st-area-edit" aria-label="Selected object">
+        <main ref={panel} className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
             <ObjectPanel key={keyOf(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
               drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} />
@@ -130,5 +160,6 @@ function Studio({ id }: { id: string }) {
         </aside>
       </div>
     </div>
+    </Announce.Provider>
   )
 }

@@ -1,5 +1,6 @@
 /* Studio. Global classes prefixed st-. Tokens only. */
-.st-page { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100dvh; color: var(--text-primary); background: var(--surface-base); font-family: var(--font-body); font-size: .9rem; }
+/* The muted token is under 4.5:1 on dark surfaces; labels and placeholders here use the body colour. */
+.st-page { --text-muted: var(--text-primary); position: relative; z-index: 1; display: flex; flex-direction: column; height: 100dvh; color: var(--text-primary); background: var(--surface-base); font-family: var(--font-body); font-size: .9rem; }
 .st-bar { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-subtle); }
 .st-game { font-family: var(--font-display); color: var(--text-bright); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-areas { flex: 1; min-height: 0; display: grid; grid-template-columns: 140px minmax(0, 3fr) minmax(0, 1fr); }
@@ -62,12 +63,13 @@
 .st-area-objects .st-form .st-values { flex-direction: column; }
 
 /* tables */
-.st-table-wrap { overflow: auto; max-height: 55vh; border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); }
+.st-table-wrap { overflow: auto; max-height: 55vh; padding: var(--space-1); border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); }
 .st-table { border-collapse: collapse; width: 100%; }
 .st-table th, .st-table td { border-bottom: 1px solid var(--edge-subtle); padding: 2px var(--space-1); text-align: left; vertical-align: middle; }
 .st-table thead th { position: sticky; top: 0; background: var(--surface-raised); font-weight: 400; }
 .st-th { display: flex; align-items: center; }
-.st-table input[type=text], .st-table select { field-sizing: fixed; width: 100%; min-width: 5em; border-color: var(--edge-subtle); }
+.st-table input[type=text], .st-table select { field-sizing: fixed; width: 100%; min-width: 5em; }
+.st-page .st-table input[type=checkbox] { width: 24px; height: 24px; }
 .st-table td[data-type=number], .st-table th[data-type=number] { width: 5em; }
 .st-page .st-table td[data-type=number] input.st-num { width: 4.5em; }
 .st-table .st-name { font-weight: 600; }
@@ -106,8 +108,7 @@
 .st-page .st-line input.st-num { width: 4em; }
 .st-line .st-word { line-height: 32px; }
 .st-line-tools { display: flex; }
-.st-line-tools .st-icon { min-width: 22px; padding: 0; }
-.st-line-body .st-icon { min-width: 22px; padding: 0; }
+.st-line-tools .st-icon, .st-line-body .st-icon { min-width: 24px; padding: 0; }
 .st-add-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); padding-left: 1.2em; }
 .st-page select.st-slot-add { background: none; border-style: dashed; color: var(--text-primary); }
 .st-new { border: 1px dashed var(--edge-strong); border-radius: var(--radius-sm); padding: var(--space-1); }
@@ -123,7 +124,7 @@
 .st-raw code { display: block; font-size: .72rem; overflow-wrap: anywhere; }
 
 /* boards: squares to paint, place pieces on and step to */
-.st-grid-wrap { max-width: 100%; overflow: auto; }
+.st-grid-wrap { max-width: 100%; overflow: auto; padding: var(--space-1); }
 .st-grid { display: grid; grid-template-columns: repeat(var(--cols), minmax(32px, 56px)); gap: 2px; width: max-content; }
 .st-page .st-square { aspect-ratio: 1; min-width: 0; padding: 1px; overflow: hidden; overflow-wrap: anywhere; font-size: .68rem; line-height: 1.15; background: var(--surface-float); color: var(--text-bright); border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); cursor: pointer; touch-action: manipulation; }
 .st-page .st-square[aria-pressed=true] { border: 2px solid var(--neon-cyan); background: var(--surface-overlay); }
@@ -164,4 +165,8 @@
   .st-line .st-word, .st-line-no, .st-stop { line-height: 40px; }
   .st-line-tools .st-icon, .st-line-body .st-icon { min-width: 40px; }
 }
-
+/* Very little height (400% zoom): the whole page scrolls. */
+@media (max-height: 499px) {
+  .st-page { height: auto; min-height: 100dvh; }
+  .st-areas { flex: none; }
+}

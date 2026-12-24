@@ -6,6 +6,7 @@ import { teamMark } from './teams'
 import { PlayerBody } from './PlayerBody'
 import { RichText } from '../richText'
 import { VarValue } from './VarValue'
+import { useTable } from '../TableContext'
 
 export interface ZoneProps {
   selectable: ReadonlyMap<string, string>
@@ -23,6 +24,12 @@ interface OpponentProps extends ZoneProps {
   isTeammate: boolean
   /** `table.playerPanel` (section 18.2). */
   order?: string[] | null
+}
+
+/** The number on this player's pieces, when their pieces carry one. */
+function SeatMark({ id }: { id: string }) {
+  const { marked, players } = useTable()
+  return marked?.has(id) ? <span className={styles.seatMark} aria-hidden="true">{players.findIndex(p => p.id === id) + 1}</span> : null
 }
 
 /** True on a phone-width screen. */
@@ -65,7 +72,7 @@ export function OpponentPanel({ player, zones, isCurrent, turnTag = 'Taking turn
       aria-label={heading}
     >
       <div className={styles.panelHead}>
-        <h3 className={styles.playerName}>{player.name}</h3>
+        <h3 className={styles.playerName}><SeatMark id={player.id} />{player.name}</h3>
         {mark && <span className={`${styles.teamTag} ${team}`}><span aria-hidden="true">{mark.glyph} </span>{mark.name}</span>}
         {isCurrent && <span className={styles.turnTag}>{turnTag}</span>}
         {phone && !pickable && (
@@ -98,7 +105,7 @@ export function MyArea({ me, zones, order, ...zoneProps }: MyProps) {
   return (
     <section className={`${styles.panel} ${styles.mine}`} aria-label={`You, ${me.name}`}>
       <div className={styles.panelHead}>
-        <h3 className={styles.playerName}>You ({me.name})</h3>
+        <h3 className={styles.playerName}><SeatMark id={me.id} />You ({me.name})</h3>
         {mark && <span className={`${styles.teamTag} ${team}`}><span aria-hidden="true">{mark.glyph} </span>{mark.name}</span>}
       </div>
       <PlayerBody vars={me.vars} zones={zones} order={order} {...zoneProps} />

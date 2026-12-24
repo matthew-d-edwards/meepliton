@@ -67,7 +67,7 @@ export function Tray({ model: m, blocks, cover }: Props) {
   return (
     <div className={free.tray} ref={ref} data-tray="true" data-embedded={m.editHost ? 'true' : undefined}>
       {toast && (
-        <p className={styles.softNotice} role="status">
+        <p className={styles.softNotice}>
           <span>{toast.text}</span>
           <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => m.setNotice(null)}>OK</button>
         </p>

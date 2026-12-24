@@ -24,7 +24,7 @@ export function GameOverPanel({ winners, scores, nameOf }: Props) {
   useEffect(() => { if (!editing) ref.current?.focus() }, [editing])
   const ranked = scores ? rankScores(scores) : null
   return (
-    <div className={styles.gameOver} role="status">
+    <div className={styles.gameOver}>
       <h3 ref={ref} tabIndex={-1} className={styles.gameOverHeading}>Game over</h3>
       <p className={styles.winners}>
         {winners.length === 0 ? 'Draw' : (

@@ -10,7 +10,8 @@ import {
   placeName, setPlayers, setRuleset, startIn, takesTop, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
-import { AddForm, NumberInput, PlacePick } from './Pick'
+import { focusAdded, focusSoon } from './focus'
+import { AddForm, NumberInput, Pick, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -50,7 +51,7 @@ export const withDrafts = (def: Def, drafts: Drafts): Def =>
   Object.keys(drafts).filter(at => !at.startsWith('worked.')).reduce((d, at) => setRuleset(d, { ref: at, lines: shownLines(def, at, drafts[at]) }), def)
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => (
-  <section className="st-section" aria-label={title}>
+  <section className="st-section" aria-label={title} data-list="">
     <h2>{title}{hint && <small> {hint}</small>}</h2>
     {children}
   </section>
@@ -97,7 +98,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
           )}
-          {deletable && <button type="button" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>×</button>}
+          {deletable && <button type="button" data-del="rule" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>×</button>}
         </div>
         {where(named, isOpen)}
         {body(named.ref, isOpen, named.title)}
@@ -120,12 +121,10 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       if (pick === 'this' && to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, m.ref)
       else setOpen(m.ref)
     }
-    const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: (value: string) => 'this' | 'target') => (
-      <select aria-label={label} value={value} onChange={e => set(pick(e.target.value), e.target.value)}>
-        <option value="">— nothing</option>
-        {options.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
-      </select>
-    )
+    const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: (value: string) => 'this' | 'target') => {
+      const all = [['', '— nothing'] as const, ...options]
+      return <Pick label={label} choices={all.map(([, words]) => ({ words }))} at={all.findIndex(([v]) => v === value)} onPick={i => set(pick(all[i]![0]), all[i]![0])} />
+    }
     if (!pieces.length && !spaces.length) return null
     return (
       <span className="st-row st-word">
@@ -143,6 +142,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   const add = (choice: EventChoice, from: Def = def) => {
     const made = addEvent(from, choice)
     if (made.def !== def) {
+      focusAdded()
       commit('Add event', made.def)
       if (choice.info.name === 'before') setDraft(made.ref, [verbs(atFor(made.def, made.ref))[0]!.apply()])
     }
@@ -162,9 +162,10 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             <input type="text" className="st-title" aria-label="Name" value={obj.name}
               onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} />
             <span className="st-type">{object.on === 'piece' ? 'kind of piece' : isBoard(def, object.id) ? 'board' : 'place'}</span>
-            <button type="button" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
+            <h1 className="sr-only">{obj.name}</h1>
+            <button type="button" data-del="object" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
           </>
-        ) : <h1 className="st-title">{obj.name}</h1>}
+        ) : <h1 className="st-title" tabIndex={-1}>{obj.name}</h1>}
       </header>
 
       <Section title="Properties">
@@ -205,7 +206,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               onPick={(place, next) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next)} />
           })}
           {/* A property offers its event on its row. */}
-          {choices.filter(c => !c.info.prop).map(c => <button type="button" key={c.words} className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
+          {choices.filter(c => !c.info.prop).map(c => <button type="button" key={c.words} data-add="" className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
           {object.on === 'game' && <NameEvent def={def} commit={commit} />}
         </div>
         {object.on === 'game' && (
@@ -222,7 +223,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                           onChange={x => commit('Rename', rename(def, { target: { on: 'ruleset', ref }, name: x.target.value }), true)} />
                         {uses(def, { on: 'ruleset', ref }).length === e.listeners.length && <span className="st-mark">Nothing raises this</span>}
                         {e.listeners.length === 0 && <span className="st-mark">Nothing listens</span>}
-                        <button type="button" className="st-icon st-end" aria-label={`Delete event ${e.name}`} onClick={() => onRemove({ on: 'ruleset', ref })}>×</button>
+                        <button type="button" data-del="named" className="st-icon st-end" aria-label={`Delete event ${e.name}`} onClick={() => onRemove({ on: 'ruleset', ref })}>×</button>
                       </li>
                     )
                   })}
@@ -276,9 +277,9 @@ function PlayerCount({ def, commit }: { def: Def; commit: Props['commit'] }) {
 /** A new named event: a button that turns into its name field. */
 function NameEvent({ def, commit }: { def: Def; commit: Props['commit'] }) {
   const [naming, setNaming] = useState(false)
-  if (!naming) return <button type="button" className="st-quiet st-add" onClick={() => setNaming(true)}>+ a named event…</button>
-  return <AddForm label="New event" onCancel={() => setNaming(false)}
-    onAdd={name => { commit('Add event', create(def, 'event', name, '').def); setNaming(false) }} />
+  if (!naming) return <button type="button" data-add="" data-namer="" className="st-quiet st-add" onClick={() => setNaming(true)}>+ a named event…</button>
+  return <AddForm label="New event" onCancel={() => { setNaming(false); focusSoon(() => document.querySelector('[data-namer]')) }}
+    onAdd={name => { focusAdded(); commit('Add event', create(def, 'event', name, '').def); setNaming(false) }} />
 }
 
 /** A method of a piece kind says which place the piece is in; a method of the game is a button. */
