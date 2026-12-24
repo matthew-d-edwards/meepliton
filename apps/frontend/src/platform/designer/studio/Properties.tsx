@@ -47,14 +47,14 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                   {name(p)}
                   {object.on !== 'place' && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
                 </td>
-                <td>{type(p)}</td>
-                {board && p.fixed ? <><td className="st-type">painted</td><td /></> : (
+                <td data-label="Type">{type(p)}</td>
+                {board && p.fixed ? <><td className="st-type" data-label="Starts at">painted</td><td /></> : (
                   <>
-                    <td><StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} /></td>
-                    <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} /></td>
+                    <td data-label="Starts at"><StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} /></td>
+                    <td data-label="On the table"><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} /></td>
                   </>
                 )}
-                {player && <td><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
+                {player && <td data-label="Who sees it"><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
                 <td>{remove(p)}</td>
               </tr>
             ))}

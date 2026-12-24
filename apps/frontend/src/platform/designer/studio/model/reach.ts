@@ -48,7 +48,7 @@ export function reach(def: Def, at: At): Entry[] {
 
   const game = () => {
     properties(def, { on: 'game' }).forEach(p => add(ref(p.id), p.type, 'The game', { writable: p.worked === undefined, ...(p.values ? { values: p.values } : {}) }))
-    allPlaces(def).filter(z => !z.each).forEach(z => place(ref(z.id), z.id))
+    allPlaces(def).filter(z => !z.each && !(at.trigger === 'worked' && at.owner.on === 'place' && at.owner.id === z.id)).forEach(z => place(ref(z.id), z.id))
   }
 
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
