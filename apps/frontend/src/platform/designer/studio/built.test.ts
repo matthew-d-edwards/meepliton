@@ -6,15 +6,16 @@ import { addEvent, addNamedEvent, eventChoices } from './model/events'
 import { unfinished, type Do, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
-  addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk,
+  addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk, addStage, setActs, allow, setFrom,
 } from './model/objects'
 import { addEither, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, random, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
+  raiseTargets, random, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, stagePlayers, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
+import { addOption, setFaceDown, setOption } from './model/settings'
 
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {
@@ -1267,5 +1268,292 @@ describe('Ring, built from Blank', () => {
       'If my Coins ≥ 10 → End the game, the player who did this wins',
       'Otherwise → End the turn',
     ])
+  })
+})
+
+// ── the slot choices of a line, by their labels ────────────────────────────
+
+type IfLine = Extract<Line, { kind: 'if' }>
+type PickPart = Extract<Part, { slot: 'pick' }>
+type ValuePart = Extract<Part, { slot: 'value' }>
+
+/** The words an editor user would choose, one after another, on the slots of outcome `i` or test `i` of a line. */
+function slots(b: ReturnType<typeof builder>, at: At) {
+  const partsOfDo = (l: Line, i: number) => doParts({ def: b.def, at, line: l }, l.kind === 'if' ? l.then[i]! : (l as Extract<Line, { kind: 'do' }>).do)
+  const partsOfTest = (l: Line, i: number) => testParts({ def: b.def, at }, (l as IfLine).cond.tests[i]!)
+  const choose = (parts: () => Part[], label: string, words: string, l: Line, i: number): Line => {
+    // A filter's own slots come right after "where".
+    const all = parts()
+    const from = all.findIndex(p => typeof p !== 'string' && 'word' in p && p.word === 'where')
+    const found = all.slice(from + 1).find(p => typeof p !== 'string' && 'slot' in p && (p.slot === 'pick' || p.slot === 'value') && p.label === label) as PickPart | ValuePart | undefined
+    if (!found) throw new Error(`No ${label} slot: ${parts().map(p => (typeof p === 'string' ? p : p.said)).join(' ')}`)
+    return pick(found.slot === 'pick' ? found.options(b.def) : found.options(), words).apply(l, i)
+  }
+  return {
+    /** A verb with its slots filled, as a line of its own or one more outcome of `line`. */
+    act: (verb: string, ...chosen: [label: string, words: string][]) => (line?: Line): Line => {
+      const i = line?.kind === 'if' ? line.then.length : 0
+      return chosen.reduce((l, [label, words]) => choose(() => partsOfDo(l, i), label, words, l, i), pick(verbs(at, line, true), verb).apply(line, i))
+    },
+    test: (l: Line, i: number, ...chosen: [label: string, words: string][]) => chosen.reduce((made, [label, words]) => choose(() => partsOfTest(made, i), label, words, made, i), l),
+    /** A number typed into the filter's right side. */
+    number: (l: Line, i: number, n: number) => {
+      const all = partsOfTest(l, i)
+      const from = all.findIndex(p => typeof p !== 'string' && 'word' in p && p.word === 'where')
+      return (all.slice(from + 1).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as ValuePart).type(n).apply(l, i)
+    },
+    filter: (l: Line, i: number) => (partsOfTest(l, i).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button' && p.text === '+ where') as Extract<Part, { slot: 'button' }>).option.apply(l, i),
+  }
+}
+
+/** A new If whose test `i` is about one of these. */
+const about = (b: ReturnType<typeof builder>, at: At, words: string) => () => pick(conditionLefts(b.def, at), words).apply(pick(verbs(at), 'If…').apply())
+
+// Reveal: a made-up game. Everyone commits a face-down chip at once; then all are turned over and the highest one scores.
+function reveal() {
+  let def = blank('Reveal')
+  def = addKind(def, { name: 'Chip' })
+  const chip = def.components[0]!.id
+  def = addProperty(def, { kind: chip, name: 'Power', type: 'number' })
+  def = setRows(def, { kind: chip, rows: [1, 2, 3, 4, 5].map(power => ({ power })) })
+  def = addPlace(def, { name: 'Rack', each: true, sees: 'owner', layout: 'row', startsWith: chip })
+  def = addPlace(def, { name: 'Slot', each: true, sees: 'owner' })
+  def = addPlace(def, { name: 'Used', each: false, sees: 'everyone', layout: 'row' })
+  def = setFaceDown(def, chip, true)
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'player', name: 'Bid', type: 'number', worked: true })
+  def = addProperty(def, { on: 'game', name: 'Top', type: 'number', start: 0 })
+  def = addOption(def, { name: 'Rounds to win', kind: 'number' })
+  def = setOption(def, def.options![0]!.id, { min: 2, max: 5, default: 3 })
+  def = rename(def, { target: { on: 'stage', id: 'play' }, name: 'Choose' })
+  def = setActs(def, { id: 'play', acts: 'all' })
+  def = addMethod(def, { on: { on: 'piece', id: chip }, name: 'Commit', from: 'rack' })
+  const b = builder(def)
+  const { set, move, save, event } = b
+
+  save('worked.player.bid', (() => {
+    const at = atFor(b.def, 'worked.player.bid')
+    const parts = (l: Line) => doParts({ def: b.def, at, line: l }, (l as IfLine).then[0]!)
+    let l = linesOf(b.def, 'worked.player.bid')[0]!
+    l = pick((parts(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as ValuePart).options(), 'the highest').apply(l)
+    for (const [label, words] of [['Property', 'Power'], ['Which', "Chip in this player's Slot"]] as const)
+      l = pick((parts(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label) as PickPart).options(b.def), words).apply(l)
+    return l
+  })())
+
+  let at = atFor(b.def, 'actions.commit')
+  save('actions.commit', line(move(at, 'this Chip', 'my Slot')))
+
+  at = atFor(b.def, 'setup')
+  const inSetup: At = { ...at, loops: [ref('players')] }
+  save('setup', inside(pick(forEachSets(b.def, at), 'each player').apply(),
+    line(slots(b, inSetup).act('Show', ['What is shown', "everything in each player's Rack"], ['Shown to', 'each player']))))
+
+  const chosen = event({ on: 'stage', id: 'play' }, 'everyone has chosen')
+  at = atFor(b.def, chosen)
+  const each: At = { ...at, loops: [ref('players')] }
+  const forEach = () => pick(forEachSets(b.def, at), 'each player').apply()
+  const s = slots(b, at)
+  const inEach = slots(b, each)
+
+  let higher = about(b, each, "each player's Bid")()
+  higher = inEach.test(higher, 0, ['Compare', '>'], ['Compared with', "the game's Top"])
+  higher = inEach.act('Set', ['What changes', "the game's Top"], ['Value', "each player's Bid"])(higher)
+
+  let alone = about(b, at, 'players')()
+  alone = s.test(alone, 0, ['There is, or how many', 'the number of'])
+  alone = s.filter(alone, 0)
+  alone = s.test(alone, 0, ['What is tested', 'their Bid'], ['Compared with', "the game's Top"])
+  alone = pick(operatorsFor('number', at), '=').apply(alone, 0)
+  alone = literal(at, 1, 'test').apply(alone, 0)
+  let winner = about(b, each, "each player's Bid")()
+  winner = inEach.test(winner, 0, ['Compare', '='], ['Compared with', "the game's Top"])
+  winner = pick(setTargets(b.def, each, 'add'), "each player's Score").apply(winner, 0)
+  winner = literal(each, 1, 'set').apply(winner, 0)
+  alone = pick(verbs(at, alone), 'For each').apply(alone, 0)
+  const scoring = pick(forEachSets(b.def, at), 'each player').apply(alone, 0) as IfLine
+  alone = { ...scoring, then: [{ ...(scoring.then[0] as Extract<Do, { do: 'each' }>), lines: [winner] }] }
+
+  let enough = about(b, at, 'players')()
+  enough = s.filter(enough, 0)
+  enough = s.test(enough, 0, ['What is tested', 'their Score'], ['Compare', '≥'], ['Compared with', 'Rounds to win'])
+  enough = pick(endWinners(b.def, at, enough), 'that player').apply(enough, 0)
+
+  let out = about(b, at, 'players')()
+  out = s.test(out, 0, ['There is, or how many', 'there is no'])
+  out = s.filter(out, 0)
+  out = s.test(out, 0, ['What is tested', 'the number of Chips in their Rack'], ['Compare', '>'])
+  out = s.number(out, 0, 0)
+  out = pick(endWinners(b.def, at, out), 'whoever has the most Score (ties share)').apply(out, 0)
+  const [, otherwise] = addElse([enough], 0, true) as [IfLine, IfLine]
+
+  save(chosen,
+    inside(forEach(), line(inEach.act('Show', ['What is shown', "everything in each player's Slot"], ['Shown to', 'everyone']))),
+    line(set(at, "the game's Top", 'Set', a => literal(a, 0, 'set'))),
+    inside(forEach(), higher),
+    alone,
+    inside(forEach(), line(move(each, "everything in each player's Slot", 'Used'))),
+    enough,
+    { ...otherwise, cond: (out as IfLine).cond, then: (out as IfLine).then })
+
+  return { def: b.def, lines: b.lines, say: b.say, chosen }
+}
+
+describe('Reveal, built from Blank', () => {
+  const { def, lines, say, chosen } = reveal()
+
+  it('is the recorded definition', () => pinned('reveal', def))
+
+  it('reads back as sentences', () => {
+    expect(say(chosen)).toEqual([
+      "For each player → Show everything in each player's Slot to everyone",
+      "Set the game's Top to 0",
+      "For each player → If each player's Bid > the game's Top → Set the game's Top to each player's Bid",
+      "If the number of players where their Bid = the game's Top = 1 → For each player → If each player's Bid = the game's Top → Add 1 to each player's Score",
+      "For each player → Move everything in each player's Slot to Used",
+      "If there is a player where Score ≥ Rounds to win → End the game, that player wins",
+      "Otherwise if there is no player where the number of Chips in their Rack > 0 → End the game, whoever has the most Score (ties share) wins",
+    ])
+    for (const at of allRefs(def)) expect(linesOf(def, at).filter(l => l.kind === 'raw'), at).toEqual([])
+    for (const [at, written] of Object.entries(lines)) expect(linesOf(def, at), at).toEqual(written)
+  })
+})
+
+// Swap: a made-up game. Offer one of your goods for one of another player's; that player says yes or no.
+function swap() {
+  let def = blank('Swap')
+  def = addKind(def, { name: 'Good' })
+  const good = def.components[0]!.id
+  def = addProperty(def, { kind: good, name: 'Name', type: 'text' })
+  const kinds = ['Red', 'Green', 'Blue']
+  def = addProperty(def, { kind: good, name: 'Kind', type: 'list', values: kinds })
+  // "kind" already names a piece's set, so this property is stored as "kind2".
+  def = setRows(def, { kind: good, rows: Array.from({ length: 12 }, (_, i) => ({ name: `G${i + 1}`, kind2: kinds[i % 3] })) })
+  def = addPlace(def, { name: 'Deck', each: false, sees: 'nobody', startsWith: good })
+  def = addPlace(def, { name: 'Stock', each: true, sees: 'everyone', layout: 'row' })
+  for (const [name, type] of [['Asker', 'player'], ['Asked', 'player']] as const) def = addProperty(def, { on: 'game', name, type })
+  for (const name of ['Offered', 'Wanted']) def = addProperty(def, { on: 'game', name, type: 'piece', of: good })
+  def = addProperty(def, { on: 'game', name: 'Turns', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'player', name: 'Best', type: 'number', worked: true })
+  def = rename(def, { target: { on: 'stage', id: 'play' }, name: 'Turn' })
+  def = addStage(def, { name: 'Answer' })
+  const asked = stagePlayers(def).find(o => o.words === "the game's Asked")!.ast
+  def = setActs(def, { id: 'answer', acts: asked })
+  for (const name of ['Propose', 'Pass', 'Accept', 'Decline']) def = addMethod(def, { on: { on: 'game' }, name })
+  def = addAsk(def, { method: 'propose', sort: 'piece', kind: good, place: 'stock' })
+  def = addAsk(def, { method: 'propose', sort: 'player' })
+  def = addAsk(def, { method: 'propose', sort: 'piece', kind: good, place: 'stock' })
+  const second = def.actions[0]!.params!.at(-1)!.name
+  def = setFrom(def, { method: 'propose', name: second, place: 'stock', whose: 'askPlayer' })
+  for (const [stage, methods] of [['play', ['accept', 'decline']], ['answer', ['propose', 'pass']]] as const)
+    for (const method of methods) def = allow(def, { stage, method, on: false })
+  const b = builder(def)
+  const { set, move, save, event, from } = b
+
+  let at = atFor(b.def, 'where.propose.askPlayer')
+  save('where.propose.askPlayer', { kind: 'where', cond: (slots(b, at).test(
+    { kind: 'where', cond: { join: 'and', tests: [(pick(conditionLefts(b.def, at), 'the chosen player').apply() as IfLine).cond.tests[0]!] } }, 0,
+    ['Compare', 'is not'], ['Compared with', 'the player who did this']) as Extract<Line, { kind: 'where' }>).cond })
+
+  at = atFor(b.def, 'actions.propose')
+  let s = slots(b, at)
+  save('actions.propose',
+    line(set(at, "the game's Asker", 'Set', from('the player who did this'))),
+    line(set(at, "the game's Asked", 'Set', from('the chosen player'))),
+    line(set(at, "the game's Offered", 'Set', from('the chosen Good'))),
+    line(set(at, "the game's Wanted", 'Set', from('the second chosen Good'))),
+    line(s.act('Go to stage', ['Stage', 'Answer'])))
+
+  at = atFor(b.def, 'actions.pass')
+  save('actions.pass', line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'actions.accept')
+  s = slots(b, at)
+  save('actions.accept',
+    line(move(at, "the game's Offered", "the game's Asked's Stock")),
+    line(move(at, "the game's Wanted", "the game's Asker's Stock")),
+    line(s.act('Go to stage', ['Stage', 'Turn'])),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'actions.decline')
+  save('actions.decline', line(slots(b, at).act('Go to stage', ['Stage', 'Turn'])), line(pick(verbs(at), 'End the turn').apply))
+
+  /** "If there are ≥ n Goods of this kind in the place, or of that, or of the other". */
+  const alike = (at: At, place: string, n: number): Line => {
+    const s = slots(b, at)
+    const one = (l: Line, i: number, kind: string) => {
+      let made = pick(conditionLefts(b.def, at), `Goods in ${place}`).apply(l, i)
+      made = s.test(made, i, ['There is, or how many', 'the number of'])
+      made = s.filter(made, i)
+      made = s.test(made, i, ['What is tested', 'its Kind'], ['Compared with', kind])
+      made = pick(operatorsFor('number', at), '≥').apply(made, i)
+      return literal(at, n, 'test').apply(made, i)
+    }
+    let made = one(pick(verbs(at), 'If…').apply(), 0, 'Red')
+    for (const [i, kind] of [[1, 'Green'], [2, 'Blue']] as const) made = one(addTest(made as IfLine, 'or'), i, kind)
+    return made
+  }
+
+  save('worked.player.best', ...(() => {
+    const at = atFor(b.def, 'worked.player.best')
+    const give = (l: Line, words: number) => {
+      const value = doParts({ def: b.def, at, line: l }, (l as IfLine).then[0]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as ValuePart
+      return value.type(words).apply(l)
+    }
+    const lines = addIf(linesOf(b.def, 'worked.player.best'))
+    return [give({ ...lines[0]!, cond: (alike(at, "this player's Stock", 2) as IfLine).cond } as Line, 2), give(lines.at(-1)!, 1)]
+  })())
+
+  const turn = event({ on: 'game' }, 'a turn starts')
+  at = atFor(b.def, turn)
+  let set3 = alike(at, "the current player's Stock", 3)
+  set3 = pick(endWinners(b.def, at, set3), 'the current player').apply(set3, 0)
+  let late = about(b, at, "the game's Turns")()
+  late = slots(b, at).test(late, 0, ['Compare', '>'])
+  late = literal(at, 12, 'test').apply(late, 0)
+  late = pick(endWinners(b.def, at, late), 'whoever has the most Best (ties share)').apply(late, 0)
+  const [, otherwise] = addElse([set3], 0, true) as [IfLine, IfLine]
+  save(turn,
+    line(set(at, "the game's Turns", 'Add', a => literal(a, 1, 'set'))),
+    set3,
+    { ...otherwise, cond: (late as IfLine).cond, then: (late as IfLine).then })
+
+  at = atFor(b.def, 'setup')
+  const each: At = { ...at, loops: [ref('players')] }
+  save('setup',
+    line(pick(shufflePlaces(b.def, at), 'Deck').apply),
+    inside(pick(forEachSets(b.def, at), 'each player').apply(), line(move(each, 'the top of Deck', "each player's Stock"), moveCount(3).apply)))
+
+  return { def: b.def, lines: b.lines, say: b.say, turn }
+}
+
+describe('Swap, built from Blank', () => {
+  const { def, lines, say, turn } = swap()
+
+  it('is the recorded definition', () => pinned('swap', def))
+
+  it('reads back as sentences', () => {
+    expect([say(turn), say('actions.propose'), say('actions.accept')]).toEqual([
+      [
+        "Add 1 to the game's Turns",
+        "If the number of Goods in the current player's Stock where its Kind is “Red” ≥ 3 or the number of Goods in the current player's Stock where its Kind is “Green” ≥ 3 or the number of Goods in the current player's Stock where its Kind is “Blue” ≥ 3 → End the game, the current player wins",
+        "Otherwise if the game's Turns > 12 → End the game, whoever has the most Best (ties share) wins",
+      ],
+      [
+        "Set the game's Asker to the player who did this",
+        "Set the game's Asked to the chosen player",
+        "Set the game's Offered to the chosen Good",
+        "Set the game's Wanted to the second chosen Good",
+        "Go to stage Answer",
+      ],
+      [
+        "Move the game's Offered to the game's Asked's Stock",
+        "Move the game's Wanted to the game's Asker's Stock",
+        "Go to stage Turn",
+        "End the turn",
+      ],
+    ])
+    for (const at of allRefs(def)) expect(linesOf(def, at).filter(l => l.kind === 'raw'), at).toEqual([])
+    for (const [at, written] of Object.entries(lines)) if (!at.startsWith('worked.')) expect(linesOf(def, at), at).toEqual(written)
   })
 })

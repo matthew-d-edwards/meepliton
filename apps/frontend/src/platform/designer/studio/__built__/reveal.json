@@ -1,0 +1,778 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Reveal",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "chip",
+      "zone": "rack",
+      "props": {
+        "kind": "chip"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "power": 1
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "power": 2
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "power": 3
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "power": 4
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "power": 5
+          }
+        }
+      ],
+      "scope": "player",
+      "faceDown": true
+    }
+  ],
+  "zones": [
+    {
+      "id": "rack",
+      "label": "Rack",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "row"
+    },
+    {
+      "id": "slot",
+      "label": "Slot",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "fan"
+    },
+    {
+      "id": "used",
+      "label": "Used",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "score",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    },
+    {
+      "id": "bid",
+      "scope": "player",
+      "type": "number",
+      "compute": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "call",
+            "fn": "count",
+            "args": [
+              {
+                "op": "call",
+                "fn": "filter",
+                "args": [
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "player"
+                    },
+                    "prop": "slot"
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "chip"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "right": 0
+        },
+        "then": 0,
+        "else": {
+          "op": "call",
+          "fn": "max",
+          "args": [
+            {
+              "op": "call",
+              "fn": "map",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "player"
+                      },
+                      "prop": "slot"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "chip"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "power"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "label": "Bid",
+      "show": true
+    },
+    {
+      "id": "top",
+      "scope": "shared",
+      "type": "number",
+      "initial": 0,
+      "label": "Top",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "foreach",
+      "var": "each",
+      "in": {
+        "op": "ref",
+        "name": "players"
+      },
+      "do": [
+        {
+          "op": "do",
+          "fn": "reveal",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "rack"
+            },
+            {
+              "op": "ref",
+              "name": "each"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Choose",
+      "active": "all",
+      "prompt": "",
+      "actions": [
+        "commit"
+      ],
+      "mode": "simultaneous"
+    }
+  ],
+  "actions": [
+    {
+      "id": "commit",
+      "label": "Commit",
+      "params": [
+        {
+          "name": "this",
+          "label": "Chip",
+          "from": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "rack"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "slot"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "get",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "owner"
+          },
+          "prop": "name"
+        },
+        "right": {
+          "op": "lit",
+          "value": "'s Chip"
+        }
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "lit",
+            "value": "Power "
+          },
+          "right": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "power"
+          }
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      },
+      "backLabel": {
+        "op": "lit",
+        "value": "Chip"
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "chip": {
+          "name": "Chip",
+          "columns": [
+            {
+              "id": "power",
+              "name": "Power",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.commit": {
+          "on": "piece:chip",
+          "as": "method"
+        },
+        "rules.onChosen": {
+          "on": "stage:play",
+          "as": "event",
+          "event": "chosen"
+        }
+      }
+    }
+  },
+  "options": [
+    {
+      "id": "roundsToWin",
+      "label": "Rounds to win",
+      "kind": "number",
+      "min": 2,
+      "max": 5,
+      "default": 3
+    }
+  ],
+  "rules": [
+    {
+      "id": "onChosen",
+      "on": "resolved",
+      "phase": "play",
+      "do": [
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "do",
+              "fn": "reveal",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "each"
+                  },
+                  "prop": "slot"
+                },
+                {
+                  "op": "ref",
+                  "name": "players"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "top"
+          },
+          "value": 0
+        },
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "if",
+              "cond": {
+                "op": "binary",
+                "operator": ">",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "each"
+                  },
+                  "prop": "bid"
+                },
+                "right": {
+                  "op": "ref",
+                  "name": "top"
+                }
+              },
+              "then": [
+                {
+                  "op": "assign",
+                  "target": {
+                    "op": "ref",
+                    "name": "top"
+                  },
+                  "value": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "each"
+                    },
+                    "prop": "bid"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "players"
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "bid"
+                    },
+                    "right": {
+                      "op": "ref",
+                      "name": "top"
+                    }
+                  }
+                }
+              ]
+            },
+            "right": 1
+          },
+          "then": [
+            {
+              "op": "foreach",
+              "var": "each",
+              "in": {
+                "op": "ref",
+                "name": "players"
+              },
+              "do": [
+                {
+                  "op": "if",
+                  "cond": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "each"
+                      },
+                      "prop": "bid"
+                    },
+                    "right": {
+                      "op": "ref",
+                      "name": "top"
+                    }
+                  },
+                  "then": [
+                    {
+                      "op": "assign",
+                      "target": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "each"
+                        },
+                        "prop": "score"
+                      },
+                      "value": {
+                        "op": "binary",
+                        "operator": "+",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "each"
+                          },
+                          "prop": "score"
+                        },
+                        "right": 1
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "each"
+                  },
+                  "prop": "slot"
+                },
+                {
+                  "op": "ref",
+                  "name": "used"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "ref",
+                "name": "players"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": ">=",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "score"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "option"
+                    },
+                    "prop": "roundsToWin"
+                  }
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": ">=",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "score"
+                        },
+                        "right": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "option"
+                          },
+                          "prop": "roundsToWin"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "op": "if",
+              "cond": {
+                "op": "unary",
+                "operator": "!",
+                "operand": {
+                  "op": "call",
+                  "fn": "any",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": ">",
+                        "left": {
+                          "op": "call",
+                          "fn": "count",
+                          "args": [
+                            {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "rack"
+                            }
+                          ]
+                        },
+                        "right": 0
+                      }
+                    }
+                  ]
+                }
+              },
+              "then": [
+                {
+                  "op": "do",
+                  "fn": "endGame",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "players"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "score"
+                            },
+                            "right": {
+                              "op": "call",
+                              "fn": "max",
+                              "args": [
+                                {
+                                  "op": "call",
+                                  "fn": "map",
+                                  "args": [
+                                    {
+                                      "op": "ref",
+                                      "name": "players"
+                                    },
+                                    {
+                                      "op": "lambda",
+                                      "param": "x",
+                                      "body": {
+                                        "op": "get",
+                                        "target": {
+                                          "op": "ref",
+                                          "name": "x"
+                                        },
+                                        "prop": "score"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

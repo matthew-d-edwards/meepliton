@@ -1,0 +1,1159 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Swap",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "good",
+      "zone": "deck",
+      "props": {
+        "kind": "good"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "name": "G1",
+            "kind2": "Red"
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "name": "G2",
+            "kind2": "Green"
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "name": "G3",
+            "kind2": "Blue"
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "name": "G4",
+            "kind2": "Red"
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "name": "G5",
+            "kind2": "Green"
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "name": "G6",
+            "kind2": "Blue"
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "name": "G7",
+            "kind2": "Red"
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "name": "G8",
+            "kind2": "Green"
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "name": "G9",
+            "kind2": "Blue"
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "name": "G10",
+            "kind2": "Red"
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "name": "G11",
+            "kind2": "Green"
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "name": "G12",
+            "kind2": "Blue"
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "deck",
+      "label": "Deck",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "stock",
+      "label": "Stock",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "asker",
+      "scope": "shared",
+      "type": "player",
+      "initial": null,
+      "label": "Asker",
+      "show": true
+    },
+    {
+      "id": "asked",
+      "scope": "shared",
+      "type": "player",
+      "initial": null,
+      "label": "Asked",
+      "show": true
+    },
+    {
+      "id": "offered",
+      "scope": "shared",
+      "type": "piece",
+      "kind": "good",
+      "initial": null,
+      "label": "Offered",
+      "show": true
+    },
+    {
+      "id": "wanted",
+      "scope": "shared",
+      "type": "piece",
+      "kind": "good",
+      "initial": null,
+      "label": "Wanted",
+      "show": true
+    },
+    {
+      "id": "turns",
+      "scope": "shared",
+      "type": "number",
+      "initial": 0,
+      "label": "Turns",
+      "show": true
+    },
+    {
+      "id": "best",
+      "scope": "player",
+      "type": "number",
+      "compute": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "||",
+          "left": {
+            "op": "binary",
+            "operator": "||",
+            "left": {
+              "op": "binary",
+              "operator": ">=",
+              "left": {
+                "op": "call",
+                "fn": "count",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "filter",
+                    "args": [
+                      {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "player"
+                        },
+                        "prop": "stock"
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "x",
+                        "body": {
+                          "op": "binary",
+                          "operator": "==",
+                          "left": {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "x"
+                            },
+                            "prop": "kind"
+                          },
+                          "right": {
+                            "op": "lit",
+                            "value": "good"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind2"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "Red"
+                      }
+                    }
+                  }
+                ]
+              },
+              "right": 2
+            },
+            "right": {
+              "op": "binary",
+              "operator": ">=",
+              "left": {
+                "op": "call",
+                "fn": "count",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "filter",
+                    "args": [
+                      {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "player"
+                        },
+                        "prop": "stock"
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "x",
+                        "body": {
+                          "op": "binary",
+                          "operator": "==",
+                          "left": {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "x"
+                            },
+                            "prop": "kind"
+                          },
+                          "right": {
+                            "op": "lit",
+                            "value": "good"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind2"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "Green"
+                      }
+                    }
+                  }
+                ]
+              },
+              "right": 2
+            }
+          },
+          "right": {
+            "op": "binary",
+            "operator": ">=",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "player"
+                      },
+                      "prop": "stock"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "good"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "kind2"
+                    },
+                    "right": {
+                      "op": "lit",
+                      "value": "Blue"
+                    }
+                  }
+                }
+              ]
+            },
+            "right": 2
+          }
+        },
+        "then": 2,
+        "else": 1
+      },
+      "label": "Best",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "deck"
+        }
+      ]
+    },
+    {
+      "op": "foreach",
+      "var": "each",
+      "in": {
+        "op": "ref",
+        "name": "players"
+      },
+      "do": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "deck"
+                    }
+                  ]
+                },
+                3
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "stock"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Turn",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "propose",
+        "pass"
+      ]
+    },
+    {
+      "id": "answer",
+      "label": "Answer",
+      "active": {
+        "op": "ref",
+        "name": "asked"
+      },
+      "prompt": "",
+      "actions": [
+        "accept",
+        "decline"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "propose",
+      "label": "Propose",
+      "params": [
+        {
+          "name": "askPiece_good",
+          "label": "Good",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "stock"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "kind"
+                  },
+                  "right": {
+                    "op": "lit",
+                    "value": "good"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "askPlayer",
+          "label": "Player",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "ref",
+                "name": "players"
+              },
+              {
+                "op": "lambda",
+                "param": "askPlayer",
+                "body": {
+                  "op": "binary",
+                  "operator": "!=",
+                  "left": {
+                    "op": "ref",
+                    "name": "askPlayer"
+                  },
+                  "right": {
+                    "op": "ref",
+                    "name": "me"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "askPiece2_good",
+          "label": "Good 2",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "askPlayer"
+                },
+                "prop": "stock"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "kind"
+                  },
+                  "right": {
+                    "op": "lit",
+                    "value": "good"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "asker"
+          },
+          "value": {
+            "op": "ref",
+            "name": "me"
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "asked"
+          },
+          "value": {
+            "op": "ref",
+            "name": "askPlayer"
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "offered"
+          },
+          "value": {
+            "op": "ref",
+            "name": "askPiece_good"
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "wanted"
+          },
+          "value": {
+            "op": "ref",
+            "name": "askPiece2_good"
+          }
+        },
+        {
+          "op": "do",
+          "fn": "goto",
+          "args": [
+            {
+              "op": "lit",
+              "value": "answer"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pass",
+      "label": "Pass",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "accept",
+      "label": "Accept",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "offered"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "asked"
+              },
+              "prop": "stock"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "wanted"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "asker"
+              },
+              "prop": "stock"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "goto",
+          "args": [
+            {
+              "op": "lit",
+              "value": "play"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "decline",
+      "label": "Decline",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "goto",
+          "args": [
+            {
+              "op": "lit",
+              "value": "play"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "card"
+        },
+        "prop": "name"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "get",
+          "target": {
+            "op": "ref",
+            "name": "card"
+          },
+          "prop": "kind2"
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "good": {
+          "name": "Good",
+          "columns": [
+            {
+              "id": "name",
+              "name": "Name",
+              "type": "text"
+            },
+            {
+              "id": "kind2",
+              "name": "Kind",
+              "type": "list",
+              "values": [
+                "Red",
+                "Green",
+                "Blue"
+              ]
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.propose": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.pass": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.accept": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.decline": {
+          "on": "game",
+          "as": "method"
+        },
+        "procedures.turnStarts": {
+          "on": "game",
+          "as": "event",
+          "event": "turn"
+        }
+      },
+      "off": {
+        "play": [
+          "accept",
+          "decline"
+        ],
+        "answer": [
+          "propose",
+          "pass"
+        ]
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "turnStarts",
+      "params": [],
+      "body": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "turns"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "ref",
+              "name": "turns"
+            },
+            "right": 1
+          }
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "||",
+            "left": {
+              "op": "binary",
+              "operator": "||",
+              "left": {
+                "op": "binary",
+                "operator": ">=",
+                "left": {
+                  "op": "call",
+                  "fn": "count",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "current"
+                          },
+                          "prop": "stock"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "kind"
+                            },
+                            "right": {
+                              "op": "lit",
+                              "value": "good"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind2"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "Red"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "right": 3
+              },
+              "right": {
+                "op": "binary",
+                "operator": ">=",
+                "left": {
+                  "op": "call",
+                  "fn": "count",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "current"
+                          },
+                          "prop": "stock"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "kind"
+                            },
+                            "right": {
+                              "op": "lit",
+                              "value": "good"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind2"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "Green"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "right": 3
+              }
+            },
+            "right": {
+              "op": "binary",
+              "operator": ">=",
+              "left": {
+                "op": "call",
+                "fn": "count",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "filter",
+                    "args": [
+                      {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "current"
+                        },
+                        "prop": "stock"
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "x",
+                        "body": {
+                          "op": "binary",
+                          "operator": "==",
+                          "left": {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "x"
+                            },
+                            "prop": "kind"
+                          },
+                          "right": {
+                            "op": "lit",
+                            "value": "good"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind2"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "Blue"
+                      }
+                    }
+                  }
+                ]
+              },
+              "right": 3
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "ref",
+                      "name": "current"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "op": "if",
+              "cond": {
+                "op": "binary",
+                "operator": ">",
+                "left": {
+                  "op": "ref",
+                  "name": "turns"
+                },
+                "right": 12
+              },
+              "then": [
+                {
+                  "op": "do",
+                  "fn": "endGame",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "players"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "best"
+                            },
+                            "right": {
+                              "op": "call",
+                              "fn": "max",
+                              "args": [
+                                {
+                                  "op": "call",
+                                  "fn": "map",
+                                  "args": [
+                                    {
+                                      "op": "ref",
+                                      "name": "players"
+                                    },
+                                    {
+                                      "op": "lambda",
+                                      "param": "x",
+                                      "body": {
+                                        "op": "get",
+                                        "target": {
+                                          "op": "ref",
+                                          "name": "x"
+                                        },
+                                        "prop": "best"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "turnStarts_turn",
+      "on": "turn",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "turnStarts_first",
+      "on": "started",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ]
+    }
+  ]
+}

@@ -1189,3 +1189,146 @@ public class StudioRingTests
         Assert.Equal([me], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
     }
 }
+
+/// <summary>Reveal: everyone commits a face-down chip at once; then all are shown and the highest scores (tie: nobody).</summary>
+public class StudioRevealTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "reveal.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioRevealTests() => _state = TestKit.Start(_game, 3, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    // The pieces are numbered player by player, Power 1 to 5.
+    private static string Chip(int player, int power) => $"c{(player - 1) * 5 + power}";
+
+    private void Commit(int player, int power) => Assert.Null(TestKit.Do(_game, ref _state, $"p{player}", "commit",
+        new Dictionary<string, object> { ["this"] = Chip(player, power) }).Rejection);
+
+    private int Score(int player) => TestKit.PlayerVar(_state, $"p{player}", "score").GetInt32();
+
+    private string View(int player)
+    {
+        using var view = GameEngine.Project(_game, _state.RootElement, $"p{player}");
+        return view.RootElement.GetRawText();
+    }
+
+    [Fact]
+    public void A_chip_stays_hidden_until_everyone_has_chosen_then_the_highest_scores()
+    {
+        Commit(1, 2);
+        Commit(2, 4);
+        // Nothing about what was chosen reaches another player before the last one has chosen.
+        Assert.DoesNotContain($"\"{Chip(1, 2)}\"", View(3));
+        Assert.DoesNotContain($"\"{Chip(2, 4)}\"", View(3));
+        Assert.Contains($"\"{Chip(3, 1)}\"", View(3));
+        Commit(3, 1);
+        Assert.Equal((0, 1, 0), (Score(1), Score(2), Score(3)));
+        Assert.Equal(new[] { Chip(1, 2), Chip(2, 4), Chip(3, 1) }.Order(), TestKit.Zone(_state, "used").Order());
+        Assert.Contains($"\"{Chip(1, 2)}\"", View(3));
+    }
+
+    [Fact]
+    public void A_tie_for_the_highest_scores_nothing()
+    {
+        Commit(1, 5);
+        Commit(2, 5);
+        Commit(3, 1);
+        Assert.Equal((0, 0, 0), (Score(1), Score(2), Score(3)));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void Rounds_to_win_is_chosen_before_play(int rounds, bool over)
+    {
+        var def = JsonNode.Parse(Json)!;
+        def["options"]![0]!["default"] = rounds;
+        var game = TestKit.Compile(def);
+        var state = TestKit.Start(game, 2, 1);
+        foreach (var (mine, theirs) in new[] { (5, 1), (4, 2) })
+        {
+            TestKit.Do(game, ref state, "p1", "commit", new Dictionary<string, object> { ["this"] = Chip(1, mine) });
+            TestKit.Do(game, ref state, "p2", "commit", new Dictionary<string, object> { ["this"] = Chip(2, theirs) });
+        }
+        using var view = GameEngine.Project(game, state.RootElement, "p1");
+        Assert.Equal(over, view.RootElement.TryGetProperty("result", out var result) && result.ValueKind == JsonValueKind.Object);
+    }
+}
+
+/// <summary>Swap: offer one of your goods for one of another player's; only the player asked can say yes or no.</summary>
+public class StudioSwapTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "swap.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioSwapTests() => _state = TestKit.Start(_game, 3, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    // Goods are c1..c12; their Kind goes Red, Green, Blue in turn.
+    private void Hold() => _state = TestKit.Edit(_state, s => TestKit.Arrange(s, "deck",
+        ("stock|p1", ["c1", "c2", "c3"]), ("stock|p2", ["c4", "c5", "c6"]), ("stock|p3", ["c7", "c8", "c9"])));
+
+    private string? Act(string player, string type, object? args = null) => TestKit.Do(_game, ref _state, player, type, args).Rejection;
+
+    private static object Offer(string mine, string player, string theirs) =>
+        new Dictionary<string, object> { ["askPiece_good"] = mine, ["askPlayer"] = player, ["askPiece2_good"] = theirs };
+
+    [Fact]
+    public void Only_the_player_asked_answers_and_yes_swaps_the_two()
+    {
+        Hold();
+        Assert.Null(Act("p1", "propose", Offer("c1", "p3", "c8")));
+        Assert.Equal("answer", TestKit.Phase(_state));
+        Assert.NotNull(Act("p1", "accept"));
+        Assert.NotNull(Act("p2", "accept"));
+        Assert.Null(Act("p3", "accept"));
+        Assert.Equal(["c2", "c3", "c8"], TestKit.Zone(_state, "stock|p1").Order());
+        Assert.Equal(["c1", "c7", "c9"], TestKit.Zone(_state, "stock|p3").Order());
+        Assert.Equal(("play", "p2"), (TestKit.Phase(_state), TestKit.Current(_state)));
+    }
+
+    [Fact]
+    public void No_leaves_both_and_passes_the_turn()
+    {
+        Hold();
+        Assert.Null(Act("p1", "propose", Offer("c1", "p2", "c4")));
+        Assert.Null(Act("p2", "decline"));
+        Assert.Equal(["c1", "c2", "c3"], TestKit.Zone(_state, "stock|p1"));
+        Assert.Equal(("play", "p2"), (TestKit.Phase(_state), TestKit.Current(_state)));
+    }
+
+    [Fact]
+    public void Three_of_a_kind_at_the_start_of_your_turn_wins()
+    {
+        _state = TestKit.Edit(_state, s => TestKit.Arrange(s, "deck",
+            ("stock|p1", ["c2", "c3", "c5"]), ("stock|p2", ["c1", "c4", "c7"]), ("stock|p3", ["c8", "c9", "c11"])));
+        Assert.Null(Act("p1", "pass"));
+        using var view = GameEngine.Project(_game, _state.RootElement, "p1");
+        Assert.Equal("p2", view.RootElement.GetProperty("result").GetProperty("winners")[0].GetString());
+    }
+}
