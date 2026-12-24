@@ -1,0 +1,685 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Keeper",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "token",
+      "zone": "pool",
+      "props": {
+        "kind": "token"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "name": "Token 1",
+            "weight": 1
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "name": "Token 2",
+            "weight": 2
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "name": "Token 3",
+            "weight": 3
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "name": "Token 4",
+            "weight": 4
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "name": "Token 5",
+            "weight": 5
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "name": "Token 6",
+            "weight": 6
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "name": "Token 7",
+            "weight": 1
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "name": "Token 8",
+            "weight": 2
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "name": "Token 9",
+            "weight": 3
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "name": "Token 10",
+            "weight": 4
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "name": "Token 11",
+            "weight": 5
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "name": "Token 12",
+            "weight": 6
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "pool",
+      "label": "Pool",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "shelf",
+      "label": "Shelf",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "guarded",
+      "scope": "shared",
+      "type": "place",
+      "initial": null,
+      "label": "Guarded",
+      "show": true
+    },
+    {
+      "id": "keeper",
+      "scope": "shared",
+      "type": "player",
+      "initial": null,
+      "label": "Keeper",
+      "show": true
+    },
+    {
+      "id": "load",
+      "scope": "player",
+      "type": "number",
+      "compute": {
+        "op": "call",
+        "fn": "sum",
+        "args": [
+          {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "player"
+                },
+                "prop": "shelf"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "kind"
+                  },
+                  "right": {
+                    "op": "lit",
+                    "value": "token"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "op": "lambda",
+            "param": "x",
+            "body": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "x"
+              },
+              "prop": "weight"
+            }
+          }
+        ]
+      },
+      "label": "Load",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": "",
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "take",
+        "raid"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "take",
+      "label": "Take",
+      "params": [
+        {
+          "name": "this",
+          "label": "Token",
+          "from": {
+            "op": "ref",
+            "name": "pool"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "shelf"
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "ref",
+              "name": "keeper"
+            },
+            "right": null
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "ref",
+                "name": "keeper"
+              },
+              "value": {
+                "op": "ref",
+                "name": "me"
+              }
+            },
+            {
+              "op": "assign",
+              "target": {
+                "op": "ref",
+                "name": "guarded"
+              },
+              "value": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "shelf"
+              }
+            }
+          ],
+          "else": [
+            {
+              "op": "if",
+              "cond": {
+                "op": "binary",
+                "operator": ">",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "load"
+                },
+                "right": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "keeper"
+                  },
+                  "prop": "load"
+                }
+              },
+              "then": [
+                {
+                  "op": "assign",
+                  "target": {
+                    "op": "ref",
+                    "name": "keeper"
+                  },
+                  "value": {
+                    "op": "ref",
+                    "name": "me"
+                  }
+                },
+                {
+                  "op": "assign",
+                  "target": {
+                    "op": "ref",
+                    "name": "guarded"
+                  },
+                  "value": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "me"
+                    },
+                    "prop": "shelf"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "raid",
+      "label": "Raid",
+      "params": [],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "ref",
+                "name": "guarded"
+              },
+              "right": null
+            }
+          },
+          "message": "Nothing guarded"
+        },
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "ref",
+                "name": "keeper"
+              },
+              "right": {
+                "op": "ref",
+                "name": "me"
+              }
+            }
+          },
+          "message": "Your own shelf"
+        }
+      ],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "maxBy",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "guarded"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "token"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "weight"
+                  }
+                }
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "shelf"
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "current"
+          },
+          "value": {
+            "op": "call",
+            "fn": "next",
+            "args": [
+              {
+                "op": "ref",
+                "name": "keeper"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "card"
+        },
+        "prop": "name"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "lit",
+            "value": "Weight "
+          },
+          "right": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "weight"
+          }
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "token": {
+          "name": "Token",
+          "columns": [
+            {
+              "id": "name",
+              "name": "Name",
+              "type": "text"
+            },
+            {
+              "id": "weight",
+              "name": "Weight",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.take": {
+          "on": "piece:token",
+          "as": "method"
+        },
+        "actions.raid": {
+          "on": "game",
+          "as": "method"
+        },
+        "procedures.turnStarts": {
+          "on": "game",
+          "as": "event",
+          "event": "turn"
+        }
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "turnStarts",
+      "params": [],
+      "body": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "pool"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "token"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": true
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "load"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "min",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "load"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "turnStarts_turn",
+      "on": "turn",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "turnStarts_first",
+      "on": "entered",
+      "phase": "play",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers,
 } from './model/objects'
-import { addEither, addIf, addTest, isConditional, setStop } from './model/lineEdits'
+import { addEither, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
@@ -903,6 +903,108 @@ describe('Lead, built from Blank', () => {
   })
 
   it('gives the same lines back for every ruleset', () => {
+    expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
+    for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+  })
+})
+
+// Keeper: a made-up game of taking weights. The heaviest shelf is remembered, and its player; anyone else may raid it.
+function keeper() {
+  let def = blank('Keeper')
+  def = addKind(def, { name: 'Token' })
+  const token = def.components[0]!.id
+  def = addProperty(def, { kind: token, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind: token, name: 'Weight', type: 'number' })
+  def = setRows(def, { kind: token, rows: Array.from({ length: 12 }, (_, i) => ({ name: `Token ${i + 1}`, weight: (i % 6) + 1 })) })
+  def = addPlace(def, { name: 'Pool', each: false, sees: 'everyone', layout: 'row', startsWith: token })
+  def = addPlace(def, { name: 'Shelf', each: true, sees: 'everyone', layout: 'row' })
+  def = addProperty(def, { on: 'game', name: 'Guarded', type: 'place' })
+  def = addProperty(def, { on: 'game', name: 'Keeper', type: 'player' })
+  def = addProperty(def, { on: 'player', name: 'Load', type: 'number', worked: true })
+  def = addMethod(def, { on: { on: 'piece', id: token }, name: 'Take', from: 'pool' })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Raid' })
+  const b = builder(def)
+  const { move, when, save, event } = b
+  type If = Extract<Line, { kind: 'if' }>
+  type Slot<K> = Extract<Part, { slot: K }>
+  const found = <K extends 'pick' | 'value'>(all: Part[], slot: K, label: string) =>
+    all.find(p => typeof p !== 'string' && 'slot' in p && p.slot === slot && (p as Slot<'pick'>).label === label) as Slot<K>
+  const outcome = (at: At, l: Line, i: number) => doParts({ def: b.def, at, line: l }, (l as If).then[i]!)
+  /** One more thing the line does, and its slots. */
+  const then = (at: At, verb: string, ...slots: ((l: Line, i: number) => Line)[]) => (l?: Line): Line => {
+    const i = (l as If).then.length
+    return slots.reduce((made, s) => s(made, i), pick(verbs(at, l), verb).apply(l, i))
+  }
+  const setting = (at: At, target: string, value: string) => (l?: Line) => {
+    const option = pick(setTargets(b.def, at), target)
+    return then(at, 'Set', (x, i) => option.apply(x, i), (x, i) => pick(rightsFor(b.def, at, option.entry, 'set'), value).apply(x, i))(l)
+  }
+  const kept = (at: At) => [setting(at, "the game's Keeper", 'the player who did this'), setting(at, "the game's Guarded", 'my Shelf')]
+
+  let at = atFor(b.def, 'worked.player.load')
+  let load = linesOf(b.def, 'worked.player.load')[0]!
+  load = pick(found(outcome(at, load, 0), 'value', 'Value').options(), 'the total of').apply(load)
+  load = pick(found(outcome(at, load, 0), 'pick', 'Property').options(b.def), 'Weight').apply(load)
+  load = pick(found(outcome(at, load, 0), 'pick', 'Which').options(b.def), "Token in this player's Shelf").apply(load)
+  save('worked.player.load', load)
+
+  at = atFor(b.def, 'actions.take')
+  const nobody = line(when(at, "the game's Keeper", 'is', 'nobody'), ...kept(at))
+  let more = addElse([nobody], 0, true)[1]!
+  const heavier = pick(conditionLefts(b.def, at), 'my Load')
+  more = heavier.apply(more, 0)
+  more = pick(operatorsFor('number', at), '>').apply(more, 0)
+  more = pick(rightsFor(b.def, at, entryFor(b.def, at, (heavier.ast as { left: Parameters<typeof entryFor>[2] }).left), 'test'), "the game's Keeper's Load").apply(more, 0)
+  save('actions.take', line(move(at, 'this Token', 'my Shelf')), nobody, line(() => more, ...kept(at)), line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'actions.raid')
+  const refuse = (left: string, right: string, why: string) =>
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, left, 'is', right), refuseWith(why).apply)
+  const d = (l: Line) => doParts({ def: b.def, at, line: l }, (l as Extract<Line, { kind: 'do' }>).do)
+  let raid = pick(moveWhats(b.def, at), 'the Token with the highest…').apply()
+  raid = pick(found(d(raid), 'pick', 'Property').options(b.def), 'Weight').apply(raid)
+  raid = pick(found(d(raid), 'pick', 'Among which Tokens').options(b.def), "the game's Guarded").apply(raid)
+  raid = pick(moveWheres(b.def, at), 'my Shelf').apply(raid)
+  let turn = pick(verbs(at), 'The turn goes to…').apply()
+  turn = pick(found(d(turn), 'value', 'Value').options(), 'the next player after…').apply(turn)
+  turn = pick(found(d(turn), 'pick', 'Which player').options(b.def), "the game's Keeper").apply(turn)
+  save('actions.raid', refuse("the game's Guarded", 'nothing', 'Nothing guarded'), refuse("the game's Keeper", 'the player who did this', 'Your own shelf'), raid, turn)
+
+  const starts = event({ on: 'game' }, 'a turn starts')
+  at = atFor(b.def, starts)
+  const empty = () => {
+    const l = pick(conditionLefts(b.def, at), 'Tokens in Pool').apply(pick(verbs(at), 'If…').apply())
+    const test = testParts({ def: b.def, at }, (l as If).cond.tests[0]!)
+    return pick(found(test, 'pick', 'There is, or how many').options(b.def), 'there is no').apply(l, 0)
+  }
+  save(starts, pick(endWinners(b.def, at, empty()), 'the player with the fewest Load').apply(empty()))
+
+  return { def: b.def, lines: b.lines, say: b.say, starts }
+}
+
+describe('Keeper, built from Blank', () => {
+  const { def, lines, say, starts } = keeper()
+
+  it('is the recorded definition', () => pinned('keeper', def))
+
+  it('reads back as sentences', () => {
+    expect(say('worked.player.load')).toEqual(["the total of Weight of Tokens in this player's Shelf"])
+    expect(say('actions.take')).toEqual([
+      'Move this Token to my Shelf',
+      "If the game's Keeper is nobody → Set the game's Keeper to the player who did this. Set the game's Guarded to my Shelf",
+      "Otherwise if my Load > the game's Keeper's Load → Set the game's Keeper to the player who did this. Set the game's Guarded to my Shelf",
+      'End the turn',
+    ])
+    expect(say('actions.raid')).toEqual([
+      "If the game's Guarded is nothing → Refuse “Nothing guarded”",
+      "If the game's Keeper is the player who did this → Refuse “Your own shelf”",
+      "Move the Token with the highest Weight in the game's Guarded to my Shelf",
+      "The turn goes to the next player after the game's Keeper",
+    ])
+    expect(say(starts)).toEqual(['If there is no Token in Pool → End the game, the player with the fewest Load wins'])
+  })
+
+  it('gives the same lines back for every ruleset, and every line is finished', () => {
     expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
     for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
   })

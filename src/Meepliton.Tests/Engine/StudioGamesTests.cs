@@ -929,3 +929,88 @@ public class StudioLeadTests
         Assert.Equal(("Player 1", "Red 3"), (Shown("bestPlayer"), Shown("bestCard")));
     }
 }
+
+/// <summary>
+/// Keeper (<c>__built__/keeper.json</c>): the heaviest shelf and its player are remembered, and anyone else may raid it.
+/// Tokens <c>c1</c>-<c>c6</c> weigh 1 to 6, and so do <c>c7</c>-<c>c12</c>.
+/// </summary>
+public class StudioKeeperTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "keeper.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioKeeperTests() => _state = TestKit.Start(_game, 3, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private string Me => TestKit.Current(_state);
+    private string? Take(string token) => TestKit.Do(_game, ref _state, Me, "take", new Dictionary<string, object> { ["this"] = token }).Rejection;
+    private string? Raid() => TestKit.Do(_game, ref _state, Me, "raid", null).Rejection;
+    private string? Keeper => TestKit.GlobalVar(_state, "keeper") is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
+
+    [Fact]
+    public void Nothing_is_guarded_until_somebody_takes()
+    {
+        Assert.Equal("Nothing guarded", Raid());
+        Assert.Null(Take("c3"));
+        Assert.Equal("p1", Keeper);
+        Assert.Equal("p2", Me);
+    }
+
+    [Fact]
+    public void Only_a_heavier_shelf_takes_over_and_the_keeper_cannot_raid_it()
+    {
+        Assert.Null(Take("c3"));
+        Assert.Null(Take("c2"));
+        Assert.Equal("p1", Keeper);
+        Assert.Null(Take("c4"));
+        Assert.Equal("p3", Keeper);
+        Assert.Null(Take("c1"));
+        Assert.Null(Take("c7"));
+        Assert.Null(Take("c8"));
+        // p3 keeps with 6 (4 and 2); p1 has 4 and p2 has 3.
+        Assert.Equal("p1", Me);
+        Assert.Equal("p3", Keeper);
+    }
+
+    [Fact]
+    public void A_raid_takes_the_heaviest_token_and_passes_to_the_player_after_the_keeper()
+    {
+        Assert.Null(Take("c2"));
+        Assert.Null(Take("c6"));
+        Assert.Null(Take("c1"));
+        Assert.Equal(("p2", "p1"), (Keeper, Me));
+        Assert.Null(Raid());
+        Assert.Contains("c6", TestKit.Zone(_state, "shelf|p1"));
+        Assert.Empty(TestKit.Zone(_state, "shelf|p2"));
+        Assert.Equal("p3", Me);
+    }
+
+    [Fact]
+    public void The_keeper_is_refused_their_own_shelf()
+    {
+        Assert.Null(Take("c6"));
+        Assert.Null(Take("c1"));
+        Assert.Null(Take("c2"));
+        Assert.Equal("Your own shelf", Raid());
+    }
+
+    [Fact]
+    public void The_empty_pool_ends_it_and_the_lightest_shelf_wins()
+    {
+        _state = TestKit.Edit(_state, s => TestKit.Arrange(s, "shelf|p3", ("pool", ["c2"]), ("shelf|p1", ["c1"]), ("shelf|p2", ["c6", "c12"])));
+        Assert.Null(Take("c2"));
+        Assert.Equal(["p1"], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!));
+    }
+}
