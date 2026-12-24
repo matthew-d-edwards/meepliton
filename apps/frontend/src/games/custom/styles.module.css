@@ -418,7 +418,10 @@ g[data-color='plain'] { --lc: var(--g-text); }
   font-family: var(--g-f-mono); font-size: .7rem; line-height: 1;
 }
 .backText { max-width: 100%; overflow-wrap: anywhere; text-align: center; font-size: .7rem; }
-.space[data-token] .pieces { inset: 14%; }
+.space[data-token] .pieces { inset: 10%; }
+/* A named token space keeps its name on one line along the top, and its token below it, so neither covers the other. */
+.space[data-token] > .spaceLabel { left: 50%; transform: translateX(-50%); display: block; white-space: nowrap; max-width: 140%; padding: 0 1px; font-size: .55rem; }
+.space[data-token] > .spaceLabel ~ .pieces { inset: 36% 4% 2%; }
 .loopArrow { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3rem; color: var(--g-edge-strong); pointer-events: none; }
 .marker { width: 30%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--g-cue); }
 .check {
