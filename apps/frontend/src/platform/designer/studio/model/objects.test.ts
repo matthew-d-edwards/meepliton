@@ -104,6 +104,7 @@ describe('commands', () => {
       ['Chip', ['Title', 'Worth'], ['Use'], []],
       ['Box', [], [], []],
       ['Mine', [], [], []],
+      ['Play', [], [], []],
     ])
   })
 

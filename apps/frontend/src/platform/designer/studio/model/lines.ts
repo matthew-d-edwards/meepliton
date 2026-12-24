@@ -20,6 +20,8 @@ export type Test =
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
   | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string }
+  /** The player is shown the piece (by where it is, or because it was shown to them). */
+  | { t: 'shown'; piece: Expr; player: Expr; not: boolean }
   /** The player could do nothing if it were their turn. */
   | { t: 'stuck'; player: Expr }
   /** Any one of these, among tests that must all hold. */
@@ -38,6 +40,10 @@ export type Do =
   | { do: 'set'; target: Expr; how: 'to' | 'add' | 'subtract'; value: Expr }
   | { do: 'move'; what: Expr; top?: Expr; to: Expr; bottom?: boolean }
   | { do: 'shuffle'; place: Expr }
+  /** `to`: the players (everyone), "nobody", or one player. */
+  | { do: 'show'; what: Expr; top?: Expr; to: Expr }
+  /** Go to a stage, by its id ('' while not chosen). */
+  | { do: 'goto'; stage: string }
   | { do: 'end'; winners: Winners }
   | { do: 'run'; ruleset: string }
   | { do: 'raise'; event: string }
@@ -97,7 +103,7 @@ const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.leng
   && !((t.t === 'any' || t.t === 'count') && !t.where.tests.every(filled)) && !(t.t === 'either' && !t.tests.every(filled))
 export const tested = (c: Cond): boolean => c.tests.every(filled)
 const kept = (c: Cond): Cond => ({ ...c, tests: c.tests.filter(filled) })
-const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event)
+const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event) && !(d.do === 'goto' && !d.stage)
   && (!('value' in d) || (calcOf(d.value)?.where.tests.every(filled) ?? true))
 
 /** A For each keeps the lines inside that can be written; an If among outcomes too; anything else is all or nothing. */
@@ -244,6 +250,7 @@ const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNea
 
 export function writeTest(t: Test): Expr {
   if (t.t === 'near') return writeNear(t)
+  if (t.t === 'shown') return t.not ? not(call('canSee', t.player, t.piece)) : call('canSee', t.player, t.piece)
   if (t.t === 'stuck') return not(call('canAct', t.player))
   if (t.t === 'either') return t.tests.map(writeTest).reduce((a, b) => bin('||', a, b))
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
@@ -266,6 +273,11 @@ function parseTest(e: Expr): Test | null {
   if (!isNode(e)) return null
   const near = parseNear(e)
   if (near) return near
+  const shown = e.op === 'unary' && e.operator === '!' ? e.operand : e
+  if (isNode(shown) && shown.op === 'call' && shown.fn === 'canSee') {
+    const [player, piece] = shown.args as Expr[]
+    return player && piece && isValue(player) && isValue(piece) ? { t: 'shown', player, piece, not: shown !== e } : null
+  }
   if (e.op === 'unary' && e.operator === '!') {
     const o = e.operand
     if (isNode(o) && o.op === 'call' && o.fn === 'canAct') return isValue(o.args[0]!) ? { t: 'stuck', player: o.args[0] as Expr } : null
@@ -343,12 +355,27 @@ function parseWinners(e: Expr): Winners | null {
   return where && { who: 'matching', where }
 }
 
+/** What a move or a show is about: the thing, or so many from the top of it. */
+const taken = (d: { what: Expr; top?: Expr }): Expr => (d.top === undefined ? d.what : call('take', call('reverse', d.what), d.top))
+
+function parseTaken(a: Arg | undefined): { what: Expr; top?: Expr } | null {
+  if (a === undefined) return null
+  if (isNode(a) && a.op === 'call' && a.fn === 'take') {
+    const [from, top] = a.args as Expr[]
+    const what = from !== undefined && isNode(from) && from.op === 'call' && from.fn === 'reverse' ? (from.args[0] as Expr) : undefined
+    return what !== undefined && top !== undefined && pathOf(what) && isFull(top) ? { what, top } : null
+  }
+  return isValue(a) ? { what: a } : null
+}
+
 export function writeDo(d: Do): Stmt {
   switch (d.do) {
     case 'each': return { op: 'foreach', var: d.var, in: d.each, do: writeRuleset(d.lines) }
     case 'if': return writeRuleset(d.lines)[0]!
     case 'set': return { op: 'assign', target: d.target, value: d.how === 'to' ? d.value : bin(d.how === 'add' ? '+' : '-', d.target, d.value) }
-    case 'move': return cmd('move', d.top === undefined ? d.what : call('take', call('reverse', d.what), d.top), d.to, ...(d.bottom ? [lit('bottom')] : []))
+    case 'move': return cmd('move', taken(d), d.to, ...(d.bottom ? [lit('bottom')] : []))
+    case 'show': return cmd('reveal', taken(d), d.to)
+    case 'goto': return cmd('goto', lit(d.stage))
     case 'shuffle': return cmd('shuffle', d.place)
     case 'end': return cmd('endGame', writeWinners(d.winners))
     case 'run': return cmd(d.ruleset)
@@ -371,14 +398,17 @@ function parseDo(s: Stmt): Do | null {
   if (s.op !== 'do') return null
   const [a, b, c] = s.args
   if (s.fn === 'move') {
-    if (a === undefined || b === undefined || !isValue(b)) return null
-    const end = c !== undefined && litOf(c) === 'bottom' ? { bottom: true } : {}
-    if (isNode(a) && a.op === 'call' && a.fn === 'take') {
-      const [from, top] = a.args as Expr[]
-      const what = from !== undefined && isNode(from) && from.op === 'call' && from.fn === 'reverse' ? (from.args[0] as Expr) : undefined
-      return what !== undefined && top !== undefined && pathOf(what) && isFull(top) ? { do: 'move', what, top, to: b, ...end } : null
-    }
-    return isValue(a) ? { do: 'move', what: a, to: b, ...end } : null
+    const moved = parseTaken(a)
+    if (!moved || b === undefined || !isValue(b)) return null
+    return { do: 'move', ...moved, to: b, ...(c !== undefined && litOf(c) === 'bottom' ? { bottom: true } : {}) }
+  }
+  if (s.fn === 'reveal') {
+    const shown = parseTaken(a)
+    return shown && b !== undefined && isValue(b) ? { do: 'show', ...shown, to: b } : null
+  }
+  if (s.fn === 'goto') {
+    const stage = a === undefined ? undefined : litOf(a)
+    return typeof stage === 'string' && s.args.length === 1 ? { do: 'goto', stage } : null
   }
   if (s.fn === 'shuffle') return a !== undefined && isValue(a) ? { do: 'shuffle', place: a } : null
   if (s.fn === 'finishTurn' && s.args.length === 0) return { do: 'pass' }

@@ -25,6 +25,7 @@ export const EVENT_HELP: Record<RuleEvent, string> = {
   changed: 'Runs after the chosen value changes. old and new are the value before and after.',
   acted: 'Runs after a player\u2019s action has happened. me is the player, action is the name of the action.',
   turn: 'Runs after it becomes someone else\u2019s turn. previous is the player whose turn just ended.',
+  started: 'Runs once, when the game has been set up and its first stage has begun.',
   timer: 'Runs when a clock you started with startTimer runs out. Give the clock the same name you started it with.',
   always: 'Runs whenever the condition is true, once everything else has finished.',
   check: 'Refuses an action whenever the condition is true, and shows the message. It is checked before the action happens.',

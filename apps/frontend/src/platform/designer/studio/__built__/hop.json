@@ -1706,8 +1706,7 @@
     },
     {
       "id": "turnStarts_first",
-      "on": "entered",
-      "phase": "play",
+      "on": "started",
       "do": [
         {
           "op": "do",

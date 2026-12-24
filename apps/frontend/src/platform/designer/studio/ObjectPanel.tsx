@@ -6,10 +6,10 @@ import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addMethod, addRuleset, create, kindName, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
-import { atFor } from './model/reach'
+import { atFor, stagePlayers } from './model/reach'
 import { focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
@@ -124,11 +124,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   return (
     <div className="st-panel">
       <header className="st-row st-head">
-        {object.on === 'piece' || object.on === 'place' ? (
+        {object.on === 'piece' || object.on === 'place' || object.on === 'stage' ? (
           <>
             <input type="text" className="st-title" aria-label="Name" value={obj.name}
               onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} />
-            <span className="st-type">{object.on === 'piece' ? 'piece kind' : isBoard(def, object.id) ? 'board' : 'place'}</span>
+            <span className="st-type">{object.on === 'piece' ? 'piece kind' : object.on === 'stage' ? 'stage' : isBoard(def, object.id) ? 'board' : 'place'}</span>
             <h1 className="sr-only">{obj.name}</h1>
             <button type="button" data-del="object" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
           </>
@@ -144,10 +144,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         )}
         {object.on === 'game' && <PlayerCount def={def} commit={commit} onNote={onNote} />}
         {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
-        <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />
+        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />}
         {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
       </Section>
 
+      {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage"><Allowed def={def} stage={object.id} commit={commit} /></Section> : (
       <Section title="Methods" hint="Players can">
         {obj.methods.length > 0 ? (
           <ul className="st-behaviours">
@@ -163,6 +164,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             }} />
         )}
       </Section>
+      )}
 
       <Section title="Events" hint="When">
         {obj.events.length > 0 && <ul className="st-behaviours">{obj.events.map(e => row(e, false, e.ref !== 'setup'))}</ul>}
@@ -238,6 +240,46 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
       Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => { const c = cap(n); set({ min: c, max: Math.max(max, c) }) }} />
       to <NumberInput label="Most players" min={1} value={max} onCommit={n => { const c = cap(n); set({ min: Math.min(min, c), max: c }) }} />
     </span>
+  )
+}
+
+/** Who acts while the game is in this stage. */
+function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['commit'] }) {
+  const acts = actsOf(def, id)
+  const players = stagePlayers(def)
+  const value = typeof acts === 'string' ? acts : String(players.findIndex(o => same(o.ast, acts)))
+  return (
+    <div className="st-facts">
+      <label className="st-word">Who acts{' '}
+        <select value={value} onChange={e => commit('Who acts', setActs(def, { id, acts: e.target.value === 'turn' || e.target.value === 'all' ? e.target.value : players[Number(e.target.value)]!.ast }))}>
+          <option value="turn">the current player, in turn</option>
+          <option value="all">everyone at once</option>
+          {players.map((o, i) => <option key={o.words} value={i}>{o.words}</option>)}
+          {value === '-1' && <option value="-1">one player (Advanced)</option>}
+        </select>
+      </label>
+      {acts === 'all' && <span className="st-word">Choices stay hidden until everyone has chosen.</span>}
+      {def.phases[0]!.id === id && def.phases.length > 1 && <span className="st-word">The game starts here.</span>}
+    </div>
+  )
+}
+
+/** The methods a stage allows: all of them unless unticked. */
+function Allowed({ def, stage, commit }: { def: Def; stage: string; commit: Props['commit'] }) {
+  if (!def.actions.length) return <None />
+  const allowed = def.phases.find(p => p.id === stage)!.actions ?? []
+  return (
+    <ul className="st-behaviours">
+      {def.actions.map(a => {
+        const kind = kindOf(def, a)
+        return (
+          <li key={a.id}>
+            <label className="st-word"><input type="checkbox" checked={allowed.includes(a.id)} onChange={e => commit('Methods', allow(def, { stage, method: a.id, on: e.target.checked }))} />
+              {' '}{kind ? `${kindName(def, kind)} · ` : ''}{a.label}</label>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

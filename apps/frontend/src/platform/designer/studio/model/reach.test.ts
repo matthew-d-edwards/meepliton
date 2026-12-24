@@ -82,7 +82,7 @@ describe('reach', () => {
       else expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
-    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Show', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
   it('"End the turn" asks for the turn to pass once everything has happened', () => {

@@ -487,7 +487,7 @@ export interface PhaseDef {
 
 /** `check` (section 15.5): a standing prohibition; it refuses an action when `if` is true, with the `deny` message. */
 export type PhaseEvent = 'entered' | 'left' | 'resumed' | 'resolved' | 'timeout'
-export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'always' | 'timer' | 'check' | PhaseEvent
+export type RuleEvent = 'moved' | 'changed' | 'acted' | 'turn' | 'started' | 'always' | 'timer' | 'check' | PhaseEvent
 
 /** Section 35.3: a rule on a phase; `id` is optional there (it reads `<phase>.<on>`). */
 export interface PhaseRuleDef { id?: string; on: PhaseEvent; if?: Expr; do: Script; when?: Expr }

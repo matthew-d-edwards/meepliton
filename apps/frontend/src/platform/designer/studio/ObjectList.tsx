@@ -2,20 +2,20 @@
 import { useId, useState, type ReactNode } from 'react'
 import { focusSoon } from './focus'
 import { AddForm, PlaceForm } from './Pick'
-import { addKind, keyOf as keyOfRef, objects, type Def, type ObjRef } from './model/objects'
+import { addKind, addStage, keyOf as keyOfRef, objects, type Def, type ObjRef } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 
 export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props) {
   const all = objects(def)
-  const [adding, setAdding] = useState<'piece' | 'place' | null>(null)
+  const [adding, setAdding] = useState<'stage' | 'piece' | 'place' | null>(null)
   const heading = useId()
   const item = (ref: ObjRef, name: string) => (
     <li key={keyOfRef(ref)}>
       <button type="button" className="st-obj" aria-current={keyOfRef(ref) === keyOfRef(selected) ? 'true' : undefined} onClick={() => onSelect(ref)}>{name || '(no name)'}</button>
     </li>
   )
-  const group = (on: 'piece' | 'place', title: string, add: string, form: ReactNode) => (
+  const group = (on: 'stage' | 'piece' | 'place', title: string, add: string, form: ReactNode) => (
     <li>
       <span className="st-group">
         <span id={`${heading}${on}`}>{title}</span>
@@ -36,6 +36,7 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     <nav className="st-list" aria-label="Objects">
       <ul>
         {all.filter(o => o.ref.on === 'game' || o.ref.on === 'player').map(o => item(o.ref, o.name))}
+        {group('stage', 'Stages', 'Stage', <AddForm label="Name" autoFocus onAdd={name => done('Add stage', addStage(def, { name }))} />)}
         {group('piece', 'Pieces', 'Piece kind', <AddForm label="Name" autoFocus onAdd={name => done('Add piece', addKind(def, { name }))} />)}
         {group('place', 'Places', 'Place', <PlaceForm def={def} label="Name" onAdd={next => done('Add place', next)} />)}
       </ul>

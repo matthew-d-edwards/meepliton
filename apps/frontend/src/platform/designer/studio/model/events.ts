@@ -8,7 +8,7 @@ import {
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
-export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'turn' | 'happens'
+export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'turn' | 'happens' | 'start' | 'chosen' | 'end'
 
 /** An event on an object, with what its ruleset is given. */
 export interface EventInfo {
@@ -113,6 +113,9 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
     case 'moves': return `this ${kind} moves (anywhere)`
     case 'changes': return info.on.on === 'piece' ? `${info.prop?.name ?? '…'} of this ${kind} changes` : `${info.prop?.name ?? '…'} changes`
     case 'turn': return info.on.on === 'player' ? "this player's turn starts" : 'a turn starts'
+    case 'start': return 'this stage starts'
+    case 'chosen': return 'everyone has chosen'
+    case 'end': return 'this stage ends'
     case 'happens': return `when ${namedEvents(def).find(e => e.id === info.named)?.name ?? '…'} happens`
   }
 }
@@ -150,7 +153,10 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   if (on.on === 'place') {
     for (const name of ['arrive', 'leave'] as const) def.components.forEach(k => infos.push({ name, on, zone: on.id, kind: k.id }))
   }
-  namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
+  if (on.on === 'stage') {
+    const together = def.phases.find(p => p.id === on.id)?.mode === 'simultaneous'
+    for (const name of ['start', ...(together ? ['chosen' as const] : []), 'end'] as const) infos.push({ name, on })
+  } else namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
   const has = new Set(eventsOf(def, on).map(at => eventWords(def, eventInfo(def, at)!, on)))
   return infos.map(info => ({ words: eventWords(def, info), info }))
     .filter(c => (c.info.name === 'arrive' || c.info.name === 'leave' ? !moveEvent(def, c.info) : !has.has(c.words)))
@@ -182,16 +188,18 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
     const id = newId(def, name === 'turn' ? 'turn starts' : 'when heard')
     const body = [cmd(id)]
     const procedures = [...(def.procedures ?? []).map(p => (p.id === info.named ? { ...p, body: [...stmtsOf(p.body), ...body] } : p)), { id, params: [], body: [] }]
-    // The engine hands out the first turn silently, so the first stage being entered runs it too.
+    // The engine hands out the first turn silently, so the start of the game runs it too.
     const wiring: Rule[] = name === 'happens' ? [] : [
       { id: `${id}_turn`, on: 'turn', do: body },
-      { id: `${id}_first`, on: 'entered', phase: def.phases[0]!.id, do: body },
+      { id: `${id}_first`, on: 'started', do: body },
     ]
     return done({ ...def, procedures, ...(wiring.length ? { rules: [...rules, ...wiring] } : {}) }, `procedures.${id}`)
   }
   const id = unused(`on ${name}`, new Set(rules.map(r => r.id)))
   let rule: Rule
-  if (name === 'changes') {
+  if (on.on === 'stage') {
+    rule = { id, on: name === 'start' ? 'entered' : name === 'chosen' ? 'resolved' : 'left', phase: on.id, do: [] }
+  } else if (name === 'changes') {
     const prop = info.prop!.id
     const of = on.on === 'game' ? ref(prop) : get(ref(on.on === 'player' ? 'player' : info.kind!), prop)
     rule = { id, on: 'changed', of, do: [] }
