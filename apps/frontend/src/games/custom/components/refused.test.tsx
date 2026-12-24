@@ -41,7 +41,9 @@ describe('refused choices', () => {
 
   it('are said when a piece with no legal move is pressed', () => {
     const card = crazyEights.zones.find(z => z.owner === FIXTURE_ME)!.cards![0].id
-    const view: CustomView = { ...crazyEights, legalActions: [{ type: 'pass', label: 'Pass', params: {}, paramLabels: {} }], refusedActions: [{ type: 'play', label: 'Play', params: { this: card }, paramLabels: {}, reason: 'Row is full' }] }
+    // With a detail line the card also opens the detail strip when pressed.
+    const zones = crazyEights.zones.map(z => ({ ...z, cards: z.cards && z.cards.map(c => ({ ...c, detail: 'Value 2\nRed' })) }))
+    const view: CustomView = { ...crazyEights, zones, legalActions: [{ type: 'pass', label: 'Pass', params: {}, paramLabels: {} }], refusedActions: [{ type: 'play', label: 'Play', params: { this: card }, paramLabels: {}, reason: 'Row is full' }] }
     act(() => root.render(<MemoryRouter><CustomGame state={view} players={[]} myPlayerId={FIXTURE_ME} roomId="r" dispatch={() => undefined} /></MemoryRouter>))
     const said = () => [...host.querySelectorAll('[role="status"]')].map(e => e.textContent).join(' | ')
     expect(said()).not.toContain('Play: Row is full')
