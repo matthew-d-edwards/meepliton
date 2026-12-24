@@ -17,7 +17,6 @@ import { useKeyShortcuts } from './useKeyShortcuts'
 import type { ArtContext } from './StyleContext'
 import { toImageRef, usePreload } from './images'
 import { spoken } from './richText'
-import { useEditHost } from './EditHostContext'
 import { stageTheme } from './theme'
 import { joinSentences } from './text'
 import { distinctDetails, useAboutState } from './components/Detail'
@@ -46,7 +45,6 @@ export interface TableModelInput {
  * It draws nothing; the renderers read from it.
  */
 export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = false, ruledOut }: TableModelInput) {
-  const editHost = useEditHost()
   const theme = useMemo(() => stageTheme(view.style), [view.style])
   const artCtx = useMemo((): ArtContext => ({
     cardBackImage: toImageRef(view.style.cardBackImage),
@@ -300,7 +298,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
   }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds, turnText]) // eslint-disable-line react-hooks/exhaustive-deps
   // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
-  const eventText = editHost !== null && !editHost.playing ? '' : spoken(note !== '' && !picker.form ? note : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
+  const eventText = spoken(note !== '' && !picker.form ? note : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
 
   // A question opens. Their own move did it: focus goes to the first answer. Someone else's did it: no focus change, one spoken notice.
   const firstChoice = useRef<HTMLButtonElement>(null)
@@ -456,7 +454,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   return {
     // the view and the seat
     view, bare, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, yourTurn, sideOnly, simultaneous, nActive,
-    theme, artCtx, editHost,
+    theme, artCtx,
     // turn
     turnText, waitingLine, waitingIds, waitingFor, hasControls, hasEndTurn,
     // legal actions, targets and the picker

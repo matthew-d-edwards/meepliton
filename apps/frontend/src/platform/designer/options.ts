@@ -1,6 +1,5 @@
 // Helpers for options and "only included when" conditions (docs/specs/engine-core-format.md 15.4, 16.2).
-import type { Expr, GameDefinition, Json, OptionDef, OptionValue } from '../../engine/types'
-import { Unknown, evalExpr, isTruthy, parseText } from './evalExpr'
+import type { Expr, OptionDef, OptionValue } from '../../engine/types'
 
 export type OptionValues = Record<string, OptionValue>
 
@@ -10,37 +9,11 @@ export function defaultValues(options: OptionDef[]): OptionValues {
   return out
 }
 
-/** Options of an expansion are its base's options plus its own (own ones win on the same id). */
-export function allOptions(def: GameDefinition, base: GameDefinition | null): OptionDef[] {
-  const own = def.options ?? []
-  const inherited = (base?.options ?? []).filter(b => !own.some(o => o.id === b.id))
-  return [...inherited, ...own]
-}
-
 export function valueLabel(o: OptionDef, v: OptionValue | undefined): string {
   if (v === undefined) return ''
   if (o.kind === 'toggle') return v === true ? 'on' : 'off'
   if (o.kind === 'choice') return o.choices?.find(c => c.value === v)?.label || String(v)
   return String(v)
-}
-
-/** "Harbour buildings is on", "Game length is Short" — used in badges, previews and problems. */
-export function settingText(o: OptionDef | undefined, id: string, v: OptionValue): string {
-  if (!o) return `${id} is ${String(v)}`
-  return `${o.label || o.id} is ${valueLabel(o, v)}`
-}
-
-export type WhenState = 'included' | 'excluded' | 'unknown'
-
-/** Works out one `when` for the previewed option values (nothing is said about `playerCount`). */
-export function whenState(when: Expr | undefined, values: OptionValues): WhenState {
-  if (when === undefined || when === '') return 'included'
-  try {
-    return isTruthy(evalExpr(when, { option: values as unknown as Json })) ? 'included' : 'excluded'
-  } catch (e) {
-    if (e instanceof Unknown) return 'unknown'
-    return 'unknown'
-  }
 }
 
 // ── the simple forms the designer can show as a sentence ─────────────────────
@@ -62,8 +35,8 @@ function optionRef(n: unknown): string | null {
 
 export function readWhen(when: Expr | undefined, options: OptionDef[]): WhenChoice {
   if (when === undefined || when === '') return { kind: 'always' }
-  let node: unknown
-  try { node = typeof when === 'string' ? parseText(when) : when } catch { return { kind: 'custom' } }
+  if (typeof when === 'string') return { kind: 'custom' }
+  const node: unknown = when
   const known = (id: string | null): OptionDef | undefined => options.find(o => o.id === id)
   const direct = optionRef(node)
   if (direct && known(direct)?.kind === 'toggle') return { kind: 'toggle', option: direct, on: true }
@@ -94,23 +67,6 @@ export function writeWhen(c: WhenChoice): Expr | undefined {
     case 'atLeast': return `option.${c.option} >= ${c.n}`
     case 'custom': return ''
   }
-}
-
-/** A sentence for badges: "Harbour buildings is on", or "a rule you wrote". */
-export function describeWhen(when: Expr | undefined, options: OptionDef[]): string {
-  const c = readWhen(when, options)
-  const o = (id: string): OptionDef | undefined => options.find(x => x.id === id)
-  switch (c.kind) {
-    case 'always': return ''
-    case 'toggle': return settingText(o(c.option), c.option, c.on)
-    case 'choice': return settingText(o(c.option), c.option, c.value)
-    case 'atLeast': return `${o(c.option)?.label || c.option} is at least ${c.n}`
-    case 'custom': return 'a rule you wrote'
-  }
-}
-
-export function hasWhen(when: Expr | undefined): boolean {
-  return when !== undefined && when !== '' && !(Array.isArray(when) && when.length === 0)
 }
 
 /** Whether a value picked earlier is still one the option takes. */

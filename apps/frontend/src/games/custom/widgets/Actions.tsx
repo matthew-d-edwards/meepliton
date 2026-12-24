@@ -12,7 +12,6 @@ import { END_TURN, UNDO } from '../prompts'
 import type { TableModel } from '../useTableModel'
 import { WidgetFrame } from './WidgetFrame'
 import { useModel } from './context'
-import { useEditHost } from '../EditHostContext'
 import type { WidgetProps } from './context'
 
 /** What the action area holds right now (section 4.3 order): the result, a "Do this?", a question, the actions, or a line of waiting. */
@@ -157,7 +156,6 @@ export const cutNotice = (cut: 'count' | 'steps'): string => cut === 'count' ? '
 export function ActionsWidget(p: WidgetProps) {
   const m = useModel()
   const kind = footerKind(m)
-  const host = useEditHost()
   const boxRef = useRef<HTMLDivElement>(null)
   const flowRef = useRef<HTMLDivElement>(null)
   const [pop, setPop] = useState(false)
@@ -194,7 +192,7 @@ export function ActionsWidget(p: WidgetProps) {
           aria-label="Actions"
           data-skip="actions"
         >
-          <div ref={flowRef} className={css.actionsFlow}>{ActionsBody({ m, kind })}{(kind !== 'actions' || m.picker.bar.buttons.length === 0) && host?.afterActions}</div>
+          <div ref={flowRef} className={css.actionsFlow}>{ActionsBody({ m, kind })}</div>
         </div>
       </div>
     </WidgetFrame>

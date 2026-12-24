@@ -1,9 +1,0 @@
-/* The question about a move (OfferPrompt): in Try it, in a dialog and on a move’s panel. */
-.try-offer-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.try-offer input[type='text'] { width: 9em; }
-.try-offer input[type='number'] { width: 5em; }
-.try-offer-over { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); max-width: 100%; }
-.try-offer-over input[type='checkbox'] { width: auto; min-height: 0; flex: none; margin: 0; }
-.try-offer select { width: auto; max-width: 100%; }
-.try-offer p { margin: 0; }
-.try-offer-go { position: sticky; bottom: calc(-1 * var(--space-5)); padding-block: var(--space-2); background: var(--surface-overlay); }

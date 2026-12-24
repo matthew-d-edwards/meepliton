@@ -8,7 +8,7 @@ import { TryIt } from './TryIt'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-vi.mock('../workshop/useTry', () => ({
+vi.mock('../useTry', () => ({
   useTry: () => ({ response: null, seat: 0, moves: [], diagnostics: [], dropped: { kept: 3, total: 5, why: 'Plant: Sack is empty' } }),
 }))
 

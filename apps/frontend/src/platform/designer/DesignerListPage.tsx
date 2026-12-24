@@ -1,35 +1,31 @@
-import { useNoWheelNumbers } from './workshop/noWheelNumbers'
+import { useNoWheelNumbers } from './noWheelNumbers'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import type { DefinitionSummary } from '../../engine/types'
+import type { DefinitionSummary, DefinitionVisibility } from '../../engine/types'
 import { designerApi } from './api'
 import { gameBadges, ownerLabel } from './badges'
 import { useTableStarter } from './TableSetup'
 import { Dialog } from './ui'
-import { problemsOf } from './workshop/problemWords'
+import { problems } from './studio/model/problems'
+import type { Def } from './studio/model/objects'
 import './designer.css'
 
-function canEdit(d: DefinitionSummary): boolean {
-  return !d.isExample && (d.myRole === 'owner' || d.myRole === 'editor')
-}
+/** Studio opens the games made in it. */
+const opens = (d: DefinitionSummary): boolean => !d.isExample && !d.extends && !!d.studio
 
-/** A card's standing: valid, only things still to do, or what is to fix (found by checking the game the way the Workshop does). */
+/** A card's standing: ready to play, or how many things Studio lists as still to do. */
 function Standing({ d }: { d: DefinitionSummary }) {
-  const [n, setN] = useState<{ todo: number; fix: number } | null>(null)
+  const [n, setN] = useState<number | null>(null)
   useEffect(() => {
-    if (d.isValid) return undefined
+    if (d.isValid || !opens(d)) return undefined
     let on = true
     void designerApi.get(d.id)
-      .then(det => designerApi.validate(det.content).then(r => {
-        const ps = problemsOf(det.content, r.diagnostics)
-        if (on) setN({ todo: ps.filter(p => p.severity === 'todo').length, fix: ps.filter(p => p.severity !== 'todo').length })
-      }))
+      .then(det => designerApi.validate(det.content).then(r => { if (on) setN(problems(det.content as unknown as Def, r.diagnostics).length) }))
       .catch(() => undefined)
     return () => { on = false }
   }, [d.id, d.isValid, d.updatedAt])
-  if (d.isValid) return <span className="dz-valid">{'\u2714 Valid'}</span>
-  if (n && n.fix === 0) return <span className="dz-todo">{`\u25CB ${n.todo} to do`}</span>
-  return <span className="dz-invalid">{n ? `\u2716 ${n.fix} to fix` : '\u25CB Not finished'}</span>
+  if (d.isValid) return <span className="dz-valid">{'\u2714 Ready to play'}</span>
+  return <span className="dz-todo">{n ? `\u25CB ${n} to do` : '\u25CB Not finished'}</span>
 }
 
 function formatDate(iso: string): string {
@@ -61,7 +57,6 @@ export default function DesignerListPage() {
   const shared = all.filter(i => !i.isExample && (i.myRole === 'editor' || i.myRole === 'tester'))
   const publicGames = all.filter(i => !i.isExample && i.myRole !== 'owner' && i.myRole !== 'editor' && i.myRole !== 'tester')
   const examples = all.filter(i => i.isExample)
-  const byId = new Map(all.map(i => [i.id, i]))
   // Games with the same name get 2, 3… so they can be told apart (stable: by id).
   const shownName = new Map<string, string>()
   const seen = new Map<string, number>()
@@ -82,15 +77,16 @@ export default function DesignerListPage() {
     } finally { setBusyId(null) }
   }
 
-  async function makeExpansion(d: DefinitionSummary): Promise<void> {
-    setBusyId(d.id)
+  /** Who can play it and whether they may copy it: the owner's choice, saved as it is made. */
+  async function share(d: DefinitionSummary, visibility: DefinitionVisibility, allowCopy: boolean): Promise<void> {
     setActionError(null)
     try {
-      const r = await designerApi.makeExpansion(d)
-      navigate(`/designer/${r.id}#options`)
+      await designerApi.setSharing(d.id, { visibility, allowCopy })
+      setItems(list => (list ?? []).map(x => (x.id === d.id ? { ...x, visibility, allowCopy } : x)))
+      setMessage(`${d.name} is ${visibility}`)
     } catch (e) {
-      setActionError(e instanceof Error ? `${d.name}: ${e.message}` : 'Could not make an add-on.')
-    } finally { setBusyId(null) }
+      setActionError(e instanceof Error ? `${d.name}: ${e.message}` : 'Could not change who can play.')
+    }
   }
 
   async function copy(d: DefinitionSummary): Promise<void> {
@@ -118,24 +114,13 @@ export default function DesignerListPage() {
     }
   }
 
-  /** Section 16.3: expansions are listed under their base game when both are in the same group. */
-  function group(list: DefinitionSummary[]) {
-    const inList = new Set(list.map(i => i.id))
-    const kids = new Map<string, DefinitionSummary[]>()
-    for (const d of list) if (d.extends && inList.has(d.extends)) kids.set(d.extends, [...(kids.get(d.extends) ?? []), d])
-    const roots = list.filter(d => !(d.extends && inList.has(d.extends)))
-    return roots.map(d => card(d, kids.get(d.id) ?? []))
-  }
-
-  function card(d: DefinitionSummary, expansions: DefinitionSummary[] = []) {
-    const baseName = d.extends ? byId.get(d.extends)?.name : undefined
-    const mayCopy = (d.isExample || d.allowCopy || d.myRole === 'owner') && !d.extends
+  function card(d: DefinitionSummary) {
     return (
       <li key={d.id} className="dz-def-card">
         <div className="dz-def-body">
           <h3 className="dz-def-name">{shownName.get(d.id)}</h3>
           <p className="dz-def-meta">
-            <span className="dz-badges">{gameBadges(d).map(b => <span key={b} className="dz-tag">{b}</span>)}{d.extends && <span className="dz-tag">Add-on{baseName ? ` of ${baseName}` : ''}</span>}</span>
+            <span className="dz-badges">{gameBadges(d).filter(b => d.myRole !== 'owner' || (b !== 'Private' && b !== 'Public')).map(b => <span key={b} className="dz-tag">{b}</span>)}</span>
             {ownerLabel(d) && <> <span className="dz-def-owner">{ownerLabel(d)}</span></>}
           </p>
           {d.description && <p className="dz-def-desc">{d.description}</p>}
@@ -147,20 +132,21 @@ export default function DesignerListPage() {
           </p>
         </div>
         <div className="dz-def-actions">
-          <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{canEdit(d) ? 'Edit' : 'View'}</Link>
-          {canEdit(d) && !d.extends && d.studio && <Link to={`/designer/${d.id}/studio`} className="btn btn-secondary btn-sm dz-tap">Open in Studio</Link>}
+          {opens(d) && <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{d.myRole === 'owner' || d.myRole === 'editor' ? 'Edit' : 'View'}<span className="sr-only"> {d.name}</span></Link>}
           <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
-            title={d.isValid ? (d.extends ? 'Play with its base game' : undefined) : 'Fix problems first'} onClick={() => void play(d)}>Play</button>
-          {mayCopy && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void makeExpansion(d)}>Make an add-on<span className="sr-only"> of {d.name}</span></button>}
-          {(d.isExample || d.allowCopy) && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy</button>}
-          {!d.isExample && d.myRole === 'owner' && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete</button>}
+            title={d.isValid ? undefined : 'Not finished'} onClick={() => void play(d)}>Play<span className="sr-only"> {d.name}</span></button>
+          {opens(d) && d.allowCopy && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy<span className="sr-only"> of {d.name}</span></button>}
+          {opens(d) && d.myRole === 'owner' && (
+            <>
+              <select className="dz-tap" style={{ width: 'auto' }} aria-label={`Who can play ${d.name}`} value={d.visibility} onChange={e => void share(d, e.target.value as DefinitionVisibility, d.allowCopy)}>
+                <option value="private">Private</option>
+                <option value="public">Public</option>
+              </select>
+              {d.visibility === 'public' && <label className="dz-check"><input type="checkbox" checked={d.allowCopy} onChange={e => void share(d, d.visibility, e.target.checked)} />can be copied<span className="sr-only">: {d.name}</span></label>}
+            </>
+          )}
+          {!d.isExample && d.myRole === 'owner' && <button type="button" className="btn btn-danger btn-sm dz-tap" onClick={() => setToDelete(d)}>Delete<span className="sr-only"> {d.name}</span></button>}
         </div>
-        {expansions.length > 0 && (
-          <div className="dz-def-expansions">
-            <h4 className="dz-subhead">Add-ons ({expansions.length})</h4>
-            <ul className="dz-defs dz-defs-nested" aria-label={`Add-ons of ${d.name}`}>{expansions.map(x => card(x))}</ul>
-          </div>
-        )}
       </li>
     )
   }
@@ -196,29 +182,29 @@ export default function DesignerListPage() {
                 <p>No games</p>
                 <button type="button" className="btn btn-primary btn-sm dz-tap" onClick={() => setNewOpen(true)}>New game</button>
               </div>
-            ) : <ul className="dz-defs">{group(mine)}</ul>}
+            ) : <ul className="dz-defs">{mine.map(card)}</ul>}
           </section>
           {shared.length > 0 && (
             <section aria-labelledby="dz-shared">
               <h2 className="dz-section-title" id="dz-shared">Shared with me</h2>
-              <ul className="dz-defs">{group(shared)}</ul>
+              <ul className="dz-defs">{shared.map(card)}</ul>
             </section>
           )}
           {publicGames.length > 0 && (
             <section aria-labelledby="dz-public">
               <h2 className="dz-section-title" id="dz-public">Public games</h2>
-              <ul className="dz-defs">{group(publicGames)}</ul>
+              <ul className="dz-defs">{publicGames.map(card)}</ul>
             </section>
           )}
           <section aria-labelledby="dz-examples">
             <h2 className="dz-section-title" id="dz-examples">Examples</h2>
-            {examples.length === 0 ? <p className="dz-hint">No examples</p> : <ul className="dz-defs">{group(examples)}</ul>}
+            {examples.length === 0 ? <p className="dz-hint">No examples</p> : <ul className="dz-defs">{examples.map(card)}</ul>}
           </section>
         </>
       )}
 
       {starter.dialog}
-      {newOpen && <NewGameDialog examples={examples} onClose={() => setNewOpen(false)} onCreated={(id, isBlank) => navigate(`/designer/${id}${isBlank ? '/studio' : ''}`)} />}
+      {newOpen && <NewGameDialog onClose={() => setNewOpen(false)} onCreated={id => navigate(`/designer/${id}`)} />}
 
       {toDelete && (
         <Dialog title={`Delete ${toDelete.name}?`} onClose={() => setToDelete(null)} initialFocusSelector="[data-initial]">
@@ -232,15 +218,14 @@ export default function DesignerListPage() {
   )
 }
 
-function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionSummary[]; onClose: () => void; onCreated: (id: string, blank: boolean) => void }) {
-  const [template, setTemplate] = useState('')
+function NewGameDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  // Players: asked here, changed later on the Game page. Only for a blank game (a copy keeps the players it has).
+  // Players: asked here, changed later on the Game object.
   const [min, setMin] = useState(2)
   const [max, setMax] = useState(4)
-  const bad = !template && (min < 1 || max < min)
+  const bad = min < 1 || max < min
   useNoWheelNumbers()
 
   async function create(e: React.FormEvent): Promise<void> {
@@ -248,15 +233,12 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
     setBusy(true)
     setErr(null)
     try {
-      const body: { name?: string; templateId?: string } = {}
-      if (name.trim()) body.name = name.trim()
-      if (template) body.templateId = template
-      const r = await designerApi.create(body)
-      if (!template && (min !== 2 || max !== 4)) {
+      const r = await designerApi.create(name.trim() ? { name: name.trim() } : {})
+      if (min !== 2 || max !== 4) {
         const d = await designerApi.get(r.id)
         await designerApi.save(r.id, { ...d.content, meta: { ...d.content.meta, minPlayers: min, maxPlayers: max } }, d.revision)
       }
-      onCreated(r.id, !template)
+      onCreated(r.id)
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Could not create the game.')
       setBusy(false)
@@ -271,16 +253,6 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
           <input id="dz-new-name" type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off" autoFocus />
         </div>
         <div className="dz-field">
-          <label className="dz-label" htmlFor="dz-new-from">Start from</label>
-          <select id="dz-new-from" value={template} onChange={e => setTemplate(e.target.value)}>
-            <option value="">Blank</option>
-            <optgroup label="A copy of">
-              {examples.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </optgroup>
-          </select>
-        </div>
-        {!template && (
-          <div className="dz-field">
             <span className="dz-label" id="dz-new-players">Players</span>
             {/* Enter in a number box is not "Create": the other number may still be to type. */}
             <span role="group" aria-labelledby="dz-new-players" style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}>
@@ -288,8 +260,7 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
               {'\u2013'}
               <input type="number" min={1} max={8} value={max} aria-label="Most players" style={{ width: '5em' }} onChange={e => setMax(Math.trunc(Number(e.target.value)) || 0)} />
             </span>
-          </div>
-        )}
+        </div>
         {err && <p className="dz-diag dz-diag-error" role="alert"><span aria-hidden="true">{'\u2716'} </span>Error: {err}</p>}
         <div className="dz-actions">
           <button type="button" className="btn btn-secondary dz-tap" onClick={onClose}>Cancel</button>

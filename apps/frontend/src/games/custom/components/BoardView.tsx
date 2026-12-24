@@ -11,7 +11,6 @@ import { refKey, toImageRef, useImageRatio } from '../images'
 import { RichText, spoken } from '../richText'
 import { GameImage } from './GameImage'
 import { onKey, partKey, walk } from '../targets'
-import { useEditHost } from '../EditHostContext'
 import { useTable } from '../TableContext'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 import type { AboutItem } from './Detail'
@@ -264,7 +263,6 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const endId = useId()
   const endRef = useRef<HTMLSpanElement>(null)
   const about = useAbout()
-  const editHost = useEditHost()
   const table = useTable()
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
@@ -368,7 +366,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const zoomIdx = ZOOMS.indexOf(zoom)
 
   return (
-    <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId} {...editHost?.attrs('board', board.id)}>
+    <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.zoneHeading}><RichText text={board.label} /></h3>
       {board.spaces.length > SKIP_OVER && (
         <a href={`#${endId}`} className={styles.skipLink} onClick={e => { e.preventDefault(); endRef.current?.focus() }}>{skipText(board.label)}</a>
@@ -459,7 +457,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const token = sp.outline === 'hex' || showNames || !!board.loop
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...about.on(info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && !isPoint(sp) && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}

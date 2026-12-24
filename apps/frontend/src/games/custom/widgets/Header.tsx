@@ -4,7 +4,6 @@ import css from './widgets.module.css'
 import { RichText, spoken } from '../richText'
 import { repeatsLabel, tidy } from '../text'
 import { VarValue } from '../components/VarValue'
-import { useEditHost } from '../EditHostContext'
 import { Clocks } from '../components/Clocks'
 import { RoundStatus } from '../components/RoundStatus'
 import { Fit, Scroll, WidgetFrame } from './WidgetFrame'
@@ -47,9 +46,8 @@ export function TurnWidget(p: WidgetProps) {
 }
 
 function Stat({ v, prefix }: { v: Pick<VarView, 'id' | 'label' | 'value' | 'icon' | 'valueLabel'>; prefix?: string }) {
-  const host = useEditHost()
   return (
-    <li className={styles.stat} {...host?.attrs('value', v.id)}>
+    <li className={styles.stat}>
       <span className={styles.statLabel}>{prefix}<RichText text={v.label} />: </span>
       <span className={styles.statValue}><VarValue v={v} /></span>
     </li>

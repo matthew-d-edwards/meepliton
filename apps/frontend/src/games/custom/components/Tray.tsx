@@ -65,7 +65,7 @@ export function Tray({ model: m, blocks, cover }: Props) {
 
   if (!needed) return null
   return (
-    <div className={free.tray} ref={ref} data-tray="true" data-embedded={m.editHost ? 'true' : undefined}>
+    <div className={free.tray} ref={ref} data-tray="true">
       {toast && (
         <p className={styles.softNotice}>
           <span>{toast.text}</span>

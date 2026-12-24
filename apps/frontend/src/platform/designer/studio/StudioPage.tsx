@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
-import { editKey, useHistory } from '../workshop/useHistory'
+import { editKey, useHistory } from '../useHistory'
 import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { atFor, needs } from './model/reach'
@@ -104,7 +104,7 @@ function Studio({ id }: { id: string }) {
     return <p className="dz-loading" role="status">{editor.loadState === 'loading' || editor.loadState === 'ready' ? 'Loading…' : (editor.loadError ?? 'Could not load this game.')}</p>
 
   if (!opensInStudio(def))
-    return <p className="dz-loading" role="status">This game was not made in Studio. <Link to={`/designer/${id}`} className="st-link">Open it in the Workshop</Link></p>
+    return <p className="dz-loading" role="status">This game was not made in Studio. <Link to="/designer" className="st-link">← Games</Link></p>
 
   const show = (object: ObjRef, at?: RulesetRef, move = true) => {
     setSelected(object); setOpen(at ?? null); setTab('edit'); setNote(null)

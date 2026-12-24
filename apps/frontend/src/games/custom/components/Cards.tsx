@@ -9,7 +9,6 @@ import { GameImage } from './GameImage'
 import { readableOn, validHex } from '../theme'
 import { useTable } from '../TableContext'
 import { partKey } from '../targets'
-import { useEditHost } from '../EditHostContext'
 import { fitLabel, LINE_HEIGHT } from '../labelFit'
 import type { Measure } from '../labelFit'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
@@ -335,8 +334,6 @@ interface CardFaceProps {
 /** A piece in a zone (hand, row, pile) or in a tree: a button when it can be picked, otherwise a labelled image. */
 export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick, owner = null, size = 'hand', withName = false }: CardFaceProps) {
   const t = useTable()
-  const editHost = useEditHost()
-  const edit = editHost?.attrs('piece', card.id)
   const drag = selectable ? t.bind(card.id) : undefined
   const dropOk = t.dragging !== null && t.dropTargets.has(card.id)
   const dragHint = t.draggable.has(card.id) ? ', or drag it' : ''
@@ -365,7 +362,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const tapParts = size === 'hand' && (card.parts ?? []).some(p => t.selectable.has(partKey(p.value)) || t.selectedIds.has(partKey(p.value)))
   if (tapParts) {
     return (
-      <div className={`${cls} ${styles.pieceWrapParts}`} data-drop={card.id} {...edit} {...aboutProps}>
+      <div className={`${cls} ${styles.pieceWrapParts}`} data-drop={card.id} {...aboutProps}>
         {(selectable || selected) && (
           <button type="button" className={styles.cardHit} data-target={card.id} {...drag} aria-pressed={selected} aria-describedby={desc} aria-label={`${name}, ${zoneLabel}${dragHint}`} onClick={() => onPick(card.id)} />
         )}
@@ -378,7 +375,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   }
   if (selectable || selected) {
     return (
-      <button type="button" className={cls} data-target={card.id} data-drop={card.id} {...edit} {...aboutProps} {...drag} aria-describedby={desc} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}${dragHint}`} onClick={() => onPick(card.id)}>
+      <button type="button" className={cls} data-target={card.id} data-drop={card.id} {...aboutProps} {...drag} aria-describedby={desc} aria-pressed={selected} aria-label={`${name}, ${zoneLabel}${t.actionNames.get(card.id) ? ` \u2014 ${t.actionNames.get(card.id)?.join(' or ')}` : ''}${dragHint}`} onClick={() => onPick(card.id)}>
         <Piece card={card} size={size} />
         {nameEl}
         {markEl}
@@ -393,7 +390,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   return (
     <div className={cls} role={pressable ? 'button' : 'img'} data-drop={card.id} data-unplayable={unplayable ? 'true' : undefined} aria-label={unplayable ? `${describeFace(card)}, cannot be played now` : describeFace(card)} aria-describedby={desc}
       // A dimmed or refused card can be reached by keyboard and pressed, so its reason can be asked for.
-      tabIndex={pressable ? 0 : undefined} onKeyDown={pressable ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } } : undefined} {...edit} {...aboutProps}
+      tabIndex={pressable ? 0 : undefined} onKeyDown={pressable ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } } : undefined} {...aboutProps}
       // The detail strip also listens for the press, so both are called.
       {...(why && { onClick: () => { why(); aboutProps.onClick?.() } })}>
       <Piece card={card} size={size} />

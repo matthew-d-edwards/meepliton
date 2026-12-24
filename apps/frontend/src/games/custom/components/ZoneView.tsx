@@ -6,7 +6,6 @@ import { CardBack, CardFace, describeCard } from './Cards'
 import { CountChip } from './CountChip'
 import { PieceTree } from './PieceTree'
 import { onKey, walk } from '../targets'
-import { useEditHost } from '../EditHostContext'
 import { useArtContext } from '../StyleContext'
 import { toImageRef, useImageRatio } from '../images'
 import { RichText, spoken } from '../richText'
@@ -117,7 +116,6 @@ function Fan({ cards, label, className, render }: { cards: CardView[]; label: st
 
 export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPick }: Props) {
   const headingId = useId()
-  const editHost = useEditHost()
   const { cards, count, label, layout, visibility } = zone
   const { zones: zoneArt } = useArtContext()
   const mat = toImageRef(zoneArt[zone.id]?.image)
@@ -192,13 +190,13 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   }
 
   if (count === 0 && (cards === null || cards.length === 0)) {
-    return <p className={styles.zoneEmptyLine} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
+    return <p className={styles.zoneEmptyLine} {...dropAttrs}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
   const compact = (!cards?.length || visibility === 'top' || stacked) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
-    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>
-      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{cards === null && zone.owner !== null && editHost?.whoSees?.(zone.id)}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
+    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs}>
+      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
       {stateText && <p className={styles.zoneState}>{stateText}</p>}
       {mat
         ? (

@@ -71,7 +71,6 @@
 @media (max-width: 43.7rem) {
   .tray { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 50vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 }
-.tray[data-embedded='true'] { position: static; transform: none; width: auto; max-height: none; margin-top: var(--space-3); }
 .turnChip { margin: 0; font-family: var(--g-f-mono); font-size: .85rem; font-weight: 700; color: var(--g-accent); }
 .strays { display: flex; flex-direction: column; gap: var(--space-2); --piece-base: calc(var(--space-12) * 1.4); }
 .trayActions { display: flex; flex-direction: column; gap: var(--space-2); }

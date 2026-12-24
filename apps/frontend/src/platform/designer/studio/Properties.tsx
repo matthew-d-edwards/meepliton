@@ -1,7 +1,7 @@
 // The properties of the game, a player or a kind of piece: one set of controls for a property, whatever it is on. The
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
-import { parseTsv } from '../workshop/sheet/paste'
+import { parseTsv } from '../paste'
 import { isBoard } from './model/boards'
 import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'

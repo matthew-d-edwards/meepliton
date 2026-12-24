@@ -6,7 +6,6 @@ import { ZoneView } from './ZoneView'
 import { RichText } from '../richText'
 import { VarValue } from './VarValue'
 import type { ZoneProps } from './PlayerPanels'
-import { useEditHost } from '../EditHostContext'
 
 interface Entry { name: string; chip: boolean; node: ReactNode }
 
@@ -19,9 +18,8 @@ interface Props extends ZoneProps {
 
 /** The values and zones of one player. Counted zones sit in the value row; `order` rearranges everything. */
 export function PlayerBody({ vars, zones, order, ...zoneProps }: Props) {
-  const host = useEditHost()
   const entries: Entry[] = [
-    ...vars.map(v => ({ name: v.id, chip: true, node: <li key={`v|${v.id}`} className={styles.chip} {...host?.attrs('value', v.id)}><RichText text={v.label} />: <VarValue v={v} /></li> })),
+    ...vars.map(v => ({ name: v.id, chip: true, node: <li key={`v|${v.id}`} className={styles.chip}><RichText text={v.label} />: <VarValue v={v} /></li> })),
     ...zones.map((z): Entry => z.display === 'count'
       ? { name: z.id, chip: true, node: <li key={`z|${z.key}`} className={styles.chip}><CountChip label={z.label} count={z.count} bare /></li> }
       : { name: z.id, chip: false, node: <ZoneView key={z.key} zone={z} {...zoneProps} /> }),

@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import styles from '../styles.module.css'
-import { useEditHost } from '../EditHostContext'
 
 interface Props {
   winners: string[]
@@ -27,11 +26,7 @@ export const between = (i: number, n: number): string => (i === 0 ? '' : i === n
 export function GameOverPanel({ winners, scores, teams = false, nameOf }: Props) {
   const word = winnersWord(winners, teams)
   const ref = useRef<HTMLHeadingElement>(null)
-  const host = useEditHost()
-  const inWorkshop = host !== null
-  const editing = inWorkshop && !host.playing
-  // In the designer's preview the table refreshes while someone edits: do not pull focus out of the editor.
-  useEffect(() => { if (!editing) ref.current?.focus() }, [editing])
+  useEffect(() => ref.current?.focus(), [])
   const ranked = scores ? rankScores(scores) : null
   return (
     <div className={styles.gameOver}>
@@ -58,12 +53,10 @@ export function GameOverPanel({ winners, scores, teams = false, nameOf }: Props)
           ))}
         </ol>
       )}
-      {!inWorkshop && (
-        <p className={styles.winners}>
-          <Link to="/lobby" className="btn btn-primary">Back to lobby</Link>{' '}
-          <Link to="/leaderboard" className="btn btn-secondary">Leaderboard</Link>
-        </p>
-      )}
+      <p className={styles.winners}>
+        <Link to="/lobby" className="btn btn-primary">Back to lobby</Link>{' '}
+        <Link to="/leaderboard" className="btn btn-secondary">Leaderboard</Link>
+      </p>
     </div>
   )
 }

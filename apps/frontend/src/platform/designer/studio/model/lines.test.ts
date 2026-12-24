@@ -141,7 +141,7 @@ describe('lines', () => {
   })
 
   // The parsed form of every text in the example games, made by the server's parser (scripts/genExampleAsts.ts).
-  const fixtures = ['../../workshop/sentence/fixtures/example-asts.json', '../../workshop/__built__/asts.json']
+  const fixtures = ['../__fixtures__/example-asts.json', '../__fixtures__/built-asts.json']
     .flatMap(f => Object.values(JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')) as Record<string, Expr | Stmt[]>))
 
   it('obeys the law on every example script', () => {
