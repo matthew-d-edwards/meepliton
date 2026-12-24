@@ -23,7 +23,8 @@ internal static class Projection
         w.WriteNumber("engine", StateJson.EngineVersion);
         w.WriteString("name", model.Meta.Name);
         w.WriteString("phase", phase.Id);
-        w.WriteString("phaseLabel", phase.Label);
+        // A game with one stage has nothing to tell apart: no label.
+        w.WriteString("phaseLabel", model.PhaseById.Count > 1 ? phase.Label : "");
         if (phase.Prompt is null || state.IsOver) w.WriteNull("prompt"); else w.WriteString("prompt", phase.Prompt);
         var current = state.IsOver ? null : state.Current;
         if (current is null) w.WriteNull("currentPlayerId"); else w.WriteString("currentPlayerId", current);

@@ -161,7 +161,9 @@ export function buildActionBar(
     const extra = joinLabels(a, new Set())
     buttons.push({ action: a, text: extra ? `${a.label}: ${extra}` : a.label })
   }
-  return { buttons, targetActionLabels: targetLabels, groups: [], refused }
+  // A piece that can be clicked lists its refused choices then, not up front.
+  const clickable = targetActionNames(candidates, ix, selected)
+  return { buttons, targetActionLabels: targetLabels, groups: [], refused: refused.filter(r => !Object.values(r.action.params).some(v => clickable.has(keyOf(v, ix) ?? ''))) }
 }
 
 // ── Richer inputs (section 15.1) ─────────────────────────────────────────────

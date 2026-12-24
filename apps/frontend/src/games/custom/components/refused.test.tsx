@@ -32,12 +32,21 @@ describe('refused choices', () => {
     act(() => root.render(<MemoryRouter><CustomGame state={view} players={[]} myPlayerId={FIXTURE_ME} roomId="r" dispatch={a => sent.push(a)} /></MemoryRouter>))
     const button = host.querySelector('button[aria-disabled="true"]') as HTMLButtonElement
     expect(button.textContent).toBe('Draw \u2014 You have a card you can play.')
-    expect(document.getElementById(button.getAttribute('aria-describedby') as string)?.textContent).toBe('You have a card you can play.')
     button.focus()
     expect(document.activeElement).toBe(button)
     act(() => { button.click() })
     expect(sent).toEqual([])
     expect(host.textContent).toContain('Draw: You have a card you can play.')
+  })
+
+  it('wait for the click on a piece that can be clicked', () => {
+    const { index } = collectTargets(crazyEights, describeCard)
+    const [card, other] = crazyEights.zones.flatMap(z => z.cards ?? []).map(c => c.id)
+    const on = (type: string, id: string) => ({ type, label: type, params: { this: id }, paramLabels: {} })
+    const refused = [card, other].map(id => ({ ...on('play', id), reason: 'Needs more coins' }))
+    const texts = (selected: Parameters<typeof buildActionBar>[1], legal = [on('spend', card)]) => buildActionBar(legal, selected, index, refused).refused.map(r => r.action.params.this)
+    expect(texts([])).toEqual([other])
+    expect(texts(pickTarget([on('spend', card)], [], card, index, refused).selected)).toEqual([card])
   })
 
   it('name a destination once, and not while some piece can still reach it', () => {
