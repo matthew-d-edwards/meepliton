@@ -71,8 +71,9 @@ export function placed(def: Def): Def {
 /** Squares with something painted on them are tinted and say what it is, so it is never told by colour alone. */
 const TINTS = ['#6b4e2e', '#2f5d8a', '#3f6b3a', '#7a3d6b', '#8a6d1f', '#5a5a66']
 
-export function look(b: StudioBoard, props: Prop[]): StudioBoard {
+export function look(b: StudioBoard, all: Prop[]): StudioBoard {
   const { view: _view, ...board } = b
+  const props = all.filter(p => p.worked === undefined || p.show)
   if (!props.length) return board
   const space = (prop: string) => get(ref('space'), prop)
   const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
@@ -80,8 +81,9 @@ export function look(b: StudioBoard, props: Prop[]): StudioBoard {
   const tints: [Expr, string][] = []
   const words = props.map((p): Expr => {
     if (p.type === 'yesno') {
-      tints.push([space(p.id), TINTS[tint++ % TINTS.length]!])
-      return pick(space(p.id), lit(`${p.name} `), lit(''))
+      const yes = p.worked === undefined ? space(p.id) : bin('==', space(p.id), true)
+      tints.push([yes, TINTS[tint++ % TINTS.length]!])
+      return pick(yes, lit(`${p.name} `), lit(''))
     }
     if (p.type === 'list') p.values?.forEach(v => tints.push([bin('==', space(p.id), lit(v)), TINTS[tint++ % TINTS.length]!]))
     return bin('+', p.type === 'list' ? space(p.id) : bin('+', lit(`${p.name} `), space(p.id)), lit(' '))

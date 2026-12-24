@@ -1,6 +1,7 @@
 // Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`, `check`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { isBoard, places, spacesOf } from './boards'
+import { isPlace } from './lines'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
@@ -67,7 +68,7 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
     const kind = a === undefined ? undefined : litOf(a)
     return typeof kind === 'string' && set.args.length === 1 ? { kind } : null
   }
-  if (set.fn !== 'filter' || !a || !b || !pathOf(a) || !isNode(b) || b.op !== 'lambda') return null
+  if (set.fn !== 'filter' || !a || !b || !isPlace(a) || !isNode(b) || b.op !== 'lambda') return null
   const others = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&'
   const body = others ? (b.body as { left: Expr }).left : b.body
   const kind = isNode(body) && body.op === 'binary' ? litOf(body.right) : undefined
@@ -191,7 +192,7 @@ export function eventsOf(def: Def, on: ObjRef): RulesetRef[] {
 /** The events this object can have and does not have yet. */
 export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   const infos: EventInfo[] = []
-  const changes = (more: Partial<EventInfo> = {}) => properties(def, on).filter(p => !p.fixed).forEach(prop => infos.push({ name: 'changes', on, prop, ...more }))
+  const changes = (more: Partial<EventInfo> = {}) => properties(def, on).filter(p => !p.fixed && !p.worked).forEach(prop => infos.push({ name: 'changes', on, prop, ...more }))
   if (on.on === 'game') { infos.push({ name: 'turn', on }); changes() }
   if (on.on === 'player') { changes(); infos.push({ name: 'turn', on }) }
   if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes({ kind: on.id }) }

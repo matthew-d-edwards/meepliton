@@ -8,7 +8,8 @@ import { kindName, placeName, properties, type Def, type ObjRef, type Prop } fro
 /** Where a ruleset sits, and what its names stand for. */
 export interface At {
   owner: ObjRef
-  trigger: 'method' | 'event' | 'ruleset'
+  /** 'worked': how a worked-out value is found; its names are the object's own (`player`, `self`). */
+  trigger: 'method' | 'event' | 'ruleset' | 'worked'
   /** What the event this ruleset is run by gives. */
   event?: EventInfo
   /** Inside For each: the set gone through. */
@@ -25,15 +26,16 @@ export const kindOfSet = (def: Def, set: Expr): string => setParts(set)?.kind ??
 
 /** The kind of piece a name stands for. */
 export function kindOfRoot(def: Def, at: At, root: string): string {
-  if (root === 'this' && at.owner.on === 'piece') return at.owner.id
+  if ((root === 'this' || root === 'self') && at.owner.on === 'piece') return at.owner.id
   const set = root === 'each' ? at.loop : root === 'x' ? at.within : undefined
   return set ? kindOfSet(def, set) : (at.event?.kind ?? def.components[0]?.id ?? '')
 }
 
-const ofPieces = (at: At, root: string) => root === 'this' || root === 'piece' || root === 'thing' || (root === 'each' && !isPlayers(at.loop)) || (root === 'x' && at.within !== undefined && !isPlayers(at.within))
+const ofPieces = (at: At, root: string) => root === 'this' || (root === 'self' && at.owner.on === 'piece') || root === 'piece' || root === 'thing' || (root === 'each' && !isPlayers(at.loop)) || (root === 'x' && at.within !== undefined && !isPlayers(at.within))
 
 /** The board a name is a space of: the chosen space, or a side of a move onto or off the board. */
 export function spaceRoot(def: Def, at: At, root: string): string | undefined {
+  if (root === 'self') return at.owner.on === 'place' && isBoard(def, at.owner.id) ? at.owner.id : undefined
   if (root === 'target') return toOf(def.actions.find(a => `actions.${a.id}` === at.ref || `where.${a.id}` === at.ref)) || undefined
   const zone = at.event?.zone
   return (root === 'to' || root === 'from') && zone && isBoard(def, zone) ? zone : undefined
@@ -44,6 +46,7 @@ export const spaceProps = (def: Def, board: string): Prop[] => [...SPACE_BUILTIN
 export function propFor(def: Def, at: At, root: string, id: string): Prop | undefined {
   const board = spaceRoot(def, at, root)
   if (board) return spaceProps(def, board).find(p => p.id === id)
+  if (root === 'self' && at.owner.on === 'place') return properties(def, at.owner).find(p => p.id === id)
   return properties(def, ofPieces(at, root) ? { on: 'piece', id: kindOfRoot(def, at, root) } : { on: 'player' }).find(p => p.id === id)
 }
 
@@ -56,7 +59,7 @@ export function say(def: Def, e: Expr, at: At): string {
   if (!isNode(e) || e.op !== 'call') return 'Advanced'
   if (setParts(e)) return sayOne(def, e, at)
   if (e.fn === 'random') return `a random number from ${litOf(e.args[0] as Expr)} to ${litOf(e.args[1] as Expr)}`
-  if (e.fn === 'distance') return `the steps from this ${kindName(def, kindOfRoot(def, at, 'this'))} to ${say(def, e.args[1] as Expr, at)}`
+  if (e.fn === 'distance') return `the distance from this ${kindName(def, kindOfRoot(def, at, 'this'))} to ${say(def, e.args[1] as Expr, at)}`
   const of = say(def, e.args[0] as Expr, at)
   switch (e.fn) {
     case 'count': return `${of}'s count`
@@ -65,18 +68,28 @@ export function say(def: Def, e: Expr, at: At): string {
     case 'next': return 'the next player'
     case 'prev': return 'the previous player'
     case 'owner': return `${of}'s owner`
+    case 'spaceOf': return `${of}'s space`
+    case 'placeOf': return `${of}'s place`
     default: return 'Advanced'
   }
 }
 
 const WHOSE: Partial<Record<string, string>> = { me: 'my', current: "the current player's", player: "this player's", each: "that player's" }
 
-function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
+function sayPath(def: Def, parts: string[], at: At): string {
+  const [root = '', ...rest] = parts
   const last = rest[rest.length - 1]
+  const own = at.owner.on === 'place' && !isBoard(def, at.owner.id) ? at.owner.id : undefined
+  // A value of a place: "Pile's Top", "my Hand's Top".
+  const holds = parts.length > 1 ? (parts.length === 2 && root === 'self' ? own : parts[parts.length - 2]) : undefined
+  const place = holds !== undefined && def.zones.some(z => z.id === holds) ? properties(def, { on: 'place', id: holds }).find(p => p.id === last) : undefined
+  if (place) return `${sayPath(def, parts.slice(0, -1), at)}'s ${place.name}`
+  if (root === 'self' && at.owner.on === 'piece') return last === undefined ? `this ${kindName(def, at.owner.id)}` : `this ${kindName(def, at.owner.id)}'s ${propFor(def, at, root, last)?.name ?? last}`
+  if (root === 'self' && own) return `this ${placeName(def, own)}`
   const event = at.event?.name
   if (root === 'old' || root === 'new') return `the ${root} value`
   const space = spaceRoot(def, at, root)
-  const spaceWord = root === 'target' ? 'the chosen space'
+  const spaceWord = root === 'target' ? 'the chosen space' : root === 'self' ? 'this space'
     : root === (event === 'leave' ? 'from' : 'to') ? 'this space' : root === 'from' ? 'the space it came from' : 'the space it went to'
   if (space) return last === undefined ? spaceWord : `${spaceWord}'s ${propFor(def, at, root, last)?.name ?? last}`
   if (root === 'to' || root === 'from') {
@@ -92,7 +105,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
   if (last === undefined) {
     if (root === 'me') return mover ? 'the mover' : 'me'
     if (root === 'current') return at.trigger === 'method' ? "the game's current player" : 'the current player'
-    if (root === 'player') return 'this player'
+    if (root === 'player') return at.trigger === 'worked' ? 'me' : 'this player'
     if (root === 'players') return 'player'
     if (['this', 'each', 'x', 'piece', 'thing'].includes(root)) return players ? (root === 'x' ? 'they' : 'that player') : piece
     if (places(def).some(z => z.id === root)) return placeName(def, root)
@@ -100,7 +113,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
   }
   const whose = !players
     ? (root === 'piece' && event === 'arrive' ? "the arrived piece's" : root === 'piece' && event === 'leave' ? "the leaving piece's" : `${piece}'s`)
-    : mover ? "the mover's" : WHOSE[root] ?? 'their'
+    : mover ? "the mover's" : root === 'player' && at.trigger === 'worked' ? 'my' : WHOSE[root] ?? 'their'
   const name = players && places(def).some(z => z.id === last) ? placeName(def, last) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`
 }

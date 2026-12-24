@@ -3,26 +3,28 @@
 import { useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { isBoard } from './model/boards'
-import { addProperty, pasteRows, properties, rename, rowsOf, setRows, updateProperty, type Def, type ObjRef, type Prop, type Target } from './model/objects'
-import { PropertyForm, StartInput, TypeSelect } from './PropertyForm'
+import { addProperty, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 
 interface Props {
   def: Def
-  /** A place is a board here: a pile has no properties. */
   object: ObjRef
   commit: (label: string, next: Def, coalesce?: boolean) => void
   onRemove: (target: Target) => void
   onUsed: (uses: string[]) => void
   /** "When it changes", of a property of the game or a player. */
   onWhen: (prop: string) => void
+  /** A worked-out property just made: it is opened to say how it is found. */
+  onOpen: (at: RulesetRef) => void
 }
 
-export function Properties({ def, object, commit, onRemove, onUsed, onWhen }: Props) {
+export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen }: Props) {
   const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
   const board = object.on === 'place' && isBoard(def, object.id)
-  // Down the table: the game's and players' properties, a board's, and a piece's changing ones.
-  const listed = object.on === 'piece' ? all.filter(p => !p.fixed) : all
+  const player = object.on === 'player'
+  // Down the table: what starts somewhere and changes, and a board's painted ones. Worked-out ones are listed below it.
+  const listed = all.filter(p => p.worked === undefined && !(object.on === 'piece' && p.fixed))
   const target = (p: Prop) => ({ on: 'property' as const, id: p.id, ...(kind === undefined ? {} : { kind }) })
   // A property of a piece is "property Cost": its values are what the rows call Cost.
   const called = (p: Prop) => (kind === undefined ? p.name : `property ${p.name}`)
@@ -37,13 +39,13 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen }: Pr
       {object.on === 'piece' && <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}</>} />}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
-          <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Delete</span></th></tr></thead>
+          <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
           <tbody>
             {listed.map(p => (
               <tr key={p.id}>
                 <td>
                   {name(p)}
-                  {!(board && p.fixed) && !board && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
+                  {object.on !== 'place' && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
                 </td>
                 <td>{type(p)}</td>
                 {board && p.fixed ? <><td className="st-type">painted</td><td /></> : (
@@ -52,14 +54,19 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen }: Pr
                     <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} /></td>
                   </>
                 )}
+                {player && <td><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
                 <td>{remove(p)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <PropertyForm label="New property" each={kind === undefined ? undefined : board ? 'painted on squares' : 'typed for each piece'}
-        onAdd={p => commit('Add property', addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p }))} />
+      <PropertyForm label="New property" each={board ? 'painted on squares' : object.on === 'piece' ? 'typed for each piece' : undefined}
+        onAdd={p => {
+          const next = addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p })
+          commit('Add property', next)
+          if (p.worked) onOpen(workedRef(object, properties(next, object).at(-1)!.id))
+        }} />
     </>
   )
 }

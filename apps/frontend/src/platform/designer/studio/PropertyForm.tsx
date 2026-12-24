@@ -81,7 +81,7 @@ export function TypeSelect({ def, target, name, type, commit, onUsed }: TypeProp
 
 const words = (text: string) => [...new Set(text.split('\n').map(v => v.trim()).filter(Boolean))]
 
-export interface NewProperty { name: string; type: T; values?: string[]; start?: Start; changes?: boolean }
+export interface NewProperty { name: string; type: T; values?: string[]; start?: Start; changes?: boolean; worked?: boolean }
 type Start = number | string | boolean
 
 /** The starting value of a property, asked for in the way its type is typed. */
@@ -96,10 +96,21 @@ export function StartInput({ label, type, values, value, onChange }: { label: st
   return <input type="text" aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />
 }
 
-/** `each` is how a property that does not change is filled in; without it every property starts somewhere and changes. */
+/** A player's value that the others are not shown. */
+export function SeenBy({ name, own, onChange }: { name: string; own: boolean; onChange: (own: boolean) => void }) {
+  return (
+    <select aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onChange={e => onChange(e.target.value === 'own')}>
+      <option value="all">everyone sees</option>
+      <option value="own">only that player sees</option>
+    </select>
+  )
+}
+
+/** `each` is how a property that does not change is filled in; every property can also change in play or be worked out. */
 export function PropertyForm({ label, each, onAdd }: { label: string; each?: string; onAdd: (p: NewProperty) => void }) {
-  const [changes, setChanges] = useState(false)
-  const withStart = !each || changes
+  const first = each ? 'each' : 'changes'
+  const [filled, setFilled] = useState<'each' | 'changes' | 'worked'>(first)
+  const withStart = filled === 'changes'
   const [type, setType] = useState<T>('number')
   const [values, setValues] = useState('')
   const [start, setStart] = useState<Start>()
@@ -108,22 +119,22 @@ export function PropertyForm({ label, each, onAdd }: { label: string; each?: str
     <AddForm label={label} row ready={type !== 'list' || list.length > 0} onAdd={name => {
       // A list value typed over since it was picked falls back to the first.
       const kept = type === 'list' && !list.includes(String(start)) ? undefined : start
-      onAdd({ name, type, ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }), ...(each && changes ? { changes } : {}) })
-      setType('number'); setValues(''); setStart(undefined); setChanges(false)
+      onAdd({ name, type, ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
+        ...(each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}) })
+      setType('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
       <label>Type
         <select value={type} onChange={e => { setType(e.target.value as T); setStart(undefined) }}>
           {options}
         </select>
       </label>
-      {each && (
-        <label>Filled in
-          <select value={changes ? 'changes' : 'each'} onChange={e => setChanges(e.target.value === 'changes')}>
-            <option value="each">{each}</option>
-            <option value="changes">changes in play</option>
-          </select>
-        </label>
-      )}
+      <label>Filled in
+        <select value={filled} onChange={e => setFilled(e.target.value as typeof filled)}>
+          {each && <option value="each">{each}</option>}
+          <option value="changes">changes in play</option>
+          <option value="worked">worked out</option>
+        </select>
+      </label>
       {type === 'list' && <label>Values, one per line<textarea rows={3} value={values} onChange={e => setValues(e.target.value)} /></label>}
       {withStart && <label>Starts at<StartInput label="Starts at" type={type} values={list} value={start} onChange={setStart} /></label>}
     </AddForm>

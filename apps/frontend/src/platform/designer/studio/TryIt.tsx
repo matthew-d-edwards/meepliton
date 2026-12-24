@@ -12,7 +12,9 @@ interface Props { def: Def; onShow: (object: ObjRef, ruleset?: RulesetRef) => vo
 
 export function TryIt({ def, onShow }: Props) {
   const { minPlayers, maxPlayers } = def.meta
-  const [players, setPlayers] = useState(minPlayers)
+  const [picked, setPlayers] = useState(minPlayers)
+  // The counts the game allows may have changed since one was picked.
+  const players = Math.min(maxPlayers, Math.max(minPlayers, picked))
   const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
   const t = useTry(sent, true, players)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null

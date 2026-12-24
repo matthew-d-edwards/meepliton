@@ -1,10 +1,10 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { isNode, litOf, same } from './model/ast'
-import { addTest, dropDo, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
-import { isHole, isRefuse, ready, tested, type Line } from './model/lines'
+import { addIf, addTest, dropDo, dropTest, moveLine, otherWay, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { isHole, isRefuse, otherwise, ready, tested, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, workedParts, type At, type News, type Option, type Part } from './model/reach'
 import { sayOne } from './model/words'
 import { Fragment, useState } from 'react'
 import { newPlace, NumberInput, Pick, type New } from './Pick'
@@ -33,8 +33,18 @@ interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def
 
 export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
   const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : lines.filter((_, n) => n !== i), next)
+  const worked = at.trigger === 'worked'
+  const gives = lines.some(l => l.kind === 'give')
   return (
     <div className="st-ruleset" role="group" aria-label={label}>
+      {worked && (
+        <label className="st-row st-word">Worked out by
+          <select aria-label="Worked out by" value={gives ? 'give' : 'calc'} onChange={e => onChange(otherWay(lines, e.target.value as 'calc' | 'give'))}>
+            <option value="calc">a calculation</option>
+            <option value="give">give back rules</option>
+          </select>
+        </label>
+      )}
       {lines.length > 0 && (
         <ol className="st-lines">
           {lines.map((line, i) => {
@@ -46,27 +56,32 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
               <li key={i} className="st-line" data-words={words} data-incomplete={done ? undefined : true}>
                 <span className="st-line-no" aria-hidden="true">{i + 1}</span>
                 <div className="st-line-body" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ' (not finished)'}`}>
-                  <LineView def={def} at={at} line={line} onEdit={(l, next) => replace(i, l, next)} />
+                  <LineView def={def} at={at} line={line} name={`line ${i + 1}`} onEdit={(l, next) => replace(i, l, next)} />
                   {!done && <span className="st-mark">Not finished</span>}
                 </div>
-                <span className="st-line-tools">
+                {/* A calculation is the one line there is, and "otherwise" stays last. */}
+                {line.kind !== 'calc' && !otherwise(line) && <span className="st-line-tools">
                   <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && onChange(up)}>↑</button>
                   <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && onChange(down)}>↓</button>
                   <button type="button" className="st-icon" aria-label={`Delete line ${i + 1}`} onClick={() => replace(i, null)}>×</button>
-                </span>
+                </span>}
               </li>
             )
           })}
         </ol>
       )}
-      <div className="st-add-line">
+      {worked ? gives && (
+        <div className="st-add-line">
+          <button type="button" className="st-quiet" onClick={() => onChange(addIf(lines))}>+ If</button>
+        </div>
+      ) : <div className="st-add-line">
         <Verbs label="+ line" choices={verbs(at)} onPick={o => {
           const made = o.apply()
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
           const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
           onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
         }} />
-      </div>
+      </div>}
     </div>
   )
 }
@@ -111,7 +126,8 @@ function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, 
   return <Pick label={label} def={def} choices={choices} at={at} shown={shown} news={made} onPick={n => onPick(choices[n]!)} />
 }
 
-function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onEdit: Edit }) {
+/** `name` is how the line is spoken of by its own buttons: "line 2". */
+function LineView({ def, at, line, name, onEdit }: { def: Def; at: At; line: Line; name: string; onEdit: Edit }) {
   switch (line.kind) {
     case 'raw':
     case 'rawRefuse':
@@ -121,6 +137,19 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
           <code>{JSON.stringify(line.kind === 'raw' ? line.stmt : line.require)}</code>
         </details>
       )
+    case 'calc':
+    case 'give': {
+      const gives = <Parts def={def} line={line} i={0} parts={workedParts({ def, at, line }, line)} onEdit={onEdit} />
+      if (line.kind === 'calc') return <span className="st-row">{gives}</span>
+      return (
+        <span className="st-row st-sentence">
+          {otherwise(line) ? <span className="st-word">Otherwise</span> : <><span className="st-word">If</span><Tests def={def} at={at} line={line} onEdit={onEdit} /></>}
+          <span className="st-word">→ give back</span>
+          {gives}
+          {!otherwise(line) && <Joins line={line} name={name} onEdit={onEdit} />}
+        </span>
+      )
+    }
     case 'do':
       return (
         <span className="st-row">
@@ -167,6 +196,7 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
               )}
             </>
           )}
+          <Joins line={line} name={name} onEdit={onEdit} />
         </span>
       )
     }
@@ -176,8 +206,6 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
 /** A condition: its tests, joined by "and" or "or", and the buttons that add one. A method's "to a space" may have none. */
 function Tests({ def, at, line, onEdit }: { def: Def; at: At; line: Conditional; onEdit: Edit }) {
   const tests = line.cond.tests
-  const joins = tests.length > 1 ? [line.cond.join] : (['and', 'or'] as const)
-  const add = (join: 'and' | 'or') => onEdit(addTest(line, join))
   return (
     <>
       {tests.map((t, i) => (
@@ -189,9 +217,19 @@ function Tests({ def, at, line, onEdit }: { def: Def; at: At; line: Conditional;
           {(tests.length > 1 || line.kind === 'where') && <button type="button" className="st-icon" aria-label={`Remove test ${i + 1}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
         </span>
       ))}
-      {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" onClick={() => add('and')}>+ test</button>}
-      {tests.length > 0 && tested(line.cond) && joins.map(join => (
-        <button type="button" key={join} className="st-quiet st-join" onClick={() => add(join)}>+ {join}</button>
+      {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" onClick={() => onEdit(addTest(line, 'and'))}>+ test</button>}
+    </>
+  )
+}
+
+/** "+ and" and "+ or", at the end of the line they add a test to, and named for it. */
+function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit: Edit }) {
+  const { tests, join } = line.cond
+  if (!tests.length || !tested(line.cond)) return null
+  return (
+    <>
+      {(tests.length > 1 ? [join] : ['and', 'or'] as const).map(j => (
+        <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`} onClick={() => onEdit(addTest(line, j))}>+ {j}</button>
       ))}
     </>
   )
@@ -208,8 +246,9 @@ export function SpaceEditor({ def, at, lines, onChange }: { def: Def; at: At; li
           <span className="st-row st-sentence">
             <span className="st-word">{line.cond.tests.length ? 'To: a space where' : 'To: any space'}</span>
             <Tests def={def} at={at} line={line} onEdit={(l, next) => onChange(l ? [l] : [], next)} />
+            <Joins line={line} name="the To line" onEdit={(l, next) => onChange(l ? [l] : [], next)} />
           </span>
-        ) : <LineView def={def} at={at} line={line} onEdit={() => undefined} />}
+        ) : <LineView def={def} at={at} line={line} name="the To line" onEdit={() => undefined} />}
         {line.kind === 'where' && !tested(line.cond) && <span className="st-mark">Not finished</span>}
       </div>
     </div>

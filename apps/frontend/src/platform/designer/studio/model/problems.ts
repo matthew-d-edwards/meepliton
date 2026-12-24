@@ -19,10 +19,11 @@ export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
   const out = diagnostics.map((d): Problem => {
     const at = whereIs(def, d.path)
     // A ruleset that, through what it runs or raises, ends up running itself.
-    const again = /'(\w+)' calls itself/.exec(d.message)?.[1]
+    const again = /'([\w.]+)' calls itself/.exec(d.message)?.[1]
     if (again) {
       const event = namedEvents(def).find(e => e.id === again)
-      const words = event ? `“${event.name}” ends up raising itself` : `“${rulesetName(def, `procedures.${again}`)}” ends up running itself`
+      const words = at?.ruleset?.startsWith('worked.') ? `“${rulesetName(def, at.ruleset)}” is worked out from itself`
+        : event ? `“${event.name}” ends up raising itself` : `“${rulesetName(def, `procedures.${again}`)}” ends up running itself`
       return { severity: d.severity, words, at, detail: d.message }
     }
     const kind = at?.object.on === 'piece' ? def.components.find(c => c.id === (at.object as { id: string }).id) : undefined

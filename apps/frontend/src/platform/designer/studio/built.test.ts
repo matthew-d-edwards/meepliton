@@ -3,15 +3,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
-import { ready, type Line, type Test } from './model/lines'
+import { countOf, ready, type Line, type Test } from './model/lines'
 import {
-  addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, setRows, setRuleset, type Def, type ObjRef,
-  addBoard, paint, setStart, setTo, startIn,
+  addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
+  addBoard, paint, setStart, setTo, startIn, updateProperty,
 } from './model/objects'
-import { addTest, isConditional } from './model/lineEdits'
+import { addIf, addTest, isConditional, otherWay } from './model/lineEdits'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, random, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
+  raiseTargets, random, workedParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
 
@@ -375,5 +375,129 @@ describe('Gem Dash, built from Blank', () => {
   it('gives the same lines back for every ruleset', () => {
     expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
     for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+  })
+})
+
+// Tally: a made-up card game whose values are worked out. Lay a card that beats the pile; six cards laid wins.
+function tally() {
+  let def = blank('Tally')
+  def = addKind(def, { name: 'Card' })
+  const card = def.components[0]!.id
+  def = addProperty(def, { kind: card, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind: card, name: 'Points', type: 'number' })
+  def = addProperty(def, { kind: card, name: 'Colour', type: 'list', values: ['Red', 'Blue'] })
+  def = setRows(def, { kind: card, rows: Array.from({ length: 16 }, (_, i) => ({ name: `C${i + 1}`, points: [1, 2, 3, 4, 5, 6, 7, 9][i % 8], colour: i < 8 ? 'Red' : 'Blue' })) })
+  def = addPlace(def, { name: 'Deck', each: false, sees: 'nobody', startsWith: card })
+  def = addPlace(def, { name: 'Hand', each: true, sees: 'owner' })
+  def = addPlace(def, { name: 'Pile', each: false, sees: 'everyone' })
+  def = addProperty(def, { kind: 'pile', name: 'Top points', type: 'number', worked: true })
+  for (const [name, type] of [['Hand total', 'number'], ['Reds', 'number'], ['Standing', 'list']] as const) {
+    def = addProperty(def, { on: 'player', name, type, worked: true, ...(type === 'list' ? { values: ['Strong', 'Fair', 'Weak'] } : {}) })
+    def = updateProperty(def, { id: def.vars.at(-1)!.id, own: true })
+  }
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addProperty(def, { kind: card, name: 'Beats pile', type: 'yesno', worked: true })
+  def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Lay', from: 'hand' })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Sweep' })
+  const b = builder(def)
+  const { set, move, when, save, event } = b
+
+  type Slot<K> = Extract<Exclude<Part, string>, { slot: K }>
+  /** A slot of a calculation or a "give back" line, as the editor offers it. */
+  const part = <K extends 'pick' | 'value' | 'button'>(at: At, l: Line | undefined, kind: K, label?: string): Slot<K> => {
+    const found = workedParts({ def: b.def, at, line: l }, l as Extract<Line, { kind: 'calc' }>)
+      .find(p => typeof p !== 'string' && 'slot' in p && p.slot === kind && (!label || (p as Slot<'pick'>).label === label))
+    if (!found) throw new Error(`No ${kind} slot ${label ?? ''}`)
+    return found as Slot<K>
+  }
+  const slot = (at: At, label: string, words: string) => (l?: Line) => pick(part(at, l, 'pick', label).options(b.def), words).apply(l)
+  const value = (at: At, words: string) => (l?: Line) => pick(part(at, l, 'value').options(), words).apply(l)
+  const where = (at: At) => (l?: Line) => part(at, l, 'button').option.apply(l)
+  /** A test of the filter, on what is counted. */
+  const filtered = (at: At, left: string, op: string, right: string) => (l?: Line) =>
+    when({ ...at, within: countOf(l as Extract<Line, { kind: 'calc' }>).set }, left, op, right)(l)
+  const worked = (ref: string) => ({ at: atFor(b.def, ref), start: linesOf(b.def, ref)[0]! })
+  const calculate = (ref: string, ...steps: ((at: At) => (l?: Line) => Line)[]) => {
+    const { at, start } = worked(ref)
+    save(ref, steps.reduce((l, s) => s(at)(l), start))
+  }
+  const giveBack = (ref: string, ifs: [(at: At) => (l?: Line) => Line, string][], last: string) => {
+    const { at } = worked(ref)
+    let lines = otherWay(linesOf(b.def, ref), 'give')
+    for (let n = 1; n < ifs.length; n++) lines = addIf(lines)
+    save(ref, ...ifs.map(([test, words], n) => value(at, words)(test(at)(lines[n]))), value(at, last)(lines.at(-1)))
+  }
+
+  calculate('worked.place:pile.topPoints',
+    at => slot(at, 'Calculation', 'the highest'), at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this Pile'))
+  calculate('worked.player.handTotal',
+    at => slot(at, 'Calculation', 'the total of'), at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in my Hand'))
+  calculate('worked.player.reds',
+    at => slot(at, 'Calculation', 'how many'), at => slot(at, 'Which', 'Card in my Hand'),
+    where, at => filtered(at, "one Card's Colour", 'is', 'Red'))
+  giveBack('worked.player.standing', [
+    [at => when(at, 'my Hand total', '≥', 15), 'Strong'],
+    [at => when(at, 'my Hand total', '≥', 8), 'Fair'],
+  ], 'Weak')
+  giveBack(`worked.piece:${card}.beatsPile`, [[at => when(at, "this Card's Points", '>', "Pile's Top points"), 'yes']], 'no')
+
+  let at = atFor(b.def, 'actions.lay')
+  save('actions.lay',
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "this Card's Beats pile", 'is', 'no'), refuseWith('Too low').apply),
+    line(move(at, 'this Card', 'Pile')),
+    line(set(at, 'my Score', 'Add', a => literal(a, 1, 'set'))),
+    line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'me').apply(l)),
+    line(when(at, "Deck's count", '>', 0), move(at, 'the top of Deck', 'my Hand')),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'actions.sweep')
+  save('actions.sweep',
+    line(move(at, 'everything in Pile', 'the bottom of Deck')),
+    line(when(at, "Deck's count", '>', 0), move(at, 'the top of Deck', 'my Hand')),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'setup')
+  const each: At = { ...at, loop: ref('players') }
+  const forEach = pick(forEachSets(b.def, at), 'each player').apply()
+  save('setup',
+    line(pick(shufflePlaces(b.def, at), 'Deck').apply),
+    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Deck', "that player's Hand"), moveCount(3).apply)] })
+
+  const turn = event({ on: 'game' }, 'a turn starts')
+  at = atFor(b.def, turn)
+  save(turn, line(when(at, "the current player's Hand's count", '=', 0), l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)))
+
+  return { def: b.def, lines: b.lines, say: b.say, turn, card }
+}
+
+describe('Tally, built from Blank', () => {
+  const { def, lines, say, turn, card } = tally()
+
+  it('is the recorded definition', () => pinned('tally', def))
+
+  it('reads back as sentences', () => {
+    expect(say('worked.place:pile.topPoints')).toEqual(['the highest Points of Cards in this Pile'])
+    expect(say('worked.player.handTotal')).toEqual(['the total of Points of Cards in my Hand'])
+    expect(say('worked.player.reds')).toEqual(['how many Cards in my Hand where Colour is “Red”'])
+    expect(say('worked.player.standing')).toEqual([
+      'If my Hand total ≥ 15 → give back “Strong”', 'If my Hand total ≥ 8 → give back “Fair”', 'Otherwise → give back “Weak”',
+    ])
+    expect(say(`worked.piece:${card}.beatsPile`)).toEqual(["If this Card's Points > Pile's Top points → give back yes", 'Otherwise → give back no'])
+    expect(say('actions.lay')[0]).toBe("If this Card's Beats pile is no → Refuse “Too low”")
+    expect(say(turn)).toEqual(["If the current player's Hand's count = 0 → End the game, the player with the most Score wins"])
+  })
+
+  it('gives the same lines back for every ruleset, and a worked-out property is never set', () => {
+    expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
+    for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+    expect(setTargets(def, atFor(def, 'actions.lay')).map(o => o.words)).toEqual(expect.not.arrayContaining(['my Hand total', "this Card's Beats pile", "Pile's Top points"]))
+  })
+
+  it('keeps what uses a property, and follows its new name', () => {
+    expect(remove(def, { target: { on: 'property', id: 'points', kind: card } })).toEqual({ uses: expect.arrayContaining(['Player · Hand total', 'Card · Beats pile', 'Pile · Top points']) })
+    expect(remove(def, { target: { on: 'property', id: 'handTotal' } })).toEqual({ uses: ['Player · Standing'] })
+    expect(remove(def, { target: { on: 'property', id: 'reds' } })).toHaveProperty('def')
+    const renamed = rename(def, { target: { on: 'property', id: 'handTotal' }, name: 'Sum' })
+    expect(lineWords(renamed, linesOf(renamed, 'worked.player.standing')[0]!, atFor(renamed, 'worked.player.standing'))).toBe('If my Sum ≥ 15 → give back “Strong”')
   })
 })

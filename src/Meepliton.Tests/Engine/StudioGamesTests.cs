@@ -425,3 +425,119 @@ public class StudioGemDashTests
         Assert.Equal([first], Winners());
     }
 }
+
+/// <summary>
+/// Tally, the game whose values are worked out (<c>__built__/tally.json</c>). Cards <c>c1</c>-<c>c8</c> are Red and
+/// <c>c9</c>-<c>c16</c> Blue, with 1, 2, 3, 4, 5, 6, 7 and 9 points in each colour.
+/// </summary>
+public class StudioTallyTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "tally.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioTallyTests() => _state = TestKit.Start(_game, 2, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private string Me => TestKit.Current(_state);
+    private string Other => Me == "p1" ? "p2" : "p1";
+
+    /// <summary>The current player holds these, the other has one card, the pile these (top last), the deck the rest.</summary>
+    private void Lay(string[] hand, params string[] pile) => _state = TestKit.Edit(_state, s =>
+    {
+        var theirs = new[] { "c16" };
+        TestKit.Arrange(s, "deck", ($"hand|{Me}", hand), ($"hand|{Other}", theirs), ("pile", pile));
+    });
+
+    private string? Act(string type, string? card = null) =>
+        TestKit.Do(_game, ref _state, Me, type, card is null ? null : new Dictionary<string, object> { ["this"] = card }).Rejection;
+
+    private Dictionary<string, string> Seen(string viewer, string player) =>
+        GameEngine.Project(_game, _state.RootElement, viewer).RootElement.GetProperty("players").EnumerateArray()
+            .Single(p => p.GetProperty("id").GetString() == player).GetProperty("vars").EnumerateArray()
+            .ToDictionary(v => v.GetProperty("id").GetString()!, v => v.GetProperty("value").ToString());
+
+    [Theory]
+    [InlineData(new[] { "c8", "c15" }, "16", "1", "Strong")]
+    [InlineData(new[] { "c3", "c13" }, "8", "1", "Fair")]
+    [InlineData(new[] { "c1", "c2" }, "3", "2", "Weak")]
+    public void A_hands_worked_out_values_are_its_players_alone(string[] hand, string total, string reds, string standing)
+    {
+        Lay(hand);
+        var mine = Seen(Me, Me);
+        Assert.Equal((total, reds, standing, "0"), (mine["handTotal"], mine["reds"], mine["standing"], mine["score"]));
+        Assert.Equal(["score"], Seen(Other, Me).Keys);
+    }
+
+    [Fact]
+    public void A_card_that_does_not_beat_the_pile_is_refused()
+    {
+        Lay(["c3", "c5"], "c4");
+        var before = _state.RootElement.GetRawText();
+        Assert.Equal("Too low", Act("lay", "c3"));
+        Assert.Equal(before, _state.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public void A_card_that_beats_the_pile_is_laid_scores_and_is_replaced()
+    {
+        Lay(["c3", "c5"], "c4");
+        var first = Me;
+        Assert.Null(Act("lay", "c5"));
+        Assert.Equal(["c4", "c5"], TestKit.Zone(_state, "pile"));
+        Assert.Equal(1, TestKit.PlayerVar(_state, first, "score").GetInt32());
+        Assert.Equal(2, TestKit.Zone(_state, $"hand|{first}").Length);
+        Assert.NotEqual(first, Me);
+        var view = GameEngine.Project(_game, _state.RootElement, "p1").RootElement;
+        var pile = view.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("id").GetString() == "pile");
+        Assert.Equal(5, pile.GetProperty("state").GetProperty("topPoints").GetInt32());
+    }
+
+    [Fact]
+    public void Sweep_puts_the_pile_under_the_deck_and_draws()
+    {
+        Lay(["c1"], "c8", "c16");
+        var first = Me;
+        Assert.Null(Act("sweep"));
+        Assert.Empty(TestKit.Zone(_state, "pile"));
+        Assert.Equal(2, TestKit.Zone(_state, $"hand|{first}").Length);
+        Assert.NotEqual(first, Me);
+    }
+
+    [Fact]
+    public void The_sixth_card_laid_wins()
+    {
+        var first = Me;
+        Lay(["c8"]);
+        _state = TestKit.Edit(_state, s => TestKit.SetPlayerVar(s, first, "score", 5));
+        Assert.Null(Act("lay", "c8"));
+        Assert.Equal([first], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
+    }
+
+    [Fact]
+    public void A_turn_that_starts_with_no_card_ends_it_with_the_most_score()
+    {
+        var first = Me;
+        var other = Other;
+        // The deck is empty and the other player holds nothing.
+        _state = TestKit.Edit(_state, s =>
+        {
+            // Everything is in the hand of the player to move, so the pile they lay on is empty.
+            TestKit.Arrange(s, $"hand|{first}", ($"hand|{other}", []), ("deck", []), ("pile", []));
+            TestKit.SetPlayerVar(s, other, "score", 3);
+        });
+        Assert.Null(Act("lay", "c8"));
+        Assert.Equal([other], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
+    }
+}

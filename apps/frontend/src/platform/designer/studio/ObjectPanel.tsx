@@ -6,12 +6,13 @@ import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
-  setRuleset, setTo, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setPlayers, setRuleset, setTo, startIn, updateProperty, uses, type Def, type ObjRef, type Prop, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, lineWords, verbs } from './model/reach'
-import { AddForm, NewName, PlacePick } from './Pick'
+import { AddForm, NewName, NumberInput, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { Properties } from './Properties'
+import { SeenBy, TypeSelect } from './PropertyForm'
 import { RulesetEditor, RulesetWords, SpaceEditor } from './RulesetEditor'
 import { BoardFacts, StartSquares } from './Board'
 
@@ -63,7 +64,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const line: Line = lines[0] ?? { kind: 'where', cond: { join: 'and', tests: [] } }
     return <p className="st-to">{lineWords(def, line, atFor(def, at))}{!ready(line) && <span className="st-mark"> Not finished</span>}</p>
   }
-  function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
+  function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true, target: Target = { on: 'ruleset', ref: named.ref }) {
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
     const isOpen = open === named.ref
     const label = named.name
@@ -78,9 +79,9 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
           {isOpen && editName && named.ref !== 'setup' && (
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
-              onChange={e => commit('Rename', rename(def, { target: { on: 'ruleset', ref: named.ref }, name: e.target.value }), true)} />
+              onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
           )}
-          {deletable && <button type="button" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove({ on: 'ruleset', ref: named.ref })}>×</button>}
+          {deletable && <button type="button" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>×</button>}
         </div>
         {where(named, isOpen)}
         {!isOpen && <RulesetWords def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} />}
@@ -92,6 +93,18 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     )
   }
 
+  /** A worked-out property: what it is, then how it is found. */
+  function workedRow(named: Ruleset, p: Prop) {
+    const target = { on: 'property' as const, id: p.id, ...('id' in object ? { kind: object.id } : {}) }
+    return row(named, (
+      <span className="st-row st-word">
+        <TypeSelect def={def} target={target} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
+        <label className="st-row"><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show}
+          onChange={e => commit('Show', updateProperty(def, { ...target, show: e.target.checked }))} />on the table</label>
+        {object.on === 'player' && <SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target, own }))} />}
+      </span>
+    ), true, true, target)
+  }
   const choices = eventChoices(def, object)
   /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
   const add = (choice: EventChoice, from: Def = def) => {
@@ -128,13 +141,16 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
           </span>
         )}
-        {object.on === 'place' && !isBoard(def, object.id) ? <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} /> : (
+        {object.on === 'game' && <PlayerCount def={def} commit={commit} />}
+        {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
+        <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} />
+        {obj.worked.length > 0 && (
           <>
-            {object.on === 'place' && <BoardFacts def={def} id={object.id} commit={commit} />}
-            <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} />
-            {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
+            <h3>Worked out</h3>
+            <ul className="st-behaviours">{obj.worked.map(w => workedRow(w, obj.properties.find(p => w.ref.endsWith(`.${p.id}`))!))}</ul>
           </>
         )}
+        {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
       </Section>
 
       <Section title="Methods" hint="Players can">
@@ -236,6 +252,19 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
       <span>Starts with: {starts.join(', ') || 'nothing'}</span>
       <span>Built in: count, top piece</span>
     </div>
+  )
+}
+
+function PlayerCount({ def, commit }: { def: Def; commit: Props['commit'] }) {
+  const { minPlayers: min, maxPlayers: max } = def.meta
+  // The engine takes 1 to 8, the fewest no more than the most.
+  const set = (next: { min: number; max: number }) => commit('Players', setPlayers(def, next), true)
+  const cap = (n: number) => Math.min(8, n)
+  return (
+    <span className="st-row st-word" role="group" aria-label="Players">
+      Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => set({ min: cap(n), max: Math.max(max, cap(n)) })} />
+      to <NumberInput label="Most players" min={1} value={max} onCommit={n => set({ min: Math.min(min, cap(n)), max: cap(n) })} />
+    </span>
   )
 }
 

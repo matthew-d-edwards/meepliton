@@ -47,8 +47,15 @@ export type Line =
   | { kind: 'refuse'; cond: Cond; message: string }
   /** The spaces a method may pick: a condition alone. */
   | { kind: 'where'; cond: Cond }
+  /** A worked-out value as one ready-made calculation. `cond` holds one "how many" test: what it goes through, and where. */
+  | { kind: 'calc'; how: How; prop: string; cond: Cond; a: Expr; b: Expr }
+  /** A worked-out value as "give back" lines: the first whose condition holds; the one with no test is "otherwise". */
+  | { kind: 'give'; cond: Cond; value: Expr }
   | { kind: 'raw'; stmt: Stmt }
   | { kind: 'rawRefuse'; require: Require }
+
+export type How = 'value' | 'count' | 'total' | 'highest' | 'lowest' | '+' | '-' | '*'
+export const ARITHMETIC: How[] = ['+', '-', '*']
 
 export type Require = NonNullable<ActionDef['require']>[number]
 
@@ -81,6 +88,12 @@ export function ready(l: Line): boolean {
   if (l.kind === 'each') return !holes(l.each) && l.lines.some(ready)
   // What is not finished in it is left out on its own.
   if (l.kind === 'where') return true
+  if (l.kind === 'give') return tested(l.cond) && !holes(l.value)
+  if (l.kind === 'calc') {
+    if (l.how === 'value') return !holes(l.a)
+    if (ARITHMETIC.includes(l.how)) return !holes(l.a) && !holes(l.b)
+    return !holes(countOf(l).set) && (l.how === 'count' || l.prop !== '')
+  }
   if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset) && !(l.do.do === 'raise' && !l.do.event)
   if (!tested(l.cond)) return false
   if (l.kind === 'refuse') return l.message !== ''
@@ -92,9 +105,16 @@ export const isRefuse = (l: Line) => l.kind === 'refuse' || l.kind === 'rawRefus
 /** The lines that go into the definition; Refuse lines first, where a method has them. */
 export const written = (lines: Line[]): Line[] => lines.filter(ready)
   .sort((a, b) => Number(isRefuse(b)) - Number(isRefuse(a)))
-  .map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l.kind === 'where' ? { ...l, cond: { ...l.cond, tests: l.cond.tests.filter(filled) } } : l))
+  .map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l.kind === 'where' ? { ...l, cond: { ...l.cond, tests: l.cond.tests.filter(filled) } }
+    : l.kind === 'calc' ? { ...l, cond: { ...l.cond, tests: [{ ...countOf(l), where: { ...countOf(l).where, tests: countOf(l).where.tests.filter(filled) } }] } } : l))
 
-export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'where' && !tested(l.cond)) || (l.kind === 'each' && l.lines.some(unfinished))
+export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'where' && !tested(l.cond)) || (l.kind === 'calc' && !['value', ...ARITHMETIC].includes(l.how) && !tested(countOf(l).where)) || (l.kind === 'each' && l.lines.some(unfinished))
+
+/** What a calculation goes through. */
+export const countOf = (l: Extract<Line, { kind: 'calc' }>) => l.cond.tests[0] as Extract<Test, { t: 'count' }>
+export const calc = (how: How, a: Expr = HOLE, b: Expr = HOLE, set: Expr = HOLE, where: Cond = { join: 'and', tests: [] }, prop = ''): Extract<Line, { kind: 'calc' }> =>
+  ({ kind: 'calc', how, prop, a, b, cond: { join: 'and', tests: [{ t: 'count', set, where, op: '>=', right: HOLE }] } })
+export const otherwise = (l: Line): boolean => l.kind === 'give' && l.cond.tests.length === 0
 
 // ── values ────────────────────────────────────────────────────────────────
 
@@ -108,10 +128,13 @@ export function isValue(e: Arg): e is Expr {
   // The steps from a piece's space to another.
   if (e.fn === 'distance') return e.args.length === 2 && spaceOfPiece(e.args[0] as Expr) && pathOf(e.args[1]!) !== null
   if (e.args.length !== 1) return false
-  return ['count', 'first', 'last', 'next', 'prev', 'owner'].includes(e.fn) && pathOf(e.args[0]!) !== null
+  return (['count', 'first', 'last', 'next', 'prev', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)) || isPlace(e)
 }
 
 const spaceOfPiece = (e: Expr) => isNode(e) && e.op === 'call' && e.fn === 'spaceOf' && pathOf(e.args[0]!) !== null
+
+/** A place named by a path, or where a piece is (its space, its place). */
+export const isPlace = (e: Arg): boolean => pathOf(e) !== null || (isNode(e) && e.op === 'call' && (e.fn === 'spaceOf' || e.fn === 'placeOf') && pathOf(e.args[0]!) !== null)
 
 // ── where a space is from a piece ─────────────────────────────────────────
 
@@ -323,6 +346,73 @@ function readLine(stmt: Stmt, inEach: boolean): Line {
 }
 
 export const readRuleset = (stmts: Stmt[]): Line[] => stmts.map(s => readLine(s, false))
+
+// ── worked-out values: one expression (a `compute`) ────────────────────────
+
+function writeCalc(l: Extract<Line, { kind: 'calc' }>): Expr {
+  if (l.how === 'value') return l.a
+  if (ARITHMETIC.includes(l.how)) return bin(l.how, l.a, l.b)
+  const { set, where } = countOf(l)
+  if (l.how === 'count') return call('count', set, ...(where.tests.length ? [lambda('x', writeCond(where))] : []))
+  const kept = where.tests.length ? call('filter', set, lambda('x', writeCond(where))) : set
+  const each = lambda('x', path('x', l.prop))
+  if (l.how === 'total') return call('sum', kept, each)
+  // The highest and lowest of nothing are 0.
+  return { op: 'cond', if: bin('==', call('count', kept), 0), then: 0, else: call(l.how === 'highest' ? 'max' : 'min', call('map', kept, each)) }
+}
+
+/** The calculation an expression may be; `writeCalc` has the last word. */
+function guessCalc(e: Expr): Extract<Line, { kind: 'calc' }> | null {
+  if ((isValue as (x: Expr) => boolean)(e)) return calc('value', e)
+  if (!isNode(e)) return null
+  if (e.op === 'binary') return ARITHMETIC.includes(e.operator as How) && isValue(e.left) && isValue(e.right) ? calc(e.operator as How, e.left, e.right) : null
+  const through = (how: How, kept: Arg | undefined, each: Arg | undefined) => {
+    const filter = kept !== undefined && !isSet(kept) && isNode(kept) && kept.op === 'call' && kept.fn === 'filter' ? kept : undefined
+    const set = (filter ? filter.args[0] : kept) as Expr | undefined
+    const where = filter ? parseWhere(lambdaBody(filter.args[1])) : { join: 'and' as const, tests: [] }
+    const prop = each === undefined ? '' : pathOf(lambdaBody(each) ?? null)?.[1]
+    return set !== undefined && where && prop !== undefined && isSet(set) ? calc(how, HOLE, HOLE, set, where, prop) : null
+  }
+  if (e.op === 'call' && e.fn === 'count') {
+    const [set, l] = e.args as Arg[]
+    const where = l === undefined ? { join: 'and' as const, tests: [] } : parseWhere(lambdaBody(l))
+    return set !== undefined && where && isSet(set) ? calc('count', HOLE, HOLE, set as Expr, where) : null
+  }
+  if (e.op === 'call' && e.fn === 'sum') return through('total', e.args[0] as Arg, e.args[1] as Arg)
+  const most = e.op === 'cond' && isNode(e.else) && e.else.op === 'call' ? e.else : undefined
+  if (!most || (most.fn !== 'max' && most.fn !== 'min')) return null
+  const map = most.args[0] as Expr
+  return isNode(map) && map.op === 'call' && map.fn === 'map' ? through(most.fn === 'max' ? 'highest' : 'lowest', map.args[0] as Arg, map.args[1] as Arg) : null
+}
+
+const readCalc = (e: Expr) => { const l = guessCalc(e); return l && same(writeCalc(l), e) ? l : null }
+
+/** `fallback` is what is given when nothing is finished (and the "otherwise" of an unfinished one). */
+export function writeWorked(lines: Line[], fallback: Expr): Expr {
+  const done = lines.filter(ready)
+  const [only] = done
+  if (only?.kind === 'calc') return writeCalc(only)
+  if (only?.kind === 'raw') return (only.stmt as unknown as { args: [Expr] }).args[0]
+  const gives = done.filter((l): l is Extract<Line, { kind: 'give' }> => l.kind === 'give')
+  const last = gives.find(otherwise)?.value ?? fallback
+  return gives.filter(l => !otherwise(l)).reduceRight<Expr>((rest, l) => ({ op: 'cond', if: writeCond(l.cond), then: l.value, else: rest }), last)
+}
+
+export function readWorked(e: Expr): Line[] {
+  const found = readCalc(e)
+  if (found) return [found]
+  const lines: Line[] = []
+  let rest = e
+  while (isNode(rest) && rest.op === 'cond' && !readCalc(rest)) {
+    const cond = parseCond(rest.if)
+    if (!cond || !isValue(rest.then)) break
+    lines.push({ kind: 'give', cond, value: rest.then })
+    rest = rest.else
+  }
+  if (lines.length && isValue(rest)) return [...lines, { kind: 'give', cond: { join: 'and', tests: [] }, value: rest }]
+  // Anything else is shown as Advanced and written back as it is.
+  return [{ kind: 'raw', stmt: cmd('give', e) }]
+}
 
 // ── methods: Refuse lines are the action's `require` ───────────────────────
 
