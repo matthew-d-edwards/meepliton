@@ -4,12 +4,12 @@ import { readFileSync } from 'node:fs'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { linesOf } from './ObjectPanel'
+import { linesOf, rowsOf, type Def, type RulesetRef } from './model/objects'
 import { PieceTable } from './PieceTable'
 import { RulesetEditor } from './RulesetEditor'
 import { HOLE, readScript, written, writeRuleset, type Line } from './model/lines'
 import { lineWords } from './model/words'
-import { rowsOf, type Def, type RulesetRef } from './model/objects'
+
 import { atFor } from './model/reach'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -66,7 +66,7 @@ const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'End the turn', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Not finished')
     expect(written(lines)).toEqual([])

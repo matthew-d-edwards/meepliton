@@ -1,5 +1,6 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { isNode, litOf, pathOf, same, type Expr } from './ast'
+import { kindsIn, namedEvents, setParts, type EventInfo } from './events'
 import { HOLE, PASS_TURN, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Prop } from './objects'
 
@@ -7,6 +8,8 @@ import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Pr
 export interface At {
   owner: ObjRef
   trigger: 'method' | 'event' | 'ruleset'
+  /** What the event this ruleset is run by gives. */
+  event?: EventInfo
   /** Inside For each: the set gone through. */
   loop?: Expr
   /** Inside "any / no / how many": the set tested. */
@@ -17,12 +20,28 @@ export interface At {
 
 export const isPlayers = (set: Expr | undefined): boolean => set !== undefined && pathOf(set)?.[0] === 'players'
 
-/** The kind of piece a name stands for; with several kinds in a place, the first. */
-export const kindFor = (def: Def, at: At): string => (at.owner.on === 'piece' ? at.owner.id : (def.components[0]?.id ?? ''))
+/** The place a set or a place value is in; `to` and `from` are the event's own place. */
+export function zoneOf(at: At, place: Expr): string {
+  const id = pathOf(place)?.slice(-1)[0] ?? ''
+  return id === 'to' || id === 'from' ? (at.event?.zone ?? '') : id
+}
+
+export function kindOfSet(def: Def, at: At, set: Expr): string {
+  const parts = setParts(set)
+  return parts?.kind ?? (parts?.place ? kindsIn(def, zoneOf(at, parts.place))[0] : undefined) ?? def.components[0]?.id ?? ''
+}
+
+/** The kind of piece a name stands for. */
+export function kindOfRoot(def: Def, at: At, root: string): string {
+  if (root === 'this' && at.owner.on === 'piece') return at.owner.id
+  const set = root === 'each' ? at.loop : root === 'x' ? at.within : undefined
+  return set ? kindOfSet(def, at, set) : (at.event?.kind ?? def.components[0]?.id ?? '')
+}
+
+const ofPieces = (at: At, root: string) => root === 'this' || root === 'piece' || root === 'thing' || (root === 'each' && !isPlayers(at.loop)) || (root === 'x' && at.within !== undefined && !isPlayers(at.within))
 
 export function propFor(def: Def, at: At, root: string, id: string): Prop | undefined {
-  const piece = root === 'this' || (root === 'each' && !isPlayers(at.loop)) || (root === 'x' && at.within !== undefined && !isPlayers(at.within))
-  return (piece ? pieceProps(def, kindFor(def, at)) : vars(def, 'player')).find(p => p.id === id)
+  return (ofPieces(at, root) ? pieceProps(def, kindOfRoot(def, at, root)) : vars(def, 'player')).find(p => p.id === id)
 }
 
 const zoneLabel = (def: Def, id: string): string | undefined => {
@@ -37,6 +56,7 @@ export function say(def: Def, e: Expr, at: At): string {
   const p = pathOf(e)
   if (p) return sayPath(def, p, at)
   if (!isNode(e) || e.op !== 'call') return 'Advanced'
+  if (setParts(e)) return sayOne(def, e, at)
   const of = say(def, e.args[0] as Expr, at)
   switch (e.fn) {
     case 'count': return `${of}'s count`
@@ -51,28 +71,41 @@ export function say(def: Def, e: Expr, at: At): string {
 
 function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
   const last = rest[rest.length - 1]
-  const kind = () => kindName(def, kindFor(def, at))
-  const players = root === 'me' || root === 'current' || (root === 'each' && isPlayers(at.loop)) || (root === 'x' && isPlayers(at.within))
-  const piece = root === 'this' ? `this ${kind()}` : root === 'each' ? `each ${kind()}` : `one ${kind()}`
+  const event = at.event?.name
+  if (root === 'old' || root === 'new') return `the ${root} value`
+  if (root === 'to' || root === 'from') {
+    if (root === (event === 'arrive' ? 'to' : event === 'leave' ? 'from' : '')) return 'this place'
+    return root === 'from' ? 'where it came from' : 'where it went'
+  }
+  const kind = () => kindName(def, kindOfRoot(def, at, root))
+  const players = root === 'me' || root === 'current' || root === 'player' || (root === 'each' && isPlayers(at.loop)) || (root === 'x' && isPlayers(at.within))
+  const piece = root === 'piece' && event === 'arrive' ? 'the piece that arrived' : root === 'piece' && event === 'leave' ? 'the piece that left'
+    : root === 'each' ? `each ${kind()}` : root === 'x' ? `one ${kind()}` : `this ${kind()}`
+  // Before a piece is put somewhere, the player moving it is named for what they are doing.
+  const mover = root === 'me' && event === 'before'
   if (last === undefined) {
-    if (root === 'me') return 'me'
-    if (root === 'current') return at.trigger === 'method' ? "the game's current player" : 'the current player'
+    if (root === 'me') return mover ? 'the mover' : 'me'
+    if (root === 'current') return at.trigger === 'method' ? "the game's current player" : event === 'turn' ? 'the player whose turn it is' : 'the current player'
+    if (root === 'player') return 'this player'
     if (root === 'players') return 'player'
-    if (root === 'this' || root === 'each' || root === 'x') return players ? (root === 'x' ? 'they' : 'that player') : piece
+    if (['this', 'each', 'x', 'piece', 'thing'].includes(root)) return players ? (root === 'x' ? 'they' : 'that player') : piece
     const zone = zoneLabel(def, root)
     if (zone) return zone
     return `the game's ${vars(def, 'shared').find(v => v.id === root)?.name ?? root}`
   }
-  const whose = !players ? `${piece}'s` : root === 'me' ? 'my' : root === 'current' ? "the current player's" : root === 'each' ? "that player's" : 'their'
+  const whose = !players
+    ? (root === 'piece' && event === 'arrive' ? "the arrived piece's" : root === 'piece' && event === 'leave' ? "the leaving piece's" : `${piece}'s`)
+    : mover ? "the mover's" : root === 'me' ? 'my' : root === 'current' ? "the current player's" : root === 'player' ? "this player's" : root === 'each' ? "that player's" : 'their'
   const name = players ? (zoneLabel(def, last) ?? propFor(def, at, root, last)?.name) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`
 }
 
-/** The word for what a test is about: a player, or a kind of piece in a place. */
+/** The word for what a test is about: a player, or a kind of piece, in a place or anywhere. */
 export function sayOne(def: Def, set: Expr, at: At): string {
   if (same(set, HOLE)) return '…'
   if (isPlayers(set)) return 'player'
-  return `${kindName(def, kindFor(def, at))} in ${say(def, set, at)}`
+  const place = setParts(set)?.place
+  return `${kindName(def, kindOfSet(def, at, set))}${place ? ` in ${say(def, place, at)}` : ''}`
 }
 
 const SIGN: Record<Cmp, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥' }
@@ -85,6 +118,7 @@ export function sayOp(op: Cmp, numeric: boolean): string {
 function numeric(def: Def, left: Expr, right: Expr, at: At): boolean {
   if (typeof right === 'number' || (isNode(left) && left.op === 'call' && left.fn === 'count')) return true
   const p = pathOf(left)
+  if (p?.[0] === 'old' || p?.[0] === 'new') return at.event?.prop?.type === 'number'
   if (!p || p.length < 2) return vars(def, 'shared').some(v => v.id === p?.[0] && v.type === 'number')
   return propFor(def, at, p[0]!, p[p.length - 1]!)?.type === 'number'
 }
@@ -132,6 +166,7 @@ export function sayDo(def: Def, d: Do, at: At): string {
     case 'shuffle': return `Shuffle ${say(def, d.place, at)}`
     case 'end': return `End the game, ${sayWinners(def, d.winners, at)}`
     case 'run': return d.ruleset ? `Run “${rulesetName(def, `procedures.${d.ruleset}`)}”` : 'Run …'
+    case 'raise': return d.event ? `Raise “${namedEvents(def).find(e => e.id === d.event)?.name ?? d.event}”` : 'Raise …'
   }
 }
 

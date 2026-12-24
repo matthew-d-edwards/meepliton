@@ -5,8 +5,8 @@ import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
 import { unfinished, type Line } from './model/lines'
-import { kindOf, remove, rulesetName, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
-import { keyOfRef, ObjectList } from './ObjectList'
+import { allRefs, keyOf, ownerOf, remove, rulesetName, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
 import './studio.css'
@@ -73,13 +73,7 @@ function Studio({ id }: { id: string }) {
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : def.zones).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first ruleset with a line still to finish, and the object it is on.
-  const half = (['setup', ...def.actions.map(a => `actions.${a.id}`), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)])
-    .find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))
-  const toHalf = () => {
-    const method = def.actions.find(a => `actions.${a.id}` === half)
-    const kind = method && kindOf(def, method)
-    show(kind ? { on: 'piece', id: kind } : { on: 'game' }, half)
-  }
+  const half = allRefs(def).find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))
   const onRemove = (target: Target) => {
     const result = remove(def, { target })
     if ('uses' in result) setUsed(result.uses)
@@ -92,7 +86,7 @@ function Studio({ id }: { id: string }) {
         <Link to="/designer" className="st-link">← Games</Link>
         <span className="st-game">{def.meta.name}</span>
         <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : half ? '' : 'Saved'}</span>
-        {half && <button type="button" className="st-link" onClick={toHalf}>Unfinished line: {rulesetName(def, half)}</button>}
+        {half && <button type="button" className="st-link" onClick={() => show(ownerOf(def, half), half)}>Unfinished line: {rulesetName(def, half)}</button>}
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>
@@ -113,7 +107,7 @@ function Studio({ id }: { id: string }) {
         </div>
         <main className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
-            <ObjectPanel key={keyOfRef(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
+            <ObjectPanel key={keyOf(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
               drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={setUsed} />
           </fieldset>
         </main>

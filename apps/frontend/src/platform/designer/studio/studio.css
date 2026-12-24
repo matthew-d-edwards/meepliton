@@ -139,3 +139,9 @@
   .st-line .st-word, .st-line-no, .st-stop { line-height: 40px; }
   .st-line-tools .st-icon, .st-line-body .st-icon { min-width: 40px; }
 }
+
+.st-flow { display: grid; gap: var(--space-1); margin: 0; font-size: .85rem; }
+.st-flow div { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.st-flow dt { color: var(--text-bright); }
+.st-flow dt::after { content: ' →'; color: var(--text-muted); }
+.st-flow dd { margin: 0; color: var(--text-primary); }

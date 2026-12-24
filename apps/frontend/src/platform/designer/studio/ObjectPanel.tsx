@@ -1,18 +1,20 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useState, type ReactNode } from 'react'
-import { readMethod, readScript, written, type Line } from './model/lines'
+import { written, type Line } from './model/lines'
 import { same } from './model/ast'
+import { addEvent, eventChoices, namedEvents } from './model/events'
 import {
-  addColumn, addMethod, addProperty, addRuleset, columns, fromOf, kindName, objects, rename, rulesetName, setFrom, setPlace, setRuleset, startIn,
-  updateProperty, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
+  addColumn, addMethod, addProperty, addRuleset, columns, fromOf, keyOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
+  setRuleset, startIn, updateProperty, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor } from './model/reach'
-import { NumberInput, PlacePick } from './Pick'
+import { NumberInput, Pick, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { PieceTable } from './PieceTable'
 import { PropertyForm, TypeSelect } from './PropertyForm'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { ValuesEditor } from './ValuesEditor'
+import { WhatRuns } from './WhatRuns'
 
 interface Props {
   def: Def
@@ -28,16 +30,6 @@ interface Props {
 }
 
 export type Drafts = Partial<Record<RulesetRef, Line[]>>
-
-export function linesOf(def: Def, at: RulesetRef): Line[] {
-  if (at === 'setup') return readScript(def.setup)
-  const [section, id] = at.split('.')
-  if (section === 'actions') {
-    const a = def.actions.find(x => x.id === id)
-    return a ? readMethod(a) : []
-  }
-  return readScript(def.procedures?.find(p => p.id === id)?.body)
-}
 
 /** The editor's own lines while they still agree with what is stored (an undo or a rename takes over). */
 export function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined): Line[] {
@@ -57,6 +49,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
   function row(named: Named, more?: ReactNode, editName = true, deletable = true) {
+    const listed = named.ref.startsWith('procedures.') && obj!.rulesets.some(r => r.ref === named.ref)
     const isOpen = open === named.ref
     const [section, id] = named.ref.split('.')
     const label = section === 'actions' ? (def.actions.find(a => a.id === id)?.label ?? '') : named.name
@@ -67,7 +60,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? named.name : label || '(no name)'}
           </button>
           {more}
-          {section === 'procedures' && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
+          {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {isOpen && editName && named.ref !== 'setup' && (
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target: { on: 'ruleset', ref: named.ref }, name: e.target.value }), true)} />
@@ -88,6 +81,12 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   }
 
   const scope = object.on === 'game' ? 'shared' : 'player'
+  const choices = eventChoices(def, object)
+  const addChosen = (i: number) => {
+    const made = addEvent(def, choices[i]!)
+    commit('Add event', made.def)
+    setOpen(made.ref)
+  }
   return (
     <div className="st-panel">
       <header className="st-row st-head">
@@ -175,9 +174,30 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       </Section>
 
       <Section title="Events" hint="When">
-        {object.on === 'game' ? (
+        {obj.events.length > 0 && <ul className="st-behaviours">{obj.events.map(e => row(e, undefined, false, e.ref !== 'setup'))}</ul>}
+        <Pick key={keyOf(object)} label="+ event" def={def} choices={choices} onPick={addChosen}
+          news={object.on === 'game' ? [{ words: 'a named event…', kind: 'event', done: next => commit('Add event', next) }] : []} />
+        {object.on === 'game' && (
           <>
-            <ul className="st-behaviours">{obj.events.map(e => row(e, undefined, false, false))}</ul>
+            {namedEvents(def).length > 0 && (
+              <>
+                <h3>Named events</h3>
+                <ul className="st-behaviours">
+                  {namedEvents(def).map(e => {
+                    const ref = `procedures.${e.id}`
+                    return (
+                      <li key={e.id} className="st-behaviour st-row">
+                        <input type="text" className="st-name" aria-label={`Name of event ${e.name}`} value={e.name}
+                          onChange={x => commit('Rename', rename(def, { target: { on: 'ruleset', ref }, name: x.target.value }), true)} />
+                        {uses(def, { on: 'ruleset', ref }).length === e.listeners.length && <span className="st-mark">Nothing raises this</span>}
+                        {e.listeners.length === 0 && <span className="st-mark">Nothing listens</span>}
+                        <button type="button" className="st-icon st-end" aria-label={`Delete event ${e.name}`} onClick={() => onRemove({ on: 'ruleset', ref })}>×</button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            )}
             <h3>Rulesets</h3>
             <ul className="st-behaviours">{obj.rulesets.map(r => row(r))}</ul>
             <NameForm label="New ruleset" onAdd={name => {
@@ -185,8 +205,10 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               commit('Add ruleset', next)
               setOpen(`procedures.${next.procedures![next.procedures!.length - 1]!.id}`)
             }} />
+            <h3>What runs when</h3>
+            <WhatRuns def={def} />
           </>
-        ) : <None />}
+        )}
       </Section>
     </div>
   )

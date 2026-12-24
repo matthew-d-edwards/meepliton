@@ -1,8 +1,6 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. "+" adds a kind or a place.
 import { useId, useState, type ReactNode } from 'react'
-import { addKind, addPlace, objects, type Def, type ObjRef, type Sees } from './model/objects'
-
-export const keyOfRef = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
+import { addKind, addPlace, keyOf as keyOfRef, objects, type Def, type ObjRef, type Sees } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 

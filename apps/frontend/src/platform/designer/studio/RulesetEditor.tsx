@@ -5,8 +5,8 @@ import { dropDo, dropTest, moveLine, setJoin, setStop, unrefuse } from './model/
 import { HOLE, PASS_TURN, ready, type Cmp, type Do, type Line, type Test } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import {
-  canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, refuseWith,
-  rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Entry, type Option,
+  canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, raiseTargets,
+  refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Entry, type Option,
 } from './model/reach'
 import { lineWords, say, sayOne } from './model/words'
 import { Combo, newPlace, NumberInput, Pick, type New } from './Pick'
@@ -85,7 +85,7 @@ interface SlotProps<O> {
 
 const TYPES: [string, string][] = [['number', 'number'], ['text', 'text'], ['yesno', 'yes/no']]
 const NEW_WORDS: Record<NewThing, [words: string, group: string]> = {
-  place: ['New place…', 'New'], ruleset: ['New ruleset…', 'New'], player: ['New player property…', 'New'], game: ['New game property…', 'New'],
+  place: ['New place…', 'New'], ruleset: ['New ruleset…', 'New'], event: ['New event…', 'New'], player: ['New player property…', 'New'], game: ['New game property…', 'New'],
 }
 
 /** A dropdown of slot options; what it needs and does not have can be made from its end, and is then chosen. */
@@ -101,7 +101,7 @@ function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, 
     const kind = typeof n === 'string' ? n : n.kind
     const [words, group] = NEW_WORDS[kind]
     if (kind === 'place') return newPlace(done)
-    const types = kind === 'ruleset' ? undefined : typeof n === 'string' ? TYPES : TYPES.slice(0, 1)
+    const types = kind === 'ruleset' || kind === 'event' ? undefined : typeof n === 'string' ? TYPES : TYPES.slice(0, 1)
     return { words, group, kind, done, ...(types ? { types } : {}) }
   })
   return <Pick label={label} def={def} choices={choices} at={at} shown={shown} news={made} onPick={n => onPick(choices[n]!)} />
@@ -162,7 +162,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
             <span className="st-row">
               <span className="st-word">Refuse</span>
               <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="reason" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
-              <button type="button" className="st-icon" aria-label="Remove outcome" onClick={() => onEdit(unrefuse(line))}>×</button>
+              {at.event?.name !== 'before' && <button type="button" className="st-icon" aria-label="Remove outcome" onClick={() => onEdit(unrefuse(line))}>×</button>}
             </span>
           ) : (
             <>
@@ -291,6 +291,8 @@ function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line
       )
     case 'shuffle':
       return <><span className="st-word">Shuffle</span><Slot def={def} label="Place" options={n => shufflePlaces(n, at)} is={o => same(o.ast, d)} shown={d.place === HOLE ? undefined : say(def, d.place, at)} news={['place']} onPick={apply} /></>
+    case 'raise':
+      return <><span className="st-word">Raise</span><Slot def={def} label="Event" options={raiseTargets} is={o => same(o.ast, d)} shown={d.event || undefined} news={['event']} onPick={apply} /></>
     case 'run':
       return <><span className="st-word">Run</span><Slot def={def} label="Ruleset" options={n => runTargets(n, at)} is={o => same(o.ast, d)} shown={d.ruleset || undefined} news={['ruleset']} onPick={apply} /></>
     case 'end': {

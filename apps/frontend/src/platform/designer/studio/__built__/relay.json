@@ -1,0 +1,924 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Relay",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "token",
+      "zone": "bag",
+      "props": {
+        "kind": "token"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "name": "T1",
+            "value": 1,
+            "colour": "Red"
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "name": "T2",
+            "value": 2,
+            "colour": "Red"
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "name": "T3",
+            "value": 3,
+            "colour": "Red"
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "name": "T4",
+            "value": 4,
+            "colour": "Red"
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "name": "T5",
+            "value": 5,
+            "colour": "Red"
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "name": "T6",
+            "value": 1,
+            "colour": "Blue"
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "name": "T7",
+            "value": 2,
+            "colour": "Blue"
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "name": "T8",
+            "value": 3,
+            "colour": "Blue"
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "name": "T9",
+            "value": 4,
+            "colour": "Blue"
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "name": "T10",
+            "value": 5,
+            "colour": "Blue"
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "name": "T11",
+            "value": 1,
+            "colour": "Green"
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "name": "T12",
+            "value": 2,
+            "colour": "Green"
+          }
+        },
+        {
+          "id": "r13",
+          "props": {
+            "name": "T13",
+            "value": 3,
+            "colour": "Green"
+          }
+        },
+        {
+          "id": "r14",
+          "props": {
+            "name": "T14",
+            "value": 4,
+            "colour": "Green"
+          }
+        },
+        {
+          "id": "r15",
+          "props": {
+            "name": "T15",
+            "value": 5,
+            "colour": "Green"
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "bag",
+      "label": "Bag",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "rack",
+      "label": "Rack",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "fan"
+    },
+    {
+      "id": "row",
+      "label": "Row",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile"
+    },
+    {
+      "id": "scored",
+      "label": "Scored",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "fan"
+    }
+  ],
+  "vars": [
+    {
+      "id": "score",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    },
+    {
+      "id": "streak",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Streak",
+      "show": true
+    },
+    {
+      "id": "lastColour",
+      "scope": "shared",
+      "type": "choice",
+      "values": [
+        "Red",
+        "Blue",
+        "Green",
+        "None"
+      ],
+      "initial": "None",
+      "label": "Last colour",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "bag"
+        }
+      ]
+    },
+    {
+      "op": "foreach",
+      "var": "each",
+      "in": {
+        "op": "ref",
+        "name": "players"
+      },
+      "do": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "bag"
+                    }
+                  ]
+                },
+                4
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "rack"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "place",
+        "clearRow"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "place",
+      "label": "Place",
+      "params": [
+        {
+          "name": "this",
+          "label": "Token",
+          "from": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "rack"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "ref",
+              "name": "row"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "clearRow",
+      "label": "Clear row",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "row"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "scored"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "card"
+        },
+        "prop": "name"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "lit",
+              "value": "Value "
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "value"
+            }
+          },
+          "right": {
+            "op": "lit",
+            "value": "\n"
+          }
+        },
+        "right": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "colour"
+          },
+          "right": {
+            "op": "lit",
+            "value": "\n"
+          }
+        }
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "token": {
+          "name": "Token",
+          "columns": [
+            {
+              "id": "name",
+              "name": "Name",
+              "type": "text"
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "type": "number"
+            },
+            {
+              "id": "colour",
+              "name": "Colour",
+              "type": "list",
+              "values": [
+                "Red",
+                "Blue",
+                "Green"
+              ]
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.place": {
+          "on": "piece:token",
+          "as": "method"
+        },
+        "actions.clearRow": {
+          "on": "game",
+          "as": "method"
+        },
+        "procedures.event_tokenPlaced": {
+          "on": "game",
+          "as": "named",
+          "name": "Token placed"
+        },
+        "rules.onArrive": {
+          "on": "place:row",
+          "as": "event",
+          "event": "arrive"
+        },
+        "check.row": {
+          "on": "place:row",
+          "as": "event",
+          "event": "before"
+        },
+        "rules.onChanges": {
+          "on": "player",
+          "as": "event",
+          "event": "changes"
+        },
+        "procedures.whenHeard": {
+          "on": "game",
+          "as": "event",
+          "event": "happens"
+        },
+        "procedures.turnStarts": {
+          "on": "game",
+          "as": "event",
+          "event": "turn"
+        }
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "event_tokenPlaced",
+      "params": [],
+      "body": [
+        {
+          "op": "do",
+          "fn": "whenHeard",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "whenHeard",
+      "params": [],
+      "body": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "bag"
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "take",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "reverse",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "bag"
+                        }
+                      ]
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "current"
+                  },
+                  "prop": "rack"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "current"
+          },
+          "value": {
+            "op": "call",
+            "fn": "next",
+            "args": [
+              {
+                "op": "ref",
+                "name": "current"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "turnStarts",
+      "params": [],
+      "body": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "current"
+                  },
+                  "prop": "rack"
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "score"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "score"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "do",
+              "fn": "stop",
+              "args": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "onArrive",
+      "on": "moved",
+      "if": {
+        "op": "binary",
+        "operator": "==",
+        "left": {
+          "op": "ref",
+          "name": "to"
+        },
+        "right": {
+          "op": "ref",
+          "name": "row"
+        }
+      },
+      "do": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "piece"
+              },
+              "prop": "colour"
+            },
+            "right": {
+              "op": "ref",
+              "name": "lastColour"
+            }
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "current"
+                },
+                "prop": "streak"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "current"
+                  },
+                  "prop": "streak"
+                },
+                "right": 1
+              }
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "piece"
+              },
+              "prop": "colour"
+            },
+            "right": {
+              "op": "ref",
+              "name": "lastColour"
+            }
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "current"
+                },
+                "prop": "streak"
+              },
+              "value": 0
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "lastColour"
+          },
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "piece"
+            },
+            "prop": "colour"
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "current"
+            },
+            "prop": "score"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "current"
+              },
+              "prop": "score"
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "piece"
+              },
+              "prop": "value"
+            }
+          }
+        },
+        {
+          "op": "do",
+          "fn": "event_tokenPlaced",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "before_row_1",
+      "on": "check",
+      "if": {
+        "op": "binary",
+        "operator": "&&",
+        "left": {
+          "op": "call",
+          "fn": "contains",
+          "args": [
+            {
+              "op": "list",
+              "items": [
+                {
+                  "op": "lit",
+                  "value": "place"
+                }
+              ]
+            },
+            {
+              "op": "ref",
+              "name": "action"
+            }
+          ]
+        },
+        "right": {
+          "op": "binary",
+          "operator": ">=",
+          "left": {
+            "op": "call",
+            "fn": "count",
+            "args": [
+              {
+                "op": "ref",
+                "name": "row"
+              }
+            ]
+          },
+          "right": 6
+        }
+      },
+      "deny": "Row is full"
+    },
+    {
+      "id": "onChanges",
+      "on": "changed",
+      "of": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "player"
+        },
+        "prop": "streak"
+      },
+      "do": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">=",
+            "left": {
+              "op": "ref",
+              "name": "new"
+            },
+            "right": 3
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "player"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "player"
+                  },
+                  "prop": "score"
+                },
+                "right": 5
+              }
+            },
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "player"
+                },
+                "prop": "streak"
+              },
+              "value": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "turnStarts_turn",
+      "on": "turn",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "turnStarts_first",
+      "on": "entered",
+      "phase": "play",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ]
+    }
+  ]
+}

@@ -74,7 +74,7 @@ describe('reach', () => {
       else expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
-    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'End the turn', 'End the game', 'For each'])
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
   it('offers Refuse only as the outcome of a top line of a method', () => {

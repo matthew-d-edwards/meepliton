@@ -3,11 +3,13 @@
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { isCheckGuard, setParts } from './events'
+import type { Rule } from './objects'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
 const CMP: string[] = ['==', '!=', '<', '<=', '>', '>=']
 
-/** A set is a path: `players`, a place. */
+/** A set is `players`, a place, the pieces of one kind in a place, or every piece of a kind (`setParts`). */
 export type Test =
   | { t: 'cmp'; left: Expr; op: Cmp; right: Expr }
   | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[] }
@@ -29,6 +31,7 @@ export type Do =
   | { do: 'shuffle'; place: Expr }
   | { do: 'end'; winners: Winners }
   | { do: 'run'; ruleset: string }
+  | { do: 'raise'; event: string }
 
 export type Line =
   | { kind: 'do'; do: Do }
@@ -60,7 +63,7 @@ const holes = (v: unknown): boolean => same(v, HOLE) || (typeof v === 'object' &
 export function ready(l: Line): boolean {
   if (l.kind === 'raw' || l.kind === 'rawRefuse') return true
   if (l.kind === 'each') return !holes(l.each) && l.lines.some(ready)
-  if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset)
+  if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset) && !(l.do.do === 'raise' && !l.do.event)
   if (holes(l.cond) || l.cond.tests.some(t => t.t === 'oneOf' && t.of.length === 0)) return false
   if (l.kind === 'refuse') return l.message !== ''
   return (l.then.length > 0 || !!l.stop) && l.then.every(d => ready({ kind: 'do', do: d }))
@@ -114,7 +117,7 @@ function parseTest(e: Expr): Test | null {
     const [set, l] = e.args
     const body = lambdaBody(l)
     const where = body === undefined ? null : parseCond(body)
-    return where && set && !(isNode(set) && set.op === 'lambda') && pathOf(set) ? { t: 'any', not: false, set, where } : null
+    return where && set && !(isNode(set) && set.op === 'lambda') && setParts(set) ? { t: 'any', not: false, set, where } : null
   }
   if (e.op !== 'binary' || !CMP.includes(e.operator) || !isValue(e.right)) return null
   const { left, right } = e
@@ -123,7 +126,7 @@ function parseTest(e: Expr): Test | null {
     const [set, l] = left.args as Arg[]
     const body = lambdaBody(l)
     const where = body === undefined ? null : parseCond(body)
-    return where && set && !(isNode(set) && set.op === 'lambda') && pathOf(set) ? { t: 'count', set, where, op, right } : null
+    return where && set && !(isNode(set) && set.op === 'lambda') && setParts(set) ? { t: 'count', set, where, op, right } : null
   }
   return isValue(left) ? { t: 'cmp', left, op, right } : null
 }
@@ -188,6 +191,7 @@ export function writeDo(d: Do): Stmt[] {
     case 'shuffle': return [cmd('shuffle', d.place)]
     case 'end': return writeEnd(d.winners)
     case 'run': return [cmd(d.ruleset)]
+    case 'raise': return [cmd(d.event)]
   }
 }
 
@@ -226,7 +230,9 @@ function parseDo([s, stop]: Stmt[]): Do | null {
     return isValue(a) ? { do: 'move', what: a, to: b, ...end } : null
   }
   if (s.fn === 'shuffle') return a !== undefined && isValue(a) ? { do: 'shuffle', place: a } : null
-  return !COMMANDS.includes(s.fn) && s.args.length === 0 ? { do: 'run', ruleset: s.fn } : null
+  if (COMMANDS.includes(s.fn) || s.args.length > 0) return null
+  // A named event's id starts `event_`, which no name the designer types can make.
+  return s.fn.startsWith('event_') ? { do: 'raise', event: s.fn } : { do: 'run', ruleset: s.fn }
 }
 
 /** Stop is written once: ending the game has already left. */
@@ -254,7 +260,7 @@ function parseLine(stmts: Stmt[], inEach: boolean): Line | null {
     return cond && then.every(d => d !== null) ? { kind: 'if', cond, then: then as Do[], ...(stop ? { stop } : {}) } : null
   }
   if (s.op === 'foreach')
-    return !inEach && pathOf(s.in) ? { kind: 'each', each: s.in, lines: group(s.do).map(x => readLine(x, true)) } : null
+    return !inEach && setParts(s.in) ? { kind: 'each', each: s.in, lines: group(s.do).map(x => readLine(x, true)) } : null
   const d = parseDo(stmts)
   return d && { kind: 'do', do: d }
 }
@@ -293,6 +299,26 @@ export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
   const top = n < 0 ? lines : lines.slice(0, n)
   const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { require: Require }).require))
   return { ...action, ...(require.length || action.require ? { require } : {}), effect: writeRuleset(lines.slice(top.length)) }
+}
+
+// ── before a piece is put somewhere: Refuse lines are `check` rules ─────────
+
+const checkWhen = (cond: Cond, guard: Expr): Expr => bin('&&', guard, writeCond(cond))
+
+export function writeCheck(line: Line, guard: Expr): Omit<Rule, 'id'> {
+  if (line.kind === 'refuse') return { on: 'check', if: checkWhen(line.cond, guard), deny: line.message }
+  if (line.kind === 'rawRefuse') return { on: 'check', if: line.require.when, deny: line.require.message }
+  throw new Error('Before a piece is put somewhere, a line can only refuse.')
+}
+
+export function readCheck(rules: Rule[]): Line[] {
+  return rules.map((r): Line => {
+    const e = r.if!
+    const cond = isNode(e) && e.op === 'binary' && e.operator === '&&' && isCheckGuard(e.left) ? parseCond(e.right) : null
+    return cond && same(checkWhen(cond, (e as { left: Expr }).left), e)
+      ? { kind: 'refuse', cond, message: r.deny! }
+      : { kind: 'rawRefuse', require: { when: e, message: r.deny! } }
+  })
 }
 
 // ── give back: a chain of "if … give …", first match wins ──────────────────
