@@ -1100,9 +1100,12 @@ public class StudioOfferTests
         Assert.Null(Raise(4));
         _state = TestKit.Edit(_state, s => TestKit.SetPlayerVar(s, Me, "out", true));
         Assert.Equal("You are out", Raise(5));
-        var refused = GameEngine.Project(_game, _state.RootElement, Me).RootElement.GetProperty("refusedActions").EnumerateArray()
-            .Single(a => a.GetProperty("type").GetString() == "raise");
-        Assert.Equal("You are out", refused.GetProperty("reason").GetString());
+        string? Why() => GameEngine.Project(_game, _state.RootElement, Me).RootElement.GetProperty("refusedActions").EnumerateArray()
+            .Single(a => a.GetProperty("type").GetString() == "raise").GetProperty("reason").GetString();
+        Assert.Equal("You are out", Why());
+        // The same when there is no number left to choose.
+        _state = TestKit.Edit(_state, s => TestKit.SetPlayerVar(s, Me, "coins", 0));
+        Assert.Equal("You are out", Why());
     }
 
     [Fact]

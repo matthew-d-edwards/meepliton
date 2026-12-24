@@ -12,15 +12,18 @@ internal sealed class ActionGate(GameModel model, GameState state, IRuleEvaluato
     /// The first reason the action is refused, or null when it may be done: the action's own <c>require</c>s first, then
     /// every <c>check</c> rule that applies (format reference, 15.5), each in definition order.
     /// </summary>
+    /// <param name="unfilled">Parameters not yet given: only the <c>require</c>s that do not ask about them are checked.</param>
     /// <exception cref="RuleException">A condition did not give a true/false answer.</exception>
-    public Refusal? Refuse(ActionDef action, Scope scope)
+    public Refusal? Refuse(ActionDef action, Scope scope, IReadOnlySet<string>? unfilled = null)
     {
         foreach (var r in action.Require)
         {
+            if (unfilled is not null && AstNames.Referenced([r.When.Node]).Overlaps(unfilled)) continue;
             if (evaluator.Evaluate(r.When.Node, scope) is not bool ok)
                 throw new RuleException("A requirement did not give a true/false answer.");
             if (!ok) return new Refusal(r.Message, r.When.Slot.Path);
         }
+        if (unfilled is not null) return null;
         foreach (var (rule, self) in LiveRules.RulesFor(model, state, RuleDef.Check))
         {
             if (rule.Action is not null && rule.Action != action.Id) continue;

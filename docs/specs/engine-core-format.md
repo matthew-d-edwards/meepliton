@@ -1024,7 +1024,7 @@ submit, so they can change their choice.
 
 **Refused choices.** `refusedActions?: { type, label, params, paramLabels, reason }[]` follows `legalActions` (and
 `legalActionsCut`): the choices the viewer is not allowed now, with the message of the first `require` or `check` rule that
-refuses each. An action with a parameter of another kind is listed once for its leading picks, only when no completion at all passes, with the reason of the first one tried (no entry when there is nothing to enter); at most 500; absent when there are none, for a player
+refuses each. An action with a parameter of another kind is listed once for its leading picks, only when no completion at all passes, with the reason of the first one tried (when there is nothing to enter, of the first `require` that does not mention an input, else no entry); at most 500; absent when there are none, for a player
 who may not act, and while a question is open. It is not used by `canAct`, bots or `Apply`, and never marks `legalActionsCut`.
 It is a second listing: a choice appears only when the viewer's own look at the table (33.2) offers it too, so the list never
 names anything they cannot see; its reason is the line that in fact refuses it, the same message `Apply` answers with. A

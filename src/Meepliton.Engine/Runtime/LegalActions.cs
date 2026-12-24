@@ -308,9 +308,13 @@ internal sealed class LegalActions
         var found = search.Run(first, scope, out var example);
         if (_refused is not null)
         {
-            // Refused only when nothing at all could be entered; a range with nothing in it has no reason to give.
-            if (found || search.Reason is null) return;
-            _refused.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Reason: search.Reason));
+            // Refused only when nothing at all could be entered. With a range that holds nothing, only what does not ask about
+            // the inputs can say why.
+            if (found) return;
+            var reason = search.Reason;
+            if (reason is null) Guard(() => (reason = _gate.Refuse(action, scope, pending)?.Message) is null);
+            if (reason is null) return;
+            _refused.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Reason: reason));
             _stop = _refused.Count >= _limits.MaxLegalActions;
             return;
         }

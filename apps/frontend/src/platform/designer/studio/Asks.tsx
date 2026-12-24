@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from 'react'
 import type { ActionDef, ZoneLayout } from '../../../engine/types'
 import { places, toOf } from './model/boards'
+import { a } from './model/events'
 import { askOf, litOf, same, type AskSort, type Expr } from './model/ast'
 import type { Line } from './model/lines'
 import {
@@ -34,7 +35,7 @@ interface Props {
 export function Asks({ def, object, method, isOpen, drafts, change, body, commit, onUsed, onShow, setOpen }: Props) {
   const action = method.action!
   const kind = object.on === 'piece' ? object.id : ''
-  const pieces = def.components.flatMap(c => places(def).map(z => ({ kind: c.id, place: z.id, words: `${kindName(def, c.id)} from ${z.name}` })))
+  const pieces = def.components.flatMap(c => places(def).map(z => ({ kind: c.id, place: z.id, words: `${kindName(def, c.id)} from ${z.name}`, a: a(kindName(def, c.id)) })))
   const spaces = (def.boards ?? []).map(b => [`|${b.id}`, `a space on ${b.label}`] as const)
   const asks = (action.params ?? []).filter(p => askOf(p.name))
 
@@ -109,7 +110,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   }
 
   const more: { words: string; go: () => void }[] = (action.params?.length ?? 0) >= MOST ? [] : [
-    ...(kind ? [] : pieces.map(x => ({ words: `a ${x.words}`, go: () => set('this', `${x.kind}|${x.place}`) }))),
+    ...(kind ? [] : pieces.map(x => ({ words: `${x.a} from ${placeName(def, x.place)}`, go: () => set('this', `${x.kind}|${x.place}`) }))),
     ...(toOf(action) ? [] : spaces.map(([value, words]) => ({ words, go: () => set('target', value) }))),
     ...(['number', 'player', 'choice'] as const).map(sort => ({ words: sort === 'choice' ? 'one of a list' : `a ${sort}`, go: () => add(sort) })),
     ...pieces.map(x => ({ words: `several ${x.words.replace(' from ', 's from ')}`, go: () => add('several', x.kind, x.place) })),
@@ -123,7 +124,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     <ul className="st-asks" aria-label={`What ${action.label} asks`}>
       {kind && (
         <li className="st-row st-word">
-          choose {list(`${action.label} picks`, `${kind}|${fromOf(action)}`, pieces.map(x => [`${x.kind}|${x.place}`, `a ${x.words}`] as const), 'this')}
+          choose {list(`${action.label} picks`, `${kind}|${fromOf(action)}`, pieces.map(x => [`${x.kind}|${x.place}`, `${x.a} from ${placeName(def, x.place)}`] as const), 'this')}
           {takesTop(def, action) ? <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span> : pile()}
         </li>
       )}
