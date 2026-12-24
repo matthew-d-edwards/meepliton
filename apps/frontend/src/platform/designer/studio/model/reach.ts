@@ -198,7 +198,9 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const entries = reach(def, at)
   if (at.within) return entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(def, e.words, e.group, at, equals(e)))
   const simple = entries.filter(testable).map(e => testOption(def, e.words, e.group, at, equals(e)))
-  const counts = places(entries).map(p => {
+  // Of the move's own two places only "this place" is counted, and only where it has no name of its own (one per player).
+  const here = def.zones.find(z => z.id === at.event?.zone)?.scope === 'player' ? (at.event?.name === 'leave' ? 'from' : 'to') : ''
+  const counts = places(entries).filter(p => !['to', 'from'].includes(root(p)!) || root(p) === here).map(p => {
     const left = call('count', p.path)
     return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
   })

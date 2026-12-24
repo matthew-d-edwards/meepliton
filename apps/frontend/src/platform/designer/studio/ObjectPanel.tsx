@@ -87,8 +87,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
   const add = (choice: EventChoice, from: Def = def) => {
     const made = addEvent(from, choice)
-    if (made.def !== def) commit('Add event', made.def)
-    if (choice.info.name === 'before') setDraft(made.ref, [verbs(atFor(made.def, made.ref))[0]!.apply()])
+    if (made.def !== def) {
+      commit('Add event', made.def)
+      // A deleted event's id comes round again; its unfinished lines do not.
+      setDraft(made.ref, choice.info.name === 'before' ? [verbs(atFor(made.def, made.ref))[0]!.apply()] : [])
+    }
     setOpen(made.ref)
   }
   /** The event a property of the game or a player has, or is offered. */
@@ -115,14 +118,17 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           <>
             {obj.properties.length > 0 && (
               <table className="st-table st-props">
-                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Event</span></th><th><span className="sr-only">Delete</span></th></tr></thead>
+                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Delete</span></th></tr></thead>
                 <tbody>
                   {obj.properties.map(p => {
                     const v = def.vars.find(x => x.id === p.id && x.scope === scope)!
                     const start = (s: number | string | boolean) => commit('Start', updateProperty(def, { id: p.id, start: s }), true)
                     return (
                       <tr key={p.id}>
-                        <td><input type="text" aria-label={`Name of ${p.name}`} value={p.name} onChange={e => commit('Rename', rename(def, { target: { on: 'property', id: p.id }, name: e.target.value }), true)} /></td>
+                        <td>
+                          <input type="text" aria-label={`Name of ${p.name}`} value={p.name} onChange={e => commit('Rename', rename(def, { target: { on: 'property', id: p.id }, name: e.target.value }), true)} />
+                          <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => whenChanged(p.id)}>when it changes</button>
+                        </td>
                         <td>
                           <TypeSelect def={def} target={{ on: 'property', id: p.id }} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
                           {p.type === 'list' && <ValuesEditor def={def} target={{ on: 'property', id: p.id }} name={p.name} commit={commit} onUsed={onUsed} />}
@@ -137,7 +143,6 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                             ) : <input type="text" aria-label={`${p.name} starts at`} value={String(p.start ?? '')} onChange={e => start(e.target.value)} />}
                         </td>
                         <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={v.show === true} onChange={e => commit('Show', updateProperty(def, { id: p.id, show: e.target.checked }))} /></td>
-                        <td><button type="button" className="st-quiet" aria-label={`When ${p.name} changes`} onClick={() => whenChanged(p.id)}>when it changes</button></td>
                         <td><button type="button" className="st-icon" aria-label={`Delete ${p.name}`} onClick={() => onRemove({ on: 'property', id: p.id })}>×</button></td>
                       </tr>
                     )
