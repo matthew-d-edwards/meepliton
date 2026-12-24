@@ -71,6 +71,7 @@
 .st-table td[data-type=number], .st-table th[data-type=number] { width: 5em; }
 .st-page .st-table td[data-type=number] input.st-num { width: 4.5em; }
 .st-table .st-name { font-weight: 600; }
+.st-limits input { width: 4.5rem; }
 .st-table .st-working td { padding-left: var(--space-3); }
 .st-table td[data-type=list] select { min-width: 9em; }
 /* A property is one row of controls that wraps; on a narrow screen each says what it is. */

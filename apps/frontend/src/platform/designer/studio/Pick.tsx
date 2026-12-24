@@ -101,10 +101,11 @@ export function PlacePick({ def, label, value, shown = 'choose a place', onPick 
 }
 
 /** A typed whole number, taken on Enter or on leaving the field, so no half-typed one is ever applied. */
-export function NumberInput({ label, value, onCommit, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; min?: number; autoFocus?: boolean }) {
+export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
   const take = () => {
     const n = Math.trunc(Number(typed))
+    if (typed !== null && !typed.trim() && value !== null) onClear?.()
     if (typed?.trim() && Number.isFinite(n) && (min === undefined || n >= min) && n !== value) onCommit(n)
     setTyped(null)
   }

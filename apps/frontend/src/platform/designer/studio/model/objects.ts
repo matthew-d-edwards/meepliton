@@ -38,7 +38,7 @@ export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: stri
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
  *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
  *  that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown; show?: boolean; worked?: Expr; own?: boolean }
+export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -57,7 +57,8 @@ const TO_ENGINE: Partial<Record<T, VarDef['type']>> = { yesno: 'toggle', list: '
 function propOf(v: VarDef | ValueDef): Prop {
   const type = FROM_ENGINE[v.type ?? ''] ?? ((v.type as T | undefined) ?? (typeof v.initial === 'boolean' ? 'yesno' : typeof v.initial === 'string' ? 'text' : 'number'))
   const { compute, visibility } = v as VarDef
-  return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, show: 'show' in v && v.show === true,
+  const { min, max } = v as VarDef
+  return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), show: 'show' in v && v.show === true,
     ...(v.values ? { values: v.values.map(String) } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}) }
 }
 
@@ -446,15 +447,21 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 // ── changing what is declared ──
 
 /** Changes what is said about a property; a key given as undefined is taken off. */
-export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; values?: string[]; start?: number | string | boolean | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
+export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
   const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
-  const { name, type, start, worked, own, ...rest } = to
+  const { name, type, start, worked, own, min, max, ...rest } = to
   if (kind === undefined || !isColumn(def, kind, id)) {
+    // A number may be kept from … to …; the engine pins it there. No other type has limits.
+    const limits = (v: ValueDef) => {
+      const { min: from, max: to_ } = v as VarDef
+      const next = type !== undefined && type !== 'number' ? {} : { min: min === undefined ? from : min ?? undefined, max: max === undefined ? to_ : max ?? undefined }
+      return { min: next.min, max: next.max, clamp: next.min === undefined && next.max === undefined ? undefined : true }
+    }
     const more = { ...rest, ...(name === undefined ? {} : { label: name }), ...(type === undefined ? {} : { type: TO_ENGINE[type] ?? (type as VarDef['type']) }),
       ...(own === undefined ? {} : { visibility: own ? 'owner' : undefined }), ...(worked === undefined ? {} : { compute: worked }) }
     // A worked-out value has no start: what would be its start is what it is until something is chosen.
     const starts = (v: object) => (!('start' in to) ? {} : 'compute' in v ? { compute: lit(start ?? null) } : { initial: start })
-    const changed = <X extends ValueDef>(v: X): X => (v.id === id ? change(v, { ...more, ...starts(v) }) : v)
+    const changed = <X extends ValueDef>(v: X): X => (v.id === id ? change(v, { ...more, ...starts(v), ...limits(v) }) : v)
     return kind === undefined ? { ...def, vars: def.vars.map(changed) } : sync(withVars(def, kind, varsOn(def, kind).map(changed)))
   }
   const entry = studioOf(def).kinds[kind]!
@@ -851,10 +858,14 @@ export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {
 /** Cells copied from a spreadsheet, laid over the table from row `row`, column `col`. A first row of column names places them by name. */
 export function pasteRows(def: Def, { kind, cells, row, col }: { kind: string; cells: string[][]; row: number; col: number }): Def {
   const cols = columns(def, kind)
+  // A spreadsheet's blank first lines are not pieces, and pasted pieces take the place of blank rows at the end.
+  cells = cells.slice(Math.max(0, cells.findIndex(line => line.some(x => x.trim()))))
   const names = cells[0]?.map(x => x.trim().toLowerCase()) ?? []
   const headed = names.length > 0 && names.every(n => cols.some(c => c.name.toLowerCase() === n))
   const at = headed ? names.map(n => cols.find(c => c.name.toLowerCase() === n)!) : cols.slice(col)
   const rows = rowsOf(def, kind).map(r => ({ ...r }))
+  if (row >= rows.length) while (rows.length && Object.values(rows.at(-1)!).every(v => ['', '0', 'false', 'undefined'].includes(String(v)))) rows.pop()
+  row = Math.min(row, rows.length)
   ;(headed ? cells.slice(1) : cells).forEach((line, i) => {
     const target = (rows[row + i] ??= {})
     line.forEach((text, j) => {

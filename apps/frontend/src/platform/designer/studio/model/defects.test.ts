@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  addBoard, addMethod, addProperty, addValue, linesOf, remove, renameValue, resizeBoard, rowsOf, setFrom, setPlayers, setStart, setTo, type Def,
+  addBoard, addKind, addMethod, addProperty, addValue, blank, linesOf, pasteRows, setRows, updateProperty, remove, renameValue, resizeBoard, rowsOf, setFrom, setPlayers, setStart, setTo, type Def,
 } from './objects'
 import { atFor, lineWords, reach } from './reach'
 import { startsOf } from './boards'
@@ -98,5 +98,24 @@ describe('an unfinished line', () => {
     const bare: Def = { ...def, procedures: [], rules: [], setup: '', actions: def.actions.map(a => ({ ...a, require: [], effect: [], params: [] })), zones: def.zones.map(z => ({ ...z, vars: [] })), vars: [], components: def.components.map(c => ({ ...c, vars: [], zone: '' })) }
     expect(remove(bare, { target: { on: 'place', id: 'deck' } })).toHaveProperty('def')
     expect(remove(withDrafts(bare, { 'actions.lay': [half] }), { target: { on: 'place', id: 'deck' } })).toEqual({ uses: ['Lay'] })
+  })
+})
+
+describe('pasting rows', () => {
+  const def = addProperty(addProperty(addKind(blank('g'), { name: 'Coin' }), { kind: 'coin', name: 'Title', type: 'text' }), { kind: 'coin', name: 'Points', type: 'number' })
+  it('takes the place of blank rows and skips blank first lines', () => {
+    const empty = setRows(def, { kind: 'coin', rows: [{}] })
+    const next = pasteRows(empty, { kind: 'coin', cells: [['', ''], ['Ace', '4']], row: 1, col: 0 })
+    expect(rowsOf(next, 'coin')).toEqual([{ title: 'Ace', points: 4 }])
+  })
+})
+
+describe('limits on a number', () => {
+  it('are kept within by the game, and go when the type does', () => {
+    const def = addProperty(blank('g'), { on: 'player', name: 'Health', type: 'number', start: 5 })
+    const limited = updateProperty(def, { id: 'health', min: 0, max: 10 })
+    expect(limited.vars[0]).toMatchObject({ min: 0, max: 10, clamp: true })
+    expect(updateProperty(limited, { id: 'health', min: null, max: null }).vars[0]).not.toHaveProperty('clamp')
+    expect(updateProperty(limited, { id: 'health', type: 'text' }).vars[0]).not.toHaveProperty('max')
   })
 })

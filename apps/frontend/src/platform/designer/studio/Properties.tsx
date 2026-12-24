@@ -4,6 +4,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { isBoard } from './model/boards'
 import { addProperty, isChosen, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { NumberInput } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 
 interface Props {
@@ -55,7 +56,18 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                       {name(p)}
                       {object.on !== 'place' && !at && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
                     </td>
-                    <td data-label="Type">{type(p)}</td>
+                    <td data-label="Type">
+                      {type(p)}
+                      {p.type === 'number' && !at && !(board && p.fixed) && (
+                        <span className="st-row st-limits">
+                          {(['min', 'max'] as const).map(end => (
+                            <label key={end} className="st-row st-word">{end === 'min' ? 'from' : 'to'}
+                              <NumberInput label={`${p.name} ${end === 'min' ? 'from' : 'to'}`} value={p[end] ?? null} onClear={() => commit('Limit', updateProperty(def, { ...target(p), [end]: null }))} onCommit={n => commit('Limit', updateProperty(def, { ...target(p), [end]: n }))} />
+                            </label>
+                          ))}
+                        </span>
+                      )}
+                    </td>
                     <td data-label="Starts at">
                       {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : at)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
                         : board && p.fixed ? <span className="st-type">painted</span>
@@ -128,7 +140,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
       </div>
       {pasting !== null && (
         <form className="st-form" onSubmit={e => { e.preventDefault(); paste(pasting, rows.length, 0); setPasting(null) }}>
-          <label>Cells from a spreadsheet<textarea rows={6} autoFocus value={pasting} onChange={e => setPasting(e.target.value)} /></label>
+          <label>Cells from a spreadsheet: {props.map(c => c.name).join(', ')}<textarea rows={6} autoFocus value={pasting} onChange={e => setPasting(e.target.value)} /></label>
           <button type="submit" className="btn btn-primary btn-sm" disabled={!pasting.trim()}>Add rows</button>
         </form>
       )}
