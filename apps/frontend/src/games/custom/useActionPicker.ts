@@ -121,25 +121,25 @@ const MANY_SPACES = 8
  * The refused choices to offer at this step: those with at most their last pick (the destination) still open, or that reach a
  * destination no legal candidate reaches. Many spaces of a board are not listed, as for legal ones.
  */
-function refusedChoices(refused: RefusedAction[], candidates: LegalAction[], selected: Selection[], isSpace: (v: Json) => boolean): ActionBarModel['refused'] {
+function refusedChoices(refused: RefusedAction[], candidates: LegalAction[], selected: Selection[], ix: TargetIndex): ActionBarModel['refused'] {
   const taken = new Set(selected.map(s => s.param))
   const open = (a: LegalAction | RefusedAction) => Object.keys(a.params).filter(k => !taken.has(k))
-  const found = new Map<string, ActionBarModel['refused'][number] & { space: boolean }>()
+  const found = new Map<string, ActionBarModel['refused'][number] & { space: boolean; off: boolean }>()
   for (const a of narrowActions(refused, selected)) {
     const k = open(a).at(-1)
     if (candidates.some(c => c.type === a.type && (k === undefined || deepEqual(c.params[k], a.params[k])))) continue
     const text = k === undefined ? a.label : a.paramLabels[k] ?? String(a.params[k])
-    found.set(`${a.type}|${text}|${a.reason}`, { action: a, text, space: k !== undefined && isSpace(a.params[k]) })
+    found.set(`${a.type}|${text}|${a.reason}`, { action: a, text, space: k !== undefined && isSpace(a.params[k]!, ix), off: k !== undefined && keyOf(a.params[k]!, ix) === null })
   }
-  // An action refused everywhere for one reason is said once, by its name.
+  // An action refused everywhere for one reason is said once, by its name: its spaces, or what is not on the table at all.
   let list = [...found.values()]
   for (const type of new Set(list.map(r => r.action.type))) {
     const mine = list.filter(r => r.action.type === type)
     const [first] = mine
-    if (mine.length > 1 && !candidates.some(c => c.type === type) && mine.every(r => r.space && r.action.reason === first!.action.reason))
-      list = [...list.filter(r => r.action.type !== type), { ...first!, text: first!.action.label, space: false }]
+    if (mine.length > 1 && !candidates.some(c => c.type === type) && mine.every(r => (r.space || r.off) && r.action.reason === first!.action.reason))
+      list = [...list.filter(r => r.action.type !== type), { ...first!, text: first!.action.label, space: false, off: false }]
   }
-  const spaces = list.filter(r => r.space).length + candidates.filter(c => open(c).some(k => isSpace(c.params[k]))).length
+  const spaces = list.filter(r => r.space).length + candidates.filter(c => open(c).some(k => isSpace(c.params[k]!, ix))).length
   return spaces > MANY_SPACES ? list.filter(r => !r.space) : list
 }
 
@@ -150,7 +150,7 @@ export function buildActionBar(
   refusedAll: RefusedAction[] = [],
 ): ActionBarModel {
   const space = (v: Json): boolean => isSpace(v, ix)
-  const refused = refusedChoices(refusedAll, candidates, selected, space)
+  const refused = refusedChoices(refusedAll, candidates, selected, ix)
   if (selected.length > 0) {
     const skip = new Set(selected.map(s => s.param))
     const byType = new Map<string, ChoiceGroup>()

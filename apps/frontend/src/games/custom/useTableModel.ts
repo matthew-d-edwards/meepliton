@@ -140,20 +140,23 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   ], describeCard), [view])
   const picker = useActionPicker(pickerLegal, targetIx, guarded, prompt ? undefined : view.refusedActions)
 
-  // A pressed button waits for its choice: focus goes to the first offered one, and back if the player gives it up.
+  // A pressed button waits for its choice (a thing on the table, or a form): focus goes to the first offered one (a form
+  // takes it itself), and back to the button if the player gives it up.
   const pressed = useRef('')
   const notePressed = (e: { target: EventTarget }) => { pressed.current = (e.target as Element).closest('button')?.textContent ?? '' }
   const arming = useRef<{ view: CustomView; own: number; opener: string } | null>(null)
   useEffect(() => {
     const stage = stageRef.current
-    if (picker.armed !== undefined && !arming.current) {
+    const waiting = picker.armed !== undefined || picker.form !== null
+    if (waiting && !arming.current) {
       arming.current = { view, own: lastOwn.current, opener: pressed.current }
+      if (picker.armed === undefined) return
       const offered = [...picker.selectable.keys()]
       const first = [...(stage?.querySelectorAll<HTMLElement>('[data-target]') ?? [])].find(e => picker.selectable.has(e.dataset.target!))
       ;(first ?? actionsRef.current)?.focus()
       const label = pickerLegal.find(a => a.type === picker.armed)?.label ?? picker.armed
       setNote(`${label}: choose a ${offered.every(k => k.includes('@')) ? 'square' : targetNoun}, ${offered.length} offered. Escape cancels`)
-    } else if (picker.armed === undefined && arming.current) {
+    } else if (!waiting && arming.current) {
       const was = arming.current
       arming.current = null
       // Sent, or overtaken by a new view: not a cancel.
@@ -162,7 +165,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
       const opener = [...(stage?.querySelectorAll('button') ?? [])].find(b => was.opener !== '' && b.textContent === was.opener)
       ;(opener ?? actionsRef.current)?.focus()
     }
-  }, [picker.armed]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picker.armed, picker.form !== null]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Choose a worker", when everything that can be chosen is one kind of piece with a word for a name.
   const names = new Set([...picker.selectable.keys()].map(k => targetLabels.get(k) ?? ''))
