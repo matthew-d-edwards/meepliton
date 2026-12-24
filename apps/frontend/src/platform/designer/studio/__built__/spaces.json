@@ -1,0 +1,1041 @@
+{
+  "boards": [
+    {
+      "id": "field",
+      "label": "Field",
+      "generate": {
+        "kind": "grid",
+        "rows": 5,
+        "cols": 5
+      }
+    }
+  ],
+  "functions": [
+    {
+      "id": "ahead_field",
+      "params": [
+        "p"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "p"
+          },
+          "right": null
+        },
+        "then": {
+          "op": "list",
+          "items": [
+            0,
+            0
+          ]
+        },
+        "else": {
+          "op": "call",
+          "fn": "at",
+          "args": [
+            {
+              "op": "list",
+              "items": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "binary",
+                      "operator": "-",
+                      "left": 0,
+                      "right": 1
+                    },
+                    0
+                  ]
+                },
+                {
+                  "op": "list",
+                  "items": [
+                    1,
+                    0
+                  ]
+                },
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "binary",
+                      "operator": "-",
+                      "left": 0,
+                      "right": 1
+                    },
+                    0
+                  ]
+                },
+                {
+                  "op": "list",
+                  "items": [
+                    1,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "op": "binary",
+              "operator": "%",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "p"
+                },
+                "prop": "seat"
+              },
+              "right": 4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "behind_field",
+      "params": [
+        "p"
+      ],
+      "body": {
+        "op": "list",
+        "items": [
+          {
+            "op": "binary",
+            "operator": "-",
+            "left": 0,
+            "right": {
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "ahead_field",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "p"
+                    }
+                  ]
+                },
+                0
+              ]
+            }
+          },
+          {
+            "op": "binary",
+            "operator": "-",
+            "left": 0,
+            "right": {
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "ahead_field",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "p"
+                    }
+                  ]
+                },
+                1
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "spaceBetween",
+      "params": [
+        "a",
+        "b"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "&&",
+          "left": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "ref",
+              "name": "a"
+            },
+            "right": null
+          },
+          "right": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "ref",
+              "name": "b"
+            },
+            "right": null
+          }
+        },
+        "then": {
+          "op": "cond",
+          "if": {
+            "op": "binary",
+            "operator": "&&",
+            "left": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "call",
+                "fn": "max",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "abs",
+                    "args": [
+                      {
+                        "op": "binary",
+                        "operator": "-",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "b"
+                          },
+                          "prop": "row"
+                        },
+                        "right": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "a"
+                          },
+                          "prop": "row"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "call",
+                    "fn": "abs",
+                    "args": [
+                      {
+                        "op": "binary",
+                        "operator": "-",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "b"
+                          },
+                          "prop": "col"
+                        },
+                        "right": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "a"
+                          },
+                          "prop": "col"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "right": 2
+            },
+            "right": {
+              "op": "binary",
+              "operator": "!=",
+              "left": {
+                "op": "call",
+                "fn": "min",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "abs",
+                    "args": [
+                      {
+                        "op": "binary",
+                        "operator": "-",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "b"
+                          },
+                          "prop": "row"
+                        },
+                        "right": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "a"
+                          },
+                          "prop": "row"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "call",
+                    "fn": "abs",
+                    "args": [
+                      {
+                        "op": "binary",
+                        "operator": "-",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "b"
+                          },
+                          "prop": "col"
+                        },
+                        "right": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "a"
+                          },
+                          "prop": "col"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "right": 1
+            }
+          },
+          "then": {
+            "op": "call",
+            "fn": "space",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "a"
+                },
+                "prop": "board"
+              },
+              {
+                "op": "binary",
+                "operator": "/",
+                "left": {
+                  "op": "binary",
+                  "operator": "+",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "a"
+                    },
+                    "prop": "row"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "b"
+                    },
+                    "prop": "row"
+                  }
+                },
+                "right": 2
+              },
+              {
+                "op": "binary",
+                "operator": "/",
+                "left": {
+                  "op": "binary",
+                  "operator": "+",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "a"
+                    },
+                    "prop": "col"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "b"
+                    },
+                    "prop": "col"
+                  }
+                },
+                "right": 2
+              }
+            ]
+          },
+          "else": null
+        },
+        "else": null
+      }
+    },
+    {
+      "id": "spaceStep",
+      "params": [
+        "s",
+        "to",
+        "n"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "s"
+          },
+          "right": null
+        },
+        "then": null,
+        "else": {
+          "op": "call",
+          "fn": "space",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "s"
+              },
+              "prop": "board"
+            },
+            {
+              "op": "binary",
+              "operator": "+",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "s"
+                },
+                "prop": "row"
+              },
+              "right": {
+                "op": "binary",
+                "operator": "*",
+                "left": {
+                  "op": "call",
+                  "fn": "at",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "to"
+                    },
+                    0
+                  ]
+                },
+                "right": {
+                  "op": "ref",
+                  "name": "n"
+                }
+              }
+            },
+            {
+              "op": "binary",
+              "operator": "+",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "s"
+                },
+                "prop": "col"
+              },
+              "right": {
+                "op": "binary",
+                "operator": "*",
+                "left": {
+                  "op": "call",
+                  "fn": "at",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "to"
+                    },
+                    1
+                  ]
+                },
+                "right": {
+                  "op": "ref",
+                  "name": "n"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "isForward",
+      "params": [
+        "a",
+        "b",
+        "to"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "&&",
+          "left": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "ref",
+              "name": "a"
+            },
+            "right": null
+          },
+          "right": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "ref",
+              "name": "b"
+            },
+            "right": null
+          }
+        },
+        "then": {
+          "op": "binary",
+          "operator": ">",
+          "left": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "binary",
+              "operator": "*",
+              "left": {
+                "op": "binary",
+                "operator": "-",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "a"
+                  },
+                  "prop": "row"
+                },
+                "right": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "b"
+                  },
+                  "prop": "row"
+                }
+              },
+              "right": {
+                "op": "call",
+                "fn": "at",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "to"
+                  },
+                  0
+                ]
+              }
+            },
+            "right": {
+              "op": "binary",
+              "operator": "*",
+              "left": {
+                "op": "binary",
+                "operator": "-",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "a"
+                  },
+                  "prop": "col"
+                },
+                "right": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "b"
+                  },
+                  "prop": "col"
+                }
+              },
+              "right": {
+                "op": "call",
+                "fn": "at",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "to"
+                  },
+                  1
+                ]
+              }
+            }
+          },
+          "right": 0
+        },
+        "else": false
+      }
+    },
+    {
+      "id": "onEdge",
+      "params": [
+        "s",
+        "to"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "s"
+          },
+          "right": null
+        },
+        "then": false,
+        "else": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "call",
+            "fn": "space",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "s"
+                },
+                "prop": "board"
+              },
+              {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "s"
+                  },
+                  "prop": "row"
+                },
+                "right": {
+                  "op": "call",
+                  "fn": "at",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "to"
+                    },
+                    0
+                  ]
+                }
+              },
+              {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "s"
+                  },
+                  "prop": "col"
+                },
+                "right": {
+                  "op": "call",
+                  "fn": "at",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "to"
+                    },
+                    1
+                  ]
+                }
+              }
+            ]
+          },
+          "right": null
+        }
+      }
+    },
+    {
+      "id": "isClear",
+      "params": [
+        "a",
+        "b"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "&&",
+          "left": {
+            "op": "binary",
+            "operator": "&&",
+            "left": {
+              "op": "binary",
+              "operator": "&&",
+              "left": {
+                "op": "binary",
+                "operator": "!=",
+                "left": {
+                  "op": "ref",
+                  "name": "a"
+                },
+                "right": null
+              },
+              "right": {
+                "op": "binary",
+                "operator": "!=",
+                "left": {
+                  "op": "ref",
+                  "name": "b"
+                },
+                "right": null
+              }
+            },
+            "right": {
+              "op": "binary",
+              "operator": "!=",
+              "left": {
+                "op": "ref",
+                "name": "a"
+              },
+              "right": {
+                "op": "ref",
+                "name": "b"
+              }
+            }
+          },
+          "right": {
+            "op": "binary",
+            "operator": "||",
+            "left": {
+              "op": "binary",
+              "operator": "||",
+              "left": {
+                "op": "binary",
+                "operator": "==",
+                "left": {
+                  "op": "binary",
+                  "operator": "-",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "b"
+                    },
+                    "prop": "row"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "a"
+                    },
+                    "prop": "row"
+                  }
+                },
+                "right": 0
+              },
+              "right": {
+                "op": "binary",
+                "operator": "==",
+                "left": {
+                  "op": "binary",
+                  "operator": "-",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "b"
+                    },
+                    "prop": "col"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "a"
+                    },
+                    "prop": "col"
+                  }
+                },
+                "right": 0
+              }
+            },
+            "right": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "call",
+                "fn": "abs",
+                "args": [
+                  {
+                    "op": "binary",
+                    "operator": "-",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "b"
+                      },
+                      "prop": "row"
+                    },
+                    "right": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "a"
+                      },
+                      "prop": "row"
+                    }
+                  }
+                ]
+              },
+              "right": {
+                "op": "call",
+                "fn": "abs",
+                "args": [
+                  {
+                    "op": "binary",
+                    "operator": "-",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "b"
+                      },
+                      "prop": "col"
+                    },
+                    "right": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "a"
+                      },
+                      "prop": "col"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "then": {
+          "op": "unary",
+          "operator": "!",
+          "operand": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "call",
+                "fn": "ray",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "a"
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "cond",
+                      "if": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "right": {
+                          "op": "ref",
+                          "name": "b"
+                        }
+                      },
+                      "then": null,
+                      "else": {
+                        "op": "call",
+                        "fn": "space",
+                        "args": [
+                          {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "x"
+                            },
+                            "prop": "board"
+                          },
+                          {
+                            "op": "binary",
+                            "operator": "+",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "row"
+                            },
+                            "right": {
+                              "op": "call",
+                              "fn": "max",
+                              "args": [
+                                {
+                                  "op": "binary",
+                                  "operator": "-",
+                                  "left": 0,
+                                  "right": 1
+                                },
+                                {
+                                  "op": "call",
+                                  "fn": "min",
+                                  "args": [
+                                    1,
+                                    {
+                                      "op": "binary",
+                                      "operator": "-",
+                                      "left": {
+                                        "op": "get",
+                                        "target": {
+                                          "op": "ref",
+                                          "name": "b"
+                                        },
+                                        "prop": "row"
+                                      },
+                                      "right": {
+                                        "op": "get",
+                                        "target": {
+                                          "op": "ref",
+                                          "name": "a"
+                                        },
+                                        "prop": "row"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "op": "binary",
+                            "operator": "+",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "col"
+                            },
+                            "right": {
+                              "op": "call",
+                              "fn": "max",
+                              "args": [
+                                {
+                                  "op": "binary",
+                                  "operator": "-",
+                                  "left": 0,
+                                  "right": 1
+                                },
+                                {
+                                  "op": "call",
+                                  "fn": "min",
+                                  "args": [
+                                    1,
+                                    {
+                                      "op": "binary",
+                                      "operator": "-",
+                                      "left": {
+                                        "op": "get",
+                                        "target": {
+                                          "op": "ref",
+                                          "name": "b"
+                                        },
+                                        "prop": "col"
+                                      },
+                                      "right": {
+                                        "op": "get",
+                                        "target": {
+                                          "op": "ref",
+                                          "name": "a"
+                                        },
+                                        "prop": "col"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "s",
+                "body": {
+                  "op": "binary",
+                  "operator": "&&",
+                  "left": {
+                    "op": "binary",
+                    "operator": "!=",
+                    "left": {
+                      "op": "ref",
+                      "name": "s"
+                    },
+                    "right": {
+                      "op": "ref",
+                      "name": "b"
+                    }
+                  },
+                  "right": {
+                    "op": "binary",
+                    "operator": ">",
+                    "left": {
+                      "op": "call",
+                      "fn": "count",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "s"
+                        }
+                      ]
+                    },
+                    "right": 0
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "else": false
+      }
+    }
+  ]
+}

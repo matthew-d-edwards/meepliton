@@ -738,3 +738,60 @@ public class StudioHopTests
     private string[] Winners() =>
         _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray();
 }
+
+/// <summary>
+/// The functions Studio writes for spaces related to other spaces (<c>__built__/spaces.json</c>), run on a 5 by 5 board with one
+/// piece in the middle. Rows and columns count from 0; <c>[dr, dc]</c> is a way to go.
+/// </summary>
+public class StudioSpacesTests
+{
+    private static string At(string expr)
+    {
+        var d = TestKit.WithSections(File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "spaces.json")).Trim()[1..^1]);
+        d["components"] = JsonNode.Parse("""[{ "id": "mark", "zone": "field@2,2", "count": 1 }]""");
+        d["setup"] = $"r = {expr};";
+        using var state = TestKit.Start(TestKit.Compile(d), 2);
+        return state.RootElement.GetProperty("vars").GetProperty("g").GetProperty("r").GetRawText().Replace("\"", "");
+    }
+
+    private static string S(int row, int col) => $"space(field, {row}, {col})";
+
+    [Theory]
+    [InlineData("0,0", "2,2", "1,1")]
+    [InlineData("2,0", "2,2", "2,1")]
+    [InlineData("0,0", "1,2", null)]
+    [InlineData("0,0", "3,3", null)]
+    public void Between_is_only_for_two_apart_in_line(string a, string b, string? between)
+    {
+        var (x, y) = (a.Split(',').Select(int.Parse).ToArray(), b.Split(',').Select(int.Parse).ToArray());
+        Assert.Equal(between is null ? "true" : "false", At($"spaceBetween({S(x[0], x[1])}, {S(y[0], y[1])}) == null"));
+        if (between is not null) Assert.Equal(between, At($"spaceBetween({S(x[0], x[1])}, {S(y[0], y[1])}).id"));
+    }
+
+    [Fact]
+    public void Steps_go_any_way_and_forward_and_back_depend_on_the_seat()
+    {
+        Assert.Equal("0,4", At($"spaceStep({S(2, 2)}, [-1, 1], 2).id"));
+        Assert.Equal("true", At($"spaceStep({S(0, 0)}, [-1, 0], 1) == null"));
+        Assert.Equal("1,2", At($"spaceStep({S(2, 2)}, ahead_field(at(players, 0)), 1).id"));
+        Assert.Equal("3,2", At($"spaceStep({S(2, 2)}, ahead_field(at(players, 1)), 1).id"));
+        Assert.Equal("3,2", At($"spaceStep({S(2, 2)}, behind_field(at(players, 0)), 1).id"));
+        Assert.Equal("true", At($"isForward({S(1, 0)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
+        Assert.Equal("false", At($"isForward({S(2, 0)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
+    }
+
+    [Fact]
+    public void Edges_and_clear_lines()
+    {
+        Assert.Equal("true", At($"onEdge({S(0, 3)}, [-1, 0])"));
+        Assert.Equal("false", At($"onEdge({S(1, 3)}, [-1, 0])"));
+        Assert.Equal("true", At($"onEdge({S(1, 4)}, [0, 1])"));
+        Assert.Equal("true", At($"isClear({S(0, 0)}, {S(0, 4)})"));
+        Assert.Equal("false", At($"isClear({S(2, 0)}, {S(2, 4)})"));
+        Assert.Equal("false", At($"isClear({S(0, 0)}, {S(4, 4)})"));
+        // What stands at either end does not block.
+        Assert.Equal("true", At($"isClear({S(2, 2)}, {S(4, 4)})"));
+        Assert.Equal("true", At($"isClear({S(0, 0)}, {S(2, 2)})"));
+        Assert.Equal("false", At($"isClear({S(0, 0)}, {S(1, 2)})"));
+    }
+}

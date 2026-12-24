@@ -9,6 +9,7 @@ import {
   addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers,
 } from './model/objects'
 import { addEither, addIf, addTest, isConditional } from './model/lineEdits'
+import { HELPER_NAMES, withHelpers } from './model/point'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
   raiseTargets, random, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
@@ -758,5 +759,18 @@ describe('Hop, built from Blank', () => {
   it('gives the same lines back for every ruleset, and every line is finished', () => {
     expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
     for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+  })
+})
+
+// The functions Studio writes for spaces related to other spaces, all of them on one board, for the engine to run
+// (StudioSpacesTests).
+describe('spaces related to other spaces', () => {
+  it('writes the recorded functions', () => {
+    const def = addBoard(blank('Spaces'), { name: 'Field', rows: 5, cols: 5 })
+    const field = def.boards![0]!.id
+    const calls = [...HELPER_NAMES.map(name => call(name)), call(`ahead_${field}`), call(`behind_${field}`)]
+    const { functions, boards } = withHelpers({ ...def, setup: calls as never })
+    expect(functions!.length).toBe(calls.length)
+    pinned('spaces', { boards, functions } as never)
   })
 })
