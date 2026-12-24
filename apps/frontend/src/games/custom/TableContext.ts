@@ -16,6 +16,8 @@ export interface TableState {
   onPick: (key: string) => void
   /** A piece whose moves are all refused: what pressing it does (says why). */
   explain: (key: string) => (() => void) | undefined
+  /** The reason just asked for, shown on the piece it was asked of. */
+  said?: { id: number | string; text: string } | null
   /** Who is at the table, to name a player a value holds. */
   players: readonly PlayerView[]
   /** Ids of the players whose name is on a piece. */

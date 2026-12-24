@@ -176,7 +176,13 @@ export function buildActionBar(
   // A piece that can be clicked lists its refused choices then, not up front; and where a piece may go waits for the piece.
   const clickable = targetActionNames(candidates, ix, selected)
   const waits = (params: Json[]) => params.some(v => clickable.has(keyOf(v, ix) ?? '')) || (params.some(space) && params.filter(v => keyOf(v, ix) !== null).length > 1)
-  return { buttons, targetActionLabels: targetLabels, groups: [], refused: refused.filter(r => !waits(Object.values(r.action.params))) }
+  // A piece on the table says its reason when it is pressed, so below the table each move says each reason once, by its name.
+  const once = new Map(refused.filter(r => !waits(Object.values(r.action.params))).map(r => {
+    const last = Object.values(r.action.params).at(-1)
+    const item = last !== undefined && !space(last) && keyOf(last, ix) !== null ? { ...r, text: r.action.label } : r
+    return [`${item.action.type}|${item.text}|${item.action.reason}`, item]
+  }))
+  return { buttons, targetActionLabels: targetLabels, groups: [], refused: [...once.values()] }
 }
 
 // ── Richer inputs (section 15.1) ─────────────────────────────────────────────

@@ -747,14 +747,9 @@ export function setPlace(def: Def, { id, each, sees, layout }: { id: string; eac
 
 /** A thing made from inside a dropdown: the new definition and the new thing's id. */
 export type NewThing = 'place' | 'ruleset' | 'event' | 'player' | 'game'
-export function create(def: Def, kind: NewThing, name: string, option: string): { def: Def; id: string } {
+export function create(def: Def, kind: Exclude<NewThing, 'place'>, name: string, option: string): { def: Def; id: string } {
   if (kind === 'ruleset') { const next = addRuleset(def, { name }); return { def: next, id: next.procedures!.at(-1)!.id } }
   if (kind === 'event') return addNamedEvent(def, name)
-  if (kind === 'place') {
-    const each = option === 'each'
-    const next = addPlace(def, { name, each, sees: each ? 'owner' : 'everyone' })
-    return { def: next, id: next.zones.at(-1)!.id }
-  }
   const next = addProperty(def, { on: kind, name, type: (option || 'number') as T })
   return { def: next, id: next.vars.at(-1)!.id }
 }

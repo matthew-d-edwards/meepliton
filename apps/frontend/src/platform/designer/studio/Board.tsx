@@ -2,7 +2,8 @@
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
 import { placeName, squares, startPlace, startsOf } from './model/boards'
-import { cell, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, type Def } from './model/objects'
+import { cell, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def } from './model/objects'
+import { forwards, setForward, WAYS } from './model/point'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
 import { StartInput } from './PropertyForm'
@@ -115,6 +116,16 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
       <span className="st-row st-word">
         <NumberInput label="Rows" min={1} value={rows} onCommit={n => resize({ rows: n })} /> rows ×
         <NumberInput label="Columns" min={1} value={cols} onCommit={n => resize({ cols: n })} /> columns of squares
+      </span>
+      <span className="st-row st-word" role="group" aria-label="Forward">Forward is
+        {forwards(def, id).slice(0, def.meta.maxPlayers).map((way, seat) => (
+          <label className="st-row" key={seat}>
+            <select aria-label={`Forward for player ${seat + 1}`} value={way} onChange={e => commit('Forward', sync(setForward(def, id, seat, e.target.value)))}>
+              {Object.keys(WAYS).map(w => <option key={w} value={w}>{w}</option>)}
+            </select>
+            for player {seat + 1}
+          </label>
+        ))}
       </span>
       {prop && (
         <span className="st-row st-word">Paint

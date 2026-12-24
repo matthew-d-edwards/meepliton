@@ -394,6 +394,8 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
       {nameEl}
       {badgeEl}
       {aboutEls}
+      {/* Said by the table's live region; seen here, where it was asked. */}
+      {t.said?.id === card.id && <span className={styles.why} aria-hidden="true">{t.said.text}</span>}
     </div>
   )
 }

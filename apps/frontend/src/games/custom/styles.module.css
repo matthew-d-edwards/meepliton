@@ -134,6 +134,12 @@
 /* A stack: the shadow sits on the piece itself, not on the pile around it. */
 .stacked, .pile.stacked > .card, .pile.stacked { box-shadow: none; }
 /* The count on a pile, a stack of pieces or a face-down hand. */
+/* Why this piece cannot be used, on the piece. */
+.why {
+  position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(var(--space-10) * 4);
+  padding: var(--space-1) var(--space-2); text-align: center; pointer-events: none;
+  font-family: var(--g-f-body); font-size: .75rem; color: var(--g-bright); background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-md);
+}
 .badge, .artCount {
   position: absolute; min-width: var(--space-6); padding: 0 var(--space-2); text-align: center;
   font-family: var(--g-f-mono); color: var(--g-bright);

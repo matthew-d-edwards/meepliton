@@ -1,10 +1,11 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 // The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
-import { useContext, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { ZoneLayout } from '../../../engine/types'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
-import { create, type Def, type NewThing } from './model/objects'
+import { addBoard, addPlace, create, keyOf, objects, type Def, type NewThing, type Sees } from './model/objects'
 
 export interface Choice { words: string; group?: string }
 
@@ -31,12 +32,16 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
   const browsing = useRef(false)
   const select = useRef<HTMLSelectElement>(null)
   const back = () => focusSoon(() => select.current)
+  if (making?.kind === 'place' && def) {
+    return <PlaceForm def={def} label="New place" onCancel={() => { setMaking(null); back() }}
+      onAdd={(next, id) => { setMaking(null); back(); making.done(next, id) }} />
+  }
   if (making && def) {
     const label = making.words.replace('…', '')
     const sort = type || (making.types?.[0]?.[0] ?? '')
     return (
       <AddForm label={label} onCancel={() => { setMaking(null); back() }}
-        onAdd={name => { const made = create(def, making.kind, name, sort); setMaking(null); back(); making.done(made.def, made.id) }}>
+        onAdd={name => { const made = create(def, making.kind as Exclude<NewThing, 'place'>, name, sort); setMaking(null); back(); making.done(made.def, made.id) }}>
         {making.types && making.types.length > 1 && (
           <select aria-label={`${label} type`} value={sort} onChange={e => setType(e.target.value)}>
             {making.types.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
@@ -110,8 +115,7 @@ export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, 
   )
 }
 
-const PLACE_SORTS: [string, string][] = [['one', 'shared'], ['each', 'one each player']]
-export const newPlace = (done: New['done']): New => ({ words: 'New place…', kind: 'place', group: 'New', types: PLACE_SORTS, done })
+export const newPlace = (done: New['done']): New => ({ words: 'New place…', kind: 'place', group: 'New', done })
 
 /** A dropdown of places, ending with "New place…". */
 export function PlacePick({ def, label, value, shown = 'choose a place', onPick }: { def: Def; label: string; value: string; shown?: string; onPick: (place: string, def: Def) => void }) {
@@ -135,5 +139,65 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
   return (
     <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
       onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
+  )
+}
+
+export type Made = ZoneLayout | 'board'
+interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; board?: boolean }
+
+/** What a place is made of, whose it is and who sees it, every option in view. `board`: it may be made of squares. */
+export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, board }: ChoicesProps) {
+  const id = useId()
+  function radios<V extends string>(legend: string, value: V, options: [V, string, boolean?][], pick: (v: V) => void) {
+    return (
+      <fieldset className="st-values">
+        <legend>{legend}</legend>
+        {options.map(([v, words, off]) => (
+          <label key={v}><input type="radio" name={`${id}${legend}`} checked={value === v} disabled={off} onChange={() => pick(v)} />{words}</label>
+        ))}
+      </fieldset>
+    )
+  }
+  return (
+    <>
+      {radios<Made>('Made of', made, [['pile', 'a pile'], ['row', 'a row'], ['fan', 'a fan'], ...(board ? [['board', 'a board of squares'] as [Made, string]] : [])], onMade)}
+      {made !== 'board' && radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
+      {made !== 'board' && radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
+    </>
+  )
+}
+
+/**
+ * The one form that makes a place or a board: its name, what it is made of, whose it is and who sees it. Where it stands in
+ * the place of a dropdown (`onCancel`) it asks nothing of what starts there.
+ */
+export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: string; onAdd: (next: Def, id: string) => void; onCancel?: () => void }) {
+  const [each, setEach] = useState(false)
+  const [sees, setSees] = useState<Sees>('everyone')
+  const [kind, setKind] = useState('')
+  const [made, setMade] = useState<Made>('pile')
+  const [size, setSize] = useState({ rows: 5, cols: 5 })
+  const kinds = objects(def).filter(o => o.ref.on === 'piece')
+  const add = (name: string) => {
+    const next = made === 'board' ? addBoard(def, { name, ...size }) : addPlace(def, { name, each, sees, layout: made, ...(kind ? { startsWith: kind } : {}) })
+    onAdd(next, (made === 'board' ? next.boards! : next.zones).at(-1)!.id)
+  }
+  return (
+    <AddForm label={label} autoFocus onAdd={add} onCancel={onCancel}>
+      <PlaceChoices board made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
+      {made === 'board' ? (
+        <>
+          <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
+          <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
+        </>
+      ) : !onCancel && kinds.length > 0 && (
+        <label>Starts with
+          <select value={kind} onChange={e => setKind(e.target.value)}>
+            <option value="">nothing</option>
+            {kinds.map(k => <option key={keyOf(k.ref)} value={'id' in k.ref ? k.ref.id : ''}>{k.name}</option>)}
+          </select>
+        </label>
+      )}
+    </AddForm>
   )
 }

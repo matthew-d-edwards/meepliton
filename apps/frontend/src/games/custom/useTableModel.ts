@@ -404,6 +404,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const table: TableState = {
     marked,
     explain,
+    said: notice,
     selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,
     actionNames: canAct && !ask ? picker.actionNames : NO_NAMES,
