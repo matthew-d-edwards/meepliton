@@ -216,10 +216,12 @@ internal static partial class Functions
                 }))),
 
             // ---- players ----
-            new("next", players, "The next player in seat order, wrapping around.", [E("player")],
-                (it, a, _) => Neighbour(it, a[0], +1)),
-            new("prev", players, "The previous player in seat order, wrapping around.", [E("player")],
-                (it, a, _) => Neighbour(it, a[0], -1)),
+            new("next", players, "The next player in seat order, wrapping around. With a test, the first one after them that passes it (which may be the same player), or nothing.",
+                [E("player"), new ParamSpec("where", IsLambda: true, Optional: true)],
+                (it, a, s) => Neighbour(it, a, s, +1)),
+            new("prev", players, "The previous player in seat order, wrapping around. With a test, the first one before them that passes it (which may be the same player), or nothing.",
+                [E("player"), new ParamSpec("where", IsLambda: true, Optional: true)],
+                (it, a, s) => Neighbour(it, a, s, -1)),
             new("canAct", players, "Whether the player would have a move right now if it were theirs to act.", [E("player")],
                 (it, a, _) => it.CanAct(Player(it, a[0], "canAct").Id)),
             new("seatColor", players, "A palette colour for the player's seat: red, blue, green, gold, dark, plain (then repeating).",
@@ -360,17 +362,27 @@ internal static partial class Functions
     /// The next (or previous) player in <c>order</c>, wrapping around. A player who is not in <c>order</c> (for example
     /// one just eliminated) is placed by seat, so <c>next</c> gives the first player in <c>order</c> seated after them.
     /// </summary>
-    private static object? Neighbour(Interpreter it, object? v, int step)
+    private static object? Neighbour(Interpreter it, object?[] a, Scope s, int step)
     {
-        var p = Player(it, v, step > 0 ? "next" : "prev");
+        var fn = step > 0 ? "next" : "prev";
+        var p = Player(it, a[0], fn);
         var order = it.State.Order;
         if (order.Count == 0) return null;
+        // Where the player stands in the order; one no longer in it stands just ahead of the next seat that is.
         var index = order.IndexOf(p.Id);
-        if (index >= 0) return order[((index + step) % order.Count + order.Count) % order.Count];
-
-        var seats = order.Select(id => it.State.PlayerById[id].Seat).ToList();
-        var after = step > 0 ? seats.FindIndex(seat => seat > p.Seat) : seats.FindLastIndex(seat => seat < p.Seat);
-        return order[after >= 0 ? after : step > 0 ? 0 : order.Count - 1];
+        if (index < 0)
+        {
+            var seats = order.Select(id => it.State.PlayerById[id].Seat).ToList();
+            var after = step > 0 ? seats.FindIndex(seat => seat > p.Seat) : seats.FindLastIndex(seat => seat < p.Seat);
+            index = (after >= 0 ? after : step > 0 ? 0 : order.Count - 1) - step;
+        }
+        var call = a.Length > 1 && a[1] is not null ? it.Prepare(Lambda(a[1]), s) : null;
+        for (var n = 1; n <= order.Count; n++)
+        {
+            var id = order[(((index + step * n) % order.Count) + order.Count) % order.Count];
+            if (call is null || Test(call.Invoke(id), fn)) return id;
+        }
+        return null;
     }
 
     /// <summary>Opponents are everyone not on the player's team; teammates share their non-null team.</summary>

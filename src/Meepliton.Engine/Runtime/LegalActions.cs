@@ -217,7 +217,7 @@ internal sealed class LegalActions
         if (_stop || (Full && _note is null)) return; // nobody asked whether more exist: stop at the cap, as before
         if (index < action.Params.Count && action.Params[index].Kind != ParamKind.Pick)
         {
-            if (_refused is null) ListWithInputs(action, index, scope, chosen); // only actions made of picks show refusals
+            ListWithInputs(action, index, scope, chosen);
             return;
         }
         if (index == action.Params.Count)
@@ -305,7 +305,16 @@ internal sealed class LegalActions
         }
 
         var search = new Search(this, action);
-        if (!search.Run(first, scope, out var example)) return;
+        var found = search.Run(first, scope, out var example);
+        if (_refused is not null)
+        {
+            // Refused only when nothing at all could be entered; a range with nothing in it has no reason to give.
+            if (found || search.Reason is null) return;
+            _refused.Add(new RunnableAction(action.Id, action.Label, new Dictionary<string, object?>(chosen), Labels(action, chosen), Reason: search.Reason));
+            _stop = _refused.Count >= _limits.MaxLegalActions;
+            return;
+        }
+        if (!found) return;
         if (Full)
         {
             Overflow();
@@ -369,6 +378,9 @@ internal sealed class LegalActions
         private string? _error;
         private readonly Dictionary<string, object?> _found = [];
 
+        /// <summary>Why the first completion tried was not allowed.</summary>
+        public string? Reason { get; private set; }
+
         public bool Run(int first, Scope scope, out Dictionary<string, object?>? example)
         {
             example = null;
@@ -392,7 +404,9 @@ internal sealed class LegalActions
                 _tried++;
                 try
                 {
-                    return owner._gate.Refuse(action, scope) is null;
+                    var no = owner._gate.Refuse(action, scope);
+                    Reason ??= no?.Message;
+                    return no is null;
                 }
                 catch (RuleException e) when (e is not RuleLimitException)
                 {

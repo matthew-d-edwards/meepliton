@@ -203,7 +203,7 @@ Lambdas are marked `x => …`.
 | Lists | `count(l)` (with a test, `count(l, x => bool)`: how many pass; `count(l) == 0` is "empty"), `first(l)`, `last(l)`, `at(l, i)`, `indexOf(l, v)`, `contains(l, v)`, `flatten(lists)` (`flatten([a, b])` joins two), `reverse(l)`, `distinct(l)`, `take(l, n)`, `range(a, b)` (inclusive, span ≤ 1000) |
 | Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)` / `sum(l, x => int or [int, …], limit)` (36.3), `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
-| Players | `next(p)`, `prev(p)` (seat order, wrapping), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.5) |
+| Players | `next(p, where?)`, `prev(p, where?)` (seat order, wrapping; with a test `p => …`, the first player after / before `p` that passes it, possibly `p` itself, else `null`), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.5) |
 | Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
 | Chance | `random(min, max)` — inclusive; **not allowed** in `require`, `from`, `view` or functions |
 
@@ -1024,7 +1024,7 @@ submit, so they can change their choice.
 
 **Refused choices.** `refusedActions?: { type, label, params, paramLabels, reason }[]` follows `legalActions` (and
 `legalActionsCut`): the choices the viewer is not allowed now, with the message of the first `require` or `check` rule that
-refuses each. Only actions whose parameters are all `pick` are listed; at most 500; absent when there are none, for a player
+refuses each. An action with a parameter of another kind is listed once for its leading picks, only when no completion at all passes, with the reason of the first one tried (no entry when there is nothing to enter); at most 500; absent when there are none, for a player
 who may not act, and while a question is open. It is not used by `canAct`, bots or `Apply`, and never marks `legalActionsCut`.
 It is a second listing: a choice appears only when the viewer's own look at the table (33.2) offers it too, so the list never
 names anything they cannot see; its reason is the line that in fact refuses it, the same message `Apply` answers with. A
