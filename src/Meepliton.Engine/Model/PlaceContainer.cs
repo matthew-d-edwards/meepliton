@@ -52,5 +52,5 @@ internal static class Sight
     /// moves): hidden from everybody, or shown to the players named whatever the setting says. A value on a piece is asked the same way.
     /// </summary>
     public static bool Shows(bool bySetting, PieceInfo? own, string viewer) =>
-        own is not { Hidden: true } && (bySetting || own?.Reveal.Contains(viewer) == true);
+        own?.Reveal.Contains(viewer) == true || (bySetting && own is not { Hidden: true });
 }

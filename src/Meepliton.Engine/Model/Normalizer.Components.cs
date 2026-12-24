@@ -28,6 +28,7 @@ internal static partial class Normalizer
             WriteVars(w, c.Vars);
             WriteCount(w, c.Count, c.CountExpr, always: true);
             if (c.PerPlayer) w.WriteString("scope", "player");
+            if (c.FaceDown) w.WriteBoolean("faceDown", true);
             WriteBehaviour(w, c.AbilityList, c.RuleList, c.ModifierList);
             if (c.ItemList.Count > 0)
             {

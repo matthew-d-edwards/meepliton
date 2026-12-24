@@ -16,6 +16,13 @@ internal static partial class Functions
             new("modified", pieces, "Passes a value through the modifier of that name on every piece in play, in the order they entered play, and gives the result. The optional third value is 'subject' inside the modifier.",
                 [E("name"), E("value"), O("subject")],
                 (it, a, _) => it.Modify(AbilityName(a[0], "modified"), a[1], a.Length > 2 ? a[2] : null)),
+            new("canSee", pieces, "True when this player is shown the piece: where it is shows it to them, or it was revealed to them.",
+                [E("player"), E("piece")],
+                (it, a, _) =>
+                {
+                    it.Charge(it.State.Location.Count);
+                    return HiddenIds.VisibleTo(it.Model, it.State, a[0] as string ?? "").Contains(PieceId(a[1], "canSee"));
+                }),
         ];
     }
 

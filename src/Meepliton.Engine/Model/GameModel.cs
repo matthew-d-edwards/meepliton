@@ -32,6 +32,9 @@ internal sealed record ComponentSetDef(
     /// <summary>The values each piece of the type has, in declared order (format reference, 33.1). Set by the loader.</summary>
     public IReadOnlyList<VarDef> Vars { get; init; } = [];
 
+    /// <summary>Its pieces start turned face down: nobody sees them until they are revealed or moved (33.2).</summary>
+    public bool FaceDown { get; init; }
+
     /// <summary>What a plain piece of this type can do (null when the type declares nothing). Set by the loader.</summary>
     public PieceKind? Kind { get; init; }
 
@@ -222,12 +225,13 @@ internal sealed record ViewDef(
     CompiledExpr? CardAspect, CompiledExpr? CardRotation, CompiledExpr? CardShape,
     CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
     CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status, CompiledExpr? CardDetail = null,
-    CompiledExpr? CardFace = null, CompiledExpr? CardBack = null, CompiledExpr? CardSize = null, CompiledExpr? CardMark = null)
+    CompiledExpr? CardFace = null, CompiledExpr? CardBack = null, CompiledExpr? CardSize = null, CompiledExpr? CardMark = null,
+    CompiledExpr? CardBackLabel = null)
 {
     public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public IEnumerable<CompiledExpr> CardExprs =>
-        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail, CardFace, CardBack, CardSize, CardMark }
+        new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail, CardFace, CardBack, CardSize, CardMark, CardBackLabel }
             .OfType<CompiledExpr>();
 
     /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>

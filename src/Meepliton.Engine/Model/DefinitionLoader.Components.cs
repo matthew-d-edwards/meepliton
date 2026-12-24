@@ -19,7 +19,7 @@ internal sealed partial class DefinitionLoader
         var seen = new HashSet<string>();
         foreach (var (el, path) in Items(root, "components"))
         {
-            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "scope", "vars", "abilities", "rules", "modifiers", "items");
+            WarnUnknown(el, path, "id", "zone", "product", "props", "count", "scope", "vars", "abilities", "rules", "modifiers", "items", "faceDown");
             var id = Id(el, path, seen, forExpressions: false);
             var zone = ReqString(el, "zone", path);
             var (count, countExpr) = LoadCount(el, path, 1, "(0 declares a piece type that only create() makes)");
@@ -41,7 +41,7 @@ internal sealed partial class DefinitionLoader
             var kind = PieceKind.Merge(null, abilities, rules, modifiers);
             var items = LoadItems(el, path, owner, kind, product, props, state);
             if (id is not null && zone is not null)
-                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr, Vars = vars });
+                sets.Add(new ComponentSetDef(id, zone, product, props, count, perPlayer, abilities, rules, modifiers, items) { Kind = kind, CountExpr = countExpr, Vars = vars, FaceDown = OptBool(el, "faceDown", path, false) });
         }
 
         long total = 0;

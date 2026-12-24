@@ -34,6 +34,7 @@ internal static class GameRunner
         {
             state.Zones[c.StartZone].Add(c.Id);
             state.Location[c.Id] = c.StartZone;
+            if (model.SetById[c.Set].FaceDown) state.EditPiece(c.Id).Hidden = true;
         }
         state.InitCurrent(ordered[0].Id);
         state.SeeTime(now);

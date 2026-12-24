@@ -920,6 +920,7 @@ rules run, then the new phase's `entered` rules. Phases may be stacked at most 8
 | `"changed"` | After the value named in `of` changes (21.2) | `thing`, `player` (a player's value), `old`, `new` |
 | `"acted"` | After an action's effect (optionally only the action named in `action`) | `me`, `action` |
 | `"turn"` | After `current` changes | `previous` |
+| `"started"` | Once, when setup is over and the first phase has been entered (after its `entered` rules) | — |
 | `"always"` | Whenever its `if` is true once everything else has finished | — |
 | `"entered"`, `"left"`, `"resumed"`, `"resolved"`, `"timeout"` | When that happens to a phase (35.3) | — |
 
@@ -1315,14 +1316,14 @@ These close points the sections above left open. Each is covered by a test.
 - Contrast warnings (8.3) are only given when both colours of a pair are set; an unset colour has no default to judge.
 - Generated space labels: "row R, column C" for grid and hex, "space N" for a track. Hand-written spaces default to `x` 50, `y` 50, `w` 6, `h` 6. A link's `label` is optional; `view.link.label` overrides it.
 - Space ids match `^[A-Za-z0-9_][A-Za-z0-9_,.\-]*$`. A board cannot be named like a built-in function (`map` is one).
-- The track generator also accepts `perRow` (layout only, additive). The layout is a snake that starts at the bottom left.
+- The track generator also accepts `perRow` (layout only, additive). The layout is a snake that starts at the bottom left. A track with `"loop": true` and no `perRow` is drawn as a ring instead: spaces clockwise around an oval from the bottom, and the view's board carries `"loop": true` so a client can mark the direction.
 - `ray` stops before revisiting a space. `linked` has no duplicates. `space(board, row, col)` is accepted as a second form.
 - Limits are 400 spaces and 800 links per board. A 15 by 15 orthogonal grid has 840 links, so it does not fit; raise `EngineLimits.MaxLinksPerBoard` if such a board is wanted.
 - `SpaceView` and `LinkView` carry a `count` of the pieces on them.
 
 **Pieces and projection**
 
-- `reveal(piece, players)` clears a piece's hidden flag and `reveal(piece, "nobody")` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
+- `reveal(piece, players)` clears a piece's hidden flag once every player is shown it, and `reveal(piece, "nobody")` clears its reveal flag. A hidden or revealed piece makes `cards.length` differ from `count`.
 - Piece `props` in the projection include the current values of the piece's `vars`.
 - Plain zones answer `.id`, `.label` and `.kind` (`"zone"`) like spaces do.
 
@@ -1565,6 +1566,8 @@ One uploaded image can hold many faces in a grid (a whole deck, a tile set, a se
   expression returning one of those words.
 - `view.card.back` is an expression giving the image for the piece when the viewer cannot
   see its face (per piece type card backs); `style.cardBackImage` remains the default.
+- `view.card.backLabel` is a text expression written on the back of a piece the viewer is not shown (like `back`, it sees
+  the piece itself, so it should say only what may be known). A place's view carries `backLabel` when all its unseen pieces say the same.
 - `view.card.size` is `"s" | "m" | "l" | "xl"` or an expression returning one (default
   `"m"`); it scales the piece relative to its zone's base size. A component set may also
   state `aspect` as today.
@@ -2859,9 +2862,11 @@ Who is shown a thing is one question with one answer, `Sight.Shows(visibility, o
 | How many pieces a place holds | container `counts` | the same | `count: null` (with a hidden `visibility`, *where* pieces are is hidden) |
 | A value | its `visibility` | the player; a piece's `owner`, else the player whose place it is in; the player whose copy a place is in | the name left out of `vars`, `globals`, `props` or `state` |
 
-- **`reveal`** sets one piece's own exception to that answer, forgotten when the piece moves to a different
+- **`reveal`** (one piece, or each piece of a list or place) sets a piece's own exception to that answer, forgotten when the piece moves to a different
   place: `reveal(piece, "nobody")` hides it from everybody; `reveal(piece, players)` shows those players the piece *and its values*
-  whatever the settings say; each clears the other, and `reveal(piece, "place")` clears both. The same function answers: the setting first, then the exception.
+  whatever the settings say; showing a hidden piece to some players leaves it hidden from the rest, and showing it to every player ends that. `reveal(piece, "nobody")` takes back every showing, and `reveal(piece, "place")` clears both. The same function answers: the setting first, then the exception.
+- **`"faceDown": true`** on a component set starts each of its pieces as `reveal(piece, "nobody")` would leave it (also pieces made by `create`); it is forgotten like any other exception when the piece moves.
+- **`canSee(player, piece)`** is true when that player is shown the piece: by its place, or by a `reveal`.
 - **`"owner"`** needs an owner: a player's value, a piece's value, or a value or `counts` of a per-player zone or board.
 - **Looks** (`view.card`, `view.space`, `view.link`, `view.status`, and a derived value (`compute`) as a view shows it) are
   worked out for their viewer, from what that viewer sees and nothing else, in every game (not only one that declares

@@ -393,18 +393,31 @@ internal static class BoardGenerators
 
     private static (List<SpaceDef>, List<LinkDef>, double) Track(GeneratorDef g)
     {
-        // Drawn as a snake from the bottom left, `PerRow` spaces to a row.
+        // Drawn as a snake from the bottom left, `PerRow` spaces to a row; a loop without rows is drawn as a ring.
         var perRow = g.PerRow;
-        var rows = (g.Count + perRow - 1) / perRow;
+        var rows = perRow == 0 ? 0 : (g.Count + perRow - 1) / perRow;
         var spaces = new List<SpaceDef>();
         var links = new List<LinkDef>();
+        const double wide = 1.6;
+        // The side of one space, in hundredths of the ring picture's height, so that neighbours do not overlap.
+        var side = Math.Min(22, 270.0 / g.Count);
         for (var i = 0; i < g.Count; i++)
         {
-            var row = i / perRow;
-            var col = row % 2 == 0 ? i % perRow : perRow - 1 - i % perRow;
-            spaces.Add(new SpaceDef(i.ToString(), $"space {i + 1}", Round((col + 0.5) / perRow * 100),
-                Round((rows - row - 0.5) / rows * 100), Round(100.0 / perRow), Round(100.0 / rows), "rect",
-                Props(("index", i))));
+            double x, y, w, h;
+            if (perRow == 0)
+            {
+                // Clockwise from the bottom.
+                var angle = Math.PI / 2 + 2 * Math.PI * i / g.Count;
+                (w, h) = (side / wide, side);
+                (x, y) = (50 + (50 - w / 2 - 1) * Math.Cos(angle), 50 + (50 - h / 2 - 1) * Math.Sin(angle));
+            }
+            else
+            {
+                var row = i / perRow;
+                var col = row % 2 == 0 ? i % perRow : perRow - 1 - i % perRow;
+                (x, y, w, h) = ((col + 0.5) / perRow * 100, (rows - row - 0.5) / rows * 100, 100.0 / perRow, 100.0 / rows);
+            }
+            spaces.Add(new SpaceDef(i.ToString(), $"space {i + 1}", Round(x), Round(y), Round(w), Round(h), "rect", Props(("index", i))));
         }
         for (var i = 0; i < g.Count; i++)
         {
@@ -413,6 +426,6 @@ internal static class BoardGenerators
             if (next >= 0) links.Add(Link(i.ToString(), next.ToString(), "next"));
             if (prev >= 0) links.Add(Link(i.ToString(), prev.ToString(), "prev"));
         }
-        return (spaces, links, Round((double)perRow / rows));
+        return (spaces, links, perRow == 0 ? wide : Round((double)perRow / rows));
     }
 }

@@ -31,24 +31,29 @@ internal static partial class Commands
                     it.Charge(moving.Length);
                     foreach (var piece in moving) it.State.Move(Component(it, piece, "move"), to, toBottom);
                 }),
-            new("reveal", components, "Let the given players see a piece wherever it is, until it moves to a different place. reveal(piece, \"nobody\") hides it from everyone, even in a public place; reveal(piece, \"place\") lets its place decide who sees it again.",
+            new("reveal", components, "Let the given players see a piece (or each piece of a list or place) wherever it is, until it moves to a different place. reveal(piece, \"nobody\") hides it from everyone, even in a public place; reveal(piece, \"place\") lets its place decide who sees it again.",
                 [E("piece"), E("players")],
                 (it, a) =>
                 {
-                    var piece = Component(it, a[0], "reveal");
-                    if (a[1] is "place") { it.State.ClearVisibility(piece); return; }
-                    var info = it.State.EditPiece(piece);
-                    if (a[1] is "nobody")
+                    var pieces = a[0] is string one ? [one] : it.AsList(a[0]).Select(p => Component(it, p, "reveal")).ToList();
+                    it.Charge(pieces.Count);
+                    foreach (var piece in pieces.Select(p => Component(it, p, "reveal")))
                     {
-                        info.Reveal.Clear();
-                        info.Hidden = true;
-                        return;
+                        if (a[1] is "place") { it.State.ClearVisibility(piece); continue; }
+                        var info = it.State.EditPiece(piece);
+                        if (a[1] is "nobody")
+                        {
+                            info.Reveal.Clear();
+                            info.Hidden = true;
+                            continue;
+                        }
+                        var players = a[1] is string single ? new List<string> { single } : it.PlayersOf(a[1], "reveal() players");
+                        foreach (var p in players)
+                            if (!info.Reveal.Contains(p)) info.Reveal.Add(p);
+                        // A hidden piece stays hidden from the others until every player is shown it.
+                        if (it.State.Players.All(p => info.Reveal.Contains(p.Id))) info.Hidden = false;
+                        if (info.IsDefault) it.State.Pieces.Remove(piece);
                     }
-                    var players = a[1] is string single ? new List<string> { single } : it.PlayersOf(a[1], "reveal() players");
-                    info.Hidden = false;
-                    foreach (var p in players)
-                        if (!info.Reveal.Contains(p)) info.Reveal.Add(p);
-                    if (info.IsDefault) it.State.Pieces.Remove(piece);
                 }),
             new("create", components, "Make n new pieces (default 1) of a declared piece type on top of a place. A type with count 0 exists only to be made this way.",
                 [E("type"), E("place"), new ParamSpec("n", Optional: true)],

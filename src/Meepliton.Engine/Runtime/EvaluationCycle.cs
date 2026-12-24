@@ -330,7 +330,9 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             case PhaseChangeKind.Goto:
                 Fire(RuleDef.Left, leaving);
                 state.Phase = change.Target!;
+                var first = state.Starting;
                 state.Starting = false; // setup is over: the first stage is entered in the first turn
+                if (first) Fire("started", model.PhaseById[state.Phase]);
                 Fire(RuleDef.Entered, model.PhaseById[state.Phase]);
                 break;
 

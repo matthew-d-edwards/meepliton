@@ -138,10 +138,12 @@ internal sealed partial class DefinitionLoader
         {
             count = Int(g, "count", gpath, null) ?? 0;
             loop = OptBool(g, "loop", gpath, false);
-            perRow = Int(g, "perRow", gpath, Math.Clamp(count, 1, 10)) ?? 1;
+            // A loop with no rows given is drawn as a ring (perRow 0).
+            var ring = loop && !g.TryGetProperty("perRow", out _);
+            perRow = ring ? 0 : Int(g, "perRow", gpath, Math.Clamp(count, 1, 10)) ?? 1;
             if (count < 2) _bag.Error(Join(gpath, "count"), "A track needs at least 2 spaces.");
             else if (loop && count < 3) _bag.Error(Join(gpath, "loop"), "A looping track needs at least 3 spaces.");
-            if (perRow < 1) _bag.Error(Join(gpath, "perRow"), "'perRow' must be at least 1.");
+            if (!ring && perRow < 1) _bag.Error(Join(gpath, "perRow"), "'perRow' must be at least 1.");
         }
         else
         {

@@ -297,6 +297,10 @@ internal static class Projection
         void WriteCards(Utf8JsonWriter writer, PlaceContainer container, string? owner, List<string> cards)
         {
             var shown = cards.Where(hiddenIds.Sees).ToList();
+            // What the game writes on the backs of the pieces this viewer does not see, when they all say the same.
+            if (model.View.CardBackLabel is not null && shown.Count < cards.Count
+                && cards.Where(c => !hiddenIds.Sees(c)).Select(c => appearance.Of(c).BackLabel).Distinct().ToList() is [{ } backLabel])
+                writer.WriteString("backLabel", backLabel);
             if (shown.Count == 0 && !Sight.Shows(container.Visibility, owner, viewer))
             {
                 writer.WriteNull("cards");
@@ -399,6 +403,7 @@ internal static class Projection
             writer.WriteString("id", b.Id);
             if (b.Owner is not null) writer.WriteString("owner", b.Owner);
             writer.WriteString("label", b.Label);
+            if (b.Generator is { Kind: "track", PerRow: 0 }) writer.WriteBoolean("loop", true);
             if (b.Visibility != "public") writer.WriteString("visibility", b.Visibility);
             if (b.Display != "pieces") writer.WriteString("display", b.Display);
             writer.WriteNumber("aspect", PictureAspect(model, b) ?? b.Aspect);

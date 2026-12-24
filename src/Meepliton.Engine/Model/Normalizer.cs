@@ -211,7 +211,7 @@ internal static partial class Normalizer
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
                 ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape),
                 ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage), ("detail", m.View.CardDetail),
-                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize), ("mark", m.View.CardMark)]);
+                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize), ("mark", m.View.CardMark), ("backLabel", m.View.CardBackLabel)]);
             WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();
@@ -387,7 +387,7 @@ internal static partial class Normalizer
             {
                 w.WriteNumber("count", g.Count);
                 w.WriteBoolean("loop", g.Loop);
-                w.WriteNumber("perRow", g.PerRow);
+                if (g.PerRow > 0) w.WriteNumber("perRow", g.PerRow);
             }
             else
             {

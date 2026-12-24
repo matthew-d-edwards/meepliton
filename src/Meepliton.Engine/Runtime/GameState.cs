@@ -327,6 +327,7 @@ internal sealed class GameState
         {
             place.Add(c.Id);
             Location[c.Id] = toKey;
+            if (type.FaceDown) EditPiece(c.Id).Hidden = true;
             if (TracksEntry) Entered[c.Id] = ++EnterSeq;
             Events.Enqueue(new Moved(c.Id, null, toKey));
         }

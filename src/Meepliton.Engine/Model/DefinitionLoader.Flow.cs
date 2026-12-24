@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Loading of the flow of play: phases, procedures, rules and the result section.</summary>
 internal sealed partial class DefinitionLoader
 {
-    private static readonly string[] RuleEvents = ["moved", "changed", "acted", "turn", "timer", .. RuleDef.PhaseEvents, RuleDef.Always, RuleDef.Check];
+    private static readonly string[] RuleEvents = ["moved", "changed", "acted", "turn", "started", "timer", .. RuleDef.PhaseEvents, RuleDef.Always, RuleDef.Check];
 
     private CompiledExpr Shorthand(string path, string name) => new(new RefExpr(name), new Slot(path, null));
 
