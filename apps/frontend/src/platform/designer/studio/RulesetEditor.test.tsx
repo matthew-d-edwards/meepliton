@@ -24,8 +24,11 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 
 let made: Def = def
 
+let start: Line[] = []
+afterEach(() => { start = [] })
+
 function Editor({ at }: { at: RulesetRef }) {
-  const [state, setState] = useState<{ def: Def; lines: Line[] }>({ def, lines: [] })
+  const [state, setState] = useState<{ def: Def; lines: Line[] }>({ def, lines: start })
   lines = state.lines
   made = state.def
   return <RulesetEditor def={state.def} at={atFor(state.def, at)} lines={state.lines} onChange={(next, d) => setState(was => ({ def: d ?? was.def, lines: next }))} label={at} />
@@ -94,11 +97,10 @@ describe('the ruleset editor', () => {
 
   it('builds Play, with the Refuse line', () => {
     open('actions.play')
-    add('If…')
+    add('Refuse')
     choose(1, 'What is tested', 'my Coins this turn')
     choose(1, 'Compare', '<')
     choose(1, 'Value', "this Item's Cost")
-    choose(1, 'do…', 'Refuse')
     type(control<HTMLInputElement>(1, 'Reason the player sees'), 'Needs more coins')
     add('Subtract')
     choose(2, 'What changes', 'my Coins this turn')
@@ -200,6 +202,28 @@ describe('the ruleset editor', () => {
     expect(test()).toMatchObject({ op: '>=', right: 4 })
     choose(1, 'What is tested', "this Item's Power")
     expect(test()).toMatchObject({ op: '==', right: HOLE })
+  })
+
+  it('shows empty slots as empty after a reload, when they are new objects', () => {
+    const empty = { op: 'ref', name: '?' }
+    start = JSON.parse(JSON.stringify([
+      { kind: 'each', each: HOLE, lines: [] },
+      { kind: 'do', do: { do: 'set', target: empty, how: 'to', value: empty } },
+      { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: empty, op: '==', right: empty }] }, then: [] },
+    ])) as Line[]
+    open('actions.spend')
+    expect(host.querySelectorAll('.st-ruleset')).toHaveLength(1)
+    expect(host.querySelector('[aria-label="Compare"]')).toBeNull()
+    expect(host.querySelector('[aria-label="Value"]')).toBeNull()
+  })
+
+  it('chooses a property named Value when it is made from a dropdown', () => {
+    open('actions.spend')
+    add('Set')
+    choose(1, 'What changes', 'New player property…')
+    type(control<HTMLInputElement>(1, 'New player property name'), 'Value')
+    click(control<HTMLElement>(1, 'New player property').querySelector<HTMLButtonElement>('button')!)
+    expect(lineWords(made, lines[0]!, atFor(made, 'actions.spend'))).toContain('my Value')
   })
 
   it('makes what a dropdown needs, and chooses it', () => {

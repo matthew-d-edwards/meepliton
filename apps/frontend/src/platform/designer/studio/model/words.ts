@@ -1,7 +1,7 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
-import { isNode, litOf, pathOf, same, type Expr } from './ast'
+import { isNode, litOf, pathOf, type Expr } from './ast'
 import { kindsIn, namedEvents, setParts, type EventInfo } from './events'
-import { HOLE, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
+import { isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, pieceProps, rulesetName, vars, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -50,7 +50,7 @@ const zoneLabel = (def: Def, id: string): string | undefined => {
 }
 
 export function say(def: Def, e: Expr, at: At): string {
-  if (same(e, HOLE)) return '…'
+  if (isHole(e)) return '…'
   const value = litOf(e)
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
@@ -102,7 +102,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
 
 /** The word for what a test is about: a player, or a kind of piece, in a place or anywhere. */
 export function sayOne(def: Def, set: Expr, at: At): string {
-  if (same(set, HOLE)) return '…'
+  if (isHole(set)) return '…'
   if (isPlayers(set)) return 'player'
   const place = setParts(set)?.place
   return `${kindName(def, kindOfSet(def, at, set))}${place ? ` in ${say(def, place, at)}` : ''}`

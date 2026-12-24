@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ref } from './ast'
-import { dropDo, dropTest, moveLine, setStop, unrefuse, withCond } from './lineEdits'
+import { dropDo, dropTest, moveLine, setStop, withCond } from './lineEdits'
 import { readCond, writeLine, type Line } from './lines'
 import { addColumn, addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setFrom, updateProperty, whereIs } from './objects'
 import { atFor, conditionLefts, endWinners, literal, testSets } from './reach'
@@ -19,7 +19,6 @@ describe('line edits', () => {
     expect(dropDo({ kind: 'do', do: shuffle }, 0)).toBeNull()
     expect(dropDo(iff, 0)).toMatchObject({ then: [] })
     expect(setStop(setStop(iff, true), false)).toEqual(iff)
-    expect(unrefuse(refuse)).toEqual({ kind: 'if', cond: refuse.cond, then: [] })
   })
 
   it('keeps Refuse lines on top', () => {

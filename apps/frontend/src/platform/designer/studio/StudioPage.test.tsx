@@ -1,0 +1,65 @@
+// @vitest-environment jsdom
+// The page as a whole: which games it opens, and what happens to unfinished lines.
+import { act, useState } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addKind, addPlace, blank, type Def } from './model/objects'
+import StudioPage from './StudioPage'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let game: Def
+let writes = 0
+vi.mock('./TryIt', () => ({ TryIt: () => null }))
+vi.mock('../useDefinitionEditor', () => ({
+  useDefinitionEditor: () => {
+    const [definition, set] = useState(game)
+    const setDefinition = (f: (d: Def) => Def) => { writes++; set(f) }
+    return { definition, setDefinition, replaceDefinition: set, save: async () => true, readOnly: false, dirty: false, loadState: 'ready', saveState: 'idle' }
+  },
+}))
+
+let host: HTMLDivElement
+let root: Root
+beforeEach(() => { sessionStorage.clear(); writes = 0; host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
+afterEach(() => { act(() => root.unmount()); host.remove() })
+const open = (def: Def) => { game = def; act(() => root.render(<MemoryRouter><StudioPage /></MemoryRouter>)) }
+
+const button = (words: string) => {
+  const found = [...host.querySelectorAll('button')].find(b => b.textContent === words || b.getAttribute('aria-label') === words)
+  if (!found) throw new Error(`No button “${words}”`)
+  return found
+}
+const click = (words: string) => act(() => { button(words).click() })
+function type(el: HTMLInputElement | HTMLSelectElement, value: string) {
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
+  Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
+  act(() => { el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })) })
+}
+const field = <E extends HTMLElement = HTMLInputElement>(label: string) => host.querySelector<E>(`[aria-label="${label}"]`)!
+
+describe('the Studio page', () => {
+  it('does not open a game it did not make, and writes nothing to it', () => {
+    const { builder: _builder, ...foreign } = addPlace(addKind(blank('g'), { name: 'Coin' }), { name: 'Pot', each: false, sees: 'everyone' })
+    open({ ...foreign, setup: 'shuffle(pot);' as unknown as Def['setup'] })
+    expect(host.textContent).toContain('not made in Studio')
+    expect(host.querySelector('[aria-label="Objects"]')).toBeNull()
+    expect(writes).toBe(0)
+  })
+
+  it('drops the unfinished lines of a deleted method, so one of the same name starts empty', () => {
+    open(blank('g'))
+    const add = () => {
+      type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Go')
+      act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+    }
+    add()
+    const verbs = field<HTMLSelectElement>('+ line')
+    type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
+    expect(host.textContent).toContain('Not finished')
+    click('Delete Go')
+    add()
+    expect(host.textContent).not.toContain('Not finished')
+  })
+})

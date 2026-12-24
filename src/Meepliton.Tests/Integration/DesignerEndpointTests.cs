@@ -105,6 +105,20 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
+    public async Task List_SaysWhichGamesStudioOpens()
+    {
+        var u = await UserAsync("studio");
+        var res = await u.Client.PostAsJsonAsync("/api/designer/definitions", new { name = "Empty" });
+        var empty = (await Json(res)).GetProperty("id").GetString()!;
+        var copy = await CreateAsync(u, "Copy", "example-crazy-eights");
+        var list = (await Json(await u.Client.GetAsync("/api/designer/definitions"))).EnumerateArray().ToList();
+        bool Studio(string id) => list.Single(d => d.GetProperty("id").GetString() == id).GetProperty("studio").GetBoolean();
+        Studio(empty).Should().BeTrue();
+        Studio(copy).Should().BeFalse();
+        Studio("example-crazy-eights").Should().BeFalse();
+    }
+
+    [Fact]
     public async Task List_IncludesSeededExamples_WithMetadata()
     {
         var u = await UserAsync("lister");

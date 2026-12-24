@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { bin, call, cmd, get, lambda, list, lit, not, path, ref, same, type Expr, type Stmt } from './ast'
-import { readCond, readGiveBack, readMethod, readRuleset, readScript, writeCond, writeGiveBack, writeMethod, writeRuleset, type Line } from './lines'
+import { readCond, readGiveBack, readMethod, readRuleset, readScript, writeCond, writeGiveBack, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { ActionDef } from '../../../../engine/types'
 
 const assign = (target: Expr, value: Expr): Stmt => ({ op: 'assign', target, value })
@@ -135,6 +135,11 @@ describe('lines', () => {
     expect(writeMethod(action, lines)).toEqual(action)
     expect(() => writeMethod(action, [lines[2]!, lines[0]!])).toThrow(/top/)
     expect(writeMethod({ id: 'b', label: 'B', effect: [] }, [])).toEqual({ id: 'b', label: 'B', effect: [] })
+  })
+
+  it('writes a Refuse line that ended up below another at the top, and never throws', () => {
+    const lines: Line[] = [{ kind: 'do', do: { do: 'shuffle', place: ref('pile') } }, { kind: 'refuse', cond: { join: 'and', tests: [{ t: 'cmp', left: coins, op: '<', right: 1 }] }, message: 'No' }]
+    expect(writeMethod({ id: 'a', label: 'A', effect: [] }, written(lines)).require).toHaveLength(1)
   })
 
   it('reads an empty script, and not one written as text', () => {

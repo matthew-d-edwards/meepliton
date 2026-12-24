@@ -862,6 +862,8 @@ export interface DefinitionSummary {
   myRole: DefinitionRole
   /** Section 16.3: the base game's id when this is an expansion. */
   extends?: string | null
+  /** Made in Studio, or empty: Studio is offered for it. */
+  studio?: boolean
 }
 
 export type DefinitionVisibility = 'private' | 'public'

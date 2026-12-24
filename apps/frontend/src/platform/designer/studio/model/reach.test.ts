@@ -4,7 +4,7 @@ import { ref, same } from './ast'
 import { HOLE, readMethod, readRuleset, ready, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { Def } from './objects'
 import {
-  atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
+  atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
   runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './reach'
 import { lineWords } from './words'
@@ -77,13 +77,6 @@ describe('reach', () => {
     expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
-  it('offers Refuse only as the outcome of a top line of a method', () => {
-    const line = verbs(play)[0]!.apply()
-    expect(canRefuse(play, [line], 0)).toBe(true)
-    expect(canRefuse(atFor(def, 'setup'), [line], 0)).toBe(false)
-    expect(canRefuse(play, [verbs(play)[2]!.apply(), line], 1)).toBe(false)
-  })
-
   it('"End the turn" asks for the turn to pass once everything has happened', () => {
     const line = verbs(play).find(v => v.words === 'End the turn')!.apply()
     expect(writeRuleset([line])).toEqual([{ op: 'do', fn: 'finishTurn', args: [] }])
@@ -148,6 +141,15 @@ describe('reach', () => {
       }
     }
     expect(finished).toBeGreaterThan(400)
+  })
+
+  it('keeps no value when "is one of" follows a comparison with another property', () => {
+    const power = reach(def, play).find(e => e.words === "this Item's Power")!
+    const line = conditionLefts(def, play).find(o => o.words === power.words)!.apply()
+    const other: Line = { ...(line as Extract<Line, { kind: 'if' }>), cond: { join: 'and', tests: [{ t: 'cmp', left: power.path, op: '==', right: ref('last') }] } }
+    const made = operatorsFor('list', play)[2]!.apply(other)
+    expect(made.kind === 'if' && made.cond.tests[0]).toMatchObject({ t: 'oneOf', of: [] })
+    expect(written([{ ...made as Extract<Line, { kind: 'if' }>, stop: true }])).toEqual([])
   })
 
   it('takes several values for "is one of"', () => {

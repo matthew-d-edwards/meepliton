@@ -89,8 +89,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const made = addEvent(from, choice)
     if (made.def !== def) {
       commit('Add event', made.def)
-      // A deleted event's id comes round again; its unfinished lines do not.
-      setDraft(made.ref, choice.info.name === 'before' ? [verbs(atFor(made.def, made.ref))[0]!.apply()] : [])
+      if (choice.info.name === 'before') setDraft(made.ref, [verbs(atFor(made.def, made.ref))[0]!.apply()])
     }
     setOpen(made.ref)
   }

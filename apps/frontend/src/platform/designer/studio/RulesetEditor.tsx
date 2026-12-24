@@ -1,11 +1,11 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same, type Expr } from './model/ast'
-import { dropDo, dropTest, moveLine, setJoin, setStop, unrefuse } from './model/lineEdits'
-import { HOLE, ready, tested, type Cmp, type Do, type Line, type Test } from './model/lines'
+import { dropDo, dropTest, moveLine, setJoin, setStop } from './model/lineEdits'
+import { HOLE, isHole, isRefuse, ready, tested, type Cmp, type Do, type Line, type Test } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import {
-  canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, raiseTargets,
+  conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, raiseTargets,
   refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Entry, type Option,
 } from './model/reach'
 import { lineWords, say, sayOne } from './model/words'
@@ -41,14 +41,14 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
         <ol className="st-lines">
           {lines.map((line, i) => {
             const words = lineWords(def, line, at)
-            const done = ready(line) || (line.kind === 'each' && line.each !== HOLE && line.lines.length > 0)
+            const done = ready(line) || (line.kind === 'each' && !isHole(line.each) && line.lines.length > 0)
             const up = moveLine(lines, i, -1)
             const down = moveLine(lines, i, 1)
             return (
               <li key={i} className="st-line" data-words={words} data-incomplete={done ? undefined : true}>
                 <span className="st-line-no" aria-hidden="true">{i + 1}</span>
                 <div className="st-line-body" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ' (not finished)'}`}>
-                  <LineView def={def} at={at} line={line} lines={lines} index={i} onEdit={(l, next) => replace(i, l, next)} />
+                  <LineView def={def} at={at} line={line} onEdit={(l, next) => replace(i, l, next)} />
                   {!done && <span className="st-mark">Not finished</span>}
                 </div>
                 <span className="st-line-tools">
@@ -65,7 +65,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
         <Verbs label="+ line" choices={verbs(at)} onPick={o => {
           const made = o.apply()
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
-          const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => l.kind !== 'refuse' && l.kind !== 'rawRefuse') : -1
+          const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
           onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
         }} />
       </div>
@@ -98,9 +98,9 @@ const NEW_WORDS: Record<NewThing, [words: string, group: string]> = {
 function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, label, options, is, shown = 'choose…', onPick, news = [] }: SlotProps<O>) {
   const choices = options(def)
   const at = choices.findIndex(is)
-  // The new thing is the choice that names it.
-  const done = (next: Def, id: string) => {
-    const found = options(next).find(o => JSON.stringify(o.ast).includes(`"${id}"`))
+  // The new thing is the choice that was not there before it was made.
+  const done = (next: Def) => {
+    const found = options(next).find(o => !choices.some(c => same(c.ast, o.ast)))
     if (found) onPick(found, next)
   }
   const made: New[] = news.map(n => {
@@ -113,7 +113,7 @@ function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, 
   return <Pick label={label} def={def} choices={choices} at={at} shown={shown} news={made} onPick={n => onPick(choices[n]!)} />
 }
 
-function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; line: Line; lines: Line[]; index: number; onEdit: Edit }) {
+function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onEdit: Edit }) {
   switch (line.kind) {
     case 'raw':
     case 'rawRefuse':
@@ -130,7 +130,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
         </span>
       )
     case 'each': {
-      const chosen = line.each !== HOLE
+      const chosen = !isHole(line.each)
       return (
         <>
           <span className="st-row">
@@ -168,7 +168,6 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
             <span className="st-row">
               <span className="st-word">Refuse</span>
               <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="reason" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
-              {at.event?.name !== 'before' && <button type="button" className="st-icon" aria-label="Remove outcome" onClick={() => onEdit(unrefuse(line))}>×</button>}
             </span>
           ) : (
             <>
@@ -182,7 +181,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
               {/* Ending the game always stops, so nothing can follow it. */}
               {then[then.length - 1]?.do !== 'end' && (
                 <>
-                  <Verbs label={then.length ? '+ also' : 'do…'} choices={verbs(at, line, canRefuse(at, lines, index))} onPick={o => onEdit(o.apply(line, then.length))} />
+                  <Verbs label={then.length ? '+ also' : 'do…'} choices={verbs(at, line)} onPick={o => onEdit(o.apply(line, then.length))} />
                   <label className="st-row st-word st-stop">
                     <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />stop
                   </label>
@@ -203,14 +202,14 @@ interface TestProps { def: Def; at: At; line: Line; t: Test; i: number; onEdit: 
 
 function TestSlots({ def, at, line, t, i, onEdit }: TestProps) {
   const left = <Slot def={def} label="What is tested" options={d => conditionLefts(d, at)} is={o => same(about(o.ast), about(t))}
-    shown={t.t === 'cmp' && t.left === HOLE ? undefined : t.t === 'cmp' ? say(def, t.left, at) : 'Advanced'}
+    shown={t.t === 'cmp' && isHole(t.left) ? undefined : t.t === 'cmp' ? say(def, t.left, at) : 'Advanced'}
     news={['player', 'game']} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
   if (t.t === 'any' || t.t === 'count') {
     const inner: At = { ...at, within: t.set }
     const first = t.where.tests[0]!
     const which = <Slot def={def} label="Which" options={d => testSets(d, at, t)} is={o => same((o.ast as typeof t).set, t.set)}
-      shown={t.set === HOLE ? 'which?' : sayOne(def, t.set, at)} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
-    if (t.set === HOLE) return <>{left}{which}</>
+      shown={isHole(t.set) ? 'which?' : sayOne(def, t.set, at)} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
+    if (isHole(t.set)) return <>{left}{which}</>
     return (
       <>
         {left}
@@ -222,7 +221,7 @@ function TestSlots({ def, at, line, t, i, onEdit }: TestProps) {
       </>
     )
   }
-  if (t.t === 'cmp' && t.left === HOLE) return left
+  if (t.t === 'cmp' && isHole(t.left)) return left
   const entry = entryFor(def, at, t.t === 'cmp' ? t.left : t.value)
   if (t.t === 'oneOf') {
     const ops = operatorsFor(entry.type, at)
@@ -259,7 +258,7 @@ function Value({ def, at, line, i, entry, value, into, onEdit }: { def: Def; at:
   const [typing, setTyping] = useState(false)
   const rights = rightsFor(def, at, entry, into)
   const pick = (o: Option<Expr>) => onEdit(o.apply(line, i))
-  const shown = value === HOLE ? 'choose…' : say(def, value, at)
+  const shown = isHole(value) ? 'choose…' : say(def, value, at)
   const found = rights.findIndex(o => same(o.ast, value))
   const numeric = entry.type === 'number'
   if (!numeric && entry.type !== 'text')
@@ -283,7 +282,7 @@ function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line
   switch (d.do) {
     case 'pass': return <span className="st-word">End the turn</span>
     case 'set': {
-      const empty = d.target === HOLE
+      const empty = isHole(d.target)
       const entry = entryFor(def, at, d.target)
       const target = <Slot def={def} label="What changes" options={n => setTargets(n, at, d.how)} is={o => same(o.entry.path, d.target)} shown={empty ? undefined : say(def, d.target, at)}
         news={d.how === 'to' ? ['player', 'game'] : [{ kind: 'player', numberOnly: true }, { kind: 'game', numberOnly: true }]} onPick={apply} />
@@ -299,21 +298,21 @@ function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line
         <>
           <span className="st-word">Move</span>
           <Slot def={def} label="What moves" options={n => moveWhats(n, at)} is={o => o.ast.do === 'move' && same(o.ast.what, d.what) && (o.ast.top !== undefined) === (d.top !== undefined)}
-            shown={d.what === HOLE ? undefined : say(def, d.what, at)} news={['place']} onPick={apply} />
+            shown={isHole(d.what) ? undefined : say(def, d.what, at)} news={['place']} onPick={apply} />
           {typeof d.top === 'number' && <><span className="st-word">×</span><NumberInput label="How many" min={1} value={d.top} onCommit={n => apply(moveCount(n))} /></>}
           <span className="st-word">to</span>
           <Slot def={def} label="Where it goes" options={n => moveWheres(n, at)} is={o => same(o.ast, d.to) && o.words.startsWith('the bottom of ') === !!d.bottom}
-            shown={d.to === HOLE ? undefined : say(def, d.to, at)} news={['place']} onPick={apply} />
+            shown={isHole(d.to) ? undefined : say(def, d.to, at)} news={['place']} onPick={apply} />
         </>
       )
     case 'shuffle':
-      return <><span className="st-word">Shuffle</span><Slot def={def} label="Place" options={n => shufflePlaces(n, at)} is={o => same(o.ast, d)} shown={d.place === HOLE ? undefined : say(def, d.place, at)} news={['place']} onPick={apply} /></>
+      return <><span className="st-word">Shuffle</span><Slot def={def} label="Place" options={n => shufflePlaces(n, at)} is={o => same(o.ast, d)} shown={isHole(d.place) ? undefined : say(def, d.place, at)} news={['place']} onPick={apply} /></>
     case 'raise':
       return <><span className="st-word">Raise</span><Slot def={def} label="Event" options={raiseTargets} is={o => same(o.ast, d)} shown={d.event || undefined} news={['event']} onPick={apply} /></>
     case 'run':
       return <><span className="st-word">Run</span><Slot def={def} label="Ruleset" options={n => runTargets(n, at)} is={o => same(o.ast, d)} shown={d.ruleset || undefined} news={['ruleset']} onPick={apply} /></>
     case 'end': {
-      const empty = d.winners.who === 'player' && d.winners.player === HOLE
+      const empty = d.winners.who === 'player' && isHole(d.winners.player)
       return (
         <>
           <span className="st-word">End the game, winner</span>

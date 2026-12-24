@@ -1,5 +1,5 @@
 // Edits to lines that no dropdown option covers: taking things off a line, and reordering lines.
-import type { Cond, Do, Line, Test } from './lines'
+import { isRefuse, type Cond, type Do, type Line, type Test } from './lines'
 import { same } from './ast'
 
 /** Winners of an "any player…" ending copy that test, so they follow when it changes. */
@@ -42,10 +42,6 @@ export function setStop(line: Line, stop: boolean): Line {
   const { stop: _was, ...rest } = line
   return stop ? { ...rest, stop } : rest
 }
-
-export const unrefuse = (line: Line): Line => (line.kind === 'refuse' ? { kind: 'if', cond: line.cond, then: [] } : line)
-
-const isRefuse = (l: Line) => l.kind === 'refuse' || l.kind === 'rawRefuse'
 
 /** Line `i` one up or down; null when it cannot go there (Refuse lines stay above the others). */
 export function moveLine(lines: Line[], i: number, by: -1 | 1): Line[] | null {

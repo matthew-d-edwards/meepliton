@@ -148,7 +148,7 @@ export default function DesignerListPage() {
         </div>
         <div className="dz-def-actions">
           <Link to={`/designer/${d.id}`} className="btn btn-secondary btn-sm dz-tap">{canEdit(d) ? 'Edit' : 'View'}</Link>
-          {canEdit(d) && !d.extends && <Link to={`/designer/${d.id}/studio`} className="btn btn-secondary btn-sm dz-tap">Open in Studio</Link>}
+          {canEdit(d) && !d.extends && d.studio && <Link to={`/designer/${d.id}/studio`} className="btn btn-secondary btn-sm dz-tap">Open in Studio</Link>}
           <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={!d.isValid || busyId === d.id}
             title={d.isValid ? (d.extends ? 'Play with its base game' : undefined) : 'Fix problems first'} onClick={() => void play(d)}>Play</button>
           {mayCopy && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void makeExpansion(d)}>Make an add-on<span className="sr-only"> of {d.name}</span></button>}

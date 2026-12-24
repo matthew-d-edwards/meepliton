@@ -8,7 +8,7 @@ import {
   addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, setRows, setRuleset, type Def, type ObjRef,
 } from './model/objects'
 import {
-  atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
+  atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
   raiseTargets, refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/words'
@@ -97,9 +97,8 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
     line(move(at, 'this Item', 'Discard')))
 
   at = atFor(b.def, 'actions.play')
-  const refuse = line(when(at, 'my Coins this turn', '<', "this Item's Cost"))
   save('actions.play',
-    line(() => pick(verbs(at, refuse, canRefuse(at, [refuse], 0)), 'Refuse').apply(refuse), refuseWith('Needs more coins').apply),
+    line(pick(verbs(at), 'Refuse').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
     line(set(at, 'my Coins this turn', 'Subtract', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Cost"))),
     line(move(at, 'this Item', 'Discard')),
     line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'Add', a => literal(a, 2, 'set'))),

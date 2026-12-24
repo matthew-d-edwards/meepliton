@@ -57,7 +57,9 @@ const players = ref('players')
 /** A slot nothing has been chosen for. A line that has one is kept by the editor and not written. */
 export const HOLE: Expr = { op: 'ref', name: '?' }
 
-const holes = (v: unknown): boolean => same(v, HOLE) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
+export const isHole = (v: unknown): boolean => same(v, HOLE)
+
+const holes = (v: unknown): boolean => isHole(v) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
 
 /** Every slot of every test is filled. */
 export const tested = (c: Cond): boolean => !holes(c) && !c.tests.some(t => t.t === 'oneOf' && t.of.length === 0)
@@ -72,8 +74,12 @@ export function ready(l: Line): boolean {
   return (l.then.length > 0 || !!l.stop) && l.then.every(d => ready({ kind: 'do', do: d }))
 }
 
-/** The lines that go into the definition. */
-export const written = (lines: Line[]): Line[] => lines.filter(ready).map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l))
+export const isRefuse = (l: Line) => l.kind === 'refuse' || l.kind === 'rawRefuse'
+
+/** The lines that go into the definition; Refuse lines first, where a method has them. */
+export const written = (lines: Line[]): Line[] => lines.filter(ready)
+  .sort((a, b) => Number(isRefuse(b)) - Number(isRefuse(a)))
+  .map(l => (l.kind === 'each' ? { ...l, lines: written(l.lines) } : l))
 
 export const unfinished = (l: Line): boolean => !ready(l) || (l.kind === 'each' && l.lines.some(unfinished))
 
@@ -299,7 +305,6 @@ export function readMethod(action: ActionDef): Line[] {
 }
 
 export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
-  const isRefuse = (l: Line) => l.kind === 'refuse' || l.kind === 'rawRefuse'
   const n = lines.findIndex(l => !isRefuse(l))
   const top = n < 0 ? lines : lines.slice(0, n)
   const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { require: Require }).require))

@@ -36,6 +36,11 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         var names = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id))
             .ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
 
+        // Studio is offered for the games it made (and empty ones), among those the caller could edit.
+        var editable = rows.Where(r => r.OwnerId == caller.UserId || memberIds.Contains(r.Id)).Select(r => r.Id).ToList();
+        var studio = (await db.GameDefinitions.AsNoTracking().Where(d => editable.Contains(d.Id)).Select(d => new { d.Id, d.Content }).ToListAsync(ct))
+            .Where(d => MadeInStudio(d.Content.RootElement)).Select(d => d.Id).ToHashSet();
+
         return Results.Ok(rows.Select(r => new
         {
             id          = r.Id,
@@ -47,6 +52,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             isMine      = r.OwnerId == caller.UserId,
             isValid     = r.IsValid,
             extends     = r.ExtendsId,
+            studio      = studio.Contains(r.Id),
             updatedAt   = r.UpdatedAt,
             revision    = r.Revision,
             visibility  = r.IsExample ? "public" : r.Visibility,
@@ -55,6 +61,10 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             myRole      = r.OwnerId == caller.UserId ? "owner" : memberRoles.GetValueOrDefault(r.Id) ?? "viewer",
         }));
     }
+
+    private static bool MadeInStudio(JsonElement game) =>
+        (game.TryGetProperty("builder", out var builder) && builder.ValueKind == JsonValueKind.Object && builder.TryGetProperty("studio", out _))
+        || new[] { "components", "zones", "vars", "actions" }.All(part => !game.TryGetProperty(part, out var all) || all.GetArrayLength() == 0);
 
     public async Task<IResult> CreateAsync(DesignerCaller caller, string? name, string? templateId, CancellationToken ct)
     {

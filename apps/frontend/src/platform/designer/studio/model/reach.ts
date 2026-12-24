@@ -3,7 +3,7 @@
 import { call, get, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { eventInfo, kindIn, kindsIn, namedEvents } from './events'
 import { withCond } from './lineEdits'
-import { HOLE, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
+import { HOLE, isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, kindOf, namedRulesets, pieceProps, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindOfRoot, say, sayOne, sayOp, zoneOf, type At } from './words'
 
@@ -118,7 +118,7 @@ function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
 /** Whether a value already chosen still fits what is now on its left; an empty slot always does. */
 function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
   const typed = entry.type === 'number' ? 'number' : entry.type === 'text' ? 'string' : null
-  return same(value, HOLE) || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
+  return isHole(value) || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
 }
 
 /** The new thing to test, keeping the other slots of the old test wherever they still fit. */
@@ -127,7 +127,7 @@ function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
   if (next.t === 'any' || next.t === 'count') {
     if (old.t !== 'any' && old.t !== 'count') return next
     // "any", "no" or "how many" chosen again keeps what it is asked of.
-    if (same(next.set, HOLE)) next = { ...next, set: old.set }
+    if (isHole(next.set)) next = { ...next, set: old.set }
     if (!same(old.set, next.set)) return next
     return next.t === 'count' && old.t === 'count' ? { ...old, set: next.set } : { ...next, where: old.where }
   }
@@ -144,7 +144,7 @@ const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option
 const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
 
 /** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
-export function verbs(at: At, line?: Line, refusable?: boolean): Option<string>[] {
+export function verbs(at: At, line?: Line): Option<string>[] {
   const make = (words: string, apply: Option['apply']): Option<string> => ({ words, ast: words, apply })
   const does = (words: string, d: Do) => make(words, (l, i = 0) => editDo(l, i, () => d))
   const test: Cond = { join: 'and', tests: [EMPTY] }
@@ -165,15 +165,7 @@ export function verbs(at: At, line?: Line, refusable?: boolean): Option<string>[
     does('End the turn', { do: 'pass' }),
     does('End the game', { do: 'end', winners: { who: 'player', player: HOLE } }),
     ...(line || at.loop ? [] : [make('For each', () => ({ kind: 'each', each: HOLE, lines: [] }))]),
-    ...(refusable ? [make('Refuse', l => ({ kind: 'refuse', cond: condOf(l)!, message: '' }))] : []),
   ]
-}
-
-/** Refuse is for the top lines of a method: an If with no outcome yet, with only Refuse lines above it. */
-export function canRefuse(at: At, lines: Line[], index: number): boolean {
-  const line = lines[index]
-  return line?.kind === 'if' && line.then.length === 0 && at.trigger === 'method' && !at.loop &&
-    lines.slice(0, index).every(l => l.kind === 'refuse' || l.kind === 'rawRefuse')
 }
 
 const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: HOLE })
@@ -238,7 +230,7 @@ export function operatorsFor(type: T, at: At): Option<Cmp | 'oneOf'>[] {
   if (type === 'list') out.push({
     words: 'is one of', ast: 'oneOf',
     apply: (line, i = 0) => editTest(line, i, at, t =>
-      t?.t === 'cmp' ? { t: 'oneOf', value: t.left, of: same(t.right, HOLE) ? [] : [(t.right as { value: string }).value] } : t!),
+      t?.t === 'cmp' ? { t: 'oneOf', value: t.left, of: [litOf(t.right)].filter(v => typeof v === 'string') } : t!),
   })
   return out
 }

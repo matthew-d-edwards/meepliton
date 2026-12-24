@@ -5,7 +5,7 @@ import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
 import { unfinished, type Line } from './model/lines'
-import { allRefs, keyOf, ownerOf, remove, rulesetName, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { allRefs, keyOf, opensInStudio, ownerOf, remove, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
@@ -34,10 +34,17 @@ function Studio({ id }: { id: string }) {
   const def = editor.definition as unknown as Def | null
   const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
   const { push, undo, redo } = history
+  // A ruleset that is gone takes its unfinished lines with it: a new one may get its id.
+  useEffect(() => {
+    if (!def) return
+    const live = new Set(allRefs(def))
+    setDrafts(d => (Object.keys(d).every(at => live.has(at)) ? d : Object.fromEntries(Object.entries(d).filter(([at]) => live.has(at)))))
+  }, [def])
 
   const commit = useCallback((label: string, next: Def, coalesce?: boolean) => {
     if (readOnly || !editor.definition) return
-    const after = next as unknown as GameDefinition
+    // Stamped, so it opens again however little it holds.
+    const after = withStudio(next, {}) as unknown as GameDefinition
     push(label, after, coalesce ? editKey(label, editor.definition, after) : undefined)
     setDefinition(() => after)
     setUsed(null)
@@ -68,6 +75,9 @@ function Studio({ id }: { id: string }) {
 
   if (editor.loadState !== 'ready' || !def)
     return <p className="dz-loading" role="status">{editor.loadState === 'loading' || editor.loadState === 'ready' ? 'Loading…' : (editor.loadError ?? 'Could not load this game.')}</p>
+
+  if (!opensInStudio(def))
+    return <p className="dz-loading" role="status">This game was not made in Studio. <Link to={`/designer/${id}`} className="st-link">Open it in the Workshop</Link></p>
 
   const show = (object: ObjRef, ruleset?: RulesetRef) => { setSelected(object); setOpen(ruleset ?? null); setTab('edit'); setUsed(null) }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : def.zones).some(x => x.id === selected.id)

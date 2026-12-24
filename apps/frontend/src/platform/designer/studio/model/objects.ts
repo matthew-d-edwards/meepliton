@@ -131,6 +131,13 @@ export function blank(name: string): Def {
   }
 }
 
+/** Studio writes only what it made: a game with its own labels, or one with nothing in it yet, and no script as text. */
+export function opensInStudio(def: Def): boolean {
+  const scripts: unknown[] = [def.setup, ...def.actions.map(a => a.effect), ...(def.rules ?? []).map(r => r.do), ...(def.procedures ?? []).map(p => p.body)]
+  const empty = [def.components, def.zones, def.vars, def.actions, def.rules, def.setup].every(x => !x?.length)
+  return (!!def.builder?.studio || empty) && scripts.every(s => !s || Array.isArray(s))
+}
+
 // ── ids ──────────────────────────────────────────────────────────────────
 
 /** Names the engine or Studio already means something by. */
