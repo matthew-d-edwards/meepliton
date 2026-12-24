@@ -54,7 +54,7 @@ export function TryIt({ def, onShow }: Props) {
       )}
       {t.refusal && <p className="st-msg" role="alert"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
       {t.error && t.diagnostics.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
-      {t.dropped && <p className="st-msg" role="status">The game changed; replayed {t.dropped.kept} of {t.dropped.total} moves.</p>}
+      {t.dropped && <p className="st-msg" role="status">The game changed; replayed {t.dropped.kept} of {t.dropped.total} moves. {t.dropped.why && `Move ${t.dropped.kept + 1} is no longer allowed (${t.dropped.why}).`}</p>}
       {view?.result && (
         <div className="st-msg st-over" role="status">
           <strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}

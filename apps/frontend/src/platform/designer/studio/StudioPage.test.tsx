@@ -62,4 +62,20 @@ describe('the Studio page', () => {
     add()
     expect(host.textContent).not.toContain('Not finished')
   })
+
+  it('gives a button a piece to pick, which makes it a method of that kind, and takes it back', () => {
+    open(addPlace(addKind(blank('g'), { name: 'Coin' }), { name: 'Pot', each: false, sees: 'everyone' }))
+    type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Grab')
+    act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+    const pick = (words: string) => {
+      const list = field<HTMLSelectElement>('Grab picks')
+      type(list, [...list.options].find(o => o.text === words)!.value)
+    }
+    pick('a Coin from Pot')
+    expect(host.querySelector('input[aria-label="Name"]')).toHaveProperty('value', 'Coin')
+    expect(field<HTMLSelectElement>('Grab picks').selectedOptions[0]!.text).toBe('a Coin from Pot')
+    pick('— nothing')
+    expect(host.querySelector('h1')!.textContent).toBe('Game')
+    expect(host.textContent).toContain('Grab')
+  })
 })

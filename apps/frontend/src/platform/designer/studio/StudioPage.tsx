@@ -121,7 +121,7 @@ function Studio({ id }: { id: string }) {
         <main className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
             <ObjectPanel key={keyOf(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
-              drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onNote={setNote} />
+              drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} />
           </fieldset>
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">

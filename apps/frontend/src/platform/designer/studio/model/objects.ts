@@ -421,12 +421,11 @@ const inPlace = (zone: { id: string; each: boolean }): Expr => (zone.each ? get(
 export function addMethod(def: Def, { on, name, from }: { on: ObjRef; name: string; from?: string }): Def {
   const id = newId(def, name)
   const piece = on.on === 'piece' ? on.id : null
-  const zone = places(def).find(z => z.id === from)
-  if (piece && !zone) throw new Error('A method of a piece says which place the piece is in.')
-  const params = piece && zone ? [{ name: 'this', label: kindName(def, piece), from: inPlace(zone) }] : []
-  const action: ActionDef = { id, label: name, params, require: [], effect: [] }
-  const rulesets = { ...studioOf(def).rulesets, [`actions.${id}`]: { on: piece ? `piece:${piece}` : 'game', as: 'method' as const } }
-  return sync(withStudio({ ...def, actions: [...def.actions, action] }, { rulesets }))
+  if (piece && !places(def).some(z => z.id === from)) throw new Error('A method of a piece says which place the piece is in.')
+  const action: ActionDef = { id, label: name, params: [], require: [], effect: [] }
+  const rulesets = { ...studioOf(def).rulesets, [`actions.${id}`]: { on: 'game', as: 'method' as const } }
+  const next = sync(withStudio({ ...def, actions: [...def.actions, action] }, { rulesets }))
+  return piece ? (setPick(next, { method: id, pick: 'this', kind: piece, place: from! }) as { def: Def }).def : next
 }
 
 export function addRuleset(def: Def, { name, as = 'ruleset', id = newId(def, name) }: { name: string; as?: 'ruleset' | 'named'; id?: string }): Def {
@@ -836,28 +835,37 @@ export function fromOf(action: ActionDef): string {
 }
 
 /**
- * Sets one of a method's picks: the place its piece is taken from, or the board a space is picked on ('' for none). Refused
- * while a line asks what there will then not be: about the chosen space or a property of it, or about the square the piece
- * stands on, which it has only where it is taken from now.
+ * Sets one of a method's picks: its piece (a kind and its place; kind '' for none, which makes the method the game's) or the
+ * board a space is picked on ('' for none). Refused while a line asks what there will then not be: about the piece or the
+ * chosen space or a property of either, or about the square the piece stands on, which it has only where it is taken from now.
  */
-export function setPick(def: Def, { method, pick, place }: { method: string; pick: 'this' | 'target'; place: string }): { def: Def } | { uses: string[] } {
+export function setPick(def: Def, { method, pick, place, kind }: { method: string; pick: 'this' | 'target'; place: string; kind?: string }): { def: Def } | { uses: string[] } {
   const action = def.actions.find(a => a.id === method)!
   const params = action.params ?? []
   const had = pickOf(action, pick)
   const refused = { uses: [rulesetName(def, `actions.${method}`)] }
-  const done = (next: typeof params) => ({ def: sync({ ...def, actions: def.actions.map(a => (a === action ? { ...a, params: next } : a)) }) })
+  const done = (next: typeof params, from = def) => ({ def: sync({ ...from, actions: from.actions.map(a => (a.id === method ? { ...action, params: next } : a)) }) })
+  // With a pick gone, is anything left that asks about it?
+  const asks = (without: typeof params, about: (root: string | undefined, prop: string | undefined) => boolean) => {
+    let used = false
+    walk({ ...def, actions: [{ ...action, params: without }], rules: [], procedures: [], setup: '' }, ({ path: [root, prop] }) => { used ||= about(root, prop) }, () => undefined)
+    return used
+  }
   if (pick === 'this') {
+    const was = kindOf(def, action) ?? ''
+    const to = kind ?? was
     const zone = places(def).find(z => z.id === place)
-    if (!zone || !had || place === fromOf(action)) return { def }
-    if (JSON.stringify(action).includes(JSON.stringify(call('spaceOf', ref('this'))))) return refused
-    return done(params.map(p => (p === had ? { ...p, from: inPlace(zone) } : p)))
+    if (to === was && (!to || !zone || place === fromOf(action))) return { def }
+    if (had && to && place !== fromOf(action) && JSON.stringify(action).includes(JSON.stringify(call('spaceOf', ref('this'))))) return refused
+    const rest = params.filter(p => p !== had)
+    if (to !== was && had && asks(rest, (root, prop) => root === 'this' && (!to || prop !== undefined))) return refused
+    const [at, { rulesets }] = [`actions.${method}`, studioOf(def)]
+    return done(to ? [{ name: 'this', label: kindName(def, to), from: inPlace(zone!) }, ...rest] : rest,
+      withStudio(def, { rulesets: { ...rulesets, [at]: { ...rulesets[at]!, on: to ? `piece:${to}` : 'game' } } }))
   }
   const has = (b: string, id: string) => spaceProps(def, b).find(p => p.id === id)?.type
   // With no board, the spaces it may pick go too, so only what it does is asked.
-  const asked = { ...def, actions: [place ? action : { ...action, params: [] }], rules: [], procedures: [], setup: '' }
-  let used = false
-  walk(asked, ({ path: [root, prop] }) => { used ||= root === 'target' && (!place || (prop !== undefined && has(place, prop) !== has(toOf(action), prop))) }, () => undefined)
-  if (used) return refused
+  if (asks(place ? params : [], (root, prop) => root === 'target' && (!place || (prop !== undefined && has(place, prop) !== has(toOf(action), prop))))) return refused
   // What was asked of the old board's squares is asked of the new one's.
   const from = !had || toOf(action) === place ? (had?.from ?? spacesOf(place)) : pickOf(writeWhere(action, readWhere(action), spacesOf(place)), 'target')!.from
   return done([...params.filter(p => p !== had), ...(place ? [{ name: 'target', label: 'Space', from }] : [])])

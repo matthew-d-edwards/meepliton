@@ -39,6 +39,9 @@ describe('changing where a method takes its piece from', () => {
   it('is refused while a test is about the square the piece is on', () => {
     expect(setPick(built('gem-dash'), { method: 'leap', pick: 'this', place: 'pouch' })).toEqual({ uses: ['Pawn · Leap'] })
   })
+  it('is refused, or given no piece at all, while a line is about its piece', () => {
+    expect(setPick(built('gem-dash'), { method: 'leap', pick: 'this', kind: '', place: '' })).toEqual({ uses: ['Pawn · Leap'] })
+  })
 })
 
 describe('moving "to" to another board', () => {

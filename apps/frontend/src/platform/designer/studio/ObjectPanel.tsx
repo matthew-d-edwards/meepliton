@@ -27,6 +27,7 @@ interface Props {
   drafts: Drafts
   setDraft: (at: RulesetRef, lines: Line[]) => void
   onUsed: (uses: string[]) => void
+  onShow: (object: ObjRef, ruleset: RulesetRef) => void
   onNote: (words: string) => void
 }
 
@@ -57,7 +58,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 
 const None = () => <p className="st-none">—</p>
 
-export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed, onNote }: Props) {
+export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
   // What was just opened or made may be far down the panel.
   useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
@@ -67,13 +68,16 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const after = setRuleset(from, { ref: at, lines: written(lines) })
     if (!same(after, def)) commit(rulesetName(after, at), after, true)
   }
+  /** A ruleset's lines: in the editor when open, else as its sentence. */
+  const body = (at: RulesetRef, isOpen: boolean, label: string, lines = shownLines(def, at, drafts[at])) => (isOpen
+    ? <RulesetEditor def={def} at={atFor(def, at)} lines={lines} label={label} onChange={change(def, at)} />
+    : <RulesetWords def={def} at={atFor(def, at)} lines={lines} />)
   /** The spaces a method picks: its sentence, or its one line when the method is open. */
   const where = (method: Ruleset, isOpen: boolean) => {
     if (!method.action || !toOf(method.action)) return null
     const at = `where.${method.action.id}`
     const lines = shownLines(def, at, drafts[at])
-    const line: Line[] = lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }]
-    return isOpen ? <RulesetEditor def={def} at={atFor(def, at)} lines={line} label="Which space" onChange={change(def, at)} /> : <RulesetWords def={def} at={atFor(def, at)} lines={line} />
+    return body(at, isOpen, 'Which space', lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }])
   }
   function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
@@ -96,56 +100,44 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           {deletable && <button type="button" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>×</button>}
         </div>
         {where(named, isOpen)}
-        {!isOpen && <RulesetWords def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} />}
-        {isOpen && (
-          <RulesetEditor def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} label={named.title}
-            onChange={change(def, named.ref)} />
-        )}
+        {body(named.ref, isOpen, named.title)}
       </li>
     )
   }
 
-  /** What a method picks, on its header: for a piece's method the place its piece is in; for any method a space. */
+  /** What a method picks, on its header: a piece in a place or a space; with a piece, a space to go to as well. */
   const picks = (m: Ruleset) => {
     const action = m.action!
-    const piece = object.on === 'piece'
-    if (!piece && !def.boards?.length) return null
+    const kind = object.on === 'piece' ? object.id : ''
+    const pieces = def.components.flatMap(c => places(def).map(z => [`${c.id}|${z.id}`, `a ${kindName(def, c.id)} from ${z.name}`] as const))
+    const spaces = (def.boards ?? []).map(b => [`|${b.id}`, `a space on ${b.label}`] as const)
+    const set = (pick: 'this' | 'target', value: string) => {
+      const [to = '', place = ''] = value.split('|')
+      const result = setPick(def, { method: action.id, pick, place, kind: to })
+      if ('uses' in result) return onUsed(result.uses)
+      commit('Choose', result.def)
+      // A method given another piece, or none, is listed on that object.
+      if (pick === 'this' && to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, m.ref)
+      else setOpen(m.ref)
+    }
+    const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: (value: string) => 'this' | 'target') => (
+      <select aria-label={label} value={value} onChange={e => set(pick(e.target.value), e.target.value)}>
+        <option value="">— nothing</option>
+        {options.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+      </select>
+    )
+    if (!pieces.length && !spaces.length) return null
     return (
       <span className="st-row st-word">
-        {piece && (
-          <>
-            from
-            <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => {
-              const result = setPick(next, { method: action.id, pick: 'this', place })
-              if ('uses' in result) onUsed(result.uses)
-              else commit('From', result.def)
-            }} />
-          </>
-        )}
-        {!!def.boards?.length && (
-          <>
-            {piece ? 'to' : 'choose'}
-            <select aria-label={`${action.label} to`} value={toOf(action)} onChange={e => {
-              const result = setPick(def, { method: action.id, pick: 'target', place: e.target.value })
-              if ('uses' in result) return onUsed(result.uses)
-              commit('Choose a space', result.def)
-              setOpen(m.ref)
-            }}>
-              <option value="">— nothing more</option>
-              {def.boards.map(b => <option key={b.id} value={b.id}>a space on {b.label}</option>)}
-            </select>
-          </>
-        )}
-        {piece && takesTop(def, action) && <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span>}
+        choose {list(`${action.label} picks`, kind ? `${kind}|${fromOf(action)}` : toOf(action) && `|${toOf(action)}`, kind ? pieces : [...pieces, ...spaces], v => (kind || v.split('|')[0] ? 'this' : 'target'))}
+        {kind && spaces.length > 0 && <>to {list(`${action.label} to`, toOf(action) && `|${toOf(action)}`, spaces, () => 'target')}</>}
+        {kind && takesTop(def, action) && <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span>}
       </span>
     )
   }
 
   /** How a worked-out value is found, under its row. */
-  const working = (at: RulesetRef) => (
-    open === at ? <RulesetEditor def={def} at={atFor(def, at)} lines={shownLines(def, at, drafts[at])} label={rulesetName(def, at)} onChange={change(def, at)} />
-      : <RulesetWords def={def} at={atFor(def, at)} lines={shownLines(def, at, drafts[at])} />
-  )
+  const working = (at: RulesetRef) => body(at, open === at, rulesetName(def, at))
   const choices = eventChoices(def, object)
   /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
   const add = (choice: EventChoice, from: Def = def) => {
