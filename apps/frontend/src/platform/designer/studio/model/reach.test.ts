@@ -212,9 +212,9 @@ describe('set tests', () => {
     expect(button(filtered, 'Remove where').option.apply(filtered, 0)).toEqual(line)
   })
 
-  it('says a space has no pieces', () => {
-    const line = conditionLefts(dash, at).find(o => o.words === 'the chosen space has no pieces')!.apply(nowhere)
-    expect(lineWords(dash, line, at)).toBe('To: a space where the chosen space has no pieces')
+  it('keeps the number slot of a count of 0', () => {
+    const count = conditionLefts(dash, at).find(o => o.words === "the chosen space's count")!.apply(nowhere)
+    expect(lineWords(dash, literal(at, 0, 'test').apply(count, 0), at)).toBe("To: a space where the chosen space's count = 0")
   })
 
   it('leaves every line of the pinned games finished', () => {

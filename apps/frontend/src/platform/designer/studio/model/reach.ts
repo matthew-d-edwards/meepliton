@@ -36,7 +36,7 @@ export function reach(def: Def, at: At): Entry[] {
     add(ref(root), 'piece', group, { kind })
     properties(def, { on: 'piece', id: kind }).forEach(p => prop(ref(root), p, group))
     // Whose a piece is, where each player has their own and the name does not already say.
-    if (root !== 'this' && def.components.find(c => c.id === kind)?.scope === 'player') add(get(ref(root), 'owner'), 'player', group)
+    if (root !== 'this' && root !== 'self' && def.components.find(c => c.id === kind)?.scope === 'player') add(get(ref(root), 'owner'), 'player', group)
   }
   /** A space of a board and what it has. */
   const space = (root: string, group: string) => {
@@ -183,7 +183,7 @@ function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
   if (next.t !== 'cmp' || old.t === 'any' || old.t === 'near') return next
   const entry = entryFor(def, at, next.left)
   if (old.t === 'oneOf') return entry.type === 'list' && old.of.every(v => entry.values?.includes(String(v))) ? { ...old, value: next.left } : next
-  return { ...next, op: operatorsFor(entry.type, at).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
+  return { ...next, op: operatorsFor(entry.type, at, isDistance(next.left)).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
 }
 
 /** Puts values into slots of outcome `i`, or of test `i`; the other slots stay. */
@@ -250,10 +250,6 @@ export function step(at: At, offset: string): Option<string> {
   }) }
 }
 
-/** `count(a space) == 0`, which is said "has no pieces". */
-const isEmptyTest = (def: Def, at: At, t: Test) => t.t === 'cmp' && t.op === '==' && t.right === 0 && isNode(t.left) && t.left.op === 'call' && t.left.fn === 'count'
-  && t.left.args.length === 1 && !!spaceRoot(def, at, pathOf(t.left.args[0] as Expr)?.[0] ?? '')
-
 /** What an If can be about. With `at.within` set: what "any / no / how many" can test. */
 export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const entries = reach(def, at)
@@ -275,7 +271,6 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
   })
   // What a space has that no property says: its pieces, and where it is from the moving piece.
   const spaces = places(entries).filter(p => spaceRoot(def, at, root(p)!)).flatMap(p => [
-    testOption(def, `${p.words} has no pieces`, p.group, at, { t: 'cmp', left: call('count', p.path), op: '==', right: 0 }),
     ...kindsIn(p).flatMap(set => [ofSet(`${p.words} has ${a(sayKind(def, set))}`, p.group, set, 'any'), ofSet(`${p.words} has no ${sayKind(def, set)}`, p.group, set, 'no')]),
   ])
   if (fromBoard(def, at)) spaces.push(testOption(def, 'where the chosen space is', 'The chosen space', at,
@@ -296,7 +291,7 @@ export function entryFor(def: Def, at: At, e: Expr): Entry {
   return reach(def, at).find(x => same(x.path, e)) ?? { path: e, words: say(def, e, at), type: 'number', group: '', writable: false }
 }
 
-/** How far away a space is: said in squares. */
+/** How far away a space is: said in steps along the sides. */
 const isDistance = (e: Expr) => isNode(e) && e.op === 'call' && e.fn === 'distance'
 const FAR: Partial<Record<Cmp, string>> = { '==': 'exactly', '<=': 'at most' }
 
@@ -474,10 +469,10 @@ function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set'): P
 interface Ctx { def: Def; at: At; line?: Line }
 
 /** What a test is about, however it is compared: the "what is tested" choice it came from. */
-const about = (def: Def, at: At, t: Test) => (t.t === 'cmp' ? [t.left, isEmptyTest(def, at, t)] : t.t === 'oneOf' ? [t.value, false] : t.t === 'near' ? 'near' : [t.t === 'any' && t.not, t.t])
+const about = (t: Test) => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : t.t === 'near' ? 'near' : [t.t === 'any' && t.not, t.t])
 
 const left = ({ def, at }: Ctx, t: Test, text: string): Part => pick('What is tested', text, d => conditionLefts(d, at),
-  ast => { const o = ast as Test; return (!(o.t === 'any' || o.t === 'count') || isHole(o.set)) && same(about(def, at, o), about(def, at, t)) }, { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: t.t === 'cmp' ? say(def, t.left, at) : 'Advanced' })
+  ast => { const o = ast as Test; return (!(o.t === 'any' || o.t === 'count') || isHole(o.set)) && same(about(o), about(t)) }, { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: t.t === 'cmp' ? say(def, t.left, at) : 'Advanced' })
 
 /** The operator and what it compares with. */
 function compare({ def, at }: Ctx, entry: Entry, op: Cmp, right: Expr, numbers: boolean): Part[] {
@@ -602,14 +597,10 @@ const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] 
       chosen: t.offsets, tick: o => step(at, o), piece: kind }]
   },
   cmp: (c, t) => {
-    if (isEmptyTest(c.def, c.at, t)) {
-      const words = `${say(c.def, (t.left as { args: Expr[] }).args[0]!, c.at)} has no pieces`
-      return [pick('What is tested', words, d => conditionLefts(d, c.at), ast => same(about(c.def, c.at, ast as Test), about(c.def, c.at, t)))]
-    }
     const far = isDistance(t.left)
     const subject = far ? `${say(c.def, (t.left as { args: Expr[] }).args[1]!, c.at)} is` : say(c.def, t.left, c.at)
     const parts = [left(c, t, subject), ...compare(c, entryFor(c.def, c.at, t.left), t.op, t.right, numeric(c.def, t.left, t.right, c.at)),
-      ...(far ? [{ said: 'squares away', word: `squares from this ${kindName(c.def, kindOfRoot(c.def, c.at, 'this'))}` }] : [])]
+      ...(far ? [{ said: 'steps away', word: `steps from this ${kindName(c.def, kindOfRoot(c.def, c.at, 'this'))}` }] : [])]
     return isHole(t.left) ? [parts[0]!, ...parts.slice(1).map(hide)] : parts
   },
   oneOf: (c, t) => {

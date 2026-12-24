@@ -2,9 +2,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  addBoard, addMethod, addProperty, addValue, linesOf, renameValue, resizeBoard, rowsOf, setFrom, setTo, type Def,
+  addBoard, addMethod, addProperty, addValue, linesOf, remove, renameValue, resizeBoard, rowsOf, setFrom, setPlayers, setStart, setTo, type Def,
 } from './objects'
 import { atFor, lineWords, reach } from './reach'
+import { startsOf } from './boards'
+import { call, ref } from './ast'
+import { HOLE, type Line } from './lines'
+import { shownLines, withDrafts } from '../ObjectPanel'
 
 const built = (name: string) => JSON.parse(readFileSync(`src/platform/designer/studio/__built__/${name}.json`, 'utf8')) as Def
 const sentences = (def: Def, at: string) => linesOf(def, at).map(l => lineWords(def, l, atFor(def, at)))
@@ -60,6 +64,14 @@ describe('resizing a board', () => {
   })
 })
 
+describe('fewer players, then more', () => {
+  it('keeps the start squares', () => {
+    const def = setStart(built('gem-dash'), { kind: 'pawn', row: 0, seat: 2, key: 'field@1,0' })
+    const at = (d: Def) => d.components[0]!.items!.map(startsOf)
+    expect(at(setPlayers(setPlayers(def, { min: 2, max: 2 }), { min: 2, max: 4 }))).toEqual(at(def))
+  })
+})
+
 describe('the place of a piece in its own worked-out value', () => {
   it('is where it is, on a board or off it', () => {
     let def = built('gem-dash')
@@ -67,5 +79,24 @@ describe('the place of a piece in its own worked-out value', () => {
     const calls = JSON.stringify(reach(def, atFor(def, `worked.piece:${kindOfName(def, 0)}.crowd`)).map(e => e.path))
     expect(calls).toContain('placeOf')
     expect(calls).not.toContain('spaceOf')
+  })
+})
+
+describe('an unfinished line', () => {
+  const def = built('tally')
+  // "If Deck's count > ⟨nothing yet⟩ → End the turn".
+  const half: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: call('count', ref('deck')), op: '>', right: HOLE }] }, then: [{ do: 'pass' }] }
+  const drafts = () => ({ 'actions.lay': [...linesOf(def, 'actions.lay'), half] })
+
+  it('keeps its place when something else rewrites the ruleset', () => {
+    const next = renameValue(def, { target: { on: 'property', id: 'colour', kind: 'card' }, from: 'Red', to: 'Green' })
+    const rewritten = { ...next, actions: next.actions.map(a => (a.id === 'lay' ? { ...a, effect: (a.effect as unknown[]).slice(1) } : a)) } as Def
+    expect(shownLines(rewritten, 'actions.lay', drafts()['actions.lay'])).toContainEqual(half)
+  })
+
+  it('still uses what it names', () => {
+    const bare: Def = { ...def, procedures: [], rules: [], setup: '', actions: def.actions.map(a => ({ ...a, require: [], effect: [], params: [] })), zones: def.zones.map(z => ({ ...z, vars: [] })), vars: [], components: def.components.map(c => ({ ...c, vars: [], zone: '' })) }
+    expect(remove(bare, { target: { on: 'place', id: 'deck' } })).toHaveProperty('def')
+    expect(remove(withDrafts(bare, { 'actions.lay': [half] }), { target: { on: 'place', id: 'deck' } })).toEqual({ uses: ['Lay'] })
   })
 })

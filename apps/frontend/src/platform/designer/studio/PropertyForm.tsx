@@ -43,17 +43,18 @@ function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
   )
 }
 
-interface TypeProps extends ValuesProps { type: T }
+/** `warn`: what a change of type would take with it, asked about first. */
+interface TypeProps extends ValuesProps { type: T; warn?: string }
 
 const options = OFFERED.map(t => <option key={t} value={t}>{TYPE_WORDS[t]}</option>)
 
 /** The type of a property already made, and a list's words; a change is refused, with what uses it, while a change would break something. */
-export function TypeSelect({ def, target, name, type, commit, onUsed }: TypeProps) {
+export function TypeSelect({ def, target, name, type, warn, commit, onUsed }: TypeProps) {
   const [asking, setAsking] = useState<string | null>(null)
   const change = (next: T, values?: string[]) => {
     const result = setType(def, { target, type: next, ...(values ? { values } : {}) })
     if ('uses' in result) onUsed(result.uses)
-    else commit('Type', result.def)
+    else if (!warn || window.confirm(warn)) commit('Type', result.def)
     setAsking(null)
   }
   const list = words(asking ?? '')

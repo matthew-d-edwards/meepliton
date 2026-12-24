@@ -53,6 +53,7 @@ function marks(def: Def, board: string): Map<string, string[]> {
   const found = new Map<string, string[]>()
   for (const c of def.components.filter(x => startPlace(x) === board)) {
     c.items?.forEach((item, row) => startsOf(item).forEach((key, seat) => {
+      if (seat >= (c.scope === 'player' ? def.meta.maxPlayers : 1)) return
       const mark = `${kindName(def, c.id).slice(0, 3)}${c.items!.length > 1 ? row + 1 : ''}${c.scope === 'player' ? `·P${seat + 1}` : ''}`
       found.set(key, [...(found.get(key) ?? []), mark])
     }))

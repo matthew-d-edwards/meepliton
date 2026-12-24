@@ -8,7 +8,7 @@ import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { allRefs, keyOf, opensInStudio, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { ObjectList } from './ObjectList'
-import { ObjectPanel, shownLines, type Drafts } from './ObjectPanel'
+import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
 import './studio.css'
 
@@ -87,7 +87,8 @@ function Studio({ id }: { id: string }) {
   const half = allRefs(def).find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))
   const onUsed = (uses: string[]) => setNote(`Still used by: ${uses.join(', ')}`)
   const onRemove = (target: Target) => {
-    const result = remove(def, { target })
+    const drafted = remove(withDrafts(def, drafts), { target })
+    const result = 'uses' in drafted ? drafted : remove(def, { target })
     if ('uses' in result) onUsed(result.uses)
     else commit('Delete', result.def)
   }

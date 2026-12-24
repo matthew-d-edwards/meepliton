@@ -152,6 +152,8 @@ export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
 
 /** What a worked-out value is while nothing else is chosen. */
 const nothing = (p: Prop): Expr => lit(initialFor(p.type, p.values))
+/** Whether something was chosen for how it is worked out. */
+export const isChosen = (p: Prop): boolean => p.worked !== undefined && !same(p.worked, nothing(p))
 
 function workedOut(def: Def, at: RulesetRef, owner: ObjRef, id: string): Ruleset {
   const kind = 'id' in owner ? owner.id : undefined

@@ -62,7 +62,10 @@ export function placed(def: Def): Def {
     const items = (c.items ?? []).map((it, row): ItemDef => {
       const old = startsOf(it)
       const at = Array.from({ length: seatsOf(c) }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free(seat, row)))
-      return { ...it, at: each ? at : at[0]! }
+      // Squares of seats there are no longer are kept, so they are back when the seats are; the engine passes over them.
+      const spare = old.slice(at.length)
+      const end = spare.findIndex(k => !valid.has(k))
+      return { ...it, at: each ? [...at, ...spare.slice(0, end < 0 ? spare.length : end)] : at[0]! }
     })
     return { ...c, zone: `${b.id}@0,0`, items }
   })

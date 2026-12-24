@@ -5,7 +5,7 @@ import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
+  addMethod, addRuleset, create, fromOf, isChosen, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
   setPlayers, setRuleset, setTo, startIn, updateProperty, uses, type Def, type ObjRef, type Prop, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, lineWords, verbs } from './model/reach'
@@ -32,10 +32,21 @@ interface Props {
 
 export type Drafts = Partial<Record<RulesetRef, Line[]>>
 
-/** The editor's own lines while they still agree with what is stored (an undo or a rename takes over). */
+/**
+ * The editor's own lines while they still agree with what is stored. When something else has rewritten it (a new word, an
+ * undo) the stored lines are shown, and the unfinished ones keep their places among them.
+ */
 export function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined): Line[] {
-  return draft && same(setRuleset(def, { ref: at, lines: written(draft) }), def) ? draft : linesOf(def, at)
+  if (draft && same(setRuleset(def, { ref: at, lines: written(draft) }), def)) return draft
+  const stored = linesOf(def, at)
+  // A worked-out value is one expression: there are no places to keep.
+  if (!draft || at.startsWith('worked.')) return stored
+  return draft.reduce((all, line, i) => (written([line]).length ? all : [...all.slice(0, i), line, ...all.slice(i)]), stored)
 }
+
+/** The game as it would be with every unfinished line in it: what one of them names is still in use. */
+export const withDrafts = (def: Def, drafts: Drafts): Def =>
+  Object.keys(drafts).filter(at => !at.startsWith('worked.')).reduce((d, at) => setRuleset(d, { ref: at, lines: shownLines(def, at, drafts[at]) }), def)
 
 const Section = ({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) => (
   <section className="st-section" aria-label={title}>
@@ -99,7 +110,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const target = { on: 'property' as const, id: p.id, ...('id' in object ? { kind: object.id } : {}) }
     return row(named, (
       <span className="st-row st-word">
-        <TypeSelect def={def} target={target} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
+        <TypeSelect def={def} target={target} name={p.name} type={p.type} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
         <label className="st-row"><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show}
           onChange={e => commit('Show', updateProperty(def, { ...target, show: e.target.checked }))} />on the table</label>
         {object.on === 'player' && <SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target, own }))} />}
@@ -255,7 +266,7 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
       <PlaceChoices each={z.scope === 'player'} sees={z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody'}
         onEach={each => change({ each })} onSees={sees => change({ sees })} />
       <span>Starts with: {starts.join(', ') || 'nothing'}</span>
-      <span>Built in: count, top piece</span>
+      <span>Built in: count</span>
     </div>
   )
 }
