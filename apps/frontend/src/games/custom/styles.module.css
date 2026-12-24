@@ -183,6 +183,7 @@
 .actionBar .actionBtn.actionBtn[aria-disabled='true']:focus-visible { outline: 3px solid var(--g-ring-a); outline-offset: 2px; }
 .refusal { font-family: var(--g-f-body); font-size: .75rem; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .waiting { margin: 0; padding: var(--space-3); font-family: var(--g-f-body); color: var(--g-text); background: var(--g-raised); border: 1px solid var(--g-edge-subtle); border-radius: var(--radius-md); }
+.waiting ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); }
 .gameOver {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3);
   padding: var(--space-4); background: var(--g-overlay);
