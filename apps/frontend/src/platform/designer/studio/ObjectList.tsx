@@ -1,6 +1,6 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. "+" adds a kind or a place.
-import { useState, type ReactNode } from 'react'
-import { addKind, addPlace, objects, type Def, type ObjRef } from './model/objects'
+import { useId, useState, type ReactNode } from 'react'
+import { addKind, addPlace, objects, type Def, type ObjRef, type Sees } from './model/objects'
 
 export const keyOfRef = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
 
@@ -51,7 +51,29 @@ function KindForm({ onAdd }: { onAdd: (name: string) => void }) {
   )
 }
 
-type Sees = 'everyone' | 'owner' | 'nobody'
+interface ChoicesProps { each: boolean; sees: Sees; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
+
+/** Whose a place is and who sees it, every option in view. */
+export function PlaceChoices({ each, sees, onEach, onSees }: ChoicesProps) {
+  const id = useId()
+  function radios<V extends string>(legend: string, value: V, options: [V, string, boolean?][], pick: (v: V) => void) {
+    return (
+      <fieldset className="st-values">
+        <legend>{legend}</legend>
+        {options.map(([v, words, off]) => (
+          <label key={v}><input type="radio" name={`${id}${legend}`} checked={value === v} disabled={off} onChange={() => pick(v)} />{words}</label>
+        ))}
+      </fieldset>
+    )
+  }
+  return (
+    <>
+      {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
+      {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
+    </>
+  )
+}
+
 export interface NewPlace { name: string; each: boolean; sees: Sees; startsWith?: string }
 
 function PlaceForm({ def, onAdd }: { def: Def; onAdd: (p: NewPlace) => void }) {
@@ -63,22 +85,10 @@ function PlaceForm({ def, onAdd }: { def: Def; onAdd: (p: NewPlace) => void }) {
   return (
     <form className="st-form" onSubmit={e => {
       e.preventDefault()
-      if (name.trim()) onAdd({ name: name.trim(), each, sees: !each && sees === 'owner' ? 'everyone' : sees, ...(kind ? { startsWith: kind } : {}) })
+      if (name.trim()) onAdd({ name: name.trim(), each, sees, ...(kind ? { startsWith: kind } : {}) })
     }}>
       <label>Name<input type="text" autoFocus value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
-      <label>How many
-        <select value={each ? 'each' : 'one'} onChange={e => { const is = e.target.value === 'each'; setEach(is); setSees(is ? 'owner' : 'everyone') }}>
-          <option value="one">one, shared</option>
-          <option value="each">one for each player</option>
-        </select>
-      </label>
-      <label>Who sees the pieces
-        <select value={sees} onChange={e => setSees(e.target.value as Sees)}>
-          <option value="everyone">everyone</option>
-          {each && <option value="owner">only its player</option>}
-          <option value="nobody">nobody</option>
-        </select>
-      </label>
+      <PlaceChoices each={each} sees={sees} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
       {kinds.length > 0 && (
         <label>Starts with
           <select value={kind} onChange={e => setKind(e.target.value)}>

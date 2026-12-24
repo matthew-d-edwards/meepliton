@@ -5,9 +5,9 @@ import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
 import { unfinished, type Line } from './model/lines'
-import { remove, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { kindOf, remove, rulesetName, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { keyOfRef, ObjectList } from './ObjectList'
-import { ObjectPanel, type Drafts } from './ObjectPanel'
+import { ObjectPanel, shownLines, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
 import './studio.css'
 
@@ -26,9 +26,10 @@ function Studio({ id }: { id: string }) {
   const [open, setOpen] = useState<RulesetRef | null>(null)
   const [tab, setTab] = useState<Tab>('edit')
   const [used, setUsed] = useState<string[] | null>(null)
-  const [drafts, setDrafts] = useState<Drafts>({})
+  // Unfinished lines are not in the game, so they are kept here across a reload or a trip to the games list.
+  const [drafts, setDrafts] = useState<Drafts>(() => JSON.parse(sessionStorage.getItem(`studio:${id}`) ?? '{}') as Drafts)
+  useEffect(() => sessionStorage.setItem(`studio:${id}`, JSON.stringify(drafts)), [id, drafts])
   const [tryShut, setTryShut] = useState(false)
-  const halfDone = Object.values(drafts).some(lines => lines?.some(unfinished))
   // The studio model and the engine's type describe the same JSON; the model is stricter about `builder`.
   const def = editor.definition as unknown as Def | null
   const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
@@ -59,11 +60,11 @@ function Studio({ id }: { id: string }) {
   }, [readOnly, save, step])
 
   useEffect(() => {
-    if (!dirty && !halfDone) return undefined
+    if (!dirty) return undefined
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, halfDone])
+  }, [dirty])
 
   if (editor.loadState !== 'ready' || !def)
     return <p className="dz-loading" role="status">{editor.loadState === 'loading' || editor.loadState === 'ready' ? 'Loading…' : (editor.loadError ?? 'Could not load this game.')}</p>
@@ -71,10 +72,18 @@ function Studio({ id }: { id: string }) {
   const show = (object: ObjRef, ruleset?: RulesetRef) => { setSelected(object); setOpen(ruleset ?? null); setTab('edit'); setUsed(null) }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : def.zones).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
+  // The first ruleset with a line still to finish, and the object it is on.
+  const half = (['setup', ...def.actions.map(a => `actions.${a.id}`), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)])
+    .find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))
+  const toHalf = () => {
+    const method = def.actions.find(a => `actions.${a.id}` === half)
+    const kind = method && kindOf(def, method)
+    show(kind ? { on: 'piece', id: kind } : { on: 'game' }, half)
+  }
   const onRemove = (target: Target) => {
     const result = remove(def, { target })
     if ('uses' in result) setUsed(result.uses)
-    else { setDrafts({}); commit('Delete', result.def) }
+    else commit('Delete', result.def)
   }
 
   return (
@@ -82,7 +91,8 @@ function Studio({ id }: { id: string }) {
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
         <span className="st-game">{def.meta.name}</span>
-        <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : 'Saved'}</span>
+        <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : half ? '' : 'Saved'}</span>
+        {half && <button type="button" className="st-link" onClick={toHalf}>Unfinished line: {rulesetName(def, half)}</button>}
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>

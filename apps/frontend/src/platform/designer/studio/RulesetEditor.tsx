@@ -1,6 +1,5 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
-import { useState } from 'react'
 import { litOf, same, type Expr } from './model/ast'
 import { dropDo, dropTest, moveLine, setJoin, setStop, unrefuse } from './model/lineEdits'
 import { HOLE, PASS_TURN, ready, type Cmp, type Do, type Line, type Test } from './model/lines'
@@ -10,10 +9,26 @@ import {
   rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Entry, type Option,
 } from './model/reach'
 import { lineWords, say, sayOne } from './model/words'
-import { newPlace, NumberInput, Pick, type New } from './Pick'
+import { Combo, newPlace, NumberInput, Pick, type New } from './Pick'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
 type Edit = (line: Line | null, def?: Def) => void
+
+/** A ruleset read at a glance: its lines as numbered sentences. */
+export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line[] }) {
+  if (lines.length === 0) return null
+  return (
+    <ol className="st-sentences">
+      {lines.map((line, i) => (
+        <li key={i}>
+          {line.kind === 'each' ? `For each ${sayOne(def, line.each, at)}` : lineWords(def, line, at)}
+          {!ready(line) && <span className="st-mark"> Not finished</span>}
+          {line.kind === 'each' && <RulesetWords def={def} at={{ ...at, loop: line.each }} lines={line.lines} />}
+        </li>
+      ))}
+    </ol>
+  )
+}
 
 interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void; label: string }
 
@@ -139,7 +154,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
             </span>
           ))}
           {line.cond.tests[tests - 1]!.t !== 'cmp' || (line.cond.tests[tests - 1] as { left: Expr }).left !== HOLE ? (
-            <Pick label="+ test" shown="+" choices={joins.map(join => ({ words: `${join}…` }))}
+            <Pick label="+ test" shown="and/or" choices={joins.map(join => ({ words: `${join}…` }))}
               onPick={n => onEdit(setJoin({ ...line, cond: { ...line.cond, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] } }, joins[n]!))} />
           ) : null}
           <span className="st-word" aria-label="then">→</span>
@@ -160,7 +175,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
               ))}
               <Verbs label={then.length ? '+ also' : 'do…'} choices={verbs(at, line, canRefuse(at, lines, index))} onPick={o => onEdit(o.apply(line, then.length))} />
               <label className="st-row st-word st-stop">
-                <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />Stop after
+                <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />stop
               </label>
             </>
           )}
@@ -170,18 +185,13 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
   }
 }
 
-/** Which "what is tested" choice a test came from. */
-const isLeft = (t: Test) => ({ ast: a }: Option<Test>): boolean => {
-  if (t.t === 'cmp') return a.t === 'cmp' && same(a.left, t.left)
-  if (t.t === 'oneOf') return a.t === 'cmp' && same(a.left, t.value)
-  if (t.t === 'any') return a.t === 'any' && a.not === t.not && same(a.set, t.set)
-  return a.t === 'count' && same(a.set, t.set)
-}
+/** What a test is about, however it is compared: the "what is tested" choice it came from. */
+const about = (t: Test) => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : [t.t === 'any' && t.not, t.t, t.set])
 
 interface TestProps { def: Def; at: At; line: Line; t: Test; i: number; onEdit: Edit }
 
 function TestSlots({ def, at, line, t, i, onEdit }: TestProps) {
-  const left = <Slot def={def} label="What is tested" options={d => conditionLefts(d, at)} is={isLeft(t)}
+  const left = <Slot def={def} label="What is tested" options={d => conditionLefts(d, at)} is={o => same(about(o.ast), about(t))}
     shown={t.t === 'cmp' && t.left === HOLE ? undefined : t.t === 'cmp' ? say(def, t.left, at) : 'Advanced'}
     news={['player', 'game']} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
   if (t.t === 'any' || t.t === 'count') {
@@ -229,25 +239,20 @@ function Compare({ def, at, line, i, entry, op, right, onEdit }: { def: Def; at:
   )
 }
 
-/** The right side of a test or the value of a Set: a typed-in number or text, a value of a list, or something in reach. */
+/** The right side of a test or the value of a Set. A number or text is typed into the same field that lists what is in reach. */
 function Value({ def, at, line, i, entry, value, into, onEdit }: { def: Def; at: At; line: Line; i: number; entry: Entry; value: Expr; into: 'test' | 'set'; onEdit: Edit }) {
-  const typed = entry.type === 'number' ? 'a number…' : entry.type === 'text' ? 'some text…' : null
-  // Chosen "a number…" and not yet typed: the field is empty, and so is the slot.
-  const [typing, setTyping] = useState(false)
   const rights = rightsFor(def, at, entry, into)
-  const choices = [...(typed ? [{ words: typed }] : []), ...rights]
+  const pick = (o: Option<Expr>) => onEdit(o.apply(line, i))
+  const numeric = entry.type === 'number'
+  if (!numeric && entry.type !== 'text')
+    return <Pick label="Value" choices={rights} at={rights.findIndex(o => same(o.ast, value))} shown={value === HOLE ? 'choose…' : say(def, value, at)} onPick={n => pick(rights[n]!)} />
   const given = litOf(value)
-  const isTyped = typed !== null && (typing || typeof given === (entry.type === 'number' ? 'number' : 'string'))
-  const offset = typed ? 1 : 0
-  const found = rights.findIndex(o => same(o.ast, value))
-  const type = (v: number | string) => { setTyping(false); onEdit(literal(at, v, into).apply(line, i)) }
+  const shown = value === HOLE ? '' : typeof given === (numeric ? 'number' : 'string') ? String(given) : say(def, value, at)
   return (
-    <>
-      <Pick label="Value" choices={choices} at={isTyped ? 0 : found < 0 ? -1 : found + offset} shown={value === HOLE ? 'choose…' : say(def, value, at)}
-        onPick={n => { if (n < offset) setTyping(true); else { setTyping(false); onEdit(rights[n - offset]!.apply(line, i)) } }} />
-      {isTyped && entry.type === 'number' && <NumberInput label="Number" autoFocus={typing} value={typeof given === 'number' ? given : null} onCommit={type} />}
-      {isTyped && entry.type === 'text' && <input type="text" className="st-reason" aria-label="Text" autoFocus={typing} value={typeof given === 'string' ? given : ''} onChange={e => type(e.target.value)} />}
-    </>
+    <Combo label="Value" shown={shown} choices={rights} onPick={pick} onType={text => {
+      if (!numeric) pick(literal(at, text, into))
+      else if (text.trim() && Number.isFinite(Number(text))) pick(literal(at, Math.trunc(Number(text)), into))
+    }} />
   )
 }
 
@@ -262,7 +267,7 @@ function DoSlots({ def, at, line, d, i, onEdit }: { def: Def; at: At; line: Line
         news={d.how === 'to' ? ['player', 'game'] : [{ kind: 'player', numberOnly: true }, { kind: 'game', numberOnly: true }]} onPick={apply} />
       const hows = empty || entry.type === 'number' ? setHows({ ...entry, type: 'number' }) : []
       const verb = hows.length === 0 ? <span className="st-word">Set</span>
-        : <Pick label="How it changes" choices={hows.map(h => ({ words: h.ast === 'to' ? 'Set' : h.ast === 'add' ? 'Add' : 'Subtract' }))} at={hows.findIndex(h => h.ast === d.how)} onPick={n => apply(hows[n]!)} />
+        : <Pick label="How it changes" choices={hows} at={hows.findIndex(h => h.ast === d.how)} onPick={n => apply(hows[n]!)} />
       const value = empty ? <span className="st-word">…</span> : <Value def={def} at={at} line={line} i={i} entry={entry} value={d.value} into="set" onEdit={onEdit} />
       if (d.how === 'to') return <>{verb}{target}<span className="st-word">to</span>{value}</>
       return <>{verb}{value}<span className="st-word">{d.how === 'add' ? 'to' : 'from'}</span>{target}</>

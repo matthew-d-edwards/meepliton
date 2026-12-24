@@ -1,6 +1,6 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
-import { call, get, lit, pathOf, ref, same, type Expr } from './ast'
+import { call, get, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { withCond } from './lineEdits'
 import { HOLE, PASS_TURN, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
 import { kindName, kindOf, pieceProps, rulesetName, vars, type Def, type Prop, type RulesetRef, type T } from './objects'
@@ -33,8 +33,8 @@ export function reach(def: Def, at: At): Entry[] {
   }
 
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
-  if (at.loop) isPlayers(at.loop) ? player('each', 'Each player') : piece('each', `Each ${kindName(def, kind)}`)
-  if (at.within) isPlayers(at.within) ? player('x', 'That player') : piece('x', `That ${kindName(def, kind)}`)
+  if (at.loop) isPlayers(at.loop) ? player('each', 'That player') : piece('each', `Each ${kindName(def, kind)}`)
+  if (at.within) isPlayers(at.within) ? player('x', 'Player tested') : piece('x', `That ${kindName(def, kind)}`)
   if (at.owner.on === 'piece') {
     piece('this', `This ${kindName(def, kind)}`)
     add(call('owner', ref('this')), 'player', `This ${kindName(def, kind)}`)
@@ -84,7 +84,27 @@ function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
   return { ...line, then }
 }
 
-const testOption = (words: string, group: string, at: At, test: Test): Option<Test> => ({ words, group, ast: test, apply: (line, i = 0) => editTest(line, i, at, () => test) })
+/** Whether a value already chosen still fits what is now on its left; an empty slot always does. */
+function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
+  const typed = entry.type === 'number' ? 'number' : entry.type === 'text' ? 'string' : null
+  return same(value, HOLE) || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
+}
+
+/** The new thing to test, keeping the other slots of the old test wherever they still fit. */
+function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
+  if (!old) return next
+  if (next.t === 'any' || next.t === 'count') {
+    if ((old.t !== 'any' && old.t !== 'count') || !same(old.set, next.set)) return next
+    return next.t === 'count' && old.t === 'count' ? { ...old, set: next.set } : { ...next, where: old.where }
+  }
+  if (next.t !== 'cmp' || old.t === 'any') return next
+  const entry = entryFor(def, at, next.left)
+  if (old.t === 'oneOf') return entry.type === 'list' && old.of.every(v => entry.values?.includes(String(v))) ? { ...old, value: next.left } : next
+  return { ...next, op: operatorsFor(entry.type, at).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
+}
+
+const testOption = (def: Def, words: string, group: string, at: At, test: Test): Option<Test> =>
+  ({ words, group, ast: test, apply: (line, i = 0) => editTest(line, i, at, old => keeping(def, at, old, test)) })
 const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
 
 const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
@@ -123,20 +143,20 @@ const testable = (e: Entry) => e.type !== 'place' && !['me', 'this', 'each', 'x'
 /** What an If can be about. With `at.within` set: what "any / no / how many" can test. */
 export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const entries = reach(def, at)
-  if (at.within) return entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(e.words, e.group, at, equals(e)))
-  const simple = entries.filter(testable).map(e => testOption(e.words, e.group, at, equals(e)))
+  if (at.within) return entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(def, e.words, e.group, at, equals(e)))
+  const simple = entries.filter(testable).map(e => testOption(def, e.words, e.group, at, equals(e)))
   const counts = places(entries).map(p => {
     const left = call('count', p.path)
-    return testOption(say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
+    return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
   })
   const sets = [ref('players'), ...places(entries).map(p => p.path)].flatMap(set => {
     const where: Cond = { join: 'and', tests: [EMPTY] }
     const one = sayOne(def, set, at)
     const group = isPlayers(set) ? 'Players' : 'Places'
     return [
-      testOption(`any ${one}…`, group, at, { t: 'any', not: false, set, where }),
-      testOption(`no ${one}…`, group, at, { t: 'any', not: true, set, where }),
-      testOption(`how many ${one}…`, group, at, { t: 'count', set, where, op: '>=', right: HOLE }),
+      testOption(def, `any ${one}…`, group, at, { t: 'any', not: false, set, where }),
+      testOption(def, `no ${one}…`, group, at, { t: 'any', not: true, set, where }),
+      testOption(def, `how many ${one}…`, group, at, { t: 'count', set, where, op: '>=', right: HOLE }),
     ]
   })
   return [...simple, ...counts, ...sets]
@@ -200,8 +220,7 @@ export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 't
   return reach(def, at).filter(e => e.writable && (how === 'to' || e.type === 'number')).map(e => ({
     ...doOption(isCurrent(e.path) ? "the game's current player" : e.words, old => {
       const was = old?.do === 'set' ? old : undefined
-      const keep = was && !same(was.value, HOLE) && !same(was.target, HOLE) && entryFor(def, at, was.target).type === e.type && e.type !== 'list'
-      return { do: 'set', target: e.path, how: was?.how ?? how, value: keep ? was.value : HOLE }
+      return { do: 'set', target: e.path, how: was?.how ?? how, value: was && fits(def, at, e, was.value) ? was.value : HOLE }
     }, isCurrent(e.path) ? 'The game' : e.group),
     entry: e,
   }))
@@ -209,14 +228,14 @@ export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 't
 
 export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
   const hows = entry.type === 'number' ? (['to', 'add', 'subtract'] as const) : (['to'] as const)
-  return hows.map(how => ({ words: how === 'to' ? 'set to' : how, ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), how })) }))
+  return hows.map(how => ({ words: how === 'to' ? 'Set' : how === 'add' ? 'Add' : 'Subtract', ast: how, apply: (line, i = 0) => editDo(line, i, d => ({ ...(d as Extract<Do, { do: 'set' }>), how })) }))
 }
 
 export function moveWhats(def: Def, at: At): Option<Do>[] {
   const entries = reach(def, at)
   const move = (words: string, group: string, what: Expr, top?: number): Option<Do> => doOption(words, old => {
-    const to = old?.do === 'move' ? old.to : HOLE
-    return { do: 'move', what, ...(top === undefined ? {} : { top }), to }
+    const { top: had, ...rest }: Extract<Do, { do: 'move' }> = old?.do === 'move' ? old : { do: 'move', what: HOLE, to: HOLE }
+    return { ...rest, what, ...(top === undefined ? {} : { top: had ?? top }) }
   }, group)
   return [
     ...entries.filter(e => e.type === 'piece' && (root(e) === 'this' || root(e) === 'each')).map(e => move(e.words, e.group, e.path)),
@@ -257,8 +276,9 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
   const me = at.trigger === 'method' ? end('me', { who: 'player', player: ref('me') }, 'One player') : end('the current player', { who: 'player', player: ref('current') }, 'One player')
   return [
     me,
-    ...(test ? [end('that player', { who: 'matching', where: test.where }, 'One player')] : []),
-    ...(at.loop && isPlayers(at.loop) ? [end('each player in turn', { who: 'player', player: ref('each') }, 'One player')] : []),
+    // Going through the players, "that player" is the one the loop is on.
+    ...(isPlayers(at.loop) ? [end('that player', { who: 'player', player: ref('each') }, 'One player')]
+      : test ? [end('that player', { who: 'matching', where: test.where }, 'One player')] : []),
     ...vars(def, 'player').filter(p => p.type === 'number').flatMap(p =>
       (['most', 'fewest'] as const).map(who => end(`the player with the ${who} ${p.name}`, { who, prop: p.id }, p.name))),
     end('nobody', { who: 'nobody' }, 'Nobody'),

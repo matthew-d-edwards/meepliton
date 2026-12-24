@@ -218,7 +218,7 @@ export default function DesignerListPage() {
       )}
 
       {starter.dialog}
-      {newOpen && <NewGameDialog examples={examples} onClose={() => setNewOpen(false)} onCreated={id => navigate(`/designer/${id}`)} />}
+      {newOpen && <NewGameDialog examples={examples} onClose={() => setNewOpen(false)} onCreated={(id, isBlank) => navigate(`/designer/${id}${isBlank ? '/studio' : ''}`)} />}
 
       {toDelete && (
         <Dialog title={`Delete ${toDelete.name}?`} onClose={() => setToDelete(null)} initialFocusSelector="[data-initial]">
@@ -232,7 +232,7 @@ export default function DesignerListPage() {
   )
 }
 
-function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionSummary[]; onClose: () => void; onCreated: (id: string) => void }) {
+function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionSummary[]; onClose: () => void; onCreated: (id: string, blank: boolean) => void }) {
   const [template, setTemplate] = useState('')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -256,7 +256,7 @@ function NewGameDialog({ examples, onClose, onCreated }: { examples: DefinitionS
         const d = await designerApi.get(r.id)
         await designerApi.save(r.id, { ...d.content, meta: { ...d.content.meta, minPlayers: min, maxPlayers: max } }, d.revision)
       }
-      onCreated(r.id)
+      onCreated(r.id, !template)
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'Could not create the game.')
       setBusy(false)

@@ -8,9 +8,10 @@ import {
 } from './model/objects'
 import { atFor } from './model/reach'
 import { NumberInput, PlacePick } from './Pick'
+import { PlaceChoices } from './ObjectList'
 import { PieceTable } from './PieceTable'
-import { PropertyForm, TYPE_WORDS } from './PropertyForm'
-import { RulesetEditor } from './RulesetEditor'
+import { PropertyForm, TypeSelect } from './PropertyForm'
+import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { ValuesEditor } from './ValuesEditor'
 
 interface Props {
@@ -39,7 +40,7 @@ export function linesOf(def: Def, at: RulesetRef): Line[] {
 }
 
 /** The editor's own lines while they still agree with what is stored (an undo or a rename takes over). */
-function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined): Line[] {
+export function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined): Line[] {
   return draft && same(setRuleset(def, { ref: at, lines: written(draft) }), def) ? draft : linesOf(def, at)
 }
 
@@ -73,6 +74,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           )}
           {deletable && <button type="button" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove({ on: 'ruleset', ref: named.ref })}>×</button>}
         </div>
+        {!isOpen && <RulesetWords def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} />}
         {isOpen && (
           <RulesetEditor def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} label={rulesetName(def, named.ref)}
             onChange={(lines, next = def) => {
@@ -112,7 +114,10 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                     return (
                       <tr key={p.id}>
                         <td><input type="text" aria-label={`Name of ${p.name}`} value={p.name} onChange={e => commit('Rename', rename(def, { target: { on: 'property', id: p.id }, name: e.target.value }), true)} /></td>
-                        <td>{p.type === 'list' ? <ValuesEditor def={def} target={{ on: 'property', id: p.id }} name={p.name} commit={commit} onUsed={onUsed} /> : TYPE_WORDS[p.type]}</td>
+                        <td>
+                          <TypeSelect def={def} target={{ on: 'property', id: p.id }} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
+                          {p.type === 'list' && <ValuesEditor def={def} target={{ on: 'property', id: p.id }} name={p.name} commit={commit} onUsed={onUsed} />}
+                        </td>
                         <td>
                           {p.type === 'number' ? <NumberInput label={`${p.name} starts at`} value={Number(p.start) || 0} onCommit={start} />
                             : p.type === 'yesno' ? <input type="checkbox" aria-label={`${p.name} starts as yes`} checked={p.start === true} onChange={e => start(e.target.checked)} />
@@ -197,19 +202,8 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
   }
   return (
     <div className="st-facts">
-      <label>How many
-        <select value={z.scope === 'player' ? 'each' : 'one'} onChange={e => change({ each: e.target.value === 'each' })}>
-          <option value="one">one, shared</option>
-          <option value="each">one for each player</option>
-        </select>
-      </label>
-      <label>Who sees the pieces
-        <select value={z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody'} onChange={e => change({ sees: e.target.value as Sees })}>
-          <option value="everyone">everyone</option>
-          {z.scope === 'player' && <option value="owner">only its player</option>}
-          <option value="nobody">nobody</option>
-        </select>
-      </label>
+      <PlaceChoices each={z.scope === 'player'} sees={z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody'}
+        onEach={each => change({ each })} onSees={sees => change({ sees })} />
       <span>Starts with: {starts.join(', ') || 'nothing'}</span>
       <span>Built in: count, top piece</span>
     </div>

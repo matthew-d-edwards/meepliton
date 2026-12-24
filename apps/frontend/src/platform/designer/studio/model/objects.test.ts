@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { call, cmd, get, lit, path, ref } from './ast'
 import {
   addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, blank, columns, objects, remove, rename, rulesetName, setRows,
-  setRuleset, type Def, type Target,
+  setRuleset, setType, type Def, type Target,
 } from './objects'
 
 function game(): Def {
@@ -46,6 +46,18 @@ describe('commands', () => {
     expect(d.phases).toEqual([{ id: 'play', label: 'Play', active: 'current', prompt: '', actions: ['use', 'done'] }])
     expect(d.view!.card!.label).toEqual(get(ref('card'), 'title'))
     expect(d.view!.card).toHaveProperty('detail')
+  })
+
+  it('changes a type only while nothing uses the property and no cell would be lost', () => {
+    let d = setRows(game(), { kind: 'chip', rows: [{ title: 'Anvil', worth: 3 }] })
+    const worth = { on: 'column', kind: 'chip', id: 'worth' } as const
+    const asText = setType(d, { target: worth, type: 'text' })
+    expect('def' in asText && asText.def.components[0]!.items![0]!.props!['worth']).toBe('3')
+    expect(setType(d, { target: { on: 'column', kind: 'chip', id: 'title' }, type: 'number' })).toEqual({ uses: ['1 Chip row'] })
+    const round = setType(d, { target: { on: 'property', id: 'round' }, type: 'yesno' })
+    expect('def' in round && round.def.vars.find(v => v.id === 'round')).toMatchObject({ type: 'toggle', initial: false })
+    d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'do', do: { do: 'set', target: ref('round'), how: 'to', value: 2 } }] })
+    expect(setType(d, { target: { on: 'property', id: 'round' }, type: 'text' })).toEqual({ uses: ['Game starts'] })
   })
 
   it('fills blank and wrong cells by type', () => {

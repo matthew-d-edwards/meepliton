@@ -210,8 +210,10 @@ export function addPlace(def: Def, { name, each, sees, startsWith }: { name: str
   return startsWith ? startIn(next, { kind: startsWith, place: id }) : next
 }
 
+const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type === 'yesno' ? false : type === 'text' ? '' : type === 'list' ? (values?.[0] ?? '') : null)
+
 export function addProperty(def: Def, { on, name, type, start, values }: { on: 'game' | 'player'; name: string; type: T; start?: number | string | boolean; values?: string[] }): Def {
-  const initial = start ?? (type === 'number' ? 0 : type === 'yesno' ? false : type === 'text' ? '' : type === 'list' ? (values?.[0] ?? '') : null)
+  const initial = start ?? initialFor(type, values)
   const v: VarDef = {
     id: newId(def, name), scope: on === 'game' ? 'shared' : 'player', type: TO_ENGINE[type] ?? (type as VarDef['type']),
     ...(values ? { values } : {}), initial, label: name, show: true,
@@ -384,6 +386,24 @@ export function removeValue(def: Def, { target, value }: { target: ListTarget; v
   return found.size ? { uses: [...found] } : { def: withValues(def, target, valuesOf(def, target).filter(v => v !== value)) }
 }
 
+/** A property's type changes only while no rule uses it and no typed cell would be lost. */
+export function setType(def: Def, { target, type }: { target: ListTarget; type: T }): { def: Def } | { uses: string[] } {
+  const used = uses(def, target)
+  if (used.length) return { uses: used }
+  const rows = target.on === 'column' ? rowsOf(def, target.kind) : []
+  const cells = [...new Set(rows.map(r => String(r[target.id] ?? '')).filter(Boolean))]
+  const values = type === 'list' ? (cells.length ? cells : ['Value 1']) : undefined
+  const typed = <X extends { type?: unknown; values?: unknown }>({ values: _old, ...x }: X) => ({ ...x, ...(values ? { values } : {}) })
+  if (target.on === 'property')
+    return { def: { ...def, vars: def.vars.map(v => (v.id === target.id ? { ...typed(v), type: TO_ENGINE[type] ?? (type as VarDef['type']), initial: initialFor(type, values) } : v)) } }
+  const entry = studioOf(def).kinds[target.kind]!
+  const next: Column = { ...typed(entry.columns.find(c => c.id === target.id)!), type }
+  const lost = rows.filter(r => ![undefined, '', 0, false].includes(r[target.id] as never) && String(cell(next, r[target.id])) !== String(r[target.id])).length
+  if (lost) return { uses: [`${lost} ${kindName(def, target.kind)} ${lost === 1 ? 'row' : 'rows'}`] }
+  const columnsNow = entry.columns.map(c => (c.id === target.id ? next : c))
+  return { def: setRows(withStudio(def, { kinds: { ...studioOf(def).kinds, [target.kind]: { ...entry, columns: columnsNow } } }), { kind: target.kind, rows }) }
+}
+
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */
 export function setPlace(def: Def, { id, each, sees }: { id: string; each?: boolean; sees?: Sees }): { def: Def } | { uses: string[] } {
   const z = def.zones.find(x => x.id === id)!
@@ -393,7 +413,8 @@ export function setPlace(def: Def, { id, each, sees }: { id: string; each?: bool
     const used = uses({ ...def, components: def.components.map(c => (c.zone === id ? { ...c, zone: '' } : c)) }, { on: 'place', id })
     if (used.length) return { uses: used }
   }
-  const seen: Sees = sees ?? (isEach !== wasEach ? (isEach ? 'owner' : 'everyone') : z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
+  // Who sees it stays as it is while it still fits.
+  const seen: Sees = sees ?? (z.visibility === 'public' || (z.visibility === 'owner' && !isEach) ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
   const next: Def = { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility: visibilityOf(seen, isEach), layout: isEach ? 'fan' : 'pile' } : x)) }
   return { def: def.components.filter(c => c.zone === id).reduce((d, c) => startIn(d, { kind: c.id, place: id }), next) }
 }

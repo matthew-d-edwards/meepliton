@@ -1,6 +1,6 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { create, type Def, type NewThing } from './model/objects'
 
 export interface Choice { words: string; group?: string }
@@ -36,6 +36,26 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def }:
         return g ? <optgroup key={g} label={g}>{mine}</optgroup> : mine
       })}
     </select>
+  )
+}
+
+/** A value typed straight in, or picked from the list under the same field. */
+export function Combo<C extends Choice>({ label, shown, choices, onPick, onType }: { label: string; shown: string; choices: C[]; onPick: (c: C) => void; onType: (text: string) => void }) {
+  const id = useId()
+  // While it has the focus the field is empty, so the list is whole; what it holds stays as the placeholder.
+  const [typed, setTyped] = useState<string | null>(null)
+  return (
+    <>
+      <input type="text" className="st-combo" aria-label={label} list={id} autoComplete="off" value={typed ?? shown} placeholder={shown || 'choose…'}
+        onFocus={() => setTyped('')} onBlur={() => setTyped(null)}
+        onChange={e => {
+          setTyped(e.target.value)
+          const found = choices.find(c => c.words === e.target.value)
+          if (found) onPick(found)
+          else onType(e.target.value)
+        }} />
+      <datalist id={id}>{choices.map((c, i) => <option key={i} value={c.words} />)}</datalist>
+    </>
   )
 }
 

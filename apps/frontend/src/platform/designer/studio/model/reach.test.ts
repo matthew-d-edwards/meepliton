@@ -57,7 +57,7 @@ describe('reach', () => {
     expect(words(rule)).toContain("the current player's Points")
     expect(words(rule)).not.toContain('me')
     expect(words(rule).some(w => w.startsWith('their'))).toBe(false)
-    expect(words({ ...rule, loop: ref('players') })).toContain('their Hand')
+    expect(words({ ...rule, loop: ref('players') })).toContain("that player's Hand")
     expect(words({ ...rule, loop: ref('drawPile') })).toContain("each Item's Cost")
   })
 
@@ -92,7 +92,7 @@ describe('reach', () => {
   it('does not offer the current player\'s places to move to while going through the players', () => {
     const setup = atFor(def, 'setup')
     const where = (at: At) => moveWheres(def, at).map(o => o.words)
-    expect(where({ ...setup, loop: ref('players') })).toEqual(['their Hand', 'Draw pile', 'Discard', 'the bottom of their Hand', 'the bottom of Draw pile', 'the bottom of Discard'])
+    expect(where({ ...setup, loop: ref('players') })).toEqual(["that player's Hand", 'Draw pile', 'Discard', "the bottom of that player's Hand", 'the bottom of Draw pile', 'the bottom of Discard'])
     expect(where(setup)).toContain("the current player's Hand")
   })
 

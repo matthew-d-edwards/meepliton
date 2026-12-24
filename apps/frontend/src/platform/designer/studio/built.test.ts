@@ -69,27 +69,27 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
 
   let at = atFor(def, 'actions.spend')
   save('actions.spend',
-    line(set(at, 'my Coins this turn', 'add', (a, e) => pick(rightsFor(def, a, e, 'set'), "this Item's Coins"))),
+    line(set(at, 'my Coins this turn', 'Add', (a, e) => pick(rightsFor(def, a, e, 'set'), "this Item's Coins"))),
     line(move(at, 'this Item', 'Discard')))
 
   at = atFor(def, 'actions.play')
   const refuse = line(when(at, 'my Coins this turn', '<', "this Item's Cost"))
   save('actions.play',
     line(() => pick(verbs(at, refuse, canRefuse(at, [refuse], 0)), 'Refuse').apply(refuse), refuseWith('Needs more coins').apply),
-    line(set(at, 'my Coins this turn', 'subtract', (a, e) => pick(rightsFor(def, a, e, 'set'), "this Item's Cost"))),
+    line(set(at, 'my Coins this turn', 'Subtract', (a, e) => pick(rightsFor(def, a, e, 'set'), "this Item's Cost"))),
     line(move(at, 'this Item', 'Discard')),
-    line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'add', a => literal(a, 2, 'set'))),
+    line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'Add', a => literal(a, 2, 'set'))),
     line(when(at, "this Item's Power", 'is', DRAW), move(at, 'the top of Draw pile', 'my Hand')))
 
   at = atFor(def, 'actions.endTurn')
   save('actions.endTurn',
-    line(set(at, 'my Coins this turn', 'set to', a => literal(a, 0, 'set'))),
+    line(set(at, 'my Coins this turn', 'Set', a => literal(a, 0, 'set'))),
     line(when(at, "Draw pile's count", '>', 0), move(at, 'the top of Draw pile', 'my Hand')),
     line(pick(runTargets(def, at), 'After a turn').apply))
 
   at = atFor(def, 'setup')
   const each: At = { ...at, loop: ref('players') }
-  const deal = line(move(each, 'the top of Draw pile', 'their Hand'), moveCount(3).apply)
+  const deal = line(move(each, 'the top of Draw pile', "that player's Hand"), moveCount(3).apply)
   const forEach = pick(forEachSets(def, at), 'player').apply()
   save('setup',
     line(pick(shufflePlaces(def, at), 'Draw pile').apply),
@@ -132,7 +132,7 @@ describe('Coin or Power, built from Blank', () => {
     expect(say('actions.endTurn')).toEqual([
       'Set my Coins this turn to 0', "If Draw pile's count > 0 → Move the top of Draw pile to my Hand", 'Run “After a turn”',
     ])
-    expect(say('setup')).toEqual(['Shuffle Draw pile', 'For each player → Move 3 from the top of Draw pile to their Hand'])
+    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move 3 from the top of Draw pile to that player's Hand"])
   })
 
   it('gives the same lines back through objects()', () => {

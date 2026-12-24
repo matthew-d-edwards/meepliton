@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { columns, pasteRows, rename, rowsOf, setRows, type Column, type Def, type Target } from './model/objects'
 import { NumberInput } from './Pick'
-import { TYPE_WORDS } from './PropertyForm'
+import { TypeSelect } from './PropertyForm'
 import { ValuesEditor } from './ValuesEditor'
 
 interface Props { def: Def; kind: string; commit: (label: string, next: Def) => void; onRemove: (target: Target) => void; onUsed: (uses: string[]) => void }
@@ -45,8 +45,8 @@ export function PieceTable({ def, kind, commit, onRemove, onUsed }: Props) {
                       onChange={e => commit('Rename', rename(def, { target: { on: 'column', kind, id: c.id }, name: e.target.value }))} />
                     <button type="button" className="st-icon" aria-label={`Delete property ${c.name}`} onClick={() => onRemove({ on: 'column', kind, id: c.id })}>×</button>
                   </span>
-                  {c.type === 'list' ? <ValuesEditor def={def} target={{ on: 'column', kind, id: c.id }} name={c.name} commit={commit} onUsed={onUsed} />
-                    : <span className="st-type">{TYPE_WORDS[c.type]}</span>}
+                  <TypeSelect def={def} target={{ on: 'column', kind, id: c.id }} name={c.name} type={c.type} commit={commit} onUsed={onUsed} />
+                  {c.type === 'list' && <ValuesEditor def={def} target={{ on: 'column', kind, id: c.id }} name={c.name} commit={commit} onUsed={onUsed} />}
                 </th>
               ))}
               <th><span className="sr-only">Delete</span></th>

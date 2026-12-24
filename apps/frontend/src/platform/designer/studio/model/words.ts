@@ -58,12 +58,12 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
     if (root === 'me') return 'me'
     if (root === 'current') return at.trigger === 'method' ? "the game's current player" : 'the current player'
     if (root === 'players') return 'player'
-    if (root === 'this' || root === 'each' || root === 'x') return players ? (root === 'x' ? 'they' : 'each player') : piece
+    if (root === 'this' || root === 'each' || root === 'x') return players ? (root === 'x' ? 'they' : 'that player') : piece
     const zone = zoneLabel(def, root)
     if (zone) return zone
     return `the game's ${vars(def, 'shared').find(v => v.id === root)?.name ?? root}`
   }
-  const whose = !players ? `${piece}'s` : root === 'me' ? 'my' : root === 'current' ? "the current player's" : 'their'
+  const whose = !players ? `${piece}'s` : root === 'me' ? 'my' : root === 'current' ? "the current player's" : root === 'each' ? "that player's" : 'their'
   const name = players ? (zoneLabel(def, last) ?? propFor(def, at, root, last)?.name) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`
 }
