@@ -116,6 +116,7 @@
       "prompt": "",
       "actions": [
         "roll",
+        "stop2",
         "step",
         "leap"
       ]
@@ -159,6 +160,39 @@
               3
             ]
           }
+        }
+      ]
+    },
+    {
+      "id": "stop2",
+      "label": "Stop",
+      "params": [],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "ref",
+                "name": "steps"
+              },
+              "right": 0
+            }
+          },
+          "message": "Roll first"
+        }
+      ],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "steps"
+          },
+          "value": 0
         }
       ]
     },
@@ -1119,6 +1153,10 @@
       },
       "rulesets": {
         "actions.roll": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.stop2": {
           "on": "game",
           "as": "method"
         },

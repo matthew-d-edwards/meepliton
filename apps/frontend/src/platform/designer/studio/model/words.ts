@@ -106,11 +106,21 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
 }
 
 /** The word for what a test is about: a player, or a kind of piece, in a place or anywhere. */
-export function sayOne(def: Def, set: Expr, at: At): string {
-  if (isHole(set)) return '…'
-  if (isPlayers(set)) return 'player'
+export function sayOne(def: Def, set: Expr, at: At, many = false): string {
+  return isHole(set) ? '…' : [sayKind(def, set, many), sayAt(def, set, at)].filter(Boolean).join(' ')
+}
+
+export function sayKind(def: Def, set: Expr, many = false): string {
+  const name = isPlayers(set) ? 'player' : kindName(def, kindOfSet(def, set))
+  return `${setParts(set)?.others ? 'other ' : ''}${many && !/s$/i.test(name) ? `${name}s` : name}`
+}
+
+/** Where a set's pieces are: on a board and its squares, in everything else; nothing for every piece of a kind. */
+export function sayAt(def: Def, set: Expr, at: At): string {
   const place = setParts(set)?.place
-  return `${setParts(set)?.others ? 'other ' : ''}${kindName(def, kindOfSet(def, set))}${place ? ` in ${say(def, place, at)}` : ''}`
+  if (!place) return ''
+  const [root = '', ...rest] = pathOf(place) ?? []
+  return `${!rest.length && (isBoard(def, root) || spaceRoot(def, at, root)) ? 'on' : 'in'} ${say(def, place, at)}`
 }
 
 const SIGN: Record<Cmp, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥' }

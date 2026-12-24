@@ -99,4 +99,10 @@ export function toOf(action: ActionDef | undefined): string {
   return isNode(set) && set.op === 'call' && set.fn === 'spaces' ? (pathOf(set.args[0]!)?.[0] ?? '') : ''
 }
 
+/** A method that picks a space and then never uses it, so nothing goes there: almost always a missing Move. */
+export function movesNowhere(action: ActionDef): boolean {
+  const used = (v: unknown): boolean => typeof v === 'object' && v !== null && (((v as { op?: string }).op === 'ref' && (v as { name?: string }).name === 'target') || Object.values(v).some(used))
+  return !!toOf(action) && !used(action.effect)
+}
+
 export const spacesOf = (board: string): Expr => call('spaces', ref(board))

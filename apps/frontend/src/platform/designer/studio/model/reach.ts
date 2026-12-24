@@ -2,11 +2,11 @@
 // Nothing is guessed from names.
 import { isBoard, places as allPlaces, toOf } from './boards'
 import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
-import { kindIn, namedEvents } from './events'
+import { a, kindIn, namedEvents, setParts } from './events'
 import { isConditional, withCond } from './lineEdits'
 import { HOLE, isHole, RELS, type Cmp, type Cond, type Do, type Line, type Rel, type Test, type Winners } from './lines'
 import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { isPlayers, kindOfRoot, propFor, say, sayOne, sayOp, sayWinners, spaceProps, spaceRoot, type At } from './words'
+import { isPlayers, kindOfRoot, propFor, say, sayAt, sayKind, sayOne, sayOp, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
 export type { At }
 
@@ -162,6 +162,8 @@ const testOption = (def: Def, words: string, group: string, at: At, test: Test):
 const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
 
 const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
+/** A set test's filter before one is added. */
+const NONE: Cond = { join: 'and', tests: [] }
 
 /** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
 export function verbs(at: At, line?: Line): Option<string>[] {
@@ -172,7 +174,7 @@ export function verbs(at: At, line?: Line): Option<string>[] {
   return [
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
     // A line of its own: it goes above the other lines of the method.
-    ...(line || at.loop || at.trigger !== 'method' ? [] : [make('Refuse', () => ({ kind: 'refuse', cond: test, message: '' }))]),
+    ...(line || at.loop || at.trigger !== 'method' ? [] : [make('Refuse… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     ...VERBS.map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d))),
     ...(line || at.loop ? [] : [make('For each', () => ({ kind: 'each', each: HOLE, lines: [] }))]),
   ]
@@ -215,7 +217,7 @@ export function step(at: At, offset: string): Option<string> {
   }) }
 }
 
-/** `count(a space) == 0`, which is said "is empty". */
+/** `count(a space) == 0`, which is said "has no pieces". */
 const isEmptyTest = (def: Def, at: At, t: Test) => t.t === 'cmp' && t.op === '==' && t.right === 0 && isNode(t.left) && t.left.op === 'call' && t.left.fn === 'count'
   && t.left.args.length === 1 && !!spaceRoot(def, at, pathOf(t.left.args[0] as Expr)?.[0] ?? '')
 
@@ -223,32 +225,30 @@ const isEmptyTest = (def: Def, at: At, t: Test) => t.t === 'cmp' && t.op === '==
 export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const entries = reach(def, at)
   if (at.within) {
-    const inner = entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(def, e.words, e.group, at, equals(e)))
-    // "any Gem in Field" asks nothing more.
-    if (isPlayers(at.within)) return inner
-    const atAll: Option<Test> = { words: 'at all', ast: EMPTY, apply: (line, i = 0) => editCond(line, c => ({ join: c?.join ?? 'and',
-      tests: (c?.tests ?? []).map((t, n) => (n === i && (t.t === 'any' || t.t === 'count') ? { ...t, where: { join: 'and', tests: [] } } : t)) })) }
-    return [atAll, ...inner]
+    return entries.filter(e => root(e) === 'x' && testable(e)).map(e => testOption(def, e.words, e.group, at, equals(e)))
   }
   const simple = entries.filter(testable).map(e => testOption(def, e.words, e.group, at, equals(e)))
   // Of the move's own two places only "this place" is counted, and only where it has no name of its own (one per player).
   const here = def.zones.find(z => z.id === at.event?.zone)?.scope === 'player' ? (at.event?.name === 'leave' ? 'from' : 'to') : ''
-  const counts = places(entries).filter(p => !['to', 'from'].includes(root(p)!) || root(p) === here).map(p => {
+  // Any, none and how many: of nothing yet, or of one kind in a place. None of them has a filter until one is added.
+  const ofSet = (words: string, group: string, set: Expr, t: 'any' | 'no' | 'how many') => testOption(def, words, group, at, t === 'how many'
+    ? { t: 'count', set, where: NONE, op: isHole(set) ? '>=' : '==', right: HOLE } : { t: 'any', not: t === 'no', set, where: NONE })
+  const inPlace = pieceSets(def, at).filter(x => x.group === 'Places')
+  const kindsIn = (p: Entry) => inPlace.filter(x => same(setParts(x.set)!.place, p.path)).map(x => x.set)
+  const counts = places(entries).filter(p => !['to', 'from'].includes(root(p)!) || root(p) === here).flatMap(p => {
     const left = call('count', p.path)
-    return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
+    return [testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE }),
+      ...kindsIn(p).map(set => ofSet(`the number of ${sayOne(def, set, at, true)}`, 'Places', set, 'how many'))]
   })
-  // What a space has that no property says: nothing on it, and where it is from the moving piece.
-  const spaces = places(entries).filter(p => spaceRoot(def, at, root(p)!)).map(p =>
-    testOption(def, `${p.words} is empty`, p.group, at, { t: 'cmp', left: call('count', p.path), op: '==', right: 0 }))
+  // What a space has that no property says: its pieces, and where it is from the moving piece.
+  const spaces = places(entries).filter(p => spaceRoot(def, at, root(p)!)).flatMap(p => [
+    testOption(def, `${p.words} has no pieces`, p.group, at, { t: 'cmp', left: call('count', p.path), op: '==', right: 0 }),
+    ...kindsIn(p).flatMap(set => [ofSet(`${p.words} has ${a(sayKind(def, set))}`, p.group, set, 'any'), ofSet(`${p.words} has no ${sayKind(def, set)}`, p.group, set, 'no')]),
+  ])
   if (fromBoard(def, at)) spaces.push(testOption(def, 'where the chosen space is', 'The chosen space', at,
     { t: 'near', rel: 'side', space: ref('target'), of: call('spaceOf', ref('this')), offsets: [] }))
   // One entry each; what it is asked of is picked next (`testSets`).
-  const where: Cond = { join: 'and', tests: [EMPTY] }
-  const sets = ([
-    ['any …', { t: 'any', not: false, set: HOLE, where }],
-    ['no …', { t: 'any', not: true, set: HOLE, where }],
-    ['how many …', { t: 'count', set: HOLE, where, op: '>=', right: HOLE }],
-  ] satisfies [string, Test][]).map(([words, test]) => testOption(def, words, 'Any, none, how many', at, test))
+  const sets = (['any', 'no', 'how many'] as const).map(t => ofSet(`${t} …`, 'Any, none, how many', HOLE, t))
   return [...simple, ...spaces, ...counts, ...sets]
 }
 
@@ -408,6 +408,7 @@ export type Part = string | ({ said: string; hidden?: boolean } & (
   | { slot: 'count'; value: number; type: (n: number) => Option<number> }
   | { slot: 'values'; values: string[]; chosen: unknown[]; tick: (v: string) => Option<Expr> }
   | { slot: 'grid'; rows: number; cols: number; chosen: string[]; tick: (offset: string) => Option<string>; piece: string }
+  | { slot: 'button'; label: string; text: string; option: Option }
 ))
 export type News = NewThing | { kind: 'player' | 'game'; numberOnly: true }
 
@@ -436,7 +437,7 @@ interface Ctx { def: Def; at: At; line?: Line }
 const about = (def: Def, at: At, t: Test) => (t.t === 'cmp' ? [t.left, isEmptyTest(def, at, t)] : t.t === 'oneOf' ? [t.value, false] : t.t === 'near' ? 'near' : [t.t === 'any' && t.not, t.t])
 
 const left = ({ def, at }: Ctx, t: Test, text: string): Part => pick('What is tested', text, d => conditionLefts(d, at),
-  ast => same(about(def, at, ast as Test), about(def, at, t)), { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: t.t === 'cmp' ? say(def, t.left, at) : 'Advanced' })
+  ast => { const o = ast as Test; return (!(o.t === 'any' || o.t === 'count') || isHole(o.set)) && same(about(def, at, o), about(def, at, t)) }, { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: t.t === 'cmp' ? say(def, t.left, at) : 'Advanced' })
 
 /** The operator and what it compares with. */
 function compare({ def, at }: Ctx, entry: Entry, op: Cmp, right: Expr, numbers: boolean): Part[] {
@@ -449,24 +450,38 @@ export function sayStep(offset: string): string {
   return [row && `${Math.abs(row)} ${row < 0 ? 'up' : 'down'}`, col && `${Math.abs(col)} ${col < 0 ? 'left' : 'right'}`].filter(Boolean).join(' ') || 'here'
 }
 
-/** "any", "no" and "how many": what of, then the test each one is put to. `short` says "any Item's Cost > 1". */
+/**
+ * "any", "no" and "how many": what of, then, when one is added, the filter each is put to. Without one it reads "no Gem is
+ * on Field"; with one, `short` says "any Item's Cost > 1".
+ */
 function ofSet(c: Ctx, t: Extract<Test, { t: 'any' | 'count' }>, word: string, short: boolean): Part[] {
   const { def, at } = c
   const inner: At = { ...at, within: t.set }
-  const one = sayOne(def, t.set, at)
-  const [first, ...more] = t.where.tests
-  const rest: Part[] = first ? testParts({ ...c, at: inner }, first)
-    : [pick('What is tested', '', d => conditionLefts(d, inner), (_, words) => words === 'at all', { shown: 'at all' })]
-  if (short && first) {
-    const id = pathOf((first as Extract<Test, { t: 'cmp' }>).left)![1]!
-    rest[0] = { ...(rest[0] as Exclude<Part, string>), said: propFor(def, inner, 'x', id)?.name ?? id }
-  }
-  const tail: Part[] = [{ said: short || !first ? '' : 'where', word: 'where' }, ...rest]
-  if (more.length) tail.push({ said: `${t.where.join} ${more.map(m => said(testParts({ ...c, at: inner }, m))).join(` ${t.where.join} `)}`, word: `${t.where.join} more (Advanced)` })
-  if (t.t === 'count') tail.push(...compare(c, entryFor(def, at, call('count', t.set)), t.op, t.right, true))
   const open = !isHole(t.set)
-  const which = pick('Which', short ? `${one}'s` : one, d => testSets(d, at, t), ast => same((ast as typeof t).set, t.set), { shown: open ? one : 'which?' })
-  return [left(c, t, word), which, ...(open ? tail : tail.map(hide))]
+  const [first, ...more] = t.where.tests
+  const filter = (text: string, label: string, tests: Test[]): Part => ({ slot: 'button', said: '', text, label,
+    option: { words: text, ast: tests, apply: (line, i = 0) => editTest(line, i, at, old => ({ ...(old as typeof t), where: { join: 'and', tests } })) } })
+  const one = sayOne(def, t.set, at, t.t === 'count' && !first)
+  // With nothing asked of them, the sentence says where the pieces are: "a Pawn is on the chosen space".
+  const bare = !first && open && !isPlayers(t.set)
+  const name = bare ? sayKind(def, t.set, t.t === 'count') : ''
+  const spot = bare ? sayAt(def, t.set, at) : ''
+  const stated = !bare ? one : t.t === 'count' ? one : `${t.not ? name : a(name)} is ${spot || 'anywhere'}`
+  const count = t.t === 'count' ? compare(c, entryFor(def, at, call('count', t.set)), t.op, t.right, true) : []
+  let tail: Part[] = [filter('+ where', 'Add where', [EMPTY])]
+  if (first) {
+    const rest = testParts({ ...c, at: inner }, first)
+    if (short) {
+      const id = pathOf((first as Extract<Test, { t: 'cmp' }>).left)![1]!
+      rest[0] = { ...(rest[0] as Exclude<Part, string>), said: propFor(def, inner, 'x', id)?.name ?? id }
+    }
+    tail = [{ said: short ? '' : 'where', word: 'where' }, ...rest, filter('×', 'Remove where', [])]
+    if (more.length) tail.push({ said: `${t.where.join} ${more.map(m => said(testParts({ ...c, at: inner }, m))).join(` ${t.where.join} `)}`, word: `${t.where.join} more (Advanced)` })
+  }
+  const which = pick('Which', short ? `${one}'s` : stated, d => testSets(d, at, t), ast => same((ast as typeof t).set, t.set), { shown: open ? one : 'which?' })
+  const parts = [...tail, ...count]
+  // "a Pawn is …" needs no word before it.
+  return [left(c, t, bare && t.t === 'any' && !t.not ? '' : word), which, ...(open ? parts : parts.map(hide))]
 }
 
 const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] } = {
@@ -485,7 +500,7 @@ const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] 
   },
   cmp: (c, t) => {
     if (isEmptyTest(c.def, c.at, t)) {
-      const words = `${say(c.def, (t.left as { args: Expr[] }).args[0]!, c.at)} is empty`
+      const words = `${say(c.def, (t.left as { args: Expr[] }).args[0]!, c.at)} has no pieces`
       return [pick('What is tested', words, d => conditionLefts(d, c.at), ast => same(about(c.def, c.at, ast as Test), about(c.def, c.at, t)))]
     }
     const parts = [left(c, t, say(c.def, t.left, c.at)), ...compare(c, entryFor(c.def, c.at, t.left), t.op, t.right, numeric(c.def, t.left, t.right, c.at))]
@@ -568,7 +583,7 @@ export function eachParts(def: Def, at: At, set: Expr): Part[] {
 export function lineWords(def: Def, line: Line, at: At): string {
   const sayDo = (d: Do) => said(doParts({ def, at }, d))
   switch (line.kind) {
-    case 'where': return line.cond.tests.length ? `To a space where ${sayCond(def, line.cond, at)}` : 'To any space' 
+    case 'where': return line.cond.tests.length ? `To: a space where ${sayCond(def, line.cond, at)}` : 'To: any space'
     case 'do': return sayDo(line.do)
     case 'if': return `If ${sayCond(def, line.cond, at)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
     case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`

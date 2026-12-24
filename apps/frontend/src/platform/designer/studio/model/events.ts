@@ -143,7 +143,7 @@ export function eventInfo(def: Def, at: RulesetRef): EventInfo | undefined {
   return info
 }
 
-const a = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`
+export const a = (word: string) => (word.startsWith('other ') ? `an${word}` : `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`)
 
 /** The sentence of an event, as the object it is looked at from (`viewer`) says it. */
 export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on): string {

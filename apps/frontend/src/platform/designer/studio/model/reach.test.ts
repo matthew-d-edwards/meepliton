@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref, same } from './ast'
-import { HOLE, readMethod, readRuleset, ready, writeMethod, writeRuleset, written, type Line } from './lines'
+import { HOLE, readMethod, readRuleset, ready, unfinished, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { Def } from './objects'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
   runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './reach'
-import { lineWords } from './reach'
+import { lineWords, testParts, type Part } from './reach'
+import { movesNowhere } from './boards'
+import { allRefs, linesOf } from './objects'
 
 const def = JSON.parse(readFileSync(new URL('../__built__/coin-or-power.json', import.meta.url), 'utf8')) as Def
 const play = atFor(def, 'actions.play')
@@ -74,7 +76,7 @@ describe('reach', () => {
       else expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
-    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
   it('"End the turn" asks for the turn to pass once everything has happened', () => {
@@ -161,5 +163,69 @@ describe('reach', () => {
     expect(lineWords(def, several, play)).toBe('If this Item\'s Power is one of “Draw a card”, “None” → ')
     expect(start.kind === 'if' && start.cond.tests[0]).toMatchObject({ right: HOLE })
     roundTrips(several, play)
+  })
+})
+
+describe('set tests', () => {
+  const dash = JSON.parse(readFileSync(new URL('../__built__/gem-dash.json', import.meta.url), 'utf8')) as Def
+  const step = dash.actions.find(x => x.label === 'Step')!
+  const at = atFor(dash, `where.${step.id}`)
+  const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
+  const button = (line: Line, label: string) => {
+    const test = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
+    return testParts({ def: dash, at }, test).find((p): p is Extract<Part, { slot: 'button' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'button' && p.label === label)!
+  }
+  /** The choice on the left, the set if it is still to be picked, then (to count) = 0. */
+  function made(left: string, set?: string): Line {
+    const option = conditionLefts(dash, at).find(o => o.words === left)!
+    let line = option.apply(nowhere)
+    const test = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
+    if (set && (test.t === 'any' || test.t === 'count')) line = testSets(dash, at, test).find(o => o.words === set)!.apply(line)
+    const now = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
+    if (now.t === 'count') line = literal(at, 0, 'test').apply(operatorsFor('number', at)[0]!.apply(line))
+    return line
+  }
+
+  it.each([
+    ['no …', 'Gem on Field', 'no Gem is on Field'],
+    ['any …', 'Gem on Field', 'a Gem is on Field'],
+    ['how many …', 'Gem on Field', 'the number of Gems on Field = 0'],
+    ['any …', 'Pawn on the chosen space', 'a Pawn is on the chosen space'],
+    ['the chosen space has a Pawn', undefined, 'a Pawn is on the chosen space'],
+    ['the chosen space has no Pawn', undefined, 'no Pawn is on the chosen space'],
+    ['the number of Gems on Field', undefined, 'the number of Gems on Field = 0'],
+    ['no …', 'Gem anywhere', 'no Gem is anywhere'],
+  ])('%s %s is finished with no filter', (left, set, words) => {
+    const line = made(left, set)
+    expect(ready(line)).toBe(true)
+    expect(lineWords(dash, line, at)).toBe(`To: a space where ${words}`)
+    const stmt = writeRuleset([{ kind: 'if', cond: (line as Extract<Line, { kind: 'where' }>).cond, then: [], stop: true }])
+    expect(writeRuleset(readRuleset(stmt))).toEqual(stmt)
+    expect(readRuleset(stmt)[0]!.kind).toBe('if')
+  })
+
+  it('takes a filter and gives it up again, keeping the test', () => {
+    const line = made('no …', 'Gem on Field')
+    const filtered = button(line, 'Add where').option.apply(line, 0)
+    expect(unfinished(filtered)).toBe(true)
+    expect(button(filtered, 'Add where')).toBeUndefined()
+    expect(button(filtered, 'Remove where').option.apply(filtered, 0)).toEqual(line)
+  })
+
+  it('says a space has no pieces', () => {
+    const line = conditionLefts(dash, at).find(o => o.words === 'the chosen space has no pieces')!.apply(nowhere)
+    expect(lineWords(dash, line, at)).toBe('To: a space where the chosen space has no pieces')
+  })
+
+  it('leaves every line of the pinned games finished', () => {
+    for (const name of ['coin-or-power', 'relay', 'gem-dash']) {
+      const game = JSON.parse(readFileSync(new URL(`../__built__/${name}.json`, import.meta.url), 'utf8')) as Def
+      for (const ref of allRefs(game)) expect(linesOf(game, ref).filter(l => !ready(l)), `${name} ${ref}`).toEqual([])
+    }
+  })
+
+  it('marks a method that picks a space and never moves there', () => {
+    expect(dash.actions.filter(movesNowhere)).toEqual([])
+    expect(movesNowhere({ ...step, effect: (step.effect as unknown[]).slice(1) as never })).toBe(true)
   })
 })

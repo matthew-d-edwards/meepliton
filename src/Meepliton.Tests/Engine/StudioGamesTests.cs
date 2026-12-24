@@ -274,20 +274,27 @@ public class StudioGemDashTests
 
     public StudioGemDashTests() => _state = TestKit.Start(_game, 2, 1);
 
-    /// <summary>
-    /// As designed, a pawn walled in by two others cannot use its steps and nothing else is on offer: at three players a few random
-    /// games stop there. That is the game's own gap (it has no way to give up steps), not a rule error.
-    /// </summary>
     [Fact]
-    public void Random_games_finish_with_no_rule_errors_except_a_walled_in_pawn_at_three_players()
+    public void Fifty_random_games_of_each_player_count_finish()
     {
         Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
-        var two = GameEngine.Simulate(_game, 2, 50, 1, CancellationToken.None);
-        Assert.Empty(two.RuleErrors);
-        Assert.Equal((50, 0, 0), (two.Completed, two.DeadEnds, two.LimitHits));
-        var three = GameEngine.Simulate(_game, 3, 50, 1, CancellationToken.None);
-        Assert.Equal((48, 2, 0), (three.Completed, three.DeadEnds, three.LimitHits));
-        Assert.All(three.RuleErrors, e => Assert.StartsWith("Dead end", e));
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    [Fact]
+    public void Stop_gives_up_the_steps_and_passes_the_turn()
+    {
+        Assert.Equal("Roll first", TestKit.Do(_game, ref _state, Me, "stop2").Rejection);
+        var first = Me;
+        Lay(2);
+        Assert.Null(TestKit.Do(_game, ref _state, Me, "stop2").Rejection);
+        Assert.Equal(0, Steps);
+        Assert.NotEqual(first, Me);
     }
 
     private string Me => TestKit.Current(_state);

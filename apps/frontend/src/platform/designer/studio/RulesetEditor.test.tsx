@@ -72,7 +72,7 @@ const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Refuse', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Not finished')
     expect(written(lines)).toEqual([])
@@ -97,7 +97,7 @@ describe('the ruleset editor', () => {
 
   it('builds Play, with the Refuse line', () => {
     open('actions.play')
-    add('Refuse')
+    add('Refuse… (checked first)')
     choose(1, 'What is tested', 'my Coins this turn')
     choose(1, 'Compare', '<')
     choose(1, 'Value', "this Item's Cost")
@@ -160,6 +160,7 @@ describe('the ruleset editor', () => {
     add('If…')
     choose(1, 'What is tested', 'any …')
     choose(1, 'Which', 'player')
+    click(control<HTMLButtonElement>(1, 'Add where'))
     choose(1, 'What is tested', 'their Points', 1)
     choose(1, 'Compare', '≥')
     number(1, '20')

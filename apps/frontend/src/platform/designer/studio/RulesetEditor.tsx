@@ -206,7 +206,7 @@ export function SpaceEditor({ def, at, lines, onChange }: { def: Def; at: At; li
       <div className="st-line-body" role="group" aria-label={words}>
         {line.kind === 'where' ? (
           <span className="st-row st-sentence">
-            <span className="st-word">{line.cond.tests.length ? 'To a space where' : 'To any space'}</span>
+            <span className="st-word">{line.cond.tests.length ? 'To: a space where' : 'To: any space'}</span>
             <Tests def={def} at={at} line={line} onEdit={(l, next) => onChange(l ? [l] : [], next)} />
           </span>
         ) : <LineView def={def} at={at} line={line} onEdit={() => undefined} />}
@@ -230,6 +230,7 @@ function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: numbe
           case 'value': return <Value key={n} slot={p} onPick={put} />
           case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
           case 'count': return <Fragment key={n}><span className="st-word">×</span><NumberInput label="How many" min={1} value={p.value} onCommit={c => put(p.type(c))} /></Fragment>
+          case 'button': return <button type="button" key={n} className="st-quiet st-join" aria-label={p.label} onClick={() => put(p.option)}>{p.text}</button>
           case 'values': return (
             <fieldset className="st-values" key={n}>
               <legend className="sr-only">Any of</legend>

@@ -1,14 +1,14 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useEffect, useState, type ReactNode } from 'react'
-import { written, type Line } from './model/lines'
+import { ready, written, type Line } from './model/lines'
 import { same } from './model/ast'
-import { isBoard, places, startPlace, toOf } from './model/boards'
+import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
   setRuleset, setTo, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
-import { atFor, verbs } from './model/reach'
+import { atFor, lineWords, verbs } from './model/reach'
 import { AddForm, NewName, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { Properties } from './Properties'
@@ -60,7 +60,8 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const at = `where.${method.action.id}`
     const lines = shownLines(def, at, drafts[at])
     if (isOpen) return <SpaceEditor def={def} at={atFor(def, at)} lines={lines} onChange={change(def, at)} />
-    return <RulesetWords def={def} at={atFor(def, at)} lines={lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }]} />
+    const line: Line = lines[0] ?? { kind: 'where', cond: { join: 'and', tests: [] } }
+    return <p className="st-to">{lineWords(def, line, atFor(def, at))}{!ready(line) && <span className="st-mark"> Not finished</span>}</p>
   }
   function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
@@ -74,6 +75,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           </button>
           {more}
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
+          {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
           {isOpen && editName && named.ref !== 'setup' && (
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target: { on: 'ruleset', ref: named.ref }, name: e.target.value }), true)} />

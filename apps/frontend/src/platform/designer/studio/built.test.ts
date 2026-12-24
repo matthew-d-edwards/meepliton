@@ -100,7 +100,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
 
   at = atFor(b.def, 'actions.play')
   save('actions.play',
-    line(pick(verbs(at), 'Refuse').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
     line(set(at, 'my Coins this turn', 'Subtract', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Cost"))),
     line(move(at, 'this Item', 'Discard')),
     line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'Add', a => literal(a, 2, 'set'))),
@@ -289,6 +289,7 @@ function gemDash() {
   def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
   def = addProperty(def, { on: 'game', name: 'Steps', type: 'number', start: 0 })
   def = addMethod(def, { on: { on: 'game' }, name: 'Roll' })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Stop' })
   for (const name of ['Step', 'Leap']) {
     def = addMethod(def, { on: { on: 'piece', id: pawn }, name, from: field })
     const to = setTo(def, { method: def.actions.at(-1)!.id, board: field })
@@ -298,41 +299,41 @@ function gemDash() {
   const b = builder(def)
   const { set, move, when, save, from, event } = b
   const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
-  const second = (at: At, what: string, set: string) => (l?: Line) => {
-    const withSet = pick(conditionLefts(b.def, at), what).apply(l, 1)
-    const test = (withSet as Extract<Line, { kind: 'where' }>).cond.tests[1] as Extract<Test, { t: 'any' }>
-    const chosen = pick(testSets(b.def, at, test), set).apply(withSet, 1)
-    return pick(conditionLefts(b.def, { ...at, within: (chosen as Extract<Line, { kind: 'where' }>).cond.tests[1]!.t === 'any' ? testSet(chosen) : undefined }), 'at all').apply(chosen, 1)
-  }
-  const testSet = (l: Line) => ((l as Extract<Line, { kind: 'where' }>).cond.tests[1] as Extract<Test, { t: 'any' }>).set
+  const noPawn = (at: At) => (l?: Line) => pick(conditionLefts(b.def, at), 'the chosen space has no Pawn').apply(l, 1)
   const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
 
   let at = atFor(b.def, 'actions.roll')
   save('actions.roll',
-    line(pick(verbs(at), 'Refuse').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
     line(set(at, "the game's Steps", 'Set', () => random(1, 3))))
 
+  const stop = `actions.${def.actions.find(a => a.label === 'Stop')!.id}`
+  at = atFor(b.def, stop)
+  save(stop,
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", '=', 0), refuseWith('Roll first').apply),
+    line(set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
+
   at = atFor(b.def, 'where.step')
-  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), and, second(at, 'no …', 'Pawn in the chosen space')))
+  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), and, noPawn(at)))
 
   at = atFor(b.def, 'where.leap')
   save('where.leap', line(
     () => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere),
     l => pick(relations(at), 'a painted step from').apply(l),
     ...['-2,0', '2,0', '0,-2', '0,2'].map(o => (l?: Line) => step(at, o).apply(l)),
-    and, second(at, 'no …', 'Pawn in the chosen space')))
+    and, noPawn(at)))
 
   for (const [name, needs, op, reason] of [['step', 1, '=', 'Roll first'], ['leap', 2, '<', 'Needs 2 steps']] as const) {
     at = atFor(b.def, `actions.${name}`)
     save(`actions.${name}`,
-      line(pick(verbs(at), 'Refuse').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
+      line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
       line(move(at, 'this Pawn', 'the chosen space')),
       line(set(at, "the game's Steps", 'Subtract', a => literal(a, needs, 'set'))))
   }
 
   const arrive = event({ on: 'place', id: field }, 'a Pawn arrives on a space')
   at = atFor(b.def, arrive)
-  const forEach = pick(forEachSets(b.def, at), 'each Gem in this space').apply() as Extract<Line, { kind: 'each' }>
+  const forEach = pick(forEachSets(b.def, at), 'each Gem on this space').apply() as Extract<Line, { kind: 'each' }>
   const each: At = { ...at, loop: forEach.each }
   save(arrive,
     { ...forEach, lines: [
@@ -346,8 +347,7 @@ function gemDash() {
   save(steps,
     line(when(at, 'the new value', '=', 0), and,
       l => pick(conditionLefts(b.def, at), 'no …').apply(l, 1),
-      l => pick(testSets(b.def, at, (l as Extract<Line, { kind: 'if' }>).cond.tests[1] as Extract<Test, { t: 'any' }>), 'Gem in Field').apply(l, 1),
-      l => pick(conditionLefts(b.def, { ...at, within: ((l as Extract<Line, { kind: 'if' }>).cond.tests[1] as Extract<Test, { t: 'any' }>).set }), 'at all').apply(l, 1),
+      l => pick(testSets(b.def, at, (l as Extract<Line, { kind: 'if' }>).cond.tests[1] as Extract<Test, { t: 'any' }>), 'Gem on Field').apply(l, 1),
       l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)),
     line(when(at, 'the new value', '=', 0), l => pick(verbs(at, l), 'End the turn').apply(l, 0)))
 
@@ -361,12 +361,13 @@ describe('Gem Dash, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
-    expect(say('where.step')).toEqual(['To a space where the chosen space is next to (4 sides) this Pawn and no Pawn in the chosen space'])
-    expect(say('where.leap')).toEqual(['To a space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and no Pawn in the chosen space'])
+    expect(say('where.step')).toEqual(['To: a space where the chosen space is next to (4 sides) this Pawn and no Pawn is on the chosen space'])
+    expect(say('where.leap')).toEqual(['To: a space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and no Pawn is on the chosen space'])
     expect(say('actions.step')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
+    expect(say('actions.stop2')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
     expect(say(refs.arrive).at(-1)).toBe("If this space's Mud is yes → Set the game's Steps to 0")
     expect(say(refs.steps)).toEqual([
-      'If the new value = 0 and no Gem in Field → End the game, the player with the most Score wins',
+      'If the new value = 0 and no Gem is on Field → End the game, the player with the most Score wins',
       'If the new value = 0 → End the turn',
     ])
   })

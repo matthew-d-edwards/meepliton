@@ -245,7 +245,7 @@ function parseWinners(e: Expr): Winners | null {
       if (same(writeWinners(w), e)) return w
     }
   }
-  const where = parseCond(body)
+  const where = parseWhere(body)
   return where && { who: 'matching', where }
 }
 
