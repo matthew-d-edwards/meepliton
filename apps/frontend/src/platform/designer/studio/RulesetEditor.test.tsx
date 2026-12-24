@@ -52,21 +52,24 @@ const texts = (select: HTMLSelectElement) => [...select.options].map(o => o.text
 
 function choose(n: number, label: string, words: string, nth = 0, within?: Element) {
   const select = control<HTMLSelectElement>(n, label, nth, within)
-  // A number or text slot is one field: what is in reach is picked by typing its words.
-  if (!(select instanceof HTMLSelectElement)) return type(select, words)
   const option = [...select.options].find(o => o.text === words && !o.disabled)
   if (!option) throw new Error(`No “${words}” among: ${texts(select).join(' | ')}`)
   type(select, option.value)
 }
 
 const add = (verb: string, within?: Element) => choose(0, '+ line', verb, 0, within)
-const number = (n: number, value: string, nth = 0) => type(control<HTMLInputElement>(n, 'Value', nth), value)
+/** Types a number into the `nth` value slot of a line: "number…" first, then the field beside it. */
+function number(n: number, value: string, nth = 0, within?: Element) {
+  choose(n, 'Value', 'number…', nth, within)
+  const fields = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!.querySelectorAll<HTMLInputElement>('[aria-label="Typed value"]')
+  type(fields[fields.length - 1]!, value)
+}
 const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} />))
 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line', 'If…', 'Refuse', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Not finished')
     expect(written(lines)).toEqual([])
@@ -153,7 +156,8 @@ describe('the ruleset editor', () => {
   it('builds After a turn', () => {
     open('procedures.afterATurn')
     add('If…')
-    choose(1, 'What is tested', 'any player…')
+    choose(1, 'What is tested', 'any …')
+    choose(1, 'Which', 'player')
     choose(1, 'What is tested', 'their Points', 1)
     choose(1, 'Compare', '≥')
     number(1, '20')
@@ -176,7 +180,7 @@ describe('the ruleset editor', () => {
     add('If…', each)
     choose(1, 'What is tested', "that player's Points", 0, each)
     choose(1, 'Compare', '≥', 0, each)
-    type(control<HTMLInputElement>(1, 'Value', 0, each), '4')
+    number(1, '4', 0, each)
     choose(1, 'do…', 'End the game', 0, each)
     choose(1, 'Winner', 'that player', 0, each)
     const stmts = writeRuleset(written(lines))
@@ -190,7 +194,7 @@ describe('the ruleset editor', () => {
     add('If…')
     choose(1, 'What is tested', 'my Points')
     choose(1, 'Compare', '≥')
-    type(control<HTMLInputElement>(1, 'Value'), '4')
+    number(1, '4')
     const test = () => (lines[0] as { cond: { tests: unknown[] } }).cond.tests[0]
     choose(1, 'What is tested', 'my Coins this turn')
     expect(test()).toMatchObject({ op: '>=', right: 4 })

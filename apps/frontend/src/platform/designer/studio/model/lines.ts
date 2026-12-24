@@ -59,12 +59,15 @@ export const HOLE: Expr = { op: 'ref', name: '?' }
 
 const holes = (v: unknown): boolean => same(v, HOLE) || (typeof v === 'object' && v !== null && Object.values(v).some(holes))
 
+/** Every slot of every test is filled. */
+export const tested = (c: Cond): boolean => !holes(c) && !c.tests.some(t => t.t === 'oneOf' && t.of.length === 0)
+
 /** Every slot of the line itself is filled (for a For each: and at least one line inside is). */
 export function ready(l: Line): boolean {
   if (l.kind === 'raw' || l.kind === 'rawRefuse') return true
   if (l.kind === 'each') return !holes(l.each) && l.lines.some(ready)
   if (l.kind === 'do') return !holes(l.do) && !(l.do.do === 'run' && !l.do.ruleset) && !(l.do.do === 'raise' && !l.do.event)
-  if (holes(l.cond) || l.cond.tests.some(t => t.t === 'oneOf' && t.of.length === 0)) return false
+  if (!tested(l.cond)) return false
   if (l.kind === 'refuse') return l.message !== ''
   return (l.then.length > 0 || !!l.stop) && l.then.every(d => ready({ kind: 'do', do: d }))
 }

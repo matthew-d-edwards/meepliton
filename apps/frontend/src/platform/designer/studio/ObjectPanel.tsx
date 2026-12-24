@@ -1,14 +1,14 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { written, type Line } from './model/lines'
 import { same } from './model/ast'
-import { addEvent, eventChoices, namedEvents } from './model/events'
+import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addColumn, addMethod, addProperty, addRuleset, columns, fromOf, keyOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
+  addColumn, addMethod, addProperty, addRuleset, columns, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
   setRuleset, startIn, updateProperty, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
 } from './model/objects'
-import { atFor } from './model/reach'
-import { NumberInput, Pick, PlacePick } from './Pick'
+import { atFor, verbs } from './model/reach'
+import { NewName, NumberInput, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { PieceTable } from './PieceTable'
 import { PropertyForm, TypeSelect } from './PropertyForm'
@@ -46,6 +46,8 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 const None = () => <p className="st-none">—</p>
 
 export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed }: Props) {
+  // What was just opened or made may be far down the panel.
+  useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
   function row(named: Named, more?: ReactNode, editName = true, deletable = true) {
@@ -54,7 +56,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const [section, id] = named.ref.split('.')
     const label = section === 'actions' ? (def.actions.find(a => a.id === id)?.label ?? '') : named.name
     return (
-      <li key={named.ref} className="st-behaviour" data-open={isOpen || undefined}>
+      <li key={named.ref} className="st-behaviour" data-ref={named.ref} data-open={isOpen || undefined}>
         <div className="st-row">
           <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : named.ref)}>
             <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? named.name : label || '(no name)'}
@@ -82,10 +84,18 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
 
   const scope = object.on === 'game' ? 'shared' : 'player'
   const choices = eventChoices(def, object)
-  const addChosen = (i: number) => {
-    const made = addEvent(def, choices[i]!)
-    commit('Add event', made.def)
+  /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
+  const add = (choice: EventChoice, from: Def = def) => {
+    const made = addEvent(from, choice)
+    if (made.def !== def) commit('Add event', made.def)
+    if (choice.info.name === 'before') setDraft(made.ref, [verbs(atFor(made.def, made.ref))[0]!.apply()])
     setOpen(made.ref)
+  }
+  /** The event a property of the game or a player has, or is offered. */
+  const whenChanged = (prop: string) => {
+    const has = obj.events.find(e => e.ref !== 'setup' && eventInfo(def, e.ref)?.prop?.id === prop)
+    if (has) setOpen(has.ref)
+    else add(choices.find(c => c.info.prop?.id === prop)!)
   }
   return (
     <div className="st-panel">
@@ -105,7 +115,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           <>
             {obj.properties.length > 0 && (
               <table className="st-table st-props">
-                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Delete</span></th></tr></thead>
+                <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th><th><span className="sr-only">Event</span></th><th><span className="sr-only">Delete</span></th></tr></thead>
                 <tbody>
                   {obj.properties.map(p => {
                     const v = def.vars.find(x => x.id === p.id && x.scope === scope)!
@@ -127,6 +137,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                             ) : <input type="text" aria-label={`${p.name} starts at`} value={String(p.start ?? '')} onChange={e => start(e.target.value)} />}
                         </td>
                         <td><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={v.show === true} onChange={e => commit('Show', updateProperty(def, { id: p.id, show: e.target.checked }))} /></td>
+                        <td><button type="button" className="st-quiet" aria-label={`When ${p.name} changes`} onClick={() => whenChanged(p.id)}>when it changes</button></td>
                         <td><button type="button" className="st-icon" aria-label={`Delete ${p.name}`} onClick={() => onRemove({ on: 'property', id: p.id })}>×</button></td>
                       </tr>
                     )
@@ -164,7 +175,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           </ul>
         ) : (object.on === 'player' || object.on === 'place') && <None />}
         {(object.on === 'game' || object.on === 'piece') && (
-          <MethodForm key={'id' in object ? object.id : 'game'} def={def} piece={object.on === 'piece'} commit={commit}
+          <MethodForm kind={obj.name} key={'id' in object ? object.id : 'game'} def={def} piece={object.on === 'piece'} commit={commit}
             onAdd={(name, from) => {
               const next = addMethod(def, { on: object, name, from })
               commit('Add method', next)
@@ -175,8 +186,15 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
 
       <Section title="Events" hint="When">
         {obj.events.length > 0 && <ul className="st-behaviours">{obj.events.map(e => row(e, undefined, false, e.ref !== 'setup'))}</ul>}
-        <Pick key={keyOf(object)} label="+ event" def={def} choices={choices} onPick={addChosen}
-          news={object.on === 'game' ? [{ words: 'a named event…', kind: 'event', done: next => commit('Add event', next) }] : []} />
+        <div className="st-adds" role="group" aria-label="Add an event">
+          {object.on === 'piece' && (['arrive', 'leave'] as const).map(name => {
+            const words = `+ this ${obj.name} ${name === 'arrive' ? 'arrives at' : 'leaves'}…`
+            return <PlacePick key={name} def={def} label={words} shown={words} value=""
+              onPick={(place, next) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next)} />
+          })}
+          {choices.map(c => <button type="button" key={c.words} className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
+          {object.on === 'game' && <NameEvent def={def} commit={commit} />}
+        </div>
         {object.on === 'game' && (
           <>
             {namedEvents(def).length > 0 && (
@@ -232,6 +250,14 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
   )
 }
 
+/** A new named event: a button that turns into its name field. */
+function NameEvent({ def, commit }: { def: Def; commit: Props['commit'] }) {
+  const [naming, setNaming] = useState(false)
+  if (!naming) return <button type="button" className="st-quiet st-add" onClick={() => setNaming(true)}>+ a named event…</button>
+  return <NewName label="New event" onCancel={() => setNaming(false)}
+    onAdd={name => { commit('Add event', create(def, 'event', name, '').def); setNaming(false) }} />
+}
+
 function NameForm({ label, onAdd }: { label: string; onAdd: (name: string) => void }) {
   const [name, setName] = useState('')
   return (
@@ -243,7 +269,7 @@ function NameForm({ label, onAdd }: { label: string; onAdd: (name: string) => vo
 }
 
 /** A method of a piece kind says which place the piece is in; a method of the game is a button. */
-function MethodForm({ def, piece, commit, onAdd }: { def: Def; piece: boolean; commit: Props['commit']; onAdd: (name: string, from?: string) => void }) {
+function MethodForm({ def, kind, piece, commit, onAdd }: { def: Def; kind: string; piece: boolean; commit: Props['commit']; onAdd: (name: string, from?: string) => void }) {
   const [from, setFrom] = useState('')
   const [name, setName] = useState('')
   const blocked = !name.trim() || (piece && !def.zones.some(z => z.id === from))
@@ -251,8 +277,9 @@ function MethodForm({ def, piece, commit, onAdd }: { def: Def; piece: boolean; c
     <div className="st-form st-form-row" role="group" aria-label="New method">
       <label>New method<input type="text" value={name} onChange={e => setName(e.target.value)} autoComplete="off"
         onKeyDown={e => { if (e.key === 'Enter' && !blocked) { e.preventDefault(); onAdd(name.trim(), from || undefined); setName('') } }} /></label>
+      {!piece && <span className="st-word st-says">a button players can press</span>}
       {piece && (
-        <span className="st-row st-word">from
+        <span className="st-row st-word st-says">players do this with a {kind} from
           <PlacePick def={def} label="From" value={from} onPick={(place, next) => { if (next !== def) commit('Add place', next); setFrom(place) }} />
         </span>
       )}

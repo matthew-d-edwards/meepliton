@@ -1,6 +1,6 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { create, type Def, type NewThing } from './model/objects'
 
 export interface Choice { words: string; group?: string }
@@ -39,28 +39,8 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def }:
   )
 }
 
-/** A value typed straight in, or picked from the list under the same field. */
-export function Combo<C extends Choice>({ label, shown, choices, onPick, onType }: { label: string; shown: string; choices: C[]; onPick: (c: C) => void; onType: (text: string) => void }) {
-  const id = useId()
-  // While it has the focus the field is empty, so the list is whole; what it holds stays as the placeholder.
-  const [typed, setTyped] = useState<string | null>(null)
-  return (
-    <>
-      <input type="text" className="st-combo" aria-label={label} list={id} autoComplete="off" value={typed ?? shown} placeholder={shown || 'choose…'}
-        onFocus={() => setTyped('')} onBlur={() => setTyped(null)}
-        onChange={e => {
-          setTyped(e.target.value)
-          const found = choices.find(c => c.words === e.target.value)
-          if (found) onPick(found)
-          else onType(e.target.value)
-        }} />
-      <datalist id={id}>{choices.map((c, i) => <option key={i} value={c.words} />)}</datalist>
-    </>
-  )
-}
-
 /** A name (and, for a property, a type) typed where the dropdown was. Not a form: it may sit inside one. */
-function NewName({ label, types, onAdd, onCancel }: { label: string; types?: [string, string][]; onAdd: (name: string, type: string) => void; onCancel: () => void }) {
+export function NewName({ label, types, onAdd, onCancel }: { label: string; types?: [string, string][]; onAdd: (name: string, type: string) => void; onCancel: () => void }) {
   const [name, setName] = useState('')
   const [type, setType] = useState(types?.[0]?.[0] ?? '')
   const add = () => { if (name.trim()) onAdd(name.trim(), type) }
@@ -83,10 +63,10 @@ const PLACE_SORTS: [string, string][] = [['one', 'shared'], ['each', 'one each p
 export const newPlace = (done: New['done']): New => ({ words: 'New place…', kind: 'place', group: 'New', types: PLACE_SORTS, done })
 
 /** A dropdown of places, ending with "New place…". */
-export function PlacePick({ def, label, value, onPick }: { def: Def; label: string; value: string; onPick: (place: string, def: Def) => void }) {
+export function PlacePick({ def, label, value, shown = 'choose a place', onPick }: { def: Def; label: string; value: string; shown?: string; onPick: (place: string, def: Def) => void }) {
   return (
     <Pick label={label} def={def} choices={def.zones.map(z => ({ words: z.label ?? z.id }))} at={def.zones.findIndex(z => z.id === value)}
-      shown="choose a place" onPick={i => onPick(def.zones[i]!.id, def)} news={[newPlace((next, id) => onPick(id, next))]} />
+      shown={shown} onPick={i => onPick(def.zones[i]!.id, def)} news={[newPlace((next, id) => onPick(id, next))]} />
   )
 }
 

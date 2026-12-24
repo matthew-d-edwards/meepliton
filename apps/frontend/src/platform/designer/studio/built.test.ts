@@ -9,7 +9,7 @@ import {
 } from './model/objects'
 import {
   atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
+  raiseTargets, refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/words'
 
@@ -122,7 +122,8 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   at = atFor(b.def, 'procedures.afterATurn')
   const inner: At = { ...at, within: ref('players') }
   save('procedures.afterATurn',
-    line(pick(conditionLefts(b.def, at), 'any player…').apply, when(inner, "their Points", '≥', 20),
+    line(pick(conditionLefts(b.def, at), 'any …').apply, l => pick(testSets(b.def, at, { t: 'any', not: false, set: ref('players'), where: { join: 'and', tests: [] } }), 'player').apply(l),
+      when(inner, "their Points", '≥', 20),
       l => pick(endWinners(b.def, at, l), 'that player').apply(l)),
     line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(b.def, at, l), 'the player with the most Points').apply(l)),
     line(pick(verbs(at), 'End the turn').apply))
@@ -213,7 +214,7 @@ function relay() {
     line(set(at, "the current player's Score", 'Add', from("the arrived piece's Value"))),
     line(pick(raiseTargets(b.def), 'Token placed').apply))
 
-  const before = event(row, 'before a piece is put here')
+  const before = event(row, 'refuse a piece here when…')
   at = atFor(b.def, before)
   const full = line(() => pick(verbs(at), 'If…').apply(), when(at, "Row's count", '≥', 6), refuseWith('Row is full').apply)
   save(before, full)

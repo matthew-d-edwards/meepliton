@@ -2,14 +2,15 @@
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same, type Expr } from './model/ast'
 import { dropDo, dropTest, moveLine, setJoin, setStop, unrefuse } from './model/lineEdits'
-import { HOLE, ready, type Cmp, type Do, type Line, type Test } from './model/lines'
+import { HOLE, ready, tested, type Cmp, type Do, type Line, type Test } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import {
   canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor, raiseTargets,
-  refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Entry, type Option,
+  refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Entry, type Option,
 } from './model/reach'
 import { lineWords, say, sayOne } from './model/words'
-import { Combo, newPlace, NumberInput, Pick, type New } from './Pick'
+import { useState } from 'react'
+import { newPlace, NumberInput, Pick, type New } from './Pick'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
 type Edit = (line: Line | null, def?: Def) => void
@@ -61,7 +62,12 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
         </ol>
       )}
       <div className="st-add-line">
-        <Verbs label="+ line" choices={verbs(at)} onPick={o => onChange([...lines, o.apply()])} />
+        <Verbs label="+ line" choices={verbs(at)} onPick={o => {
+          const made = o.apply()
+          // A method refuses before it does anything, so a Refuse line joins the ones at the top.
+          const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => l.kind !== 'refuse' && l.kind !== 'rawRefuse') : -1
+          onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
+        }} />
       </div>
     </div>
   )
@@ -153,10 +159,10 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
               {tests > 1 && <button type="button" className="st-icon" aria-label={`Remove test ${i + 1}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
             </span>
           ))}
-          {line.cond.tests[tests - 1]!.t !== 'cmp' || (line.cond.tests[tests - 1] as { left: Expr }).left !== HOLE ? (
-            <Pick label="+ test" shown="and/or" choices={joins.map(join => ({ words: `${join}…` }))}
-              onPick={n => onEdit(setJoin({ ...line, cond: { ...line.cond, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] } }, joins[n]!))} />
-          ) : null}
+          {tested(line.cond) && joins.map(join => (
+            <button type="button" key={join} className="st-quiet st-join"
+              onClick={() => onEdit(setJoin({ ...line, cond: { ...line.cond, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] } }, join))}>+ {join}</button>
+          ))}
           <span className="st-word" aria-label="then">→</span>
           {line.kind === 'refuse' ? (
             <span className="st-row">
@@ -191,7 +197,7 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
 }
 
 /** What a test is about, however it is compared: the "what is tested" choice it came from. */
-const about = (t: Test) => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : [t.t === 'any' && t.not, t.t, t.set])
+const about = (t: Test) => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : [t.t === 'any' && t.not, t.t])
 
 interface TestProps { def: Def; at: At; line: Line; t: Test; i: number; onEdit: Edit }
 
@@ -202,9 +208,13 @@ function TestSlots({ def, at, line, t, i, onEdit }: TestProps) {
   if (t.t === 'any' || t.t === 'count') {
     const inner: At = { ...at, within: t.set }
     const first = t.where.tests[0]!
+    const which = <Slot def={def} label="Which" options={d => testSets(d, at, t)} is={o => same((o.ast as typeof t).set, t.set)}
+      shown={t.set === HOLE ? 'which?' : sayOne(def, t.set, at)} onPick={(o, next) => onEdit(o.apply(line, i), next)} />
+    if (t.set === HOLE) return <>{left}{which}</>
     return (
       <>
         {left}
+        {which}
         <span className="st-word">where</span>
         <TestSlots def={def} at={inner} line={line} t={first} i={i} onEdit={onEdit} />
         {t.where.tests.length > 1 && <span className="st-word">{`${t.where.join} more (Advanced)`}</span>}
@@ -244,20 +254,27 @@ function Compare({ def, at, line, i, entry, op, right, onEdit }: { def: Def; at:
   )
 }
 
-/** The right side of a test or the value of a Set. A number or text is typed into the same field that lists what is in reach. */
+/** The right side of a test or the value of a Set: one dropdown of what is in reach; a number or text of your own is its first choice. */
 function Value({ def, at, line, i, entry, value, into, onEdit }: { def: Def; at: At; line: Line; i: number; entry: Entry; value: Expr; into: 'test' | 'set'; onEdit: Edit }) {
+  const [typing, setTyping] = useState(false)
   const rights = rightsFor(def, at, entry, into)
   const pick = (o: Option<Expr>) => onEdit(o.apply(line, i))
+  const shown = value === HOLE ? 'choose…' : say(def, value, at)
+  const found = rights.findIndex(o => same(o.ast, value))
   const numeric = entry.type === 'number'
   if (!numeric && entry.type !== 'text')
-    return <Pick label="Value" choices={rights} at={rights.findIndex(o => same(o.ast, value))} shown={value === HOLE ? 'choose…' : say(def, value, at)} onPick={n => pick(rights[n]!)} />
+    return <Pick label="Value" choices={rights} at={found} shown={shown} onPick={n => pick(rights[n]!)} />
   const given = litOf(value)
-  const shown = value === HOLE ? '' : typeof given === (numeric ? 'number' : 'string') ? String(given) : say(def, value, at)
+  const own = typeof given === (numeric ? 'number' : 'string')
+  const open = typing || own
   return (
-    <Combo label="Value" shown={shown} choices={rights} onPick={pick} onType={text => {
-      if (!numeric) pick(literal(at, text, into))
-      else if (text.trim() && Number.isFinite(Number(text))) pick(literal(at, Math.trunc(Number(text)), into))
-    }} />
+    <>
+      <Pick label="Value" choices={[{ words: numeric ? 'number…' : 'text…' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
+        onPick={n => { setTyping(n === 0); if (n > 0) pick(rights[n - 1]!) }} />
+      {open && (numeric
+        ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => pick(literal(at, n, into))} />
+        : <input type="text" aria-label="Typed value" autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => pick(literal(at, e.target.value, into))} />)}
+    </>
   )
 }
 

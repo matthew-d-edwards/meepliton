@@ -125,7 +125,10 @@ function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
 function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
   if (!old) return next
   if (next.t === 'any' || next.t === 'count') {
-    if ((old.t !== 'any' && old.t !== 'count') || !same(old.set, next.set)) return next
+    if (old.t !== 'any' && old.t !== 'count') return next
+    // "any", "no" or "how many" chosen again keeps what it is asked of.
+    if (same(next.set, HOLE)) next = { ...next, set: old.set }
+    if (!same(old.set, next.set)) return next
     return next.t === 'count' && old.t === 'count' ? { ...old, set: next.set } : { ...next, where: old.where }
   }
   if (next.t !== 'cmp' || old.t === 'any') return next
@@ -150,6 +153,8 @@ export function verbs(at: At, line?: Line, refusable?: boolean): Option<string>[
   const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, how, value: HOLE })
   return [
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
+    // A line of its own: it goes above the other lines of the method.
+    ...(line || at.loop || at.trigger !== 'method' ? [] : [make('Refuse', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     does('Set', set('to')),
     does('Add', set('add')),
     does('Subtract', set('subtract')),
@@ -197,16 +202,20 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
     const left = call('count', p.path)
     return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
   })
-  const sets = [{ set: ref('players'), group: 'Players' }, ...pieceSets(def, at)].flatMap(({ set, group }) => {
-    const where: Cond = { join: 'and', tests: [EMPTY] }
-    const one = `${sayOne(def, set, at)}${group === 'Every piece of a kind' ? ' anywhere' : ''}`
-    return [
-      testOption(def, `any ${one}…`, group, at, { t: 'any', not: false, set, where }),
-      testOption(def, `no ${one}…`, group, at, { t: 'any', not: true, set, where }),
-      testOption(def, `how many ${one}…`, group, at, { t: 'count', set, where, op: '>=', right: HOLE }),
-    ]
-  })
+  // One entry each; what it is asked of is picked next (`testSets`).
+  const where: Cond = { join: 'and', tests: [EMPTY] }
+  const sets = ([
+    ['any …', { t: 'any', not: false, set: HOLE, where }],
+    ['no …', { t: 'any', not: true, set: HOLE, where }],
+    ['how many …', { t: 'count', set: HOLE, where, op: '>=', right: HOLE }],
+  ] satisfies [string, Test][]).map(([words, test]) => testOption(def, words, 'Any, none, how many', at, test))
   return [...simple, ...counts, ...sets]
+}
+
+/** What "any", "no" or "how many" can be asked of. */
+export function testSets(def: Def, at: At, test: Extract<Test, { t: 'any' | 'count' }>): Option<Test>[] {
+  return [{ set: ref('players'), group: 'Players' }, ...pieceSets(def, at)].map(({ set, group }) =>
+    testOption(def, `${sayOne(def, set, at)}${group === 'Every piece of a kind' ? ' anywhere' : ''}`, group, at, { ...test, set }))
 }
 
 /** The entry for a test's left side; a count is a number. */

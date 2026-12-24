@@ -2,7 +2,7 @@
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef } from '../../../../engine/types'
 import { bin, call, get, isNode, lambda, lit, pathOf, ref, type Arg, type Expr, type Stmt } from './ast'
-import { addNamedEvent, checkGuard, checkPrefix, dropEvent, eventInfo, eventsOf, eventWords, namedEvents, syncChecks, zoneOfCheck, type EventName } from './events'
+import { addNamedEvent, checkGuard, checkPrefix, dropEvent, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, syncChecks, zoneOfCheck, type EventName } from './events'
 import { COMMANDS, readCheck, readMethod, readScript, writeCheck, writeMethod, writeRuleset, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
@@ -469,13 +469,17 @@ export function removeValue(def: Def, { target, value }: { target: ListTarget; v
   return found.size ? { uses: [...found] } : { def: withValues(def, target, valuesOf(def, target).filter(v => v !== value)) }
 }
 
+/** Whether making this a list would have no words to start from, so they are asked for. */
+export const needsValues = (def: Def, target: ListTarget): boolean =>
+  target.on === 'property' || rowsOf(def, target.kind).every(r => ['', '0', 'false', 'undefined'].includes(String(r[target.id])))
+
 /** A property's type changes only while no rule uses it and no typed cell would be lost. */
-export function setType(def: Def, { target, type }: { target: ListTarget; type: T }): { def: Def } | { uses: string[] } {
+export function setType(def: Def, { target, type, values: given }: { target: ListTarget; type: T; values?: string[] }): { def: Def } | { uses: string[] } {
   const used = uses(def, target)
   if (used.length) return { uses: used }
   const rows = target.on === 'column' ? rowsOf(def, target.kind) : []
   const cells = [...new Set(rows.map(r => String(r[target.id] ?? '')).filter(Boolean))]
-  const values = type === 'list' ? (cells.length ? cells : ['Value 1']) : undefined
+  const values = type === 'list' ? (given ?? (cells.length ? cells : ['Value 1'])) : undefined
   const typed = <X extends { type?: unknown; values?: unknown }>({ values: _old, ...x }: X) => ({ ...x, ...(values ? { values } : {}) })
   if (target.on === 'property')
     return { def: { ...def, vars: def.vars.map(v => (v.id === target.id ? { ...typed(v), type: TO_ENGINE[type] ?? (type as VarDef['type']), initial: initialFor(type, values) } : v)) } }
@@ -519,8 +523,8 @@ export function create(def: Def, kind: NewThing, name: string, option: string): 
 /** Removes the thing, or says what uses it and leaves the game as it was. An object's own events go with it. */
 export function remove(def: Def, { target }: { target: Target }): { def: Def } | { uses: string[] } {
   if (target.on === 'ruleset' && eventInfo(def, target.ref)) return { def: sync(dropEvent(def, target.ref)) }
-  const own = target.on === 'piece' || target.on === 'place' ? eventsOf(def, target) : []
-  const rest = own.reduce((d, e) => dropEvent(d, e.ref), def)
+  const own = target.on === 'piece' || target.on === 'place' ? ownEvents(def, target) : []
+  const rest = own.reduce(dropEvent, def)
   const used = uses(rest, target)
   if (used.length) return { uses: used }
   const studio = studioOf(rest)

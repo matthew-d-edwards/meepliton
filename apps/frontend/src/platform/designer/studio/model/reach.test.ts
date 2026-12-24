@@ -5,7 +5,7 @@ import { HOLE, readMethod, readRuleset, ready, writeMethod, writeRuleset, writte
 import type { Def } from './objects'
 import {
   atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
-  runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
+  runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './reach'
 import { lineWords } from './words'
 
@@ -74,14 +74,14 @@ describe('reach', () => {
       else expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
-    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
   it('offers Refuse only as the outcome of a top line of a method', () => {
     const line = verbs(play)[0]!.apply()
     expect(canRefuse(play, [line], 0)).toBe(true)
     expect(canRefuse(atFor(def, 'setup'), [line], 0)).toBe(false)
-    expect(canRefuse(play, [verbs(play)[1]!.apply(), line], 1)).toBe(false)
+    expect(canRefuse(play, [verbs(play)[2]!.apply(), line], 1)).toBe(false)
   })
 
   it('"End the turn" asks for the turn to pass once everything has happened', () => {
@@ -109,9 +109,12 @@ describe('reach', () => {
       for (const loop of [undefined, ref('players'), ref('drawPile')]) {
         const at: At = { ...atFor(def, id), loop }
         for (const left of conditionLefts(def, at)) {
-          const line = left.apply()
-          roundTrips(line, at)
-          const test = left.ast
+          const first = left.apply()
+          roundTrips(first, at)
+          const chosen = left.ast
+          // "any", "no" and "how many" are asked of each set in turn.
+          const sets = chosen.t === 'any' || chosen.t === 'count' ? testSets(def, at, chosen).map(o => ({ test: o.ast, line: o.apply(first) })) : [{ test: chosen, line: first }]
+          for (const { test, line } of sets) {
           if (test.t === 'any' || test.t === 'count') {
             const within = { ...at, within: test.set }
             for (const inner of conditionLefts(def, within)) {
@@ -129,6 +132,7 @@ describe('reach', () => {
             if (rights[0]) check(operatorsFor(entry.type, at), at, rights[0].apply(line))
           }
           check(endWinners(def, at, line), at, line)
+          }
         }
         for (const target of setTargets(def, at)) {
           const line = target.apply()

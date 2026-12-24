@@ -20,7 +20,6 @@
 .st-page input[type=checkbox], .st-page input[type=radio] { width: 18px; height: 18px; accent-color: var(--accent); }
 .st-page select { field-sizing: content; }
 .st-page input.st-num { width: 5em; }
-.st-page input.st-combo { field-sizing: content; min-width: 4em; }
 .st-page :focus-visible { outline: 2px solid var(--neon-cyan); outline-offset: 2px; }
 .st-page button:disabled { opacity: .4; cursor: not-allowed; }
 .st-quiet, .st-icon, .st-tabs button { background: none; border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); color: var(--text-primary); cursor: pointer; min-height: 32px; padding: 0 var(--space-2); }
@@ -48,6 +47,11 @@
 .st-section h2 small { font-family: var(--font-body); color: var(--text-primary); font-size: .8rem; }
 .st-section h3 { font-family: var(--font-mono); font-size: .75rem; text-transform: uppercase; margin: var(--space-2) 0 0; }
 .st-none { margin: 0; }
+.st-adds { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.st-page .st-adds select, .st-page .st-add { background: none; border-style: dashed; color: var(--text-primary); }
+.st-says { line-height: 32px; }
+.st-ask { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-1); }
+.st-join { font-size: .85rem; }
 .st-facts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .st-facts label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .st-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2); background: var(--surface-raised); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
@@ -88,7 +92,7 @@
 .st-sentence .st-row:not(.st-stop, .st-new) { display: contents; }
 .st-page .st-line select, .st-page .st-line input[type=text], .st-page .st-line input[type=number] { padding-inline: 4px; font-size: .85rem; }
 .st-page .st-line input.st-reason { width: 11em; }
-.st-page .st-line input.st-num { width: 3.5em; }
+.st-page .st-line input.st-num { width: 4em; }
 .st-line .st-word { line-height: 32px; }
 .st-line-tools { display: flex; }
 .st-line-tools .st-icon { min-width: 22px; padding: 0; }

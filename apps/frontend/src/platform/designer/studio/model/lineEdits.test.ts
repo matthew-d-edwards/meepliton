@@ -3,7 +3,7 @@ import { ref } from './ast'
 import { dropDo, dropTest, moveLine, setStop, unrefuse, withCond } from './lineEdits'
 import { readCond, writeLine, type Line } from './lines'
 import { addColumn, addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setFrom, updateProperty, whereIs } from './objects'
-import { atFor, conditionLefts, endWinners, literal } from './reach'
+import { atFor, conditionLefts, endWinners, literal, testSets } from './reach'
 
 const test = (v: string) => ({ t: 'cmp' as const, left: ref(v), op: '>' as const, right: 0 })
 const shuffle = { do: 'shuffle' as const, place: ref('pile') }
@@ -32,7 +32,8 @@ describe('line edits', () => {
     let def = addProperty(blank('g'), { on: 'player', name: 'Points', type: 'number' })
     def = addProperty(def, { on: 'game', name: 'Round', type: 'number' })
     const at = atFor(def, 'setup')
-    let line = conditionLefts(def, at).find(o => o.words === 'any player…')!.apply()
+    const any = conditionLefts(def, at).find(o => o.words === 'any …')!
+    let line = testSets(def, at, any.ast as Extract<typeof any.ast, { t: 'any' }>).find(o => o.words === 'player')!.apply(any.apply())
     line = endWinners(def, at, line).find(o => o.words === 'that player')!.apply(line)
     const changed = literal({ ...at, within: ref('players') }, 15, 'test').apply(line, 0) as Extract<Line, { kind: 'if' }>
     const then = changed.then[0]!
