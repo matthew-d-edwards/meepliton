@@ -120,4 +120,23 @@ public class RefusedActionTests
         static string[] Legal(CompiledGame game, JsonDocument state) => GameEngine.GetLegalActions(game, state.RootElement, "p1")
             .Where(a => a.Type == "guess").Select(a => a.Params["word"].GetString()!).ToArray();
     }
+
+    [Fact]
+    public void The_reason_is_the_line_that_fired_also_when_a_line_before_it_reads_a_hidden_pile()
+    {
+        var d = WithSections("""
+            "zones": [ { "id": "sack", "scope": "shared", "visibility": "hidden" } ],
+            "components": [ { "id": "crops", "zone": "sack", "product": { "word": ["BEAN", "PEA"] } } ],
+            "actions": [ { "id": "go", "params": [ { "name": "to", "from": "range(1, 2)" } ],
+              "require": [ { "when": "any(sack, c => c.word != null)", "message": "Sack is empty" }, { "when": "to != 1", "message": "Taken" } ],
+              "effect": "r = to;" },
+              { "id": "wait", "params": [ { "name": "to", "from": "range(1, 1)" } ],
+              "require": [ { "when": "not any(sack, c => c.word != null)", "message": "Let it grow" } ], "effect": "r = to;" } ]
+            """);
+        d["phases"] = JsonNode.Parse("""[ { "id": "main", "actions": [ "go", "wait" ] } ]""");
+        var game = Compile(d);
+        using var state = Start(game);
+        Assert.Equal(["go 1 Taken", "wait 1 Let it grow"],
+            Refused(game, state, "p1").Select(a => $"{a.GetProperty("type").GetString()} {a.GetProperty("params").GetProperty("to")} {a.GetProperty("reason").GetString()}"));
+    }
 }

@@ -1020,9 +1020,9 @@ submit, so they can change their choice.
 `legalActionsCut`): the choices the viewer is not allowed now, with the message of the first `require` or `check` rule that
 refuses each. Only actions whose parameters are all `pick` are listed; at most 500; absent when there are none, for a player
 who may not act, and while a question is open. It is not used by `canAct`, bots or `Apply`, and never marks `legalActionsCut`.
-It is a second listing **run as a look** (33.2): conditions see only what the viewer sees, so no reason depends on anything
-hidden; anything in `legalActions` is then left out, and so is any choice that names a piece the viewer cannot see. A choice
-whose rules read something hidden may therefore be missing, or name a later rule than `Apply` would.
+It is a second listing: a choice appears only when the viewer's own look at the table (33.2) offers it too, so the list never
+names anything they cannot see; its reason is the line that in fact refuses it, the same message `Apply` answers with. A
+choice the pick's `from` leaves out has no reason and is not listed.
 
 ### 13.8 Example games proving the evaluation model
 

@@ -1,3 +1,4 @@
+using System.Text.Json;
 namespace Meepliton.Engine;
 
 /// <summary>One thing a player still has to give for an action that cannot be listed one button per combination.</summary>
@@ -76,6 +77,8 @@ internal sealed class LegalActions
     private readonly List<RunnableAction> _result = [];
     /// <summary>Set in a refused listing, which collects these instead of <see cref="_result"/>.</summary>
     private readonly List<RunnableAction>? _refused;
+    /// <summary>Set with it: the look that limits its choices to what the player sees (33.2).</summary>
+    private readonly IRuleEvaluator? _look;
 
     private LegalActions(GameModel model, GameState state, string player, EngineLimits limits, List<(string, bool)>? problems, ListingNote? note = null, Budget? budget = null, HiddenIds? asSeen = null)
     {
@@ -86,9 +89,8 @@ internal sealed class LegalActions
         _limits = limits;
         _problems = problems;
         _budget = budget ?? new Budget(limits);
-        _evaluator = asSeen is null
-            ? RuleEvaluators.Create(_model, state, _budget, player, allowRandom: false)
-            : new Interpreter(_model, state, _budget, player, allowRandom: false) { Viewer = asSeen };
+        _evaluator = RuleEvaluators.Create(_model, state, _budget, player, allowRandom: false);
+        _look = asSeen is null ? null : new Interpreter(_model, state, _budget, player, allowRandom: false) { Viewer = asSeen };
         _refused = asSeen is null ? null : [];
         _appearance = new CardAppearance(_model, state, _budget, player);
         _gate = new ActionGate(_model, state, _evaluator);
@@ -97,8 +99,8 @@ internal sealed class LegalActions
     /// <summary>
     /// The actions <paramref name="playerId"/> may take, capped at the limit. Rule errors and limit hits are reported
     /// through <paramref name="problems"/>; a list that was cut short is marked on <paramref name="note"/>.
-    /// With <paramref name="asSeen"/>, lists instead the choices the player is refused, each with its reason (13.7): candidates,
-    /// names and reasons are all worked out as the player sees the table, so none of them can come from anything hidden.
+    /// With <paramref name="asSeen"/>, lists instead the choices the player is refused, each with its reason (13.7): a choice is
+    /// listed only when the player's own look at the table offers it too, and the reason is the one that refuses it if sent.
     /// </summary>
     public static List<RunnableAction> For(
         CompiledGame game, GameState state, string playerId, EngineLimits limits, List<(string Message, bool IsLimit)>? problems = null,
@@ -240,6 +242,11 @@ internal sealed class LegalActions
         try
         {
             candidates = ActionInputs.Domain(param, _evaluator, _model, _state, _budget, scope).Candidates;
+            if (_look is not null)
+            {
+                var seen = ActionInputs.Domain(param, _look, _model, _state, _budget, scope).Candidates.Select(Key).ToHashSet();
+                candidates = candidates.Where(c => seen.Contains(Key(c))).ToList();
+            }
         }
         catch (RuleException e) when (e is not RuleLimitException)
         {
@@ -256,6 +263,8 @@ internal sealed class LegalActions
         }
         chosen.Remove(param.Name);
     }
+
+    private static string Key(object? value) => JsonSerializer.Serialize(Values.Wire(value));
 
     /// <summary>Runs a yes/no rule check; a rule error is reported and counts as "no".</summary>
     private bool Guard(Func<bool> check)
