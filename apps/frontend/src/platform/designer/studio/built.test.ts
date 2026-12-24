@@ -113,7 +113,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   at = atFor(b.def, 'setup')
   const each: At = { ...at, loop: ref('players') }
   const deal = line(move(each, 'the top of Draw pile', "that player's Hand"), moveCount(3).apply)
-  const forEach = pick(forEachSets(b.def, at), 'player').apply()
+  const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Draw pile').apply),
     { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [deal] })
@@ -196,7 +196,7 @@ function relay() {
 
   at = atFor(b.def, 'setup')
   const each: At = { ...at, loop: ref('players') }
-  const forEach = pick(forEachSets(b.def, at), 'player').apply()
+  const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Bag').apply),
     { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Bag', "that player's Rack"), moveCount(4).apply)] })

@@ -353,7 +353,13 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     : view.undo?.available ? takeBack : null
   useKeyShortcuts({ legal: inputLegal, ix: targetIx, selected: picker.selected, send: picker.send, takeBack: takeBackKey, announce: setNote, enabled: shortcutsOn })
 
+  const explain = (key: string): (() => void) | undefined => {
+    if (!canAct || prompt) return undefined
+    const why = [...new Set((view.refusedActions ?? []).filter(a => Object.values(a.params).some(v => keyOf(v, targetIx) === key)).map(a => `${a.label}: ${a.reason}`))]
+    return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
+  }
   const table: TableState = {
+    explain,
     selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,
     actionNames: canAct && !ask ? picker.actionNames : NO_NAMES,

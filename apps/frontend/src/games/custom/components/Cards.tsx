@@ -363,10 +363,12 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
     )
   }
   const unplayable = cls.includes(styles.dimmed)
+  const why = t.explain(card.id)
+  const pressable = unplayable || why !== undefined
   return (
     <div className={cls} role="img" data-drop={card.id} data-unplayable={unplayable ? 'true' : undefined} aria-label={unplayable ? `${describeFace(card)}, cannot be played now` : describeFace(card)} aria-describedby={desc}
-      // A dimmed card can be reached by keyboard and pressed, so its reason can be asked for.
-      tabIndex={unplayable ? 0 : undefined} onKeyDown={unplayable ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } } : undefined} {...edit} {...aboutProps}>
+      // A dimmed or refused card can be reached by keyboard and pressed, so its reason can be asked for.
+      onClick={why} tabIndex={pressable ? 0 : undefined} onKeyDown={pressable ? e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } } : undefined} {...edit} {...aboutProps}>
       <Piece card={card} size={size} />
       {nameEl}
       {badgeEl}

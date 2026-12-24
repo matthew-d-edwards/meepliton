@@ -204,11 +204,17 @@ describe('events', () => {
     expect(uses(def, { on: 'column', kind: 'coin', id: 'colour' })).toEqual(['Hand · a Coin arrives here'])
   })
 
+  it('words the player whose turn it is one way, whatever the event', () => {
+    const made = add(game(), { on: 'game' }, 'a turn starts')
+    const at = atFor(made.def, made.ref)
+    expect([say(made.def, ref('current'), at), say(made.def, get(ref('current'), 'points'), at)]).toEqual(['the current player', "the current player's Points"])
+  })
+
   it('offers every kind in every place, and every piece of a kind', () => {
     const def = game(2)
     const at = atFor(def, 'setup')
     const sets = forEachSets(def, at).map(o => o.words)
-    expect(sets).toEqual(expect.arrayContaining(['Item in Pile', 'Coin in Pile', 'Coin in Purse', 'Item', 'Coin']))
+    expect(sets).toEqual(expect.arrayContaining(['each player', 'each Item in Pile', 'each Coin in Pile', 'each Coin in Purse', 'each Item', 'each Coin']))
     for (const set of [kindIn(ref('pile'), 'coin'), call('pieces', lit('item'))]) {
       const stmts = writeRuleset([{ kind: 'each', each: set, lines: [addRound] }])
       expect(readRuleset(stmts)[0]!.kind).toBe('each')

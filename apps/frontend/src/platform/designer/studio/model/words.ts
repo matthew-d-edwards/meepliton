@@ -78,7 +78,7 @@ function sayPath(def: Def, [root = '', ...rest]: string[], at: At): string {
   const mover = root === 'me' && event === 'before'
   if (last === undefined) {
     if (root === 'me') return mover ? 'the mover' : 'me'
-    if (root === 'current') return at.trigger === 'method' ? "the game's current player" : event === 'turn' ? 'the player whose turn it is' : 'the current player'
+    if (root === 'current') return at.trigger === 'method' ? "the game's current player" : 'the current player'
     if (root === 'player') return 'this player'
     if (root === 'players') return 'player'
     if (['this', 'each', 'x', 'piece', 'thing'].includes(root)) return players ? (root === 'x' ? 'they' : 'that player') : piece

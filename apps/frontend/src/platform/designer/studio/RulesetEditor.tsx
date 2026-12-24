@@ -134,8 +134,8 @@ function LineView({ def, at, line, onEdit }: { def: Def; at: At; line: Line; onE
       return (
         <>
           <span className="st-row">
-            <span className="st-word">For each</span>
-            <Slot def={def} label="Each" options={d => forEachSets(d, at)} is={o => same(o.ast, line.each)} shown={chosen ? sayOne(def, line.each, at) : undefined}
+            <span className="st-word">For</span>
+            <Slot def={def} label="Each" options={d => forEachSets(d, at)} is={o => same(o.ast, line.each)} shown={chosen ? `each ${sayOne(def, line.each, at)}` : undefined}
               news={['place']} onPick={(o, next) => onEdit(o.apply(line), next)} />
           </span>
           {chosen && <RulesetEditor def={def} at={{ ...at, loop: line.each }} lines={line.lines} label={`For each ${sayOne(def, line.each, at)}`}

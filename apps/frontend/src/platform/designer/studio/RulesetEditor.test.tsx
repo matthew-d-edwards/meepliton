@@ -145,7 +145,7 @@ describe('the ruleset editor', () => {
     add('Shuffle')
     choose(1, 'Place', 'Draw pile')
     add('For each')
-    choose(2, 'Each', 'player')
+    choose(2, 'Each', 'each player')
     const each = host.querySelector(':scope > .st-ruleset > .st-lines > li:nth-child(2) .st-line-body')!
     add('Move', each)
     choose(1, 'What moves', 'the top of Draw pile', 0, each)
@@ -177,7 +177,7 @@ describe('the ruleset editor', () => {
   it('calls the looped player "that player", and writes them as the winner', () => {
     open('setup')
     add('For each')
-    choose(1, 'Each', 'player')
+    choose(1, 'Each', 'each player')
     const each = host.querySelector(':scope > .st-ruleset > .st-lines > li .st-line-body')!
     add('If…', each)
     choose(1, 'What is tested', "that player's Points", 0, each)

@@ -74,7 +74,7 @@ export function reach(def: Def, at: At): Entry[] {
   if (at.trigger === 'method') {
     player('me', 'Me')
     add(ref('current'), 'player', 'The game', { writable: true })
-  } else player('current', event?.name === 'turn' ? 'Player whose turn it is' : 'Current player', true)
+  } else player('current', 'Current player', true)
   vars(def, 'shared').forEach(p => add(ref(p.id), p.type, 'The game', { writable: true, ...(p.values ? { values: p.values } : {}) }))
   def.zones.filter(z => z.scope === 'shared').forEach(z => add(ref(z.id), 'place', 'Places'))
   return out
@@ -337,7 +337,7 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
 export function forEachSets(def: Def, at: At): Option<Expr>[] {
   const outer: At = { ...at, loop: undefined }
   return [{ set: ref('players'), group: 'Players' }, ...pieceSets(def, outer)].map(({ set, group }) => ({
-    words: sayOne(def, set, at), group, ast: set,
+    words: `each ${sayOne(def, set, at)}`, group, ast: set,
     apply: line => ({ kind: 'each', each: set, lines: line?.kind === 'each' ? line.lines : [] }),
   }))
 }
