@@ -1,0 +1,766 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Mill",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "plot",
+      "zone": "stack",
+      "props": {
+        "kind": "plot"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "number": 1
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "number": 2
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "number": 3
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "number": 4
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "number": 5
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "number": 6
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "number": 1
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "number": 2
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "number": 3
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "number": 4
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "number": 5
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "number": 6
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "stack",
+      "label": "Stack",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "lots",
+      "label": "Lots",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "farm",
+      "label": "Farm",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "grain",
+      "scope": "player",
+      "type": "number",
+      "initial": 2,
+      "label": "Grain",
+      "show": true
+    },
+    {
+      "id": "die",
+      "scope": "shared",
+      "type": "number",
+      "initial": 0,
+      "label": "Die",
+      "show": true
+    },
+    {
+      "id": "rolled",
+      "scope": "shared",
+      "type": "toggle",
+      "initial": false,
+      "label": "Rolled",
+      "show": true
+    },
+    {
+      "id": "price",
+      "scope": "shared",
+      "type": "number",
+      "compute": {
+        "op": "binary",
+        "operator": "-",
+        "left": 6,
+        "right": {
+          "op": "call",
+          "fn": "count",
+          "args": [
+            {
+              "op": "ref",
+              "name": "lots"
+            }
+          ]
+        }
+      },
+      "label": "Price",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "stack"
+        }
+      ]
+    },
+    {
+      "op": "do",
+      "fn": "move",
+      "args": [
+        {
+          "op": "call",
+          "fn": "take",
+          "args": [
+            {
+              "op": "call",
+              "fn": "reverse",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "stack"
+                }
+              ]
+            },
+            4
+          ]
+        },
+        {
+          "op": "ref",
+          "name": "lots"
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "roll",
+        "buy",
+        "done"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "roll",
+      "label": "Roll",
+      "params": [],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "ref",
+                "name": "rolled"
+              },
+              "right": true
+            }
+          },
+          "message": "Already rolled"
+        }
+      ],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "die"
+          },
+          "value": {
+            "op": "call",
+            "fn": "random",
+            "args": [
+              1,
+              6
+            ]
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "rolled"
+          },
+          "value": true
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "grain"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "grain"
+            },
+            "right": 1
+          }
+        },
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "each"
+                },
+                "prop": "grain"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "each"
+                  },
+                  "prop": "grain"
+                },
+                "right": {
+                  "op": "call",
+                  "fn": "count",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "each"
+                          },
+                          "prop": "farm"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "kind"
+                            },
+                            "right": {
+                              "op": "lit",
+                              "value": "plot"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "number"
+                        },
+                        "right": {
+                          "op": "ref",
+                          "name": "die"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "buy",
+      "label": "Buy",
+      "params": [
+        {
+          "name": "this",
+          "label": "Plot",
+          "from": {
+            "op": "ref",
+            "name": "lots"
+          }
+        }
+      ],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "ref",
+                "name": "rolled"
+              },
+              "right": false
+            }
+          },
+          "message": "Roll first"
+        },
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "<",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "grain"
+              },
+              "right": {
+                "op": "ref",
+                "name": "price"
+              }
+            }
+          },
+          "message": "Needs more grain"
+        }
+      ],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "grain"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "-",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "grain"
+            },
+            "right": {
+              "op": "ref",
+              "name": "price"
+            }
+          }
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "farm"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "next",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "done",
+      "label": "Done",
+      "params": [],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "ref",
+                "name": "rolled"
+              },
+              "right": false
+            }
+          },
+          "message": "Roll first"
+        }
+      ],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "next",
+          "args": []
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "lit",
+        "value": "Plot"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "lit",
+            "value": "Number "
+          },
+          "right": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "number"
+          }
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "plot": {
+          "name": "Plot",
+          "columns": [
+            {
+              "id": "number",
+              "name": "Number",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "procedures.next": {
+          "on": "game",
+          "as": "ruleset",
+          "name": "Next"
+        },
+        "actions.roll": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.buy": {
+          "on": "piece:plot",
+          "as": "method"
+        },
+        "actions.done": {
+          "on": "game",
+          "as": "method"
+        }
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "next",
+      "params": [],
+      "body": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "rolled"
+          },
+          "value": false
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "stack"
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "take",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "reverse",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "stack"
+                        }
+                      ]
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "ref",
+                  "name": "lots"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "lots"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "plot"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": true
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "grain"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "grain"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    }
+  ]
+}

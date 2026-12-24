@@ -268,8 +268,9 @@ function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['
   return (
     <div className="st-facts">
       <label className="st-word">Who acts{' '}
-        <select value={value} onChange={e => commit('Who acts', setActs(def, { id, acts: e.target.value === 'turn' || e.target.value === 'all' ? e.target.value : players[Number(e.target.value)]!.ast }))}>
+        <select value={value} onChange={e => commit('Who acts', setActs(def, { id, acts: e.target.value === 'turn' || e.target.value === 'any' || e.target.value === 'all' ? e.target.value : players[Number(e.target.value)]!.ast }))}>
           <option value="turn">the current player, in turn</option>
+          <option value="any">anyone, in any order</option>
           <option value="all">everyone at once</option>
           {players.map((o, i) => <option key={o.words} value={i}>{o.words}</option>)}
           {value === '-1' && <option value="-1">one player (Advanced)</option>}

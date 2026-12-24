@@ -68,7 +68,7 @@ export function named(def: Def, at: At, root: string): Named {
   }
   switch (root) {
     case 'me': return player('the player who did this', 'my')
-    case 'actor': return player('the player who did this', "that player's")
+    case 'actor': return player('the player who did this', "the acting player's")
     case 'current': return player('the current player')
     case 'player': return player('this player')
     case 'players': return player('player')

@@ -1,0 +1,160 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Meepliton.Engine;
+using Xunit;
+
+namespace Meepliton.Tests.Engine;
+
+/// <summary>
+/// The made-up games that each prove a mechanism through Studio's general parts (<c>mechanisms.test.ts</c> pins them in
+/// <c>studio/__built__/</c>): each is valid, finishes at every player count, and does what its rules say.
+/// </summary>
+public class StudioMechanismsTests
+{
+    private static string Json(string name) => File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), $"{name}.json"));
+
+    private static JsonElement Options(string? json) => JsonDocument.Parse(json ?? "{}").RootElement;
+
+    /// <summary>The game with these option values chosen before play (section 16).</summary>
+    private static CompiledGame With(string name, string? options)
+    {
+        using var doc = JsonDocument.Parse(Json(name));
+        var merged = GameEngine.Merge(doc.RootElement, [], Options(options));
+        return TestKit.Compile(JsonNode.Parse(merged.Definition!.RootElement.GetRawText())!);
+    }
+
+    [Theory]
+    [InlineData("mill", null)]
+    [InlineData("trail", null)]
+    [InlineData("trail", """{"longCards":true}""")]
+    [InlineData("snatch", null)]
+    public void Fifty_random_games_of_each_player_count_finish(string name, string? options)
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json(name)).Diagnostics, d => d.Severity == Diagnostic.Error);
+        var game = With(name, options);
+        for (var players = game.MinPlayers; players <= game.MaxPlayers; players++)
+        {
+            var r = GameEngine.Simulate(game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private static JsonDocument Begin(string name, out CompiledGame game, string? options = null)
+    {
+        game = With(name, options);
+        return TestKit.Start(game, 2, 1);
+    }
+
+    private static string? Do(CompiledGame game, ref JsonDocument state, string player, string type, string? piece = null) =>
+        TestKit.Do(game, ref state, player, type, piece is null ? null : new Dictionary<string, object> { ["this"] = piece }).Rejection;
+
+    /// <summary>Puts these pieces in a place, last one on top, and leaves every other piece where it is.</summary>
+    private static JsonDocument Put(JsonDocument state, string zone, params string[] pieces) => TestKit.Edit(state, s =>
+    {
+        var all = s["zones"]!.AsObject();
+        foreach (var key in all.Select(z => z.Key).ToList())
+            all[key] = new JsonArray(all[key]!.AsArray().Select(x => x!.GetValue<string>()).Where(x => !pieces.Contains(x)).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        foreach (var piece in pieces) all[zone]!.AsArray().Add(piece);
+    });
+
+    private static int Grain(JsonDocument s, string p) => TestKit.PlayerVar(s, p, "grain").GetInt32();
+
+    // ── Mill ──
+
+    [Fact]
+    public void Mill_a_roll_pays_the_roller_and_every_farm_with_that_number()
+    {
+        var state = Begin("mill", out var game);
+        // One plot of every number in the other player's farm: whatever is rolled, exactly one of them yields.
+        state = Put(state, "farm|p2", "c1", "c2", "c3", "c4", "c5", "c6");
+        Assert.Equal("Roll first", Do(game, ref state, "p1", "buy", TestKit.Zone(state, "lots")[0]));
+        Assert.Null(Do(game, ref state, "p1", "roll"));
+        Assert.InRange(TestKit.GlobalVar(state, "die").GetInt32(), 1, 6);
+        Assert.Equal((3, 3), (Grain(state, "p1"), Grain(state, "p2")));
+        Assert.Equal("Already rolled", Do(game, ref state, "p1", "roll"));
+    }
+
+    [Fact]
+    public void Mill_the_price_rises_as_the_row_empties_and_falls_when_it_is_refilled()
+    {
+        var state = Begin("mill", out var game);
+        state = Put(Put(state, "stack", TestKit.Zone(state, "lots")), "lots", "c1", "c2");
+        state = TestKit.Edit(state, s => TestKit.SetPlayerVar(s, "p1", "grain", 3));
+        Assert.Null(Do(game, ref state, "p1", "roll"));
+        // Two plots on offer: 6 - 2 = 4, and the roll made it 4 grain.
+        Assert.Null(Do(game, ref state, "p1", "buy", "c1"));
+        Assert.Equal(0, Grain(state, "p1"));
+        Assert.Equal(["c1"], TestKit.Zone(state, "farm|p1"));
+        // The row is topped up by one, and the turn passes.
+        Assert.Equal(2, TestKit.Zone(state, "lots").Length);
+        Assert.Equal("p2", TestKit.Current(state));
+        state = TestKit.Edit(state, s => TestKit.SetPlayerVar(s, "p2", "grain", 0));
+        Assert.Null(Do(game, ref state, "p2", "roll"));
+        Assert.Equal("Needs more grain", Do(game, ref state, "p2", "buy", TestKit.Zone(state, "lots")[0]));
+    }
+
+    // ── Trail ──
+
+    [Fact]
+    public void Trail_a_card_scores_its_steps_moves_the_marker_and_is_replaced_from_the_players_own_deck()
+    {
+        var state = Begin("trail", out var game);
+        var card = TestKit.Zone(state, "hand|p1")[0];
+        var steps = JsonNode.Parse(Json("trail"))!["components"]!.AsArray().Single(c => c!["id"]!.GetValue<string>() != "marker")!["items"]!
+            .AsArray()[int.Parse(card[1..]) - 2]!["props"]!["steps"]!.GetValue<int>();
+        var deck = TestKit.Zone(state, "deck|p1").Length;
+        Assert.Null(Do(game, ref state, "p1", "play", card));
+        Assert.Equal(steps, TestKit.PlayerVar(state, "p1", "score").GetInt32());
+        Assert.Equal(["c1"], TestKit.Zone(state, $"path@{steps}"));
+        Assert.Equal([card], TestKit.Zone(state, "discard|p1"));
+        Assert.Equal((3, deck - 1), (TestKit.Zone(state, "hand|p1").Length, TestKit.Zone(state, "deck|p1").Length));
+        Assert.Equal("p2", TestKit.Current(state));
+    }
+
+    [Fact]
+    public void Trail_an_empty_deck_is_made_from_the_discards()
+    {
+        var state = Begin("trail", out var game);
+        var hand = TestKit.Zone(state, "hand|p1");
+        state = Put(state, "discard|p1", TestKit.Zone(state, "deck|p1"));
+        Assert.Empty(TestKit.Zone(state, "deck|p1"));
+        Assert.Null(Do(game, ref state, "p1", "play", hand[0]));
+        Assert.Empty(TestKit.Zone(state, "discard|p1"));
+        Assert.Equal((3, 3), (TestKit.Zone(state, "hand|p1").Length, TestKit.Zone(state, "deck|p1").Length));
+        Assert.DoesNotContain(hand[0], TestKit.Zone(state, "hand|p1").Concat(TestKit.Zone(state, "deck|p1")).Where(c => c == hand[0]).Skip(1));
+    }
+
+    [Fact]
+    public void Trail_the_setting_adds_the_long_cards_and_the_rule_that_fills_the_hand()
+    {
+        var plain = Begin("trail", out _);
+        var longer = Begin("trail", out var game, """{"longCards":true}""");
+        int Cards(JsonDocument s) => TestKit.Zone(s, "deck|p1").Length + TestKit.Zone(s, "hand|p1").Length;
+        Assert.Equal((6, 8), (Cards(plain), Cards(longer)));
+        // When the next turn starts, the rule the setting turns on fills that player's hand to four.
+        Assert.Null(Do(game, ref longer, "p1", "play", TestKit.Zone(longer, "hand|p1")[0]));
+        Assert.Equal(4, TestKit.Zone(longer, "hand|p2").Length);
+        Assert.Null(Do(With("trail", null), ref plain, "p1", "play", TestKit.Zone(plain, "hand|p1")[0]));
+        Assert.Equal(3, TestKit.Zone(plain, "hand|p2").Length);
+    }
+
+    // ── Snatch ──
+
+    [Fact]
+    public void Snatch_anyone_may_act_and_the_first_to_snatch_a_star_takes_the_pile()
+    {
+        var state = Begin("snatch", out var game);
+        Assert.Equal("Nothing to snatch", Do(game, ref state, "p2", "snatch"));
+        // Tiles are Sun, Moon, Star in turn: c3 is a star, c1 is not.
+        state = Put(state, "middle", "c3", "c1");
+        Assert.Equal("Not a star", Do(game, ref state, "p2", "snatch"));
+        state = Put(state, "middle", "c3");
+        // It is nobody's turn: the second seat is as free to take it as the first.
+        Assert.Null(Do(game, ref state, "p2", "snatch"));
+        Assert.Equal(["c1", "c3"], TestKit.Zone(state, "won|p2"));
+        Assert.Equal("Nothing to snatch", Do(game, ref state, "p1", "snatch"));
+        Assert.Null(Do(game, ref state, "p1", "turnOver"));
+        Assert.Null(Do(game, ref state, "p2", "turnOver"));
+    }
+}

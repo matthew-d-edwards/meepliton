@@ -1,0 +1,977 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Trail",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "marker",
+      "zone": "path@0",
+      "props": {
+        "kind": "marker"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {},
+          "at": [
+            "path@0",
+            "path@6",
+            "path@3",
+            "path@9"
+          ]
+        }
+      ],
+      "scope": "player"
+    },
+    {
+      "id": "card2",
+      "zone": "deck",
+      "props": {
+        "kind": "card2"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "steps": 1
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "steps": 1
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "steps": 2
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "steps": 2
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "steps": 3
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "steps": 3
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "steps": 4
+          },
+          "when": "option.longCards"
+        },
+        {
+          "id": "r8",
+          "props": {
+            "steps": 5
+          },
+          "when": "option.longCards"
+        }
+      ],
+      "scope": "player"
+    }
+  ],
+  "zones": [
+    {
+      "id": "deck",
+      "label": "Deck",
+      "scope": "player",
+      "visibility": "hidden",
+      "layout": "fan"
+    },
+    {
+      "id": "hand",
+      "label": "Hand",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "fan"
+    },
+    {
+      "id": "discard",
+      "label": "Discard",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "fan"
+    }
+  ],
+  "vars": [
+    {
+      "id": "score",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    }
+  ],
+  "functions": [
+    {
+      "id": "spaceStep",
+      "params": [
+        "s",
+        "to",
+        "n"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "s"
+          },
+          "right": null
+        },
+        "then": null,
+        "else": {
+          "op": "cond",
+          "if": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "ref",
+              "name": "n"
+            },
+            "right": 0
+          },
+          "then": {
+            "op": "ref",
+            "name": "s"
+          },
+          "else": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "&&",
+              "left": {
+                "op": "binary",
+                "operator": ">",
+                "left": {
+                  "op": "ref",
+                  "name": "n"
+                },
+                "right": 0
+              },
+              "right": {
+                "op": "binary",
+                "operator": ">=",
+                "left": {
+                  "op": "call",
+                  "fn": "count",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "ray",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "s"
+                        },
+                        {
+                          "op": "ref",
+                          "name": "to"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "right": {
+                  "op": "ref",
+                  "name": "n"
+                }
+              }
+            },
+            "then": {
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "ray",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "s"
+                    },
+                    {
+                      "op": "ref",
+                      "name": "to"
+                    }
+                  ]
+                },
+                {
+                  "op": "binary",
+                  "operator": "-",
+                  "left": {
+                    "op": "ref",
+                    "name": "n"
+                  },
+                  "right": 1
+                }
+              ]
+            },
+            "else": null
+          }
+        }
+      }
+    }
+  ],
+  "setup": [
+    {
+      "op": "foreach",
+      "var": "each",
+      "in": {
+        "op": "ref",
+        "name": "players"
+      },
+      "do": [
+        {
+          "op": "do",
+          "fn": "shuffle",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "deck"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "each"
+                      },
+                      "prop": "deck"
+                    }
+                  ]
+                },
+                3
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "hand"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "play"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "play",
+      "label": "Play",
+      "params": [
+        {
+          "name": "this",
+          "label": "Card",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "hand"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "kind"
+                  },
+                  "right": {
+                    "op": "lit",
+                    "value": "card2"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "score"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "score"
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "this"
+              },
+              "prop": "steps"
+            }
+          }
+        },
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "call",
+                "fn": "pieces",
+                "args": [
+                  {
+                    "op": "lit",
+                    "value": "marker"
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "owner"
+                  },
+                  "right": {
+                    "op": "ref",
+                    "name": "me"
+                  }
+                }
+              }
+            ]
+          },
+          "do": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "each"
+                },
+                {
+                  "op": "call",
+                  "fn": "spaceStep",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "spaceOf",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "each"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "lit",
+                      "value": "next"
+                    },
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "this"
+                      },
+                      "prop": "steps"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "discard"
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">=",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "score"
+            },
+            "right": 12
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "ref",
+                      "name": "me"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "me"
+                      },
+                      "prop": "deck"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "card2"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "discard"
+                },
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "deck"
+                }
+              ]
+            },
+            {
+              "op": "do",
+              "fn": "shuffle",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "deck"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "me"
+                      },
+                      "prop": "deck"
+                    }
+                  ]
+                },
+                1
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "hand"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "marker"
+          }
+        },
+        "then": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "owner"
+            },
+            "prop": "name"
+          },
+          "right": {
+            "op": "lit",
+            "value": "'s Marker"
+          }
+        },
+        "else": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "owner"
+            },
+            "prop": "name"
+          },
+          "right": {
+            "op": "lit",
+            "value": "'s Card"
+          }
+        }
+      },
+      "detail": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "marker"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": ""
+        },
+        "else": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "lit",
+              "value": "Steps "
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "steps"
+            }
+          },
+          "right": {
+            "op": "lit",
+            "value": "\n"
+          }
+        }
+      },
+      "color": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "marker"
+          }
+        },
+        "then": {
+          "op": "call",
+          "fn": "seatColor",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "owner"
+            }
+          ]
+        },
+        "else": {
+          "op": "call",
+          "fn": "seatColor",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "owner"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "options": [
+    {
+      "id": "longCards",
+      "label": "Long cards",
+      "kind": "toggle",
+      "default": false
+    }
+  ],
+  "boards": [
+    {
+      "id": "path",
+      "label": "Path",
+      "generate": {
+        "kind": "track",
+        "count": 12,
+        "loop": true
+      }
+    }
+  ],
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "path": {
+          "name": "Path",
+          "columns": []
+        },
+        "marker": {
+          "name": "Marker",
+          "columns": []
+        },
+        "card2": {
+          "name": "Card",
+          "columns": [
+            {
+              "id": "steps",
+              "name": "Steps",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.play": {
+          "on": "piece:card2",
+          "as": "method"
+        },
+        "procedures.turnStarts": {
+          "on": "game",
+          "as": "event",
+          "event": "turn"
+        }
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "turnStarts",
+      "params": [],
+      "body": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "<",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "current"
+                      },
+                      "prop": "hand"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "card2"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "right": 4
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "move",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "take",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "reverse",
+                      "args": [
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "current"
+                          },
+                          "prop": "deck"
+                        }
+                      ]
+                    },
+                    1
+                  ]
+                },
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "current"
+                  },
+                  "prop": "hand"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "id": "turnStarts_turn",
+      "on": "turn",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ],
+      "when": "option.longCards"
+    },
+    {
+      "id": "turnStarts_first",
+      "on": "started",
+      "do": [
+        {
+          "op": "do",
+          "fn": "turnStarts",
+          "args": []
+        }
+      ],
+      "when": "option.longCards"
+    }
+  ]
+}

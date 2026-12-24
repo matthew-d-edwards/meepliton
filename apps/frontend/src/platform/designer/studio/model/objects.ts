@@ -377,7 +377,8 @@ export const withStudio = (def: Def, studio: Partial<Studio>): Def => ({ ...def,
 // ── stages ───────────────────────────────────────────────────────────────
 
 /** Who acts in a stage: the current player in turn, everyone at once, or the one player a value names. */
-export type Acts = 'turn' | 'all' | Expr
+/** Who acts in a stage: the player whose turn it is, anyone in any order, everyone in secret (`all`), or one player worked out. */
+export type Acts = 'turn' | 'any' | 'all' | Expr
 
 export function addStage(def: Def, { name }: { name: string }): Def {
   return sync({ ...def, phases: [...def.phases, { id: unused(name, new Set(def.phases.map(p => p.id))), label: name, active: 'current', prompt: '', actions: [] }] })
@@ -387,13 +388,13 @@ export function setActs(def: Def, { id, acts }: { id: string; acts: Acts }): Def
   return sync({ ...def, phases: def.phases.map(p => {
     if (p.id !== id) return p
     const { mode: _was, ...phase } = p
-    return acts === 'all' ? { ...phase, active: 'all', mode: 'simultaneous' as const } : { ...phase, active: (acts === 'turn' ? 'current' : acts) as string }
+    return acts === 'all' ? { ...phase, active: 'all', mode: 'simultaneous' as const } : { ...phase, active: (acts === 'turn' ? 'current' : acts === 'any' ? 'all' : acts) as string }
   }) })
 }
 
 export const actsOf = (def: Def, id: string): Acts => {
   const p = def.phases.find(x => x.id === id)!
-  return p.mode === 'simultaneous' ? 'all' : p.active === 'current' || p.active === undefined ? 'turn' : (p.active as Expr)
+  return p.mode === 'simultaneous' ? 'all' : p.active === 'current' || p.active === undefined ? 'turn' : p.active === 'all' ? 'any' : (p.active as Expr)
 }
 
 export function allow(def: Def, { stage, method, on }: { stage: string; method: string; on: boolean }): Def {

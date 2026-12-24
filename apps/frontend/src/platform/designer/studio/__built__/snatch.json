@@ -1,0 +1,488 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Snatch",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "tile",
+      "zone": "bag",
+      "props": {
+        "kind": "tile"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "shape": "Sun"
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "shape": "Moon"
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "shape": "Star"
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "shape": "Sun"
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "shape": "Moon"
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "shape": "Star"
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "shape": "Sun"
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "shape": "Moon"
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "shape": "Star"
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "shape": "Sun"
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "shape": "Moon"
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "shape": "Star"
+          }
+        },
+        {
+          "id": "r13",
+          "props": {
+            "shape": "Sun"
+          }
+        },
+        {
+          "id": "r14",
+          "props": {
+            "shape": "Moon"
+          }
+        },
+        {
+          "id": "r15",
+          "props": {
+            "shape": "Star"
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "bag",
+      "label": "Bag",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "middle",
+      "label": "Middle",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile"
+    },
+    {
+      "id": "won",
+      "label": "Won",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "fan"
+    }
+  ],
+  "vars": [
+    {
+      "id": "haul",
+      "scope": "player",
+      "type": "number",
+      "compute": {
+        "op": "call",
+        "fn": "count",
+        "args": [
+          {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "player"
+            },
+            "prop": "won"
+          }
+        ]
+      },
+      "label": "Haul",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "bag"
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "all",
+      "prompt": "",
+      "actions": [
+        "turnOver",
+        "snatch"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "turnOver",
+      "label": "Turn over",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "bag"
+                    }
+                  ]
+                },
+                1
+              ]
+            },
+            {
+              "op": "ref",
+              "name": "middle"
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "bag"
+                }
+              ]
+            },
+            "right": 0
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "haul"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "haul"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "snatch",
+      "label": "Snatch",
+      "params": [],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "unary",
+              "operator": "!",
+              "operand": {
+                "op": "call",
+                "fn": "any",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "filter",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "middle"
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "x",
+                        "body": {
+                          "op": "binary",
+                          "operator": "==",
+                          "left": {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "x"
+                            },
+                            "prop": "kind"
+                          },
+                          "right": {
+                            "op": "lit",
+                            "value": "tile"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": true
+                  }
+                ]
+              }
+            }
+          },
+          "message": "Nothing to snatch"
+        },
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "binary",
+              "operator": "!=",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "call",
+                  "fn": "last",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "middle"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "kind"
+                            },
+                            "right": {
+                              "op": "lit",
+                              "value": "tile"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "prop": "shape"
+              },
+              "right": {
+                "op": "lit",
+                "value": "Star"
+              }
+            }
+          },
+          "message": "Not a star"
+        }
+      ],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "middle"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "won"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "lit",
+        "value": "Tile"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "get",
+          "target": {
+            "op": "ref",
+            "name": "card"
+          },
+          "prop": "shape"
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "tile": {
+          "name": "Tile",
+          "columns": [
+            {
+              "id": "shape",
+              "name": "Shape",
+              "type": "list",
+              "values": [
+                "Sun",
+                "Moon",
+                "Star"
+              ]
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.turnOver": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.snatch": {
+          "on": "game",
+          "as": "method"
+        }
+      }
+    }
+  }
+}
