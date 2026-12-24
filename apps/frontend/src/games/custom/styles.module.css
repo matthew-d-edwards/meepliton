@@ -140,6 +140,10 @@
   padding: var(--space-1) var(--space-2); text-align: center; pointer-events: none;
   font-family: var(--g-f-body); font-size: .75rem; color: var(--g-bright); background: var(--g-overlay); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-md);
 }
+/* On a board it leans away from the nearest edge, so it is not cut off. */
+.space:has(> .why) { z-index: 10; }
+.space > .why { left: calc(var(--x) * 1%); transform: translateX(calc(var(--x) * -1%)); }
+.space > .why[data-below] { bottom: auto; top: 100%; }
 .badge, .artCount {
   position: absolute; min-width: var(--space-6); padding: 0 var(--space-2); text-align: center;
   font-family: var(--g-f-mono); color: var(--g-bright);

@@ -414,7 +414,10 @@ type Put = (v: Expr) => Option['apply']
  */
 function spot(c: Ctx, e: Expr, label: string, choices: () => Option<Expr>[], put: Put, others: Option[] = []): Part[] {
   const { def, at } = c
-  const all = (): Option[] => [...choices().map(o => ({ ...o, apply: put(keepShape(e, o.ast)) })), ...others]
+  const all = (): Option[] => {
+    const mine = choices().map(o => ({ ...o, apply: put(keepShape(e, o.ast)) }))
+    return [...mine, ...others.filter(o => !mine.some(m => m.words === o.words))]
+  }
   const head = (text: string, shown = text): Part => pick(label, text, all, ast => same(shape(ast as Expr), shape(e)), { filled: !isHole(e), shown: shown || 'choose…' })
   const inner = (part: Expr, as: string, from: () => Option<Expr>[], back: (v: Expr) => Expr): Part[] => spot(c, part, as, from, v => put(back(v)))
   const spaces = () => spaceValues(def, at)
@@ -706,7 +709,7 @@ export type Part = string | ({ said: string; hidden?: boolean } & (
   | { word: string }
   | { slot: 'pick'; label: string; options: (def: Def) => Option[]; is: (ast: unknown, words: string) => boolean; shown?: string; news?: News[] }
   | { slot: 'value'; label: string; value: Expr; typed?: 'number' | 'text'; options: () => Option<Expr>[]; type: (v: number | string) => Option<Expr>; chance?: (from: number, to: number) => Option<Expr> }
-  | { slot: 'count'; value: number; type: (n: number) => Option<number> }
+  | { slot: 'count'; value: number; times?: boolean; type: (n: number) => Option<number> }
   | { slot: 'values'; values: string[]; chosen: unknown[]; tick: (v: string) => Option<Expr> }
   | { slot: 'grid'; rows: number; cols: number; chosen: string[]; tick: (offset: string) => Option<string>; piece: string }
   | { slot: 'button'; label: string; text: string; option: Option }
@@ -945,7 +948,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
       ? spot({ def, at }, d.to, 'Where it goes', () => spaceValues(def, at), x => intoDo({ to: x }), where().filter(o => pathOf((o.ast as Expr))))
       : [pick('Where it goes', `${d.bottom ? 'the bottom of ' : ''}${say(def, d.to, at)}`, n => moveWheres(n, at),
         (ast, words) => same(ast, d.to) && words.startsWith('the bottom of ') === !!d.bottom, { filled: !isHole(d.to), news: ['place'], shown: say(def, d.to, at) })]
-    return ['Move', ...moved, ...(typeof d.top === 'number' ? [{ slot: 'count' as const, said: '', value: d.top, type: moveCount }] : []), 'to', ...goes]
+    return ['Move', ...moved, ...(typeof d.top === 'number' ? [{ slot: 'count' as const, said: '', times: true, value: d.top, type: moveCount }] : []), 'to', ...goes]
   },
   shuffle: ({ def, at }, d) => ['Shuffle', pick('Place', say(def, d.place, at), n => shufflePlaces(n, at), ast => same(ast, d), { filled: !isHole(d.place), news: ['place'] })],
   run: ({ def, at }, d) => ['Run', pick('Ruleset', d.ruleset ? `“${rulesetName(def, `procedures.${d.ruleset}`)}”` : '…', n => runTargets(n, at), ast => same(ast, d),

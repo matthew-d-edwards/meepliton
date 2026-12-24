@@ -469,6 +469,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                         ? tells && <span className="sr-only">{name}</span>
                         : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} title={name} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
                     {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
+                    {/* The reason just asked of this space or a piece on it, where it was asked. */}
+                    {table.said && (table.said.id === sp.key || sp.cards.some(c => c.id === table.said!.id)) && <span className={styles.why} data-below={sp.y < 50 || undefined} aria-hidden="true">{table.said.text}</span>}
                   </li>
                 )
               }

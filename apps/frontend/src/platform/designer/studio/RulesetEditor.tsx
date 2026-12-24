@@ -250,7 +250,7 @@ function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: numbe
           case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={put} />
           case 'value': return <Value key={n} slot={p} onPick={put} />
           case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
-          case 'count': return <Fragment key={n}><span className="st-word">×</span><NumberInput label="How many" min={1} value={p.value} onCommit={c => put(p.type(c))} /></Fragment>
+          case 'count': return <Fragment key={n}>{p.times && <span className="st-word">×</span>}<NumberInput label="How many" min={1} value={p.value} onCommit={c => put(p.type(c))} /></Fragment>
           case 'button': return <button type="button" key={n} className="st-quiet st-join" aria-label={p.label} onClick={() => put(p.option)}>{p.text}</button>
           case 'values': return (
             <fieldset className="st-values" key={n}>
