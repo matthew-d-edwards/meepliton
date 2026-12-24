@@ -160,7 +160,7 @@ function writeNear(t: Near): Expr {
   const test = (): Expr => {
     switch (t.rel) {
       case 'side': return bin('==', bin('+', up, over), 1)
-      case 'around': return bin('==', call('max', up, over), 1)
+      case 'around': return bin('==', call('max', up, over), t.n ?? 1)
       case 'line': return t.n ? bin('&&', bin('==', call('min', up, over), 0), bin('==', call('max', up, over), t.n))
         : bin('!=', bin('==', row, 0), bin('==', col, 0))
       // Equal and not nothing, as one comparison.
@@ -211,7 +211,9 @@ function guessNear(e: Expr): Near[] {
   // The distance of "exactly N away": the number on the right of its second comparison.
   const second = isNode(core) && core.op === 'binary' && core.operator === '&&' && isNode(core.right) && core.right.op === 'binary' ? litOf(core.right.right) : undefined
   return (['side', 'around', 'line', 'diagonal', 'painted'] as const).flatMap(rel => [near(rel, rows.space, { of: rows.of, offsets }),
-    ...((rel === 'line' || rel === 'diagonal') && typeof second === 'number' ? [near(rel, rows.space, { of: rows.of, offsets, n: second })] : [])])
+    ...((rel === 'line' || rel === 'diagonal') && typeof second === 'number' ? [near(rel, rows.space, { of: rows.of, offsets, n: second })] : []),
+    // A ring further out than the next one.
+    ...(rel === 'around' && isNode(core) && core.op === 'binary' && typeof litOf(core.right) === 'number' && litOf(core.right) !== 1 ? [near(rel, rows.space, { of: rows.of, offsets, n: litOf(core.right) as number })] : [])])
 }
 
 const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNear(t), e)) ?? null

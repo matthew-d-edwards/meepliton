@@ -269,7 +269,7 @@ const actor = (at: At): Expr => ref(at.trigger === 'method' ? 'me' : 'current')
 const others = (at: At): Cond => ({ join: 'and', tests: [{ t: 'cmp', left: get(ref('x'), 'owner'), op: '!=', right: actor(at) }] })
 
 export function spotOf(def: Def, at: At, t: Test): Spot | null {
-  if (t.t === 'near') return { space: t.space, rel: !t.n ? t.rel : t.rel === 'line' ? 'lineN' : t.n === 1 ? 'diag1' : 'diagN' }
+  if (t.t === 'near') return { space: t.space, rel: !t.n ? t.rel : t.rel === 'line' ? 'lineN' : t.rel === 'around' ? 'aroundN' : t.n === 1 ? 'diag1' : 'diagN' }
   if (t.t === 'any') {
     const set = setParts(t.set)
     if (!set?.place || set.others || !isSpace(def, at, set.place)) return null
@@ -308,7 +308,7 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
   if (what === 'empty') return { t: 'cmp', left: call('count', space), op: '==', right: 0 }
   if (what === 'prop') return { t: 'cmp', left: get(space, id), op: '==', right: HOLE }
   if (what === 'steps') return { t: 'cmp', left: call('distance', here(), space), op: '==', right: HOLE }
-  const exact = { diag1: ['diagonal', 1], diagN: ['diagonal', 2], lineN: ['line', 2] }[rel as 'diag1' | 'diagN' | 'lineN'] as [Rel, number] | undefined
+  const exact = { diag1: ['diagonal', 1], diagN: ['diagonal', 2], lineN: ['line', 2], aroundN: ['around', 2] }[rel as 'diag1' | 'diagN' | 'lineN' | 'aroundN'] as [Rel, number] | undefined
   const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: exact?.[0] ?? rel as Rel, space, offsets: was?.offsets ?? [] }
   if (['top', 'bottom', 'left', 'right'].includes(rel)) return near
   if (rel === 'forward' || rel === 'far') {
@@ -322,7 +322,7 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
 
 const POSITION: [rel: string, words: string][] = [
   ['diag1', 'diagonally next to'], ['side', 'next to (4 sides)'], ['around', 'next to (8 around)'], ['lineN', 'exactly … away straight from'],
-  ['diagN', 'exactly … away diagonally from'], ['line', 'anywhere straight from'], ['diagonal', 'anywhere diagonal from'], ['forward', 'forward of'],
+  ['diagN', 'exactly … away diagonally from'], ['aroundN', 'exactly … away any way from'], ['line', 'anywhere straight from'], ['diagonal', 'anywhere diagonal from'], ['forward', 'forward of'],
   ['clear', 'in a clear line from (nothing between)'], ['painted', 'a painted step from'],
   ['steps', 'a number of steps from'], ['top', 'on the top edge'], ['bottom', 'on the bottom edge'], ['left', 'on the left edge'], ['right', 'on the right edge'], ['far', 'on the far edge'],
 ]
