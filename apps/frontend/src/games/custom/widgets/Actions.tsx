@@ -60,7 +60,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
     : null
   switch (kind) {
     case 'over':
-      return view.result && !m.bare ? <GameOverPanel winners={view.result.winners} scores={view.result.scores} nameOf={nameOf} /> : null
+      return view.result && !m.bare ? <GameOverPanel winners={view.result.winners} scores={view.result.scores} teams={view.players.some(p => p.team !== null)} nameOf={nameOf} /> : null
     case 'ask':
       return ask ? (
         <PromptPanel

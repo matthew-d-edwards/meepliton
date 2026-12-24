@@ -6,6 +6,7 @@ import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
 import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
+import { atFor, needs } from './model/reach'
 import { allRefs, keyOf, opensInStudio, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
@@ -111,8 +112,23 @@ function Studio({ id }: { id: string }) {
   }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : places(def)).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
-  // The first ruleset with a line still to finish, and the object it is on.
-  const half = allRefs(def).find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))
+  // The first line still to finish: where it is, its number there and what it needs.
+  const half = allRefs(def).flatMap(at => {
+    const lines = drafts[at] ? shownLines(def, at, drafts[at]) : []
+    const i = lines.findIndex(unfinished)
+    return i < 0 ? [] : [{ at, i, words: `${rulesetName(def, at)}, line ${i + 1}: needs ${needs(def, lines[i]!, atFor(def, at))}` }]
+  })[0]
+  /** Opens the object and the ruleset, with focus on the line's first empty slot. A "to a space" line is inside its method. */
+  const toLine = ({ at, i }: { at: RulesetRef; i: number }) => {
+    const where = at.startsWith('where.')
+    show(ruleset(def, at).owner, where ? `actions.${at.slice(6)}` : at, false)
+    focusSoon(() => {
+      const box = document.querySelector(`[data-ref="${where ? `actions.${at.slice(6)}` : at}"]`)
+      const line = box?.querySelectorAll(where ? '.st-where' : '.st-ruleset > ol > li')[where ? 0 : i]
+      const empty = [...(line?.querySelectorAll('select:not([data-add])') ?? [])].find(s => (s as HTMLSelectElement).value === '-1')
+      return empty ?? line?.querySelector(FIELD) ?? box?.querySelector(FIELD)
+    })
+  }
   const onUsed = (uses: string[]) => setNote(`Still used by: ${uses.join(', ')}`)
   const onRemove = (target: Target) => {
     const drafted = remove(withDrafts(def, drafts), { target })
@@ -129,7 +145,7 @@ function Studio({ id }: { id: string }) {
         <Link to="/designer" className="st-link">← Games</Link>
         <span className="st-game">{def.meta.name}</span>
         <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : half ? '' : 'Saved'}</span>
-        {half && <button type="button" className="st-link" onClick={() => show(ruleset(def, half).owner, half)}>Unfinished line: {rulesetName(def, half)}</button>}
+        {half && <button type="button" className="st-link" onClick={() => toLine(half)}>{half.words}</button>}
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>

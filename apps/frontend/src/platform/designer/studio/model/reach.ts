@@ -237,7 +237,7 @@ const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
 
 // ── what is said of a space ────────────────────────────────────────────────
 
-/** A test about one space: where it is, what stands on it or a property of it. `away`: `n` squares in any direction. */
+/** A test about one space: where it is, what stands on it or a property of it. */
 interface Spot { space: Expr; rel: string }
 
 /** Another player's: the pieces whose owner is not the one acting. */
@@ -245,7 +245,7 @@ const actor = (at: At): Expr => ref(at.trigger === 'method' ? 'me' : 'current')
 const others = (at: At): Cond => ({ join: 'and', tests: [{ t: 'cmp', left: get(ref('x'), 'owner'), op: '!=', right: actor(at) }] })
 
 export function spotOf(def: Def, at: At, t: Test): Spot | null {
-  if (t.t === 'near') return { space: t.space, rel: t.rel === 'around' && t.n ? 'away' : t.rel }
+  if (t.t === 'near') return { space: t.space, rel: !t.n ? t.rel : t.rel === 'line' ? 'lineN' : t.n === 1 ? 'diag1' : 'diagN' }
   if (t.t === 'any') {
     const set = setParts(t.set)
     if (!set?.place || set.others || !isSpace(def, at, set.place)) return null
@@ -284,19 +284,22 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
   if (what === 'empty') return { t: 'cmp', left: call('count', space), op: '==', right: 0 }
   if (what === 'prop') return { t: 'cmp', left: get(space, id), op: '==', right: HOLE }
   if (what === 'steps') return { t: 'cmp', left: call('distance', here(), space), op: '==', right: HOLE }
-  const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: (rel === 'away' ? 'around' : rel) as Rel, space, offsets: was?.offsets ?? [] }
+  const exact = { diag1: ['diagonal', 1], diagN: ['diagonal', 2], lineN: ['line', 2] }[rel as 'diag1' | 'diagN' | 'lineN'] as [Rel, number] | undefined
+  const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: exact?.[0] ?? rel as Rel, space, offsets: was?.offsets ?? [] }
   if (['top', 'bottom', 'left', 'right'].includes(rel)) return near
   if (rel === 'forward' || rel === 'far') {
     near.player = was?.player ?? someone(def, at)
     near.board = boardOf(def, at, space) ?? def.boards![0]!.id
     if (rel === 'far') return near
   }
-  return { ...near, of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(rel === 'away' ? { n: was?.n ?? 2 } : {}) }
+  // A distance already typed is kept, but for "next to".
+  return { ...near, of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(exact ? { n: rel !== 'diag1' && was?.n && was.n > 1 ? was.n : exact[1] } : {}) }
 }
 
 const POSITION: [rel: string, words: string][] = [
-  ['side', 'next to (4 sides)'], ['around', 'next to (8 around)'], ['away', 'exactly … away from'], ['line', 'in a straight line from'],
-  ['diagonal', 'diagonal from'], ['forward', 'forward of'], ['clear', 'in a clear line from (nothing between)'], ['painted', 'a painted step from'],
+  ['diag1', 'diagonally next to'], ['side', 'next to (4 sides)'], ['around', 'next to (8 around)'], ['lineN', 'exactly … away straight from'],
+  ['diagN', 'exactly … away diagonally from'], ['line', 'anywhere straight from'], ['diagonal', 'anywhere diagonal from'], ['forward', 'forward of'],
+  ['clear', 'in a clear line from (nothing between)'], ['painted', 'a painted step from'],
   ['steps', 'a number of steps from'], ['top', 'on the top edge'], ['bottom', 'on the bottom edge'], ['left', 'on the left edge'], ['right', 'on the right edge'], ['far', 'on the far edge'],
 ]
 const isPosition = (rel: string) => POSITION.some(([r]) => r === rel)
@@ -373,7 +376,10 @@ function namedSpaces(def: Def, at: At): Option<Expr>[] {
 function spaceValues(def: Def, at: At): Option<Expr>[] {
   if (!def.boards?.length) return []
   const made = (words: string, ast: Expr): Option<Expr> => ({ words, group: 'Spaces', ast, apply: line => line! })
-  return [...namedSpaces(def, at), made('the space between…', between(HOLE, HOLE)), made('the space … steps from…', stepped(HOLE, way('up'), 1)),
+  // Found from the moving piece and the chosen space, where there are those.
+  const from = fromBoard(def, at) ? here() : HOLE
+  const to = from !== HOLE && spaceRoot(def, at, 'target') ? ref('target') : HOLE
+  return [...namedSpaces(def, at), made('the space between…', between(from, to)), made('the space … steps from…', stepped(from, way('up'), 1)),
     ...def.components.filter(c => isBoard(def, startPlace(c))).map(c => made(`${a(kindName(def, c.id))}'s space…`, call('spaceOf', call('last', kindIn(HOLE, c.id)))))]
 }
 
@@ -383,23 +389,35 @@ function placeValues(def: Def, at: At): Option<Expr>[] {
   return [...piles, ...spaceValues(def, at)]
 }
 
+/** "the Stone on ⟨space⟩", for every space in reach: chosen in one go. */
+function standing(def: Def, at: At, kind: string): Option<Expr>[] {
+  // Not on "a Stone's space": that is the Stone it is found from.
+  return spaceValues(def, at).filter(o => pathOf(o.ast) || !(isNode(o.ast) && o.ast.op === 'call' && o.ast.fn === 'spaceOf' && !pathOf(o.ast.args[0]!)))
+    .map(o => ({ words: `the ${kindName(def, kind)} on ${o.words}`, group: `On a space`, ast: call('last', kindIn(o.ast, kind)), apply: line => line! }))
+}
+
 /** The forms a pointed piece of one kind takes; the place stays as it is chosen. */
-function pieceForms(def: Def, at: At, kind: string, place: Expr): Option<Expr>[] {
+function pieceForms(def: Def, kind: string, place: Expr): Option<Expr>[] {
   const name = kindName(def, kind)
   const set = kindIn(place, kind)
   const made = (words: string, ast: Expr): Option<Expr> => ({ words, group: `Pieces: ${name}`, ast, apply: line => line! })
   const numbered = properties(def, { on: 'piece', id: kind }).some(p => p.type === 'number')
   return [
-    made(isSpace(def, at, place) ? `the ${name} on…` : `the top ${name} of…`, call('last', set)),
+    made(`the top ${name} of…`, call('last', set)),
     made(`the bottom ${name} of…`, call('first', set)),
     ...(numbered ? (['maxBy', 'minBy'] as const).map(fn => made(`the ${name} with the ${fn === 'maxBy' ? 'highest' : 'lowest'}…`, call(fn, set, lambda('x', HOLE)))) : []),
   ]
 }
 
-/** Every piece that can stand here: the forms of each kind, pointed to, and the named ones. */
-function pieceChoices(def: Def, at: At, e: Expr): Option<Expr>[] {
+/** Every piece that can be pointed to: the one on each space in reach, and the forms of each kind (`e`: what stands there now). */
+function pointable(def: Def, at: At, e: Expr = HOLE): Option<Expr>[] {
   const place = setParts(pointedSet(e) ?? HOLE)?.place ?? HOLE
-  return [...def.components.flatMap(c => pieceForms(def, at, c.id, place)), ...namedPieces(def, at).filter(x => !pointed(x.path) && pathOf(x.path)!.length === 1)
+  return def.components.flatMap(c => [...standing(def, at, c.id), ...pieceForms(def, c.id, place)])
+}
+
+/** Every piece that can stand here: the pointed ones and the named ones. */
+function pieceChoices(def: Def, at: At, e: Expr): Option<Expr>[] {
+  return [...pointable(def, at, e), ...namedPieces(def, at).filter(x => !pointed(x.path))
     .map(x => ({ words: x.words, group: x.group, ast: x.path, apply: (line?: Line) => line! }))]
 }
 
@@ -418,7 +436,9 @@ function spot(c: Ctx, e: Expr, label: string, choices: () => Option<Expr>[], put
     const mine = choices().map(o => ({ ...o, apply: put(keepShape(e, o.ast)) }))
     return [...mine, ...others.filter(o => !mine.some(m => m.words === o.words))]
   }
-  const head = (text: string, shown = text): Part => pick(label, text, all, ast => same(shape(ast as Expr), shape(e)), { filled: !isHole(e), shown: shown || 'choose…' })
+  // "the Stone on" is followed by the space: no one choice of the list says it.
+  const onSpace = !!pointedSet(e) && isSpace(def, at, setParts(pointedSet(e)!)!.place ?? HOLE)
+  const head = (text: string, shown = text): Part => pick(label, text, all, ast => !onSpace && same(shape(ast as Expr), shape(e)), { filled: !isHole(e), shown: shown || 'choose…' })
   const inner = (part: Expr, as: string, from: () => Option<Expr>[], back: (v: Expr) => Expr): Part[] => spot(c, part, as, from, v => put(back(v)))
   const spaces = () => spaceValues(def, at)
   const set = pointedSet(e)
@@ -456,7 +476,7 @@ function spot(c: Ctx, e: Expr, label: string, choices: () => Option<Expr>[], put
   }
   if (!pathOf(e) && node.fn === 'spaceOf' && !pathOf(a!)) {
     const kind = kindOfPiece(def, at, a!)
-    return [...inner(a!, 'Whose space', () => pieceForms(def, at, kind, setParts(pointedSet(a!)!)!.place ?? HOLE), v => call('spaceOf', v)), head("'s space")]
+    return [...inner(a!, 'Whose space', () => pieceForms(def, kind, setParts(pointedSet(a!)!)!.place ?? HOLE), v => call('spaceOf', v)), head("'s space")]
   }
   return [head(say(def, e, at))]
 }
@@ -465,7 +485,8 @@ function spot(c: Ctx, e: Expr, label: string, choices: () => Option<Expr>[], put
 const keepShape = (old: Expr, next: Expr): Expr => {
   const [was, now] = [pointedSet(old), pointedSet(next)]
   const prop = (x: Expr) => (x as { args: Expr[] }).args.slice(1)
-  if (!was || !now || setParts(was)!.kind !== setParts(now)!.kind) return next
+  // One that says where it is comes as it is.
+  if (!was || !now || setParts(was)!.kind !== setParts(now)!.kind || !isHole(setParts(now)!.place ?? HOLE)) return next
   const { fn } = next as { fn: string }
   return call(fn, was, ...(prop(next).length ? (prop(old).length ? prop(old) : prop(next)) : []))
 }
@@ -486,7 +507,8 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
     : [pick('What is tested', say(def, s.space, at), () => [...spaceValues(def, at).map(o => ({ ...o, apply: retest(o.ast) })), ...tests], ast => same(ast, s.space))]
   const words = relations(def, at, t).find(o => o.ast === s.rel)?.words ?? s.rel
   const n = t.t === 'near' ? t.n : undefined
-  const rel = pick('Where it is', s.rel === 'away' ? 'exactly' : words.replace(/ (\(nothing between\)|…)$/, ''), d => relations(d, at, t), ast => ast === s.rel, { shown: words })
+  const [exactly, away] = words.split(' … ')
+  const rel = pick('Where it is', away ? exactly! : words.replace(/ (\(nothing between\)|…)$/, ''), d => relations(d, at, t), ast => ast === s.rel, { shown: words })
   const before: Part[] = [...subject, ...(isPosition(s.rel) && s.rel !== 'steps' ? ['is'] : [])]
   if (t.t === 'any') return [...before, rel, ...(s.rel.startsWith('other:') ? [] : whereParts(c, t, true))]
   if (t.t === 'cmp') {
@@ -508,7 +530,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
   const spelled = near.offsets.map(sayStep).join(', ')
   return [
     ...before, rel,
-    ...(n ? [{ slot: 'count', said: String(n), value: n, type: (k: number) => ({ words: String(k), ast: k, apply: set({ n: k === 1 ? undefined : k }) }) } as Part, 'away from'] : []),
+    ...(away ? [{ slot: 'count', said: String(n), value: n!, type: (k: number) => ({ words: String(k), ast: k, apply: set({ n: k }) }) } as Part, away] : []),
     ...other,
     ...(near.player ? ['for', ...playerSlot(c, near.player, p => set({ player: p }))] : []),
     ...(near.rel === 'painted' ? [{ slot: 'grid', said: spelled ? `(${spelled})` : '(…)', rows: board?.generate.rows ?? 1, cols: board?.generate.cols ?? 1,
@@ -638,7 +660,7 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
   }, group)
   return [
     ...entries.filter(e => e.type === 'piece' && ['this', 'each', 'piece', 'thing'].includes(root(e)!)).map(e => move(e.words, e.group, e.path)),
-    ...def.components.map(c => move(`${a(kindName(def, c.id))} you point to…`, 'One piece', call('last', kindIn(HOLE, c.id)))),
+    ...pointable(def, at).map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
     ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
   ]

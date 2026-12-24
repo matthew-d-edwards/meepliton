@@ -6,6 +6,7 @@ import { useEditHost } from '../EditHostContext'
 interface Props {
   winners: string[]
   scores: Record<string, number> | null
+  teams?: boolean
   nameOf: (id: string) => string
 }
 
@@ -15,7 +16,16 @@ export function rankScores(scores: Record<string, number>): { id: string; score:
   return sorted.map(row => ({ ...row, rank: sorted.findIndex(r => r.score === row.score) + 1 }))
 }
 
-export function GameOverPanel({ winners, scores, nameOf }: Props) {
+/** What the winners are called: several who are not one team have tied. */
+export function winnersWord(winners: string[], teams: boolean): 'Draw' | 'Winner' | 'Winners' | 'Tie' {
+  return winners.length === 0 ? 'Draw' : winners.length === 1 ? 'Winner' : teams ? 'Winners' : 'Tie'
+}
+
+/** "A and B", "A, B and C": what stands before the `i`th of `n` names. */
+export const between = (i: number, n: number): string => (i === 0 ? '' : i === n - 1 ? ' and ' : ', ')
+
+export function GameOverPanel({ winners, scores, teams = false, nameOf }: Props) {
+  const word = winnersWord(winners, teams)
   const ref = useRef<HTMLHeadingElement>(null)
   const host = useEditHost()
   const inWorkshop = host !== null
@@ -27,11 +37,11 @@ export function GameOverPanel({ winners, scores, nameOf }: Props) {
     <div className={styles.gameOver}>
       <h3 ref={ref} tabIndex={-1} className={styles.gameOverHeading}>Game over</h3>
       <p className={styles.winners}>
-        {winners.length === 0 ? 'Draw' : (
+        {word === 'Draw' ? word : (
           <>
-            {winners.length === 1 ? 'Winner' : 'Winners'}:{' '}
+            {word}:{' '}
             {winners.map((id, i) => (
-              <span key={id}>{i > 0 && ', '}<Link to={`/players/${encodeURIComponent(id)}`}>{nameOf(id)}</Link></span>
+              <span key={id}>{between(i, winners.length)}<Link to={`/players/${encodeURIComponent(id)}`}>{nameOf(id)}</Link></span>
             ))}
           </>
         )}
@@ -43,7 +53,7 @@ export function GameOverPanel({ winners, scores, nameOf }: Props) {
               <span className={styles.scoreRank}>{r.rank}.</span>
               <span className={styles.scoreName}>{nameOf(r.id)}</span>
               <span className={styles.scoreValue}>{r.score}</span>
-              {winners.includes(r.id) && <span className={styles.winnerTag}>Winner</span>}
+              {winners.includes(r.id) && <span className={styles.winnerTag}>{word === 'Tie' ? 'Tie' : 'Winner'}</span>}
             </li>
           ))}
         </ol>

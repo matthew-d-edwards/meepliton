@@ -669,11 +669,10 @@ function hop() {
   const onward = (at: At, i: number) => [asked(at, 'forward of'), (l?: Line) => addEither(l as Cond), ticked(at, i)]
 
   let at = atFor(b.def, 'where.slide')
-  save('where.slide', line(() => asked(at, 'diagonal from')(nowhere), asked(at, 'next to (8 around)'), asked(at, 'has no Stone'), ...onward(at, 3)))
+  save('where.slide', line(() => asked(at, 'diagonally next to')(nowhere), asked(at, 'has no Stone'), ...onward(at, 2)))
   at = atFor(b.def, 'where.jump')
-  save('where.jump', line(() => asked(at, 'diagonal from')(nowhere), asked(at, 'exactly … away from'), asked(at, 'has no Stone'),
-    asked(at, "has another player's Stone"), choose(at, 3, 'What is tested', 'the space between…'),
-    choose(at, 3, 'Between', "this Stone's space"), choose(at, 3, 'And', 'the chosen space'), ...onward(at, 4)))
+  save('where.jump', line(() => asked(at, 'exactly … away diagonally from')(nowhere), asked(at, 'has no Stone'),
+    asked(at, "has another player's Stone"), choose(at, 2, 'What is tested', 'the space between…'), ...onward(at, 3)))
 
   at = atFor(b.def, 'actions.slide')
   save('actions.slide', line(move(at, 'this Stone', 'the chosen space')), line(pick(verbs(at), 'End the turn').apply))
@@ -686,8 +685,7 @@ function hop() {
     return pick(found.options(b.def), words).apply(l)
   }
   save('actions.jump',
-    line(pick(moveWhats(b.def, at), 'a Stone you point to…').apply, moved('Where the Stone is', 'the space between…'),
-      moved('Between', "this Stone's space"), moved('And', 'the chosen space'), moved('Where it goes', 'Box')),
+    line(pick(moveWhats(b.def, at), 'the Stone on the space between…').apply, moved('Where it goes', 'Box')),
     line(move(at, 'this Stone', 'the chosen space')),
     line(pick(verbs(at), 'End the turn').apply))
 
@@ -740,9 +738,9 @@ describe('Hop, built from Blank', () => {
 
   it('reads back as sentences', () => {
     const onward = "(the chosen space is forward of this Stone for me or this Stone's Crowned is yes)"
-    expect(say('where.slide')).toEqual([`A space where the chosen space is diagonal from this Stone and the chosen space is next to (8 around) this Stone and the chosen space has no Stone and ${onward}`.replace('(the', '( the').replace('yes)', 'yes )')])
+    expect(say('where.slide')).toEqual([`A space where the chosen space is diagonally next to this Stone and the chosen space has no Stone and ${onward}`.replace('(the', '( the').replace('yes)', 'yes )')])
     expect(say('where.jump')[0]).toContain("the space between this Stone's space and the chosen space has another player's Stone")
-    expect(say('where.jump')[0]).toContain('the chosen space is exactly 2 away from this Stone')
+    expect(say('where.jump')[0]).toContain('the chosen space is exactly 2 away diagonally from this Stone')
     expect(say('actions.jump')).toEqual([
       "Move the Stone on the space between this Stone's space and the chosen space to Box",
       'Move this Stone to the chosen space',

@@ -2,6 +2,7 @@
 import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { GameDefinition } from '../../../engine/types'
 import CustomGame from '../../../games/custom/components/CustomGame'
+import { between, winnersWord } from '../../../games/custom/components/GameOverPanel'
 import { VarValue } from '../../../games/custom/components/VarValue'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
@@ -70,7 +71,7 @@ export function TryIt({ def, onShow }: Props) {
       {replayed && <p className="st-msg">{replayed}</p>}
       {view?.result && (
         <div className="st-msg st-over">
-          <strong>Game over.</strong> {winners.length ? `Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : 'Draw'}
+          <strong>Game over.</strong> {winners.length ? `${winnersWord(winners, false)}: ${winners.map((w, i) => between(i, winners.length) + w).join('')}` : 'Draw'}
           {/* Why: what each player ended with. */}
           {view.players.map(p => (
             <div key={p.id}>{p.name} — {p.vars.filter(v => v.display !== 'none').map((v, i) => <Fragment key={v.id}>{i > 0 && ', '}{v.label} <VarValue v={v} /></Fragment>)}</div>

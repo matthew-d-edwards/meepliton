@@ -17,7 +17,8 @@ export type Test =
   | { t: 'any'; not: boolean; set: Expr; where: Cond }
   | { t: 'count'; set: Expr; where: Cond; op: Cmp; right: Expr }
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
-   *  on an edge of the board, or forward or on the far edge for a player of that board. */
+   *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
+   *  distance, or exactly `n`. */
   | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; n?: number; player?: Expr; board?: string }
   /** The player could do nothing if it were their turn. */
   | { t: 'stuck'; player: Expr }
@@ -159,10 +160,12 @@ function writeNear(t: Near): Expr {
   const test = (): Expr => {
     switch (t.rel) {
       case 'side': return bin('==', bin('+', up, over), 1)
-      case 'around': return bin('==', call('max', up, over), t.n ?? 1)
-      case 'line': return bin('!=', bin('==', row, 0), bin('==', col, 0))
+      case 'around': return bin('==', call('max', up, over), 1)
+      case 'line': return t.n ? bin('&&', bin('==', call('min', up, over), 0), bin('==', call('max', up, over), t.n))
+        : bin('!=', bin('==', row, 0), bin('==', col, 0))
       // Equal and not nothing, as one comparison.
-      case 'diagonal': return bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
+      case 'diagonal': return t.n ? bin('&&', bin('==', up, t.n), bin('==', over, t.n))
+        : bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
       default: return call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', row), lit(',')), call('str', col)))
     }
   }
@@ -205,9 +208,10 @@ function guessNear(e: Expr): Near[] {
   if (!rows || !isPlace(rows.space) || !isPlace(rows.of)) return []
   const painted = isNode(core) && core.op === 'call' && core.fn === 'contains' && isNode(core.args[0]!) && (core.args[0] as { op: string }).op === 'list'
   const offsets = painted ? (core as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) : []
-  const n = isNode(core) && core.op === 'binary' ? litOf(core.right) : undefined
-  return (['side', 'around', 'line', 'diagonal', 'painted'] as const).map(rel => near(rel, rows.space,
-    { of: rows.of, offsets, ...(rel === 'around' && typeof n === 'number' && n !== 1 ? { n } : {}) }))
+  // The distance of "exactly N away": the number on the right of its second comparison.
+  const second = isNode(core) && core.op === 'binary' && core.operator === '&&' && isNode(core.right) && core.right.op === 'binary' ? litOf(core.right.right) : undefined
+  return (['side', 'around', 'line', 'diagonal', 'painted'] as const).flatMap(rel => [near(rel, rows.space, { of: rows.of, offsets }),
+    ...((rel === 'line' || rel === 'diagonal') && typeof second === 'number' ? [near(rel, rows.space, { of: rows.of, offsets, n: second })] : [])])
 }
 
 const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNear(t), e)) ?? null
@@ -482,15 +486,34 @@ const statements = (script: ActionDef['effect']): Stmt[] => {
 }
 export const readScript = (script: ActionDef['effect'] | undefined): Line[] => readRuleset(statements(script ?? []))
 
+/**
+ * Where the method's own piece stood when it was chosen. What a method does is worked out from there, so the order of its
+ * lines does not matter: the square between is the same before and after the piece has moved.
+ */
+const START = 'thisStart'
+const STOOD = call('spaceOf', ref('this'))
+const startOf: Stmt = { op: 'var', name: START, value: STOOD }
+
+/** Every `from` in a tree put as `to`. */
+function swap(v: unknown, from: Expr, to: Expr): unknown {
+  if (same(v, from)) return to
+  if (Array.isArray(v)) return v.map(x => swap(x, from, to))
+  return typeof v === 'object' && v !== null ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swap(x, from, to)])) : v
+}
+
 export function readMethod(action: ActionDef): Line[] {
-  return [...(action.require ?? []).map(readRefuse), ...readScript(action.effect)]
+  const [first, ...rest] = statements(action.effect)
+  const body = same(first, startOf) ? swap(rest, ref(START), STOOD) as Stmt[] : action.effect
+  return [...(action.require ?? []).map(readRefuse), ...readScript(body)]
 }
 
 export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
   const n = lines.findIndex(l => !isRefuse(l))
   const top = n < 0 ? lines : lines.slice(0, n)
   const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { code: Require }).code))
-  return { ...action, ...(require.length || action.require ? { require } : {}), effect: writeRuleset(lines.slice(top.length)) }
+  const body = writeRuleset(lines.slice(top.length))
+  const from = swap(body, STOOD, ref(START)) as Stmt[]
+  return { ...action, ...(require.length || action.require ? { require } : {}), effect: same(from, body) ? body : [startOf, ...from] }
 }
 
 // ── before a piece is put somewhere: Refuse lines are `check` rules ─────────

@@ -754,222 +754,70 @@
                         "operator": "==",
                         "left": {
                           "op": "call",
-                          "fn": "min",
+                          "fn": "abs",
                           "args": [
                             {
-                              "op": "call",
-                              "fn": "abs",
-                              "args": [
-                                {
-                                  "op": "binary",
-                                  "operator": "-",
-                                  "left": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "ref",
-                                      "name": "target"
-                                    },
-                                    "prop": "row"
-                                  },
-                                  "right": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "call",
-                                      "fn": "spaceOf",
-                                      "args": [
-                                        {
-                                          "op": "ref",
-                                          "name": "this"
-                                        }
-                                      ]
-                                    },
-                                    "prop": "row"
-                                  }
-                                }
-                              ]
-                            },
-                            {
-                              "op": "call",
-                              "fn": "abs",
-                              "args": [
-                                {
-                                  "op": "binary",
-                                  "operator": "-",
-                                  "left": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "ref",
-                                      "name": "target"
-                                    },
-                                    "prop": "col"
-                                  },
-                                  "right": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "call",
-                                      "fn": "spaceOf",
-                                      "args": [
-                                        {
-                                          "op": "ref",
-                                          "name": "this"
-                                        }
-                                      ]
-                                    },
-                                    "prop": "col"
-                                  }
-                                }
-                              ]
-                            }
-                          ]
-                        },
-                        "right": {
-                          "op": "call",
-                          "fn": "max",
-                          "args": [
-                            1,
-                            {
-                              "op": "call",
-                              "fn": "max",
-                              "args": [
-                                {
+                              "op": "binary",
+                              "operator": "-",
+                              "left": {
+                                "op": "get",
+                                "target": {
+                                  "op": "ref",
+                                  "name": "target"
+                                },
+                                "prop": "row"
+                              },
+                              "right": {
+                                "op": "get",
+                                "target": {
                                   "op": "call",
-                                  "fn": "abs",
+                                  "fn": "spaceOf",
                                   "args": [
                                     {
-                                      "op": "binary",
-                                      "operator": "-",
-                                      "left": {
-                                        "op": "get",
-                                        "target": {
-                                          "op": "ref",
-                                          "name": "target"
-                                        },
-                                        "prop": "row"
-                                      },
-                                      "right": {
-                                        "op": "get",
-                                        "target": {
-                                          "op": "call",
-                                          "fn": "spaceOf",
-                                          "args": [
-                                            {
-                                              "op": "ref",
-                                              "name": "this"
-                                            }
-                                          ]
-                                        },
-                                        "prop": "row"
-                                      }
+                                      "op": "ref",
+                                      "name": "this"
                                     }
                                   ]
                                 },
-                                {
-                                  "op": "call",
-                                  "fn": "abs",
-                                  "args": [
-                                    {
-                                      "op": "binary",
-                                      "operator": "-",
-                                      "left": {
-                                        "op": "get",
-                                        "target": {
-                                          "op": "ref",
-                                          "name": "target"
-                                        },
-                                        "prop": "col"
-                                      },
-                                      "right": {
-                                        "op": "get",
-                                        "target": {
-                                          "op": "call",
-                                          "fn": "spaceOf",
-                                          "args": [
-                                            {
-                                              "op": "ref",
-                                              "name": "this"
-                                            }
-                                          ]
-                                        },
-                                        "prop": "col"
-                                      }
-                                    }
-                                  ]
-                                }
-                              ]
+                                "prop": "row"
+                              }
                             }
                           ]
-                        }
+                        },
+                        "right": 1
                       },
                       "right": {
                         "op": "binary",
                         "operator": "==",
                         "left": {
                           "op": "call",
-                          "fn": "max",
+                          "fn": "abs",
                           "args": [
                             {
-                              "op": "call",
-                              "fn": "abs",
-                              "args": [
-                                {
-                                  "op": "binary",
-                                  "operator": "-",
-                                  "left": {
-                                    "op": "get",
-                                    "target": {
+                              "op": "binary",
+                              "operator": "-",
+                              "left": {
+                                "op": "get",
+                                "target": {
+                                  "op": "ref",
+                                  "name": "target"
+                                },
+                                "prop": "col"
+                              },
+                              "right": {
+                                "op": "get",
+                                "target": {
+                                  "op": "call",
+                                  "fn": "spaceOf",
+                                  "args": [
+                                    {
                                       "op": "ref",
-                                      "name": "target"
-                                    },
-                                    "prop": "row"
-                                  },
-                                  "right": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "call",
-                                      "fn": "spaceOf",
-                                      "args": [
-                                        {
-                                          "op": "ref",
-                                          "name": "this"
-                                        }
-                                      ]
-                                    },
-                                    "prop": "row"
-                                  }
-                                }
-                              ]
-                            },
-                            {
-                              "op": "call",
-                              "fn": "abs",
-                              "args": [
-                                {
-                                  "op": "binary",
-                                  "operator": "-",
-                                  "left": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "ref",
-                                      "name": "target"
-                                    },
-                                    "prop": "col"
-                                  },
-                                  "right": {
-                                    "op": "get",
-                                    "target": {
-                                      "op": "call",
-                                      "fn": "spaceOf",
-                                      "args": [
-                                        {
-                                          "op": "ref",
-                                          "name": "this"
-                                        }
-                                      ]
-                                    },
-                                    "prop": "col"
-                                  }
-                                }
-                              ]
+                                      "name": "this"
+                                    }
+                                  ]
+                                },
+                                "prop": "col"
+                              }
                             }
                           ]
                         },
@@ -1199,222 +1047,70 @@
                           "operator": "==",
                           "left": {
                             "op": "call",
-                            "fn": "min",
+                            "fn": "abs",
                             "args": [
                               {
-                                "op": "call",
-                                "fn": "abs",
-                                "args": [
-                                  {
-                                    "op": "binary",
-                                    "operator": "-",
-                                    "left": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "ref",
-                                        "name": "target"
-                                      },
-                                      "prop": "row"
-                                    },
-                                    "right": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "call",
-                                        "fn": "spaceOf",
-                                        "args": [
-                                          {
-                                            "op": "ref",
-                                            "name": "this"
-                                          }
-                                        ]
-                                      },
-                                      "prop": "row"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "op": "call",
-                                "fn": "abs",
-                                "args": [
-                                  {
-                                    "op": "binary",
-                                    "operator": "-",
-                                    "left": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "ref",
-                                        "name": "target"
-                                      },
-                                      "prop": "col"
-                                    },
-                                    "right": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "call",
-                                        "fn": "spaceOf",
-                                        "args": [
-                                          {
-                                            "op": "ref",
-                                            "name": "this"
-                                          }
-                                        ]
-                                      },
-                                      "prop": "col"
-                                    }
-                                  }
-                                ]
-                              }
-                            ]
-                          },
-                          "right": {
-                            "op": "call",
-                            "fn": "max",
-                            "args": [
-                              1,
-                              {
-                                "op": "call",
-                                "fn": "max",
-                                "args": [
-                                  {
+                                "op": "binary",
+                                "operator": "-",
+                                "left": {
+                                  "op": "get",
+                                  "target": {
+                                    "op": "ref",
+                                    "name": "target"
+                                  },
+                                  "prop": "row"
+                                },
+                                "right": {
+                                  "op": "get",
+                                  "target": {
                                     "op": "call",
-                                    "fn": "abs",
+                                    "fn": "spaceOf",
                                     "args": [
                                       {
-                                        "op": "binary",
-                                        "operator": "-",
-                                        "left": {
-                                          "op": "get",
-                                          "target": {
-                                            "op": "ref",
-                                            "name": "target"
-                                          },
-                                          "prop": "row"
-                                        },
-                                        "right": {
-                                          "op": "get",
-                                          "target": {
-                                            "op": "call",
-                                            "fn": "spaceOf",
-                                            "args": [
-                                              {
-                                                "op": "ref",
-                                                "name": "this"
-                                              }
-                                            ]
-                                          },
-                                          "prop": "row"
-                                        }
+                                        "op": "ref",
+                                        "name": "this"
                                       }
                                     ]
                                   },
-                                  {
-                                    "op": "call",
-                                    "fn": "abs",
-                                    "args": [
-                                      {
-                                        "op": "binary",
-                                        "operator": "-",
-                                        "left": {
-                                          "op": "get",
-                                          "target": {
-                                            "op": "ref",
-                                            "name": "target"
-                                          },
-                                          "prop": "col"
-                                        },
-                                        "right": {
-                                          "op": "get",
-                                          "target": {
-                                            "op": "call",
-                                            "fn": "spaceOf",
-                                            "args": [
-                                              {
-                                                "op": "ref",
-                                                "name": "this"
-                                              }
-                                            ]
-                                          },
-                                          "prop": "col"
-                                        }
-                                      }
-                                    ]
-                                  }
-                                ]
+                                  "prop": "row"
+                                }
                               }
                             ]
-                          }
+                          },
+                          "right": 2
                         },
                         "right": {
                           "op": "binary",
                           "operator": "==",
                           "left": {
                             "op": "call",
-                            "fn": "max",
+                            "fn": "abs",
                             "args": [
                               {
-                                "op": "call",
-                                "fn": "abs",
-                                "args": [
-                                  {
-                                    "op": "binary",
-                                    "operator": "-",
-                                    "left": {
-                                      "op": "get",
-                                      "target": {
+                                "op": "binary",
+                                "operator": "-",
+                                "left": {
+                                  "op": "get",
+                                  "target": {
+                                    "op": "ref",
+                                    "name": "target"
+                                  },
+                                  "prop": "col"
+                                },
+                                "right": {
+                                  "op": "get",
+                                  "target": {
+                                    "op": "call",
+                                    "fn": "spaceOf",
+                                    "args": [
+                                      {
                                         "op": "ref",
-                                        "name": "target"
-                                      },
-                                      "prop": "row"
-                                    },
-                                    "right": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "call",
-                                        "fn": "spaceOf",
-                                        "args": [
-                                          {
-                                            "op": "ref",
-                                            "name": "this"
-                                          }
-                                        ]
-                                      },
-                                      "prop": "row"
-                                    }
-                                  }
-                                ]
-                              },
-                              {
-                                "op": "call",
-                                "fn": "abs",
-                                "args": [
-                                  {
-                                    "op": "binary",
-                                    "operator": "-",
-                                    "left": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "ref",
-                                        "name": "target"
-                                      },
-                                      "prop": "col"
-                                    },
-                                    "right": {
-                                      "op": "get",
-                                      "target": {
-                                        "op": "call",
-                                        "fn": "spaceOf",
-                                        "args": [
-                                          {
-                                            "op": "ref",
-                                            "name": "this"
-                                          }
-                                        ]
-                                      },
-                                      "prop": "col"
-                                    }
-                                  }
-                                ]
+                                        "name": "this"
+                                      }
+                                    ]
+                                  },
+                                  "prop": "col"
+                                }
                               }
                             ]
                           },
@@ -1596,6 +1292,20 @@
       "require": [],
       "effect": [
         {
+          "op": "var",
+          "name": "thisStart",
+          "value": {
+            "op": "call",
+            "fn": "spaceOf",
+            "args": [
+              {
+                "op": "ref",
+                "name": "this"
+              }
+            ]
+          }
+        },
+        {
           "op": "do",
           "fn": "move",
           "args": [
@@ -1612,14 +1322,8 @@
                       "fn": "spaceBetween",
                       "args": [
                         {
-                          "op": "call",
-                          "fn": "spaceOf",
-                          "args": [
-                            {
-                              "op": "ref",
-                              "name": "this"
-                            }
-                          ]
+                          "op": "ref",
+                          "name": "thisStart"
                         },
                         {
                           "op": "ref",

@@ -735,6 +735,44 @@ public class StudioHopTests
         Assert.Equal(["p1"], Winners());
     }
 
+    [Fact]
+    public void The_game_ends_only_when_the_player_to_move_can_do_nothing()
+    {
+        var mine = new[] { Two(0).Mine, Two(1).Mine, Two(2).Mine };
+        var theirs = new[] { Two(0, 0).Theirs, Two(0, 1).Theirs, Two(0, 2).Theirs };
+        // Where the first newcomer's game ended 3-3: their three Stones still stand on the Mat, but none has a move.
+        Lay(("1,2", mine[0]), ("5,0", mine[1]), ("5,4", mine[2]), ("4,1", theirs[0]), ("4,3", theirs[1]), ("5,2", theirs[2]));
+        Assert.Null(Act("slide", mine[0], "0,1"));
+        Assert.Equal(["p1", "p2"], Winners().Order());
+        using var theirTurn = TestKit.Edit(_state, s => s["result"] = null);
+        Assert.Empty(GameEngine.GetLegalActions(_game, theirTurn.RootElement, "p2"));
+        using var myTurn = TestKit.Edit(_state, s => { s["result"] = null; s["current"] = "p1"; });
+        Assert.NotEmpty(GameEngine.GetLegalActions(_game, myTurn.RootElement, "p1"));
+    }
+
+    /// <summary>The jump with its two moves written the other way round: the jumper first, then the Stone it passed.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_jump_takes_the_stone_between_in_either_order(bool jumperFirst)
+    {
+        var json = JsonNode.Parse(Json)!;
+        var effect = json["actions"]!.AsArray().Single(a => a!["id"]!.GetValue<string>() == "jump")!["effect"]!.AsArray();
+        Assert.Equal("var", effect[0]!["op"]!.GetValue<string>());
+        if (jumperFirst)
+        {
+            var between = effect[1]!;
+            effect.RemoveAt(1);
+            effect.Insert(2, between);
+        }
+        var game = TestKit.Compile(json.ToJsonString());
+        var (mine, theirs) = Two();
+        Lay(("3,2", mine), ("2,3", theirs));
+        Assert.Null(TestKit.Do(game, ref _state, Me, "jump", new Dictionary<string, object> { ["this"] = mine, ["target"] = "mat@1,4" }).Rejection);
+        Assert.Contains(theirs, TestKit.Zone(_state, "box"));
+        Assert.Equal(mine, At("1,4"));
+    }
+
     private string[] Winners() =>
         _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray();
 }
