@@ -173,10 +173,15 @@ function LineView({ def, at, line, lines, index, onEdit }: { def: Def; at: At; l
                   <button type="button" className="st-icon" aria-label={`Remove outcome ${i + 1}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
                 </span>
               ))}
-              <Verbs label={then.length ? '+ also' : 'do…'} choices={verbs(at, line, canRefuse(at, lines, index))} onPick={o => onEdit(o.apply(line, then.length))} />
-              <label className="st-row st-word st-stop">
-                <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />stop
-              </label>
+              {/* Ending the game always stops, so nothing can follow it. */}
+              {then[then.length - 1]?.do !== 'end' && (
+                <>
+                  <Verbs label={then.length ? '+ also' : 'do…'} choices={verbs(at, line, canRefuse(at, lines, index))} onPick={o => onEdit(o.apply(line, then.length))} />
+                  <label className="st-row st-word st-stop">
+                    <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />stop
+                  </label>
+                </>
+              )}
             </>
           )}
         </span>

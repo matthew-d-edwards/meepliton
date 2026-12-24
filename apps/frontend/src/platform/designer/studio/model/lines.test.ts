@@ -29,7 +29,7 @@ const tests: Record<string, Expr> = {
   or: bin('||', bin('>', coins, 1), bin('<', coins, 0)),
 }
 
-const shapes: Record<string, Stmt> = {
+const shapes: Record<string, Stmt | Stmt[]> = {
   set: assign(coins, 3),
   setEntry: assign(ref('round'), path('this', 'cost')),
   add: assign(coins, bin('+', coins, path('this', 'coins'))),
@@ -40,13 +40,14 @@ const shapes: Record<string, Stmt> = {
   all: cmd('move', ref('pile'), ref('other')),
   draw,
   shuffle: cmd('shuffle', ref('pile')),
-  endMe: cmd('endGame', list(ref('me'))),
-  endNobody: cmd('endGame', list()),
-  endMatching: cmd('endGame', call('filter', ref('players'), x(rich))),
-  endMost: cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('max', call('map', ref('players'), x(path('x', 'points')))))))),
-  endFewest: cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('min', call('map', ref('players'), x(path('x', 'points')))))))),
+  endMe: [cmd('endGame', list(ref('me'))), cmd('stop')],
+  endNobody: [cmd('endGame', list()), cmd('stop')],
+  endMatching: [cmd('endGame', call('filter', ref('players'), x(rich))), cmd('stop')],
+  endMost: [cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('max', call('map', ref('players'), x(path('x', 'points')))))))), cmd('stop')],
+  endFewest: [cmd('endGame', call('filter', ref('players'), x(bin('==', path('x', 'points'), call('min', call('map', ref('players'), x(path('x', 'points')))))))), cmd('stop')],
   run: cmd('afterATurn'),
   condition: when(tests['compare']!, move),
+  endThenMore: when(tests['compare']!, cmd('endGame', list()), cmd('stop'), move),
   several: when(tests['and']!, move, draw, cmd('stop')),
   stopOnly: when(tests['or']!, cmd('stop')),
   forEach: each(ref('players'), draw, when(tests['any']!, move)),
@@ -61,6 +62,7 @@ const raws: Record<string, Stmt> = {
   goto: cmd('leave'),
   ruleWithArgs: cmd('deal', 3),
   bareStop: cmd('stop'),
+  endWithoutStop: cmd('endGame', list()),
   stopFirst: when(tests['compare']!, cmd('stop'), move),
   nestedIf: when(tests['compare']!, when(tests['compare']!, move)),
   mixed: when(bin('&&', bin('||', tests['compare']!, tests['text']!), tests['top']!), move),
@@ -79,11 +81,13 @@ const raws: Record<string, Stmt> = {
 const law = (stmts: Stmt[]) => expect(writeRuleset(readRuleset(stmts))).toEqual(stmts)
 
 describe('lines', () => {
-  it.each(Object.entries(shapes))('understands %s', (_name, stmt) => {
-    const [read] = readRuleset([stmt])
-    expect(read!.kind).not.toBe('raw')
+  it.each(Object.entries(shapes))('understands %s', (_name, shape) => {
+    const stmts = [shape].flat()
+    const read = readRuleset(stmts)
+    expect(read).toHaveLength(1)
+    expect(read[0]!.kind).not.toBe('raw')
     expect(JSON.stringify(read)).not.toContain('"raw"')
-    law([stmt])
+    law(stmts)
   })
 
   it.each(Object.entries(raws))('keeps %s as it is', (_name, stmt) => {
@@ -91,6 +95,11 @@ describe('lines', () => {
     expect(read).toEqual({ kind: 'raw', stmt })
     expect((read as Extract<Line, { kind: 'raw' }>).stmt).toBe(stmt)
     law([stmt])
+  })
+
+  it('writes no second Stop after an ending', () => {
+    const [read] = readRuleset([when(tests['compare']!, cmd('endGame', list()), cmd('stop'))])
+    expect(writeRuleset([{ ...(read as Extract<Line, { kind: 'if' }>), stop: true }])).toEqual([when(tests['compare']!, cmd('endGame', list()), cmd('stop'))])
   })
 
   it('keeps what it does not know inside For each', () => {

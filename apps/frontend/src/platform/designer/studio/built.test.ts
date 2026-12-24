@@ -3,7 +3,6 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from './model/ast'
 import { readMethod, readScript, ready, type Line } from './model/lines'
-import { setStop } from './model/lineEdits'
 import { addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, blank, objects, setRows, setRuleset, type Def } from './model/objects'
 import {
   atFor, canRefuse, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
@@ -96,12 +95,11 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
     { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [deal] })
 
   at = atFor(def, 'procedures.afterATurn')
-  const stop = (l?: Line) => setStop(l!, true)
   const inner: At = { ...at, within: ref('players') }
   save('procedures.afterATurn',
     line(pick(conditionLefts(def, at), 'any player…').apply, when(inner, "their Points", '≥', 20),
-      l => pick(endWinners(def, at, l), 'that player').apply(l), stop),
-    line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(def, at, l), 'the player with the most Points').apply(l), stop),
+      l => pick(endWinners(def, at, l), 'that player').apply(l)),
+    line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(def, at, l), 'the player with the most Points').apply(l)),
     line(pick(verbs(at), 'End the turn').apply))
   return { def, lines }
 }
@@ -124,8 +122,8 @@ describe('Coin or Power, built from Blank', () => {
       'If this Item\'s Power is “Draw a card” → Move the top of Draw pile to my Hand',
     ])
     expect(say('procedures.afterATurn')).toEqual([
-      "If any player's Points ≥ 20 → End the game, that player wins. Stop",
-      "If Draw pile's count = 0 → End the game, the player with the most Points wins. Stop",
+      "If any player's Points ≥ 20 → End the game, that player wins",
+      "If Draw pile's count = 0 → End the game, the player with the most Points wins",
       'End the turn',
     ])
     expect(say('actions.spend')).toEqual(["Add this Item's Coins to my Coins this turn", 'Move this Item to Discard'])

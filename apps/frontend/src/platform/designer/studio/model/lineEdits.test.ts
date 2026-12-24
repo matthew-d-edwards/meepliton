@@ -37,7 +37,7 @@ describe('line edits', () => {
     const changed = literal({ ...at, within: ref('players') }, 15, 'test').apply(line, 0) as Extract<Line, { kind: 'if' }>
     const then = changed.then[0]!
     expect(then.do === 'end' && then.winners.who === 'matching' && then.winners.where).toEqual((changed.cond.tests[0] as { where: unknown }).where)
-    expect(readCond((writeLine(changed) as unknown as { cond: never }).cond)).toEqual(changed.cond)
+    expect(readCond((writeLine(changed)[0] as unknown as { cond: never }).cond)).toEqual(changed.cond)
     expect(withCond(changed, changed.cond)).toEqual(changed)
   })
 })

@@ -62,7 +62,6 @@ function choose(n: number, label: string, words: string, nth = 0, within?: Eleme
 const add = (verb: string, within?: Element) => choose(0, '+ line', verb, 0, within)
 const number = (n: number, value: string, nth = 0) => type(control<HTMLInputElement>(n, 'Value', nth), value)
 const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} />))
-const stopAfter = (n: number) => click(host.querySelectorAll(':scope > .st-ruleset > .st-lines > li')[n - 1]!.querySelector<HTMLInputElement>('.st-stop input')!)
 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
@@ -160,13 +159,11 @@ describe('the ruleset editor', () => {
     number(1, '20')
     choose(1, 'do…', 'End the game')
     choose(1, 'Winner', 'that player')
-    stopAfter(1)
     add('If…')
     choose(2, 'What is tested', "Draw pile's count")
     number(2, '0')
     choose(2, 'do…', 'End the game')
     choose(2, 'Winner', 'the player with the most Points')
-    stopAfter(2)
     add('End the turn')
     expect(lines).toEqual(linesOf(def, 'procedures.afterATurn'))
   })
@@ -183,7 +180,7 @@ describe('the ruleset editor', () => {
     choose(1, 'do…', 'End the game', 0, each)
     choose(1, 'Winner', 'that player', 0, each)
     const stmts = writeRuleset(written(lines))
-    expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }] }] }])
+    expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }, { op: 'do', fn: 'stop' }] }] }])
     expect(readScript(stmts)).toEqual(written(lines))
     expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe("For each player → If that player's Points ≥ 4 → End the game, that player wins")
   })
