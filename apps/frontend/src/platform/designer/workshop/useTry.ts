@@ -97,7 +97,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
         if (r.rejection) {
           const keep = Math.max(0, r.rejection.index)
           if (fresh) { refusalId.current++; setRefusal({ id: refusalId.current, reason: r.rejection.reason }) }
-          else { const type = moves[keep]?.action.type; const name = def.actions.find(a => a.id === type)?.label; setDropped({ kept: keep, total: moves.length, why: `${name ? `${name}: ` : ''}${r.rejection.reason}` }) }
+          else { const type = moves[keep]?.action.type; const name = def.actions.find(a => a.id === type)?.label; setDropped({ kept: keep, total: moves.length, why: name && `${name}: ${r.rejection.reason}` }) }
           setMoves(m => m.slice(0, keep))
           return
         }
