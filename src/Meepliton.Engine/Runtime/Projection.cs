@@ -52,7 +52,7 @@ internal static class Projection
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
             foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && hiddenIds.SeesValue(new Owner(Owner.Player, p.Id), v)))
-                WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, new Owner(Owner.Player, p.Id), p.Id));
+                WriteVar(w, model, state, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, new Owner(Owner.Player, p.Id), p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -60,7 +60,7 @@ internal static class Projection
 
         w.WriteStartArray("globals");
         foreach (var v in model.Vars.Where(v => !v.PerPlayer && v.Show && hiddenIds.SeesValue(Owner.TheGame, v)))
-            WriteVar(w, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, Owner.TheGame, null));
+            WriteVar(w, model, state, appearance, hiddenIds, v, v.Compute is null ? state.Globals[v.Id] : Derived(v, Owner.TheGame, null));
         w.WriteEndArray();
 
         w.WriteStartArray("zones");
@@ -562,8 +562,18 @@ internal static class Projection
         w.WriteEndArray();
     }
 
-    private static void WriteVar(Utf8JsonWriter w, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value)
+    private static void WriteVar(Utf8JsonWriter w, GameModel model, GameState state, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value)
     {
+        // What the table says for a value: a choice's label, or the name of the player, piece or place it holds.
+        string? LabelOfValue(VarDef of, object? held) => of.Decl switch
+        {
+            { Type: "choice" } choice => choice.LabelOf(held),
+            { Type: "player" } => held is string p && state.PlayerById.TryGetValue(p, out var player) ? player.Name : "nobody",
+            { Type: "piece" } => held is not string id ? "nothing" : hidden.Sees(id) && state.Components.ContainsKey(id) ? appearance.Of(id).Label : "?",
+            { Type: "place" } => held is not string key ? "nothing" : state.PlaceOf(model, key)?.Space?.Label ?? model.Where(key).Container.Label,
+            _ => null,
+        };
+
         w.WriteStartObject();
         w.WriteString("id", v.Id);
         w.WriteString("label", v.Label);
@@ -571,7 +581,7 @@ internal static class Projection
         // A piece's id is its identity, so a viewer who may not see the piece is not told which it is. This does not wait for the
         // value to be declared as holding pieces: one with no type can hold a piece just the same.
         Normalizer.WriteValue(w, hidden.Mask(value));
-        if (v.Decl is { Type: "choice" } choice && choice.LabelOf(value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
+        if (LabelOfValue(v, value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
         if (v.Display != "value") w.WriteString("display", v.Display);
         if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");
         w.WriteEndObject();

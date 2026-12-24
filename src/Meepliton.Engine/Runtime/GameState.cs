@@ -31,6 +31,9 @@ internal sealed class GameState
 
     public string? Current { get; private set; }
 
+    /// <summary>Whose action is being processed, for the rules it sets off (<c>actor</c>). Never saved: a request names its player.</summary>
+    public string? Actor { get; set; }
+
     /// <summary>The players still taking part, in turn order. <c>next</c> and <c>prev</c> follow it.</summary>
     public List<string> Order { get; set; } = [];
 

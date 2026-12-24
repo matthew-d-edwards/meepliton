@@ -55,6 +55,18 @@ public class ChangeRuleTests
 
     private static CompiledGame GameOf() => Game(Sections, 2, 2);
 
+    [Fact]
+    public void A_rule_knows_the_player_whose_action_set_it_off_even_after_the_turn_passed()
+    {
+        // In setup nobody has acted; afterwards `actor` is the player who moved, whoever the current player now is.
+        var game = Game(Sections.Replace("\"effect\": \"me.morale = 2;\"", "\"effect\": \"current = next(current); me.morale = 2;\"")
+            .Replace("trail += \\\"m:\\\" + thing", "trail += \\\"by:\\\" + actor + \\\"/\\\" + current + \\\" m:\\\" + thing"), 2, 2);
+        var state = Start(game, 2);
+        var before = Trail(state);
+        Assert.True(Do(game, ref state, "p1", "morale").Accepted);
+        Assert.StartsWith("by:p1/p2 m:", Trail(state)[before.Length..]);
+    }
+
     private static string Trail(JsonDocument state) => GlobalVar(state, "trail").GetString()!;
 
     /// <summary>What an action added to the trail.</summary>

@@ -190,6 +190,7 @@ internal sealed partial class EvaluationCycle
         }
 
         state.Prompts.Remove(open);
+        state.Actor = playerId;
         trace?.Add("check", "answer", $"{NameOf(playerId)} answered{(choiceId is null ? "" : $" '{choiceId}'")}.");
         state.HoldingFor = open.PromptId == PromptInstance.EndTurn ? null : HoldsTurnEnd(playerId) ? playerId : null;
         _handedOn = false;

@@ -292,6 +292,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         switch (name)
         {
             case "me": return Me;
+            case "actor": return State.Actor;
             case "current": return State.Current;
             case "players": return State.Players.Select(p => (object?)p.Id).ToList();
             case "phase": return State.Phase;

@@ -176,6 +176,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     private void RunEffect(ActionDef action, Scope scope, string playerId)
     {
         _watchDirty = true;
+        state.Actor = playerId;
         _running = $"action '{action.Id}'";
         trace?.Add("do", "effect", $"{NameOf(playerId)}'s '{action.Label}' ran its effect.", path: ActionPath(action) + ".effect");
         // A leading hold(...) asked its question when the action was taken; by the time the effect runs it has been answered.

@@ -6,7 +6,7 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed partial class Binder
 {
-    internal static readonly string[] BuiltinValues = ["me", "current", "players", "phase", "order"];
+    internal static readonly string[] BuiltinValues = ["me", "actor", "current", "players", "phase", "order"];
     private const string OptionName = "option";
     private static readonly string[] PlayerProps = ["name", "seat", "team"];
 

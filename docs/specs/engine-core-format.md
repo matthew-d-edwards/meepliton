@@ -158,8 +158,14 @@ shared variables → shared zones → error. Ids of variables, zones, functions,
 parameters and built-ins share one namespace; the validator rejects collisions.
 
 Built-in values: `me` (the acting or viewing player; `null` in setup and in a phase's rules),
+`actor` (the player whose action is being processed, for its effect and every rule it sets off:
+`moved`, `changed`, `turn`, `acted`; `null` in setup, for a timer and while moves are listed),
 `current` (the current player; assignable: `current = next(current);`), `players` (all
 players in seat order), `phase` (current phase id).
+
+In a view, a shown value declared as a player, piece or place carries `valueLabel`: the player's
+name, the piece's face label (`?` when the viewer may not see it) or the place's label; "nobody"
+or "nothing" while it holds none.
 
 `x.prop` where `x` is a player: `name`, `seat`, `team` (seat % 2 when `meta.teams` is
 `"seatParity"`, otherwise `null`), then player variables, then player zones (yielding a zone
