@@ -161,7 +161,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           <>
             <input type="text" className="st-title" aria-label="Name" value={obj.name}
               onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} />
-            <span className="st-type">{object.on === 'piece' ? 'kind of piece' : isBoard(def, object.id) ? 'board' : 'place'}</span>
+            <span className="st-type">{object.on === 'piece' ? 'piece kind' : isBoard(def, object.id) ? 'board' : 'place'}</span>
             <h1 className="sr-only">{obj.name}</h1>
             <button type="button" data-del="object" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
           </>
@@ -221,8 +221,8 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
                       <li key={e.id} className="st-behaviour st-row">
                         <input type="text" className="st-name" aria-label={`Name of event ${e.name}`} value={e.name}
                           onChange={x => commit('Rename', rename(def, { target: { on: 'ruleset', ref }, name: x.target.value }), true)} />
-                        {uses(def, { on: 'ruleset', ref }).length === e.listeners.length && <span className="st-mark">Nothing raises this</span>}
-                        {e.listeners.length === 0 && <span className="st-mark">Nothing listens</span>}
+                        {uses(def, { on: 'ruleset', ref }).length === e.listeners.length && <span className="st-mark">Nothing starts this</span>}
+                        {e.listeners.length === 0 && <span className="st-mark">Nothing happens on this</span>}
                         <button type="button" data-del="named" className="st-icon st-end" aria-label={`Delete event ${e.name}`} onClick={() => onRemove({ on: 'ruleset', ref })}>×</button>
                       </li>
                     )

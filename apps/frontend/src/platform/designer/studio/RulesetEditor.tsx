@@ -187,7 +187,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
                 <>
                   <Verbs label={then.length ? '+ also' : 'do…'} name={`${then.length ? '+ also' : 'do…'} what happens to ${name}`} choices={verbs(at, line)} onPick={o => { focusAdded(); onEdit(o.apply(line, then.length)) }} />
                   <label className="st-row st-word st-stop">
-                    <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />stop
+                    <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />then stop
                   </label>
                 </>
               )}
