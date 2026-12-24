@@ -11,7 +11,8 @@ export const aboutKey = (i: AboutItem) => `${i.name}\u0000${i.detail}`
 
 /** The piece's name and detail, or null when it has no detail. `name` is passed in (describeCard lives in Cards). */
 export function aboutItem(card: CardView | undefined, name: string): AboutItem | null {
-  const detail = card?.detail?.trim()
+  // A detail written as lines reads as one here.
+  const detail = card?.detail?.split('\n').map(l => l.trim()).filter(Boolean).join(' · ')
   return detail ? { name, detail } : null
 }
 

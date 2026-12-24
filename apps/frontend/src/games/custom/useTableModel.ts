@@ -33,6 +33,8 @@ export interface TableModelInput {
   myPlayerId: string
   dispatch: (action: unknown) => void
   rejection: Rejection | null
+  /** A frame that says these itself: no settings gear, no game-over panel and no empty log. */
+  bare?: boolean
 }
 
 /**
@@ -40,7 +42,7 @@ export interface TableModelInput {
  * questions, undo and end turn, drag and key wiring, rejections, announcements and focus return.
  * It draws nothing; the renderers read from it.
  */
-export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableModelInput) {
+export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = false }: TableModelInput) {
   const editHost = useEditHost()
   const theme = useMemo(() => stageTheme(view.style), [view.style])
   const artCtx = useMemo((): ArtContext => ({
@@ -389,7 +391,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection }: TableMo
 
   return {
     // the view and the seat
-    view, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, yourTurn, sideOnly, simultaneous, nActive,
+    view, bare, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, yourTurn, sideOnly, simultaneous, nActive,
     theme, artCtx, editHost,
     // turn
     turnText, waitingLine, waitingIds, waitingFor, hasControls, hasEndTurn,

@@ -267,6 +267,7 @@ button.pieceWrap { cursor: pointer; appearance: none; }
 .faceArt[data-outline='round'] { border-radius: 50%; }
 .pieceLabel { display: flex; flex-direction: column; align-items: center; font-size: var(--fs, .8rem); line-height: 1.12; font-weight: 700; padding: 0 var(--space-1); max-width: 100%; }
 .pieceLine { display: block; white-space: nowrap; max-width: 100%; }
+.pieceFact { display: block; font-size: 10px; font-weight: 400; line-height: 1.12; white-space: nowrap; }
 .glyph { font-size: var(--gs, 1rem); }
 
 .selectable .face { box-shadow: var(--glow-sm) var(--g-cue), 0 0 0 2px var(--g-cue); }

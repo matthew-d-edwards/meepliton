@@ -62,7 +62,8 @@ interface Props {
 /** The played table: only the widgets in the layout, on a 24-column grid (8 on a phone), plus the tray when play needs it. */
 export function FreeTable({ model: m, table }: Props) {
   const { ref, layout } = useStageLayout()
-  const list = useMemo(() => withStrays(table.widgets, table), [table])
+  const noLog = m.bare && m.view.log.length === 0
+  const list = useMemo(() => withStrays(table.widgets, table).filter(w => !(noLog && w.type === 'log')), [table, noLog])
   const placed = useMemo(
     () => resolveLayout(list, layout, { sizeOf: table.sizeOf, phonePreferred: table.phonePreferred }).placed,
     [list, layout, table.sizeOf, table.phonePreferred],
@@ -112,7 +113,7 @@ export function FreeTable({ model: m, table }: Props) {
             <a href="#actions" className={styles.skipLink} onClick={toActions}>Skip to actions</a>
             <a href="#hand" className={styles.skipLink} onClick={toHand}>Skip to your hand</a>
           </div>
-          {m.me && !m.gameOver && (
+          {m.me && !m.gameOver && !m.bare && (
             <TableSettingsButton
               askFirst={m.askFirst}
               onAskFirst={m.setAskFirst}

@@ -18,12 +18,14 @@ export type CustomGameProps = GameContext<CustomView> & {
   rejection?: Rejection | null
   /** Drawn inside a scaled or scrolling frame (the Workshop): the sticky about bar and the tray flow with the table instead. */
   embedded?: boolean
+  /** The frame shows game over itself: see `TableModelInput.bare`. */
+  bare?: boolean
 }
 
-export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded }: CustomGameProps) {
+export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded, bare }: CustomGameProps) {
   if (!state) return <p className={styles.notice} role="status">Loading game...</p>
   if (state.engine !== 1) return <p className={styles.notice} role="alert">This game uses a newer engine version.</p>
-  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} />
+  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} bare={bare === true} />
 }
 
 interface BoardProps {
@@ -32,11 +34,12 @@ interface BoardProps {
   dispatch: (action: unknown) => void
   rejection: Rejection | null
   embedded: boolean
+  bare: boolean
 }
 
 /** The table: the model every widget reads, the widgets to draw, and the always-present parts (live region, about strip). */
-function Board({ view, myPlayerId, dispatch, rejection, embedded }: BoardProps) {
-  const m = useTableModel({ view, myPlayerId, dispatch, rejection })
+function Board({ view, myPlayerId, dispatch, rejection, embedded, bare }: BoardProps) {
+  const m = useTableModel({ view, myPlayerId, dispatch, rejection, bare })
   const widgets = useWidgets(view)
   const { theme, artCtx, table, drag, eventText, clockState, about, aboutAll, setAboutDock, stageRef } = m
   const aboutEl = aboutAll.length > 0 ? <AboutStrip shown={about.shown} all={aboutAll} /> : null

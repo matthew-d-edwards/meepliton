@@ -10,7 +10,7 @@ import { readableOn, validHex } from '../theme'
 import { useTable } from '../TableContext'
 import { partKey } from '../targets'
 import { useEditHost } from '../EditHostContext'
-import { fitLabel } from '../labelFit'
+import { fitLabel, LINE_HEIGHT } from '../labelFit'
 import type { Measure } from '../labelFit'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
 
@@ -38,6 +38,24 @@ export function describeCard(card: CardView): string {
   // A very short label ("K", "7") says nothing on its own: add the palette colour.
   if (label.length <= 3 && PALETTE.has(card.color) && card.color !== 'plain' && !label.toLowerCase().includes(card.color)) return `${card.color} ${label}`
   return label
+}
+
+/** Text size of the lines under a face's title. */
+const FACT_FONT = MIN_FONT
+
+/**
+ * The label, and under it a detail written as lines (one with a line break in it) when all of them fit whole.
+ * A face too small for that shows the title alone; the detail is still behind its "i".
+ */
+export function fitFace(label: string, detail: string | null | undefined, area: { w: number; h: number }, measure: Measure) {
+  const title = (h: number, maxFont: number) => fitLabel(label, area.w, h, measure, { maxFont, minFont: MIN_FONT, maxLines: MAX_LINES })
+  if (detail?.includes('\n')) {
+    const fits = detail.split('\n').filter(l => l.trim() !== '').map(l => fitLabel(l, area.w, FACT_FONT * LINE_HEIGHT * 2, measure, { maxFont: FACT_FONT, minFont: FACT_FONT, maxLines: 2 }))
+    const facts = fits.flatMap(f => f?.lines ?? [])
+    const fit = title(area.h - facts.length * FACT_FONT * LINE_HEIGHT, 14)
+    if (fit && !fit.truncated && fits.every(f => f && !f.truncated) && (fit.lines.length * fit.font + facts.length * FACT_FONT) * LINE_HEIGHT <= area.h) return { fit, facts }
+  }
+  return { fit: title(area.h, MAX_FONT), facts: [] as string[] }
 }
 
 /** Quarter turns folded into 0-3. */
@@ -191,11 +209,11 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
   const inset = round ? 0.7 : 1
   const grid = parts.length > 0 ? partsGrid(parts.length, Math.max(fw * inset - 8, 0), Math.max(fh * inset - 8, 0)) : null
   const showParts = grid !== null && grid.cell >= MIN_PART
-  const fit = useMemo(() => {
-    if (showParts || faceFull || faceFramed || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return null
+  const { fit, facts } = useMemo(() => {
+    if (showParts || faceFull || faceFramed || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return { fit: null, facts: [] }
     const a = labelArea(box.w, box.h, round)
-    return fitLabel(card.label, a.w, a.h, makeMeasure(fontFamily), { maxFont: MAX_FONT, minFont: MIN_FONT, maxLines: MAX_LINES })
-  }, [showParts, faceFull, faceFramed, card.label, box.w, box.h, round, fontFamily, fontTick])
+    return fitFace(card.label, card.detail, a, makeMeasure(fontFamily))
+  }, [showParts, faceFull, faceFramed, card.label, card.detail, box.w, box.h, round, fontFamily, fontTick])
   const font = fit?.font ?? null
   const showLabel = fit !== null
   const showGlyph = !imageOk && !showLabel && !showParts && palette !== undefined
@@ -254,7 +272,12 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
             : imageOk
               ? <GameImage className={styles.fillBox} image={imageRef} alt={spoken(card.label)} decorative fit={faceFull ? 'cover' : 'contain'} onFail={() => setFailedImage(refKey(imageRef))} />
               : showLabel
-              ? <span className={styles.pieceLabel}>{fit.lines.map((l, i) => <span key={i} className={styles.pieceLine}><RichText text={l} /></span>)}</span>
+              ? (
+                <span className={styles.pieceLabel}>
+                  {fit.lines.map((l, i) => <span key={i} className={styles.pieceLine}><RichText text={l} /></span>)}
+                  {facts.map((l, i) => <span key={`f${i}`} className={styles.pieceFact}><RichText text={l} /></span>)}
+                </span>
+              )
               : showGlyph && box.w > 0 ? <span className={styles.glyph}>{GLYPHS[palette] ?? GLYPHS.plain}</span> : null}
       </span>
     </span>

@@ -1487,6 +1487,7 @@ list — each with a keyboard and menu equivalent.
   and an expansion's `table` is overlaid on the base's key by key (a list it writes replaces the base's list).
 - **`view.card.detail`** is a text expression, evaluated like `label` with `card` bound, projected on each `CardView` as
   `detail` only when it gives a non-empty text. The renderer shows it on focus, hover or tap, apart from the label.
+  A `detail` containing a line break is also drawn on the face, a line each under the label, when all of it fits.
 
 - **Superseded for games that opt in: see section 23.** When `table.widgets` is present the renderer uses only the widgets;
   `areas`, `group`, `phone` and `playerPanel` are still loaded and passed on (with one warning) but not drawn from.
