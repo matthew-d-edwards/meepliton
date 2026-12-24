@@ -1,6 +1,7 @@
 // The engine's problems in the designer's words: what a Studio game can produce is said plainly; the rest says where, with
 // the engine's own text behind "Details".
 import type { Diagnostic } from '../../../../engine/types'
+import { places, startPlace } from './boards'
 import { namedEvents } from './events'
 import { kindName, objectName, rulesetName, whereIs, type Def, type ObjRef, type RulesetRef } from './objects'
 
@@ -25,7 +26,7 @@ export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
       return { severity: d.severity, words, at, detail: d.message }
     }
     const kind = at?.object.on === 'piece' ? def.components.find(c => c.id === (at.object as { id: string }).id) : undefined
-    if (kind && !def.zones.some(z => z.id === kind.zone)) return { severity: d.severity, words: `${kindName(def, kind.id)} has no starting place — choose one under ${kindName(def, kind.id)}`, at: { object: at!.object } }
+    if (kind && !places(def).some(z => z.id === startPlace(kind))) return { severity: d.severity, words: `${kindName(def, kind.id)} has no starting place — choose one under ${kindName(def, kind.id)}`, at: { object: at!.object } }
     return { severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: d.message }
   })
   return out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i)

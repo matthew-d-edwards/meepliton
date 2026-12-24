@@ -185,6 +185,12 @@ function hasLiveParts(cards: CardView[], selectable: ReadonlyMap<string, string>
 /** The generators' own wording: read out to screen readers, not drawn. */
 const DEFAULT_LABEL = /^(row \d+, column \d+|space \d+|corner \d+, \d+)$/i
 
+/** A grid square that has its own label would otherwise lose its place: say "row, column" before it. */
+function gridPlace(id: string, label: string | null | undefined): string {
+  const at = /^(\d+),(\d+)$/.exec(id)
+  return at && label && !DEFAULT_LABEL.test(label) ? `row ${Number(at[1]) + 1}, column ${Number(at[2]) + 1}, ` : ''
+}
+
 const SPACE_COLORS = new Set(['red', 'blue', 'green', 'gold', 'dark', 'plain', 'gray'])
 
 /** Fill and outline for a space that has a colour: palette name or hex; the outline is black or white, whichever reads. */
@@ -440,7 +446,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                   selected ? styles.spaceSelected : '',
                 ].join(' ')
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
-                const name = `${sp.label ? `${spoken(sp.label)}, ` : ''}${contents(sp.cards, sp.count)}${stateText ? `, ${stateText}` : ''}`
+                const name = `${gridPlace(sp.id, sp.label)}${sp.label ? `${spoken(sp.label)}, ` : ''}${contents(sp.cards, sp.count)}${stateText ? `, ${stateText}` : ''}`
                 const info = aboutOn(sp.cards)
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
+import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { allRefs, keyOf, opensInStudio, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { ObjectList } from './ObjectList'
@@ -80,7 +81,7 @@ function Studio({ id }: { id: string }) {
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to={`/designer/${id}`} className="st-link">Open it in the Workshop</Link></p>
 
   const show = (object: ObjRef, at?: RulesetRef) => { setSelected(object); setOpen(at ?? null); setTab('edit'); setUsed(null) }
-  const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : def.zones).some(x => x.id === selected.id)
+  const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : places(def)).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first ruleset with a line still to finish, and the object it is on.
   const half = allRefs(def).find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))

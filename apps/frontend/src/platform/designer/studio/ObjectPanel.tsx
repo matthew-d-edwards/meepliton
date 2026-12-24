@@ -2,7 +2,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { written, type Line } from './model/lines'
 import { same } from './model/ast'
-import { isBoard, toOf } from './model/boards'
+import { isBoard, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
@@ -122,7 +122,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       <Section title="Properties">
         {object.on === 'piece' && (
           <span className="st-row st-word">Starts in
-            <PlacePick def={def} label="Starts in" value={def.components.find(c => c.id === object.id)?.zone ?? ''}
+            <PlacePick def={def} label="Starts in" value={(set => (set ? startPlace(set) : ''))(def.components.find(c => c.id === object.id))}
               onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
           </span>
         )}
@@ -221,7 +221,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
 
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = def.zones.find(x => x.id === id)!
-  const starts = def.components.filter(c => c.zone === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
+  const starts = def.components.filter(c => startPlace(c) === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
   const change = (to: { each?: boolean; sees?: Sees }) => {
     const result = setPlace(def, { id, ...to })
     if ('uses' in result) onUsed(result.uses)
@@ -249,7 +249,7 @@ function NameEvent({ def, commit }: { def: Def; commit: Props['commit'] }) {
 function MethodForm({ def, kind, piece, commit, onAdd }: { def: Def; kind: string; piece: boolean; commit: Props['commit']; onAdd: (name: string, from?: string) => void }) {
   const [from, setFrom] = useState('')
   return (
-    <AddForm label="New method" row ready={!piece || def.zones.some(z => z.id === from)} onAdd={name => onAdd(name, from || undefined)}>
+    <AddForm label="New method" row ready={!piece || places(def).some(z => z.id === from)} onAdd={name => onAdd(name, from || undefined)}>
       {!piece && <span className="st-word st-says">a button players can press</span>}
       {piece && (
         <span className="st-row st-word st-says">players do this with a {kind} from
