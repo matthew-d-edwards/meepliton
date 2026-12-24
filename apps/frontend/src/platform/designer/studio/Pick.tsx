@@ -100,15 +100,16 @@ export function PlacePick({ def, label, value, shown = 'choose a place', onPick 
   )
 }
 
-/** A typed whole number: what is being typed stays until it is a number; leaving the field shows the stored one. */
+/** A typed whole number, taken on Enter or on leaving the field, so no half-typed one is ever applied. */
 export function NumberInput({ label, value, onCommit, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
+  const take = () => {
+    const n = Math.trunc(Number(typed))
+    if (typed?.trim() && Number.isFinite(n) && (min === undefined || n >= min) && n !== value) onCommit(n)
+    setTyped(null)
+  }
   return (
-    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))} onBlur={() => setTyped(null)}
-      onChange={e => {
-        setTyped(e.target.value)
-        const n = Number(e.target.value)
-        if (e.target.value.trim() !== '' && Number.isFinite(n) && (min === undefined || n >= min)) onCommit(Math.trunc(n))
-      }} />
+    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
+      onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }

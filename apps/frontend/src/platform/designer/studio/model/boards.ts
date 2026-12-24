@@ -41,9 +41,10 @@ export function placed(def: Def): Def {
   const taken = new Set<string>()
   const on = (set: ComponentSet) => boardAt(def, startPlace(set))
   const keysOf = (b: StudioBoard) => new Set(squares(b).map(id => `${b.id}@${id}`))
+  const seatsOf = (c: ComponentSet) => (c.scope === 'player' ? def.meta.maxPlayers : 1)
   for (const c of def.components) {
     const b = on(c)
-    if (b) c.items?.forEach(it => startsOf(it).forEach(k => { if (keysOf(b).has(k)) taken.add(k) }))
+    if (b) c.items?.forEach(it => startsOf(it).slice(0, seatsOf(c)).forEach(k => { if (keysOf(b).has(k)) taken.add(k) }))
   }
   const components = def.components.map((c): ComponentSet => {
     const b = on(c)
@@ -60,7 +61,7 @@ export function placed(def: Def): Def {
     }
     const items = (c.items ?? []).map((it, row): ItemDef => {
       const old = startsOf(it)
-      const at = Array.from({ length: each ? def.meta.maxPlayers : 1 }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free(seat, row)))
+      const at = Array.from({ length: seatsOf(c) }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free(seat, row)))
       return { ...it, at: each ? at : at[0]! }
     })
     return { ...c, zone: `${b.id}@0,0`, items }

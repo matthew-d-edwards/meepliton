@@ -65,7 +65,7 @@ interface Props { def: Def; commit: (label: string, next: Def, coalesce?: boolea
 const squareName = (r: number, c: number) => `row ${r + 1}, column ${c + 1}`
 
 /** A board's size, its picture, and painting a property onto its squares. */
-export function BoardFacts({ def, id, commit }: Props & { id: string }) {
+export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; onNote: (words: string) => void }) {
   const board = def.boards!.find(b => b.id === id)!
   const { rows, cols } = board.generate
   const painted = properties(def, { on: 'place', id }).filter(p => p.fixed)
@@ -80,7 +80,11 @@ export function BoardFacts({ def, id, commit }: Props & { id: string }) {
     const v = row[p.id]
     return p.type === 'yesno' ? (v === true ? [p.name] : []) : p.type === 'number' ? (v ? [`${p.name} ${v}`] : []) : v ? [String(v)] : []
   })
-  const resize = (to: { rows?: number; cols?: number }) => commit('Size', resizeBoard(def, { id, rows, cols, ...to }), true)
+  const resize = (to: { rows?: number; cols?: number }) => {
+    const made = resizeBoard(def, { id, rows, cols, ...to })
+    commit('Size', made.def, true)
+    if (made.lost) onNote(made.lost)
+  }
   // Painting a list's first word over itself would do nothing, so a square pressed again is cleared.
   const press = (r: number, c: number) => {
     if (!prop) return

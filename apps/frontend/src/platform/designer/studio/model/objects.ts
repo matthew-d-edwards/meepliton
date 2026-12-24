@@ -2,6 +2,7 @@
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef } from '../../../../engine/types'
 import { boards, isBoard, look, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
+import { spaceProps } from './words'
 import { bin, call, get, isNode, lambda, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventInfo, type EventName } from './events'
 import { COMMANDS, readCheck, readMethod, readScript, readWhere, readWorked, writeCheck, writeMethod, writeRuleset, writeWhere, writeWorked, type Line } from './lines'
@@ -617,7 +618,11 @@ export const valuesOf = (def: Def, target: PropRef): string[] => propAt(def, tar
 function withValues(def: Def, target: PropRef, values: string[], old?: string, next?: string): Def {
   const swap = (v: unknown) => (old !== undefined && v === old ? next! : v)
   const { kind, id } = target
-  if (kind === undefined || !isColumn(def, kind, id)) return updateProperty(def, { ...target, values, start: swap(propAt(def, target)!.start) as string })
+  // A worked-out value has no start: saying one would take the place of how it is worked out.
+  if (kind === undefined || !isColumn(def, kind, id)) {
+    const prop = propAt(def, target)!
+    return updateProperty(def, { ...target, values, ...(prop.worked === undefined ? { start: swap(prop.start) as string } : {}) })
+  }
   return setRows(updateProperty(def, { ...target, values }), { kind, rows: rowsOf(def, kind).map(r => ({ ...r, [id]: swap(r[id]) })) })
 }
 
@@ -766,13 +771,23 @@ export function addBoard(def: Def, { name, rows, cols }: { name: string; rows: n
   return sync(withStudio({ ...def, boards: [...boards(def), board] }, { kinds: { ...studioOf(def).kinds, [id]: { name, columns: [] } } }))
 }
 
-/** What is painted stays on its square; a piece whose square is gone moves to a free one. */
-export function resizeBoard(def: Def, { id, rows, cols }: { id: string; rows: number; cols: number }): Def {
+/**
+ * What is painted stays on its square; a piece whose square is gone moves to a free one. `lost` says what a smaller board
+ * had no room for ('' when nothing).
+ */
+export function resizeBoard(def: Def, { id, rows, cols }: { id: string; rows: number; cols: number }): { def: Def; lost: string } {
   const was = boards(def).find(b => b.id === id)!
   const next: StudioBoard = { ...was, generate: { kind: 'grid', rows: side(rows), cols: side(cols) } }
   const painted = rowsOf(def, id)
   const at = new Map(squares(was).map((square, i) => [square, painted[i]!]))
-  return setRows({ ...def, boards: boards(def).map(b => (b.id === id ? next : b)) }, { kind: id, rows: squares(next).map(square => at.get(square) ?? {}) })
+  const keep = new Set(squares(next))
+  const wiped = [...at].filter(([square, row]) => !keep.has(square) && columns(def, id).some(c => row[c.id] !== cell(c, undefined))).length
+  const moved = def.components.filter(c => startPlace(c) === id).flatMap(c => (c.items ?? []).flatMap(it => startsOf(it).slice(0, c.scope === 'player' ? def.meta.maxPlayers : 1)))
+    .filter(key => !keep.has(key.split('@')[1]!)).length
+  const out = setRows({ ...def, boards: boards(def).map(b => (b.id === id ? next : b)) }, { kind: id, rows: squares(next).map(square => at.get(square) ?? {}) })
+  const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+  const lost = [wiped ? `Off the smaller board: ${count(wiped, 'painted square')}.` : '', moved ? `${count(moved, 'piece')} moved to another square.` : ''].filter(Boolean).join(' ')
+  return { def: out, lost }
 }
 
 /** Puts a value on squares of a board. */
@@ -791,14 +806,20 @@ export function setStart(def: Def, { kind, row, seat, key }: { kind: string; row
   }) })) })
 }
 
-/** A method's second pick: a space of a board, or ('') none. Refused while its lines still speak of the chosen space. */
+/**
+ * A method's second pick: a space of a board, or ('') none. Refused while a line asks about the chosen space what there
+ * will not be: any space at all, or a property the new board has not got.
+ */
 export function setTo(def: Def, { method, board }: { method: string; board: string }): { def: Def } | { uses: string[] } {
   const action = def.actions.find(a => a.id === method)!
   const [first, second] = action.params ?? []
+  const has = (b: string, id: string) => spaceProps(def, b).find(p => p.id === id)?.type
+  // With no board, the spaces it may pick go too, so only what it does is asked.
+  const asked = { ...def, actions: [board ? action : { ...action, params: [] }], rules: [], procedures: [], setup: '' }
+  let used = false
+  walk(asked, ({ path: [root, prop] }) => { used ||= root === 'target' && (!board || (prop !== undefined && has(board, prop) !== has(toOf(action), prop))) }, () => undefined)
+  if (used) return { uses: [rulesetName(def, `actions.${method}`)] }
   if (!board) {
-    let used = false
-    walk({ ...def, actions: [{ ...action, params: [] }], rules: [], procedures: [], setup: '' }, seen => { used ||= seen.path[0] === 'target' }, () => undefined)
-    if (used) return { uses: [rulesetName(def, `actions.${method}`)] }
     const { input: _input, ...rest } = action
     return { def: sync({ ...def, actions: def.actions.map(a => (a === action ? { ...rest, params: [first!] } : a)) }) }
   }
@@ -814,10 +835,14 @@ export function fromOf(action: ActionDef): string {
   return from === undefined ? '' : (pathOf(fromPlace(from))?.slice(-1)[0] ?? '')
 }
 
-export function setFrom(def: Def, { method, place }: { method: string; place: string }): Def {
+/** Refused while a test is about the square the piece stands on, which it has only where it is taken from now. */
+export function setFrom(def: Def, { method, place }: { method: string; place: string }): { def: Def } | { uses: string[] } {
   const zone = places(def).find(z => z.id === place)
-  if (!zone) return def
-  return sync({ ...def, actions: def.actions.map(a => (a.id === method && a.params?.[0] ? { ...a, params: [{ ...a.params[0], from: inPlace(zone) }] } : a)) })
+  const action = def.actions.find(a => a.id === method)
+  const [first, ...rest] = action?.params ?? []
+  if (!zone || !action || !first || place === fromOf(action)) return { def }
+  if (JSON.stringify(action).includes(JSON.stringify(call('spaceOf', ref('this'))))) return { uses: [rulesetName(def, `actions.${method}`)] }
+  return { def: sync({ ...def, actions: def.actions.map(a => (a === action ? { ...a, params: [{ ...first, from: inPlace(zone) }, ...rest] } : a)) }) }
 }
 
 export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {

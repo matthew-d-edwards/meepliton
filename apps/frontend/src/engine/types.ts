@@ -553,6 +553,8 @@ export interface CustomView {
   refusedActions?: RefusedAction[]
   /** Section 24: present only when this viewer's list of moves was cut short. */
   legalActionsCut?: 'count' | 'steps'
+  /** Too much to work out for one table: some values are missing. */
+  valuesCut?: boolean
   log: string[]
   mode: 'turns' | 'simultaneous'
   /** Simultaneous: who has locked in a choice. */

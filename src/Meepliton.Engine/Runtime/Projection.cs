@@ -119,6 +119,8 @@ internal static class Projection
             w.WriteEndObject();
         }
         ClockView.Write(w, state);
+        // The one allowance for drawing this table ran out: what was worked out after it is missing.
+        if (budget.Exhausted) w.WriteBoolean("valuesCut", true);
         w.WriteEndObject();
         w.Flush();
         return buffer.WrittenSpan.ToArray();

@@ -2,7 +2,6 @@
 // Nothing is guessed from names.
 import { isBoard, places as allPlaces, toOf } from './boards'
 import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
-import { startPlace } from './boards'
 import { a, kindIn, namedEvents, setParts } from './events'
 import { isConditional, withCond } from './lineEdits'
 import { ARITHMETIC, calc, countOf, HOLE, isHole, otherwise, RELS, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
@@ -61,8 +60,7 @@ export function reach(def: Def, at: At): Entry[] {
     if (own.on === 'piece') {
       piece('self', `This ${kindWord('self')}`)
       const set = def.components.find(c => c.id === own.id)!
-      const board = isBoard(def, startPlace(set))
-      add(call(board ? 'spaceOf' : 'placeOf', ref('self')), 'place', `This ${kindWord('self')}`)
+      add(call('placeOf', ref('self')), 'place', `This ${kindWord('self')}`)
       if (set.scope === 'player') add(call('owner', ref('self')), 'player', `This ${kindWord('self')}`)
     }
     if (own.on === 'place') {

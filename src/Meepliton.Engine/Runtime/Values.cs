@@ -252,6 +252,9 @@ internal sealed class Budget
 
     /// <summary>Steps taken so far.</summary>
     public long Steps => _steps;
+
+    /// <summary>True once the allowance of steps is used up: whatever is asked after that fails.</summary>
+    public bool Exhausted => _steps > _limits.MaxSteps;
     public int PhaseChanges { get; private set; }
     public int TriggeredFirings { get; private set; }
     public int StandingFirings { get; private set; }

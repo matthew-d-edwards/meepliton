@@ -58,7 +58,7 @@ describe('commands the screens use', () => {
 
   it('changes where a method works from, and a property', () => {
     expect(fromOf(def.actions[0]!)).toBe('hand')
-    expect(fromOf(setFrom(def, { method: 'play', place: 'pile' }).actions[0]!)).toBe('pile')
+    expect(fromOf((setFrom(def, { method: 'play', place: 'pile' }) as { def: typeof def }).def.actions[0]!)).toBe('pile')
     const p = updateProperty(addProperty(def, { on: 'player', name: 'Points', type: 'number' }), { id: 'points', start: 3, show: false })
     expect(p.vars[0]).toMatchObject({ initial: 3, show: false })
   })

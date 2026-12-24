@@ -127,6 +127,57 @@ public class WorkedOutOnThingsTests
         else Assert.Contains("calls itself", Diagnose(d));
     }
 
+    // Kinds 'card' and 'coin' say what they are with a 'kind' prop, so a lambda over them is known.
+    private static JsonObject Named(string compute)
+    {
+        var d = Def();
+        d["components"]![0]!["props"] = JsonNode.Parse("""{ "kind": "card" }""");
+        d["components"]!.AsArray().Add(JsonNode.Parse("""
+            { "id": "coin", "zone": "pile", "props": { "kind": "coin" }, "vars": [ { "id": "double", "compute": "1" } ], "items": [ { "id": "c1" } ] }
+            """));
+        d["components"]![0]!["vars"]![1]!["compute"] = compute;
+        return d;
+    }
+
+    [Theory]
+    // Same names on other things are not the value itself.
+    [InlineData("sum(filter(pile, x => x.kind == \"coin\"), x => x.double)")]
+    [InlineData("sum(pieces(\"coin\"), x => x.double)")]
+    // What the set holds is not said, so only play can tell.
+    [InlineData("sum(pile, x => x.double)")]
+    public void The_same_name_on_another_thing_is_not_a_cycle(string compute) => Compile(Named(compute));
+
+    [Theory]
+    [InlineData("sum(filter(pile, x => x.kind == \"card\"), x => x.double)")]
+    [InlineData("sum(pieces(\"card\"), x => x.double)")]
+    [InlineData("sum(filter(filter(pile, x => x.kind == \"card\" && x != self), y => true), x => x.double)")]
+    public void A_loop_through_each_piece_of_a_known_kind_is_refused(string compute) =>
+        Assert.Contains("'card.double' calls itself", Diagnose(Named(compute)));
+
+    [Fact]
+    public void A_places_total_of_a_name_the_pieces_type_in_is_not_a_cycle()
+    {
+        var d = Def();
+        d["zones"]![1]!["vars"]![0] = JsonNode.Parse("""{ "id": "points", "compute": "sum(self, x => x.points)" }""");
+        d["components"]![0]!["vars"]![0]!["compute"] = "self.points > pile.points";
+        d["actions"]![0]!["effect"] = "r = [pile.points];";
+        var game = Compile(d);
+        var state = Start(game, 2);
+        Assert.Null(Do(game, ref state, "p1", "read").Rejection);
+        Assert.Equal([5], Plain(GlobalVar(state, "r")));
+    }
+
+    [Fact]
+    public void A_loop_only_play_can_find_fails_clearly_within_the_limit_on_nested_calls()
+    {
+        var d = Def();
+        d["components"]![0]!["vars"]![1]!["compute"] = "sum(pile, x => x.double)";
+        d["actions"]![0]!["effect"] = "r = [first(pile).double];";
+        var game = Compile(d);
+        var state = Start(game, 2);
+        Assert.Contains("nested more than", Do(game, ref state, "p1", "read").Rejection);
+    }
+
     [Theory]
     [InlineData("card.double")]
     [InlineData("pile.top")]
@@ -135,6 +186,19 @@ public class WorkedOutOnThingsTests
         var d = Def();
         d["rules"] = JsonNode.Parse($$"""[ { "id": "h", "on": "changed", "of": "{{of}}", "do": "log(\"x\");" } ]""");
         Assert.Contains("worked-out value of a piece or place", Diagnose(d));
+    }
+
+    [Fact]
+    public void A_view_says_when_there_was_too_much_to_work_out()
+    {
+        var d = Def();
+        d["components"]![0]!["vars"]![1]!["compute"] = "count(pile, x => x.points > self.points)";
+        d["components"]![0]!["items"] = JsonNode.Parse("""[ { "id": "i1", "count": 200, "props": { "points": 3 } } ]""");
+        var game = Compile(d);
+        var view = GameEngine.Project(game, Start(game, 2).RootElement, "p1").RootElement;
+        Assert.True(view.GetProperty("valuesCut").GetBoolean());
+        var small = Compile(Def());
+        Assert.False(GameEngine.Project(small, Start(small, 2).RootElement, "p1").RootElement.TryGetProperty("valuesCut", out _));
     }
 
     [Fact]

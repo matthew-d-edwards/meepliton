@@ -38,6 +38,8 @@ function type(el: HTMLInputElement | HTMLSelectElement, value: string) {
   const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype
   Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value)
   act(() => { el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })) })
+  // A number is taken on leaving its field.
+  if (el instanceof HTMLInputElement && el.type === 'number') act(() => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })) })
 }
 
 const click = (el: HTMLElement) => act(() => { el.click() })

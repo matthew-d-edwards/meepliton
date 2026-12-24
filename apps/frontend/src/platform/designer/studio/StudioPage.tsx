@@ -26,7 +26,7 @@ function Studio({ id }: { id: string }) {
   const [selected, setSelected] = useState<ObjRef>({ on: 'game' })
   const [open, setOpen] = useState<RulesetRef | null>(null)
   const [tab, setTab] = useState<Tab>('edit')
-  const [used, setUsed] = useState<string[] | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   // Unfinished lines are not in the game, so they are kept here across a reload or a trip to the games list.
   const [drafts, setDrafts] = useState<Drafts>(() => JSON.parse(sessionStorage.getItem(`studio:${id}`) ?? '{}') as Drafts)
   useEffect(() => sessionStorage.setItem(`studio:${id}`, JSON.stringify(drafts)), [id, drafts])
@@ -48,7 +48,7 @@ function Studio({ id }: { id: string }) {
     const after = withStudio(next, {}) as unknown as GameDefinition
     push(label, after, coalesce ? editKey(label, editor.definition, after) : undefined)
     setDefinition(() => after)
-    setUsed(null)
+    setNote(null)
   }, [readOnly, editor.definition, push, setDefinition])
 
   const step = useCallback((back: boolean) => {
@@ -80,14 +80,15 @@ function Studio({ id }: { id: string }) {
   if (!opensInStudio(def))
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to={`/designer/${id}`} className="st-link">Open it in the Workshop</Link></p>
 
-  const show = (object: ObjRef, at?: RulesetRef) => { setSelected(object); setOpen(at ?? null); setTab('edit'); setUsed(null) }
+  const show = (object: ObjRef, at?: RulesetRef) => { setSelected(object); setOpen(at ?? null); setTab('edit'); setNote(null) }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : places(def)).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first ruleset with a line still to finish, and the object it is on.
   const half = allRefs(def).find(at => drafts[at] && shownLines(def, at, drafts[at]).some(unfinished))
+  const onUsed = (uses: string[]) => setNote(`Still used by: ${uses.join(', ')}`)
   const onRemove = (target: Target) => {
     const result = remove(def, { target })
-    if ('uses' in result) setUsed(result.uses)
+    if ('uses' in result) onUsed(result.uses)
     else commit('Delete', result.def)
   }
 
@@ -107,9 +108,9 @@ function Studio({ id }: { id: string }) {
       <div className="st-tabs" role="group" aria-label="Show">
         {TABS.map(([key, words]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{words}</button>)}
       </div>
-      {used && (
+      {note && (
         <p className="st-msg" role="alert">
-          <strong>Still used by:</strong> {used.join(', ')} <button type="button" className="st-quiet" onClick={() => setUsed(null)}>OK</button>
+          <strong>{note}</strong> <button type="button" className="st-quiet" onClick={() => setNote(null)}>OK</button>
         </p>
       )}
       <div className="st-areas">
@@ -119,7 +120,7 @@ function Studio({ id }: { id: string }) {
         <main className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
             <ObjectPanel key={keyOf(object)} def={def} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
-              drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={setUsed} />
+              drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onNote={setNote} />
           </fieldset>
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">

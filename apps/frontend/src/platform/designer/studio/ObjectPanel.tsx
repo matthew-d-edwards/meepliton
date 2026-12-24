@@ -1,6 +1,6 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useEffect, useState, type ReactNode } from 'react'
-import { ready, written, type Line } from './model/lines'
+import { unfinished, written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
@@ -27,6 +27,7 @@ interface Props {
   drafts: Drafts
   setDraft: (at: RulesetRef, lines: Line[]) => void
   onUsed: (uses: string[]) => void
+  onNote: (words: string) => void
 }
 
 export type Drafts = Partial<Record<RulesetRef, Line[]>>
@@ -45,7 +46,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 
 const None = () => <p className="st-none">—</p>
 
-export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed }: Props) {
+export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed, onNote }: Props) {
   // What was just opened or made may be far down the panel.
   useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
@@ -62,7 +63,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const lines = shownLines(def, at, drafts[at])
     if (isOpen) return <SpaceEditor def={def} at={atFor(def, at)} lines={lines} onChange={change(def, at)} />
     const line: Line = lines[0] ?? { kind: 'where', cond: { join: 'and', tests: [] } }
-    return <p className="st-to">{lineWords(def, line, atFor(def, at))}{!ready(line) && <span className="st-mark"> Not finished</span>}</p>
+    return <p className="st-to">{lineWords(def, line, atFor(def, at))}{unfinished(line) && <span className="st-mark"> Not finished</span>}</p>
   }
   function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true, target: Target = { on: 'ruleset', ref: named.ref }) {
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
@@ -142,7 +143,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           </span>
         )}
         {object.on === 'game' && <PlayerCount def={def} commit={commit} />}
-        {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
+        {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
         <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} />
         {obj.worked.length > 0 && (
           <>
@@ -160,7 +161,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
               const action = m.action!
               return row(m, object.on === 'piece' && (
                 <span className="st-row st-word">from
-                  <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => commit('From', setFrom(next, { method: action.id, place }))} />
+                  <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => {
+                    const result = setFrom(next, { method: action.id, place })
+                    if ('uses' in result) onUsed(result.uses)
+                    else commit('From', result.def)
+                  }} />
                   {!!def.boards?.length && (
                     <>
                       to

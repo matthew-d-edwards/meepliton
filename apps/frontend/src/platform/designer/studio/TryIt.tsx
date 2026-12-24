@@ -6,7 +6,9 @@ import { VarValue } from '../../../games/custom/components/VarValue'
 import { previewable, seatPlayerId } from '../workshop/previewApi'
 import { useTry } from '../workshop/useTry'
 import type { Def, ObjRef, RulesetRef } from './model/objects'
-import { problems } from './model/problems'
+import { problems, type Problem } from './model/problems'
+
+const CUT: Problem = { severity: 'warning', words: 'Too much to work out at once: some values on the table are missing', at: null }
 
 interface Props { def: Def; onShow: (object: ObjRef, ruleset?: RulesetRef) => void }
 
@@ -19,7 +21,7 @@ export function TryIt({ def, onShow }: Props) {
   const t = useTry(sent, true, players)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
-  const listed = problems(def, t.diagnostics)
+  const listed = [...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   return (
     <div className="st-try">

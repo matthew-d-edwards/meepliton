@@ -2,7 +2,7 @@
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { isNode, litOf, same } from './model/ast'
 import { addIf, addTest, dropDo, dropTest, moveLine, otherWay, setJoin, setStop, type Conditional } from './model/lineEdits'
-import { isHole, isRefuse, otherwise, ready, tested, type Line } from './model/lines'
+import { isHole, isRefuse, otherwise, tested, unfinished, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, workedParts, type At, type News, type Option, type Part } from './model/reach'
 import { sayOne } from './model/words'
@@ -21,7 +21,7 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
       {lines.map((line, i) => (
         <li key={i}>
           {line.kind === 'each' ? `For each ${sayOne(def, line.each, at)}` : lineWords(def, line, at)}
-          {!ready(line) && <span className="st-mark"> Not finished</span>}
+          {unfinished(line) && <span className="st-mark"> Not finished</span>}
           {line.kind === 'each' && <RulesetWords def={def} at={{ ...at, loop: line.each }} lines={line.lines} />}
         </li>
       ))}
@@ -49,7 +49,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
         <ol className="st-lines">
           {lines.map((line, i) => {
             const words = lineWords(def, line, at)
-            const done = ready(line) || (line.kind === 'each' && !isHole(line.each) && line.lines.length > 0)
+            const done = !unfinished(line)
             const up = moveLine(lines, i, -1)
             const down = moveLine(lines, i, 1)
             return (

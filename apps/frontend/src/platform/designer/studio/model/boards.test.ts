@@ -54,10 +54,10 @@ describe('a board', () => {
 
   it('keeps what is painted when it grows, and moves a piece off a square that is gone', () => {
     const painted = paint(base(), { board: 'yard', prop: 'wet', value: true, on: ['1,1'] })
-    const grown = resizeBoard(painted, { id: 'yard', rows: 4, cols: 4 })
+    const grown = resizeBoard(painted, { id: 'yard', rows: 4, cols: 4 }).def
     expect(rowsOf(grown, 'yard').filter(r => r['wet'] === true)).toHaveLength(1)
     expect(boardAt(grown, 'yard')!.spaces!.find(s => s.id === '1,1')!.props['wet']).toBe(true)
-    const shrunk = resizeBoard(base(), { id: 'yard', rows: 2, cols: 2 })
+    const shrunk = resizeBoard(base(), { id: 'yard', rows: 2, cols: 2 }).def
     expect(new Set(starts(shrunk)).size).toBe(4)
     expect(starts(shrunk).every(k => /@[01],[01]$/.test(k!))).toBe(true)
   })

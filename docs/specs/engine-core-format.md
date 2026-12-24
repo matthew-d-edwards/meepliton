@@ -3153,11 +3153,13 @@ A `vars` entry of a piece type, a zone or a board (its spaces) may have `compute
   `pile.top`, `me.hand.total`, `space(map, "a").held`. `placeOf(piece)` gives the place a piece is in, to count or look through.
 - **Nothing is stored.** It is worked out when read and cannot be assigned. `type` and `values`, if given, say what it gives
   for an editor; the engine does not check them.
-- **Cycles** are refused at load. The validator knows each as `holder.name`: `self.x` is the holder's own `x`; `x` read off
-  anything else may be any holder's `x`.
+- **Cycles** are refused at load where the holder is certain: `self.x`, `pile.x`, `me.hand.x`, and `x.name` in a lambda over
+  `pieces("card")` or a set filtered to `x.kind == "card"`. Same-named values of other things are not a cycle. A loop through
+  a piece reached any other way (`sum(pile, x => x.strength)`) fails in play at the limit of 64 nested calls.
 - **No change event.** A `changed` rule on a worked-out value of a piece or place is an error; listen to what it is worked
   out from. (One of the game or a player is watched as before, 21.)
 - **In a view** it is worked out as that viewer sees the table (33.2): a total over a closed hand holds only what they see of
   it. To tell nobody else the value at all, give it `"visibility": "owner"` or `"hidden"`. Each is worked out once for a
   view, and counts against its step budget.
+- A view that ran out of its step budget while being drawn says `"valuesCut": true`; what was not worked out is missing.
 - A place value with a `label` is also named in the view: `"stateLabels": { "top": "Top points" }` beside `state`.

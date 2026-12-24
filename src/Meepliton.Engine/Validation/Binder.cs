@@ -251,6 +251,9 @@ internal sealed partial class Binder
 
         /// <summary>The action parameters this rule can see (those of its own action), so only a clash with those is a hidden name.</summary>
         public HashSet<string>? ActionParams { get; init; }
+
+        /// <summary>The piece types a lambda's parameter is certainly one of, when the set it goes through names their kind.</summary>
+        public Dictionary<string, string[]> Kinds { get; } = [];
         public List<Dictionary<string, LocalKind>> Scopes { get; } = [new()];
 
         public void Push() => Scopes.Add(new Dictionary<string, LocalKind>());
@@ -627,17 +630,17 @@ internal sealed partial class Binder
                 break;
             case GetExpr g:
                 CheckExpr(g.Target, ctx);
-                // A property read like b.points is not a call to the derived variable when pieces have a property of that name.
-                if (ctx.Function is not null && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null
+                if (ctx.Function is null) break;
+                var holders = HoldersOf(g.Target, ctx).ToArray();
+                // A property read like b.points is not a call to the derived variable when pieces have a property of that name,
+                // nor when what it is read off is certainly a piece or a place.
+                if (holders.Length == 0 && _model.PlayerVarById.TryGetValue(g.Prop, out var derived) && derived.Compute is not null
                     && !PieceHasProperty(g.Prop))
                     _callGraph[ctx.Function].Add(g.Prop);
-                // 'self.x' is this holder's own; read off anything else, it may be any holder's value of that name.
-                if (ctx.Function is not null)
-                {
-                    var self = g.Target is RefExpr { Name: "self" } && ThingsWorkedOut().Any(x => x.Holder == ctx.Holder && x.Var.Id == g.Prop);
-                    foreach (var (holder, v) in ThingsWorkedOut())
-                        if (v.Id == g.Prop && (!self || holder == ctx.Holder)) _callGraph[ctx.Function].Add($"{holder}.{v.Id}");
-                }
+                // Only a holder that is certain makes an edge, so same-named values of other things are no cycle. A loop through
+                // a piece reached any other way is stopped in play by the limit on nested calls.
+                foreach (var (holder, v) in ThingsWorkedOut())
+                    if (v.Id == g.Prop && holders.Contains(holder)) _callGraph[ctx.Function].Add($"{holder}.{v.Id}");
                 break;
             case BinaryExpr b:
                 CheckExpr(b.Left, ctx);
@@ -716,7 +719,7 @@ internal sealed partial class Binder
                 var param = spec.Params[Math.Min(i, spec.Params.Length - 1)];
                 if (param.IsLambda)
                 {
-                    if (arg is LambdaExpr lambda) CheckLambda(lambda, ctx);
+                    if (arg is LambdaExpr lambda) CheckLambda(lambda, ctx, i == 0 ? [] : KindsOf(c.Args[0]));
                     else if (param.Optional && arg is LiteralExpr { Value: null }) { } // an optional test left out, to give one after it
                     else if (param.OrValue) CheckExpr(arg, ctx);
                     else
@@ -766,12 +769,42 @@ internal sealed partial class Binder
         else CheckExpr(e.Node, ctx);
     }
 
-    private void CheckLambda(LambdaExpr lambda, RuleContext ctx)
+    /// <summary>What a name certainly is: <c>self</c>, a named place, a player's place, or a piece of a known type.</summary>
+    private IEnumerable<string> HoldersOf(Expr target, RuleContext ctx) => target switch
+    {
+        RefExpr { Name: "self" } when ctx.Holder is not null => [ctx.Holder],
+        RefExpr r when ctx.Kinds.TryGetValue(r.Name, out var kinds) => kinds,
+        RefExpr r when !ctx.TryGet(r.Name, out _) && _model.ContainerById.ContainsKey(r.Name) => [r.Name],
+        GetExpr g when _model.ContainerById.ContainsKey(g.Prop) => [g.Prop],
+        _ => [],
+    };
+
+    /// <summary>The piece types in <c>pieces("k")</c>, or in a set filtered to <c>x.kind == "k"</c>; none when the set does not say.</summary>
+    private string[] KindsOf(Expr set)
+    {
+        if (set is CallExpr { Fn: "pieces", Args: [LiteralExpr { Value: string type }] }) return [type];
+        if (set is not CallExpr { Fn: "filter", Args: [var from, LambdaExpr test] }) return [];
+        return KindIn(test.Body, test.Param) is { } kind
+            ? [.. _model.ComponentSets.Where(s => s.Props.Any(p => p.Key == "kind" && p.Value as string == kind)).Select(s => s.Id)]
+            : KindsOf(from);
+    }
+
+    private static string? KindIn(Expr test, string param) => test switch
+    {
+        BinaryExpr { Code: BinOp.And } b => KindIn(b.Left, param) ?? KindIn(b.Right, param),
+        BinaryExpr { Code: BinOp.Eq, Left: GetExpr { Prop: "kind", Target: RefExpr r }, Right: LiteralExpr { Value: string kind } } when r.Name == param => kind,
+        _ => null,
+    };
+
+    private void CheckLambda(LambdaExpr lambda, RuleContext ctx, string[]? kinds = null)
     {
         ctx.Push();
         WarnShadow(ctx, lambda.Param, lambda);
         ctx.Scopes[^1][lambda.Param] = LocalKind.Parameter;
+        var outer = ctx.Kinds.GetValueOrDefault(lambda.Param);
+        if (kinds is { Length: > 0 }) ctx.Kinds[lambda.Param] = kinds; else ctx.Kinds.Remove(lambda.Param);
         CheckExpr(lambda.Body, ctx);
+        if (outer is null) ctx.Kinds.Remove(lambda.Param); else ctx.Kinds[lambda.Param] = outer;
         ctx.Pop();
     }
 
