@@ -32,7 +32,7 @@ export type Rule = Omit<RuleDef, 'do' | 'of'> & { do?: Stmt[]; of?: Expr }
 export type StudioBoard = Omit<BoardDef, 'generate' | 'spaces' | 'links'> & {
   /** Absent on a board whose spaces and links are drawn by hand. */
   generate?: { kind: 'grid'; rows: number; cols: number; diagonals: true } | { kind: 'hex'; rows: number; cols: number } | { kind: 'track'; count: number; loop: true; perRow: number }
-  spaces?: { id: string; x?: number; y?: number; w?: number; h?: number; props?: Record<string, PropValue> }[]
+  spaces?: { id: string; label?: string; x?: number; y?: number; w?: number; h?: number; props?: Record<string, PropValue> }[]
   links?: MapLink[]
 }
 /** A link drawn between two spaces, and what it costs to go along it. */
@@ -865,7 +865,7 @@ export function addBoard(def: Def, { name, shape, ...size }: { name: string; sha
 export const around = (ids: string[]) => ids.map((id, i) => {
   const turn = (i / ids.length) * 2 * Math.PI - Math.PI / 2
   const size = Math.min(18, Math.round(240 / Math.max(ids.length, 8)))
-  return { id, x: Math.round(50 + 40 * Math.cos(turn)), y: Math.round(50 + 40 * Math.sin(turn)), w: size, h: size }
+  return { id, label: String(i + 1), x: Math.round(50 + 40 * Math.cos(turn)), y: Math.round(50 + 40 * Math.sin(turn)), w: size, h: size }
 })
 
 /**

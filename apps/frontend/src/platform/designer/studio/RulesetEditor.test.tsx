@@ -160,6 +160,14 @@ describe('the ruleset editor', () => {
     expect(lines).toEqual(linesOf(def, 'setup'))
   })
 
+  it('copies a line under itself', () => {
+    open('setup')
+    add('Shuffle')
+    choose(1, 'Place', 'Draw pile')
+    click(host.querySelector<HTMLButtonElement>('[aria-label="Copy line 1"]')!)
+    expect(lines).toEqual([lines[0], lines[0]])
+  })
+
   it('builds After a turn', () => {
     open('procedures.afterATurn')
     add('If…')

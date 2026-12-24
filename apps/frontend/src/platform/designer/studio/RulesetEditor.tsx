@@ -46,6 +46,14 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
     announce(`Line moved to ${to + 1}`)
     focusSoon(() => row(to)?.querySelector(`[aria-label="Move line ${to + 1} ${way}"]:not(:disabled)`) ?? row(to)?.querySelector('.st-line-tools button:not(:disabled)'))
   }
+  /** A copy goes under the line, after any "Otherwise" that belongs to it. */
+  const copy = (i: number) => {
+    let at = i + 1
+    while (isElse(lines[at])) at++
+    onChange([...lines.slice(0, at), structuredClone(lines[i]!), ...lines.slice(at)])
+    announce(`Line copied to ${at + 1}`)
+    focusSoon(() => row(at)?.querySelector(FIELD))
+  }
   return (
     <div className="st-ruleset" role="group" aria-label={label} ref={own} data-list="">
       {lines.length > 0 && (
@@ -77,6 +85,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
                 {line.kind !== 'where' && (isElse(line) || !otherwise(line)) && <span className="st-line-tools">
                   <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && move(up, line, 'up')}>↑</button>
                   <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && move(down, line, 'down')}>↓</button>
+                  {!isElse(line) && <button type="button" className="st-icon" aria-label={`Copy line ${i + 1}`} title="Copy" onClick={() => copy(i)}>⧉</button>}
                   <button type="button" className="st-icon" data-del="line" aria-label={`Delete line ${i + 1}`} onClick={() => replace(i, null)}>×</button>
                 </span>}
               </li>
