@@ -3,13 +3,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
-import { ready, type Line } from './model/lines'
+import { ready, type Line, type Test } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, setRows, setRuleset, type Def, type ObjRef,
+  addBoard, paint, setStart, setTo, startIn,
 } from './model/objects'
+import { addTest, isConditional } from './model/lineEdits'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, refuseWith, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
+  raiseTargets, random, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
 
@@ -259,6 +261,114 @@ describe('Relay, built from Blank', () => {
     expect(say(refs.streak)).toEqual(["If the new value ≥ 3 → Add 5 to this player's Score. Set this player's Streak to 0"])
     expect(say(refs.heard)).toEqual(["If Bag's count > 0 → Move the top of Bag to the current player's Rack", 'End the turn'])
     expect(say(refs.turn)).toEqual(["If the current player's Rack's count = 0 → End the game, the player with the most Score wins"])
+  })
+
+  it('gives the same lines back for every ruleset', () => {
+    expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
+    for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
+  })
+})
+
+// Gem Dash: a made-up game on a board. Roll for steps, step or leap across the field, collect gems; mud ends the move.
+function gemDash() {
+  let def = blank('Gem Dash')
+  def = addBoard(def, { name: 'Field', rows: 5, cols: 5 })
+  const field = def.boards![0]!.id
+  def = addProperty(def, { kind: field, name: 'Mud', type: 'yesno' })
+  def = paint(def, { board: field, prop: 'mud', value: true, on: ['1,2', '2,1', '2,3', '3,2'] })
+  def = addKind(def, { name: 'Pawn' })
+  const pawn = def.components[0]!.id
+  def = startIn(def, { kind: pawn, place: field, each: true })
+  def = addKind(def, { name: 'Gem' })
+  const gem = def.components[1]!.id
+  def = addProperty(def, { kind: gem, name: 'Value', type: 'number' })
+  def = setRows(def, { kind: gem, rows: [1, 2, 3, 1, 2, 3].map(value => ({ value })) })
+  def = startIn(def, { kind: gem, place: field })
+  for (const [row, square] of ['0,2', '2,0', '2,4', '4,2', '2,2', '1,3'].entries()) def = setStart(def, { kind: gem, row, seat: 0, key: `${field}@${square}` })
+  def = addPlace(def, { name: 'Pouch', each: true, sees: 'everyone' })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'game', name: 'Steps', type: 'number', start: 0 })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Roll' })
+  for (const name of ['Step', 'Leap']) {
+    def = addMethod(def, { on: { on: 'piece', id: pawn }, name, from: field })
+    const to = setTo(def, { method: def.actions.at(-1)!.id, board: field })
+    if ('uses' in to) throw new Error(to.uses.join())
+    def = to.def
+  }
+  const b = builder(def)
+  const { set, move, when, save, from, event } = b
+  const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
+  const second = (at: At, what: string, set: string) => (l?: Line) => {
+    const withSet = pick(conditionLefts(b.def, at), what).apply(l, 1)
+    const test = (withSet as Extract<Line, { kind: 'where' }>).cond.tests[1] as Extract<Test, { t: 'any' }>
+    const chosen = pick(testSets(b.def, at, test), set).apply(withSet, 1)
+    return pick(conditionLefts(b.def, { ...at, within: (chosen as Extract<Line, { kind: 'where' }>).cond.tests[1]!.t === 'any' ? testSet(chosen) : undefined }), 'at all').apply(chosen, 1)
+  }
+  const testSet = (l: Line) => ((l as Extract<Line, { kind: 'where' }>).cond.tests[1] as Extract<Test, { t: 'any' }>).set
+  const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
+
+  let at = atFor(b.def, 'actions.roll')
+  save('actions.roll',
+    line(pick(verbs(at), 'Refuse').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
+    line(set(at, "the game's Steps", 'Set', () => random(1, 3))))
+
+  at = atFor(b.def, 'where.step')
+  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), and, second(at, 'no …', 'Pawn in the chosen space')))
+
+  at = atFor(b.def, 'where.leap')
+  save('where.leap', line(
+    () => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere),
+    l => pick(relations(at), 'a painted step from').apply(l),
+    ...['-2,0', '2,0', '0,-2', '0,2'].map(o => (l?: Line) => step(at, o).apply(l)),
+    and, second(at, 'no …', 'Pawn in the chosen space')))
+
+  for (const [name, needs, op, reason] of [['step', 1, '=', 'Roll first'], ['leap', 2, '<', 'Needs 2 steps']] as const) {
+    at = atFor(b.def, `actions.${name}`)
+    save(`actions.${name}`,
+      line(pick(verbs(at), 'Refuse').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
+      line(move(at, 'this Pawn', 'the chosen space')),
+      line(set(at, "the game's Steps", 'Subtract', a => literal(a, needs, 'set'))))
+  }
+
+  const arrive = event({ on: 'place', id: field }, 'a Pawn arrives on a space')
+  at = atFor(b.def, arrive)
+  const forEach = pick(forEachSets(b.def, at), 'each Gem in this space').apply() as Extract<Line, { kind: 'each' }>
+  const each: At = { ...at, loop: forEach.each }
+  save(arrive,
+    { ...forEach, lines: [
+      line(set(each, "the current player's Score", 'Add', from("each Gem's Value"))),
+      line(move(each, 'each Gem', "the current player's Pouch")),
+    ] },
+    line(when(at, "this space's Mud", 'is', 'yes'), set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
+
+  const steps = event({ on: 'game' }, 'Steps changes')
+  at = atFor(b.def, steps)
+  save(steps,
+    line(when(at, 'the new value', '=', 0), and,
+      l => pick(conditionLefts(b.def, at), 'no …').apply(l, 1),
+      l => pick(testSets(b.def, at, (l as Extract<Line, { kind: 'if' }>).cond.tests[1] as Extract<Test, { t: 'any' }>), 'Gem in Field').apply(l, 1),
+      l => pick(conditionLefts(b.def, { ...at, within: ((l as Extract<Line, { kind: 'if' }>).cond.tests[1] as Extract<Test, { t: 'any' }>).set }), 'at all').apply(l, 1),
+      l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)),
+    line(when(at, 'the new value', '=', 0), l => pick(verbs(at, l), 'End the turn').apply(l, 0)))
+
+  return { def: b.def, lines: b.lines, say: b.say, refs: { arrive, steps } }
+}
+
+describe('Gem Dash, built from Blank', () => {
+  const { def, lines, say, refs } = gemDash()
+
+  it('is the recorded definition', () => pinned('gem-dash', def))
+
+  it('reads back as sentences', () => {
+    expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
+    expect(say('where.step')).toEqual(['To a space where the chosen space is next to (4 sides) this Pawn and no Pawn in the chosen space'])
+    expect(say('where.leap')).toEqual(['To a space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and no Pawn in the chosen space'])
+    expect(say('actions.step')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
+    expect(say(refs.arrive).at(-1)).toBe("If this space's Mud is yes → Set the game's Steps to 0")
+    expect(say(refs.steps)).toEqual([
+      'If the new value = 0 and no Gem in Field → End the game, the player with the most Score wins',
+      'If the new value = 0 → End the turn',
+    ])
   })
 
   it('gives the same lines back for every ruleset', () => {

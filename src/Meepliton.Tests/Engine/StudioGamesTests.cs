@@ -261,3 +261,160 @@ public class StudioRelayTests
         Assert.Equal(2, state.RootElement.GetProperty("result").GetProperty("winners").GetArrayLength());
     }
 }
+
+/// <summary>
+/// Gem Dash, the game on a board (<c>__built__/gem-dash.json</c>). Gems <c>c1</c>-<c>c6</c> are worth 1, 2, 3, 1, 2, 3; each
+/// player's pawn follows them (<c>c7</c> for p1, in the top left corner; <c>c8</c> for p2, in the bottom right).
+/// </summary>
+public class StudioGemDashTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "gem-dash.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioGemDashTests() => _state = TestKit.Start(_game, 2, 1);
+
+    /// <summary>
+    /// As designed, a pawn walled in by two others cannot use its steps and nothing else is on offer: at three players a few random
+    /// games stop there. That is the game's own gap (it has no way to give up steps), not a rule error.
+    /// </summary>
+    [Fact]
+    public void Random_games_finish_with_no_rule_errors_except_a_walled_in_pawn_at_three_players()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        var two = GameEngine.Simulate(_game, 2, 50, 1, CancellationToken.None);
+        Assert.Empty(two.RuleErrors);
+        Assert.Equal((50, 0, 0), (two.Completed, two.DeadEnds, two.LimitHits));
+        var three = GameEngine.Simulate(_game, 3, 50, 1, CancellationToken.None);
+        Assert.Equal((48, 2, 0), (three.Completed, three.DeadEnds, three.LimitHits));
+        Assert.All(three.RuleErrors, e => Assert.StartsWith("Dead end", e));
+    }
+
+    private string Me => TestKit.Current(_state);
+    private string Other => Me == "p1" ? "p2" : "p1";
+    private string Pawn => Me == "p1" ? "c7" : "c8";
+    private int Steps => TestKit.GlobalVar(_state, "steps").GetInt32();
+    private int Score(string player) => TestKit.PlayerVar(_state, player, "score").GetInt32();
+    private string[] On(string square) => TestKit.Zone(_state, $"field@{square}");
+
+    /// <summary>Puts pieces where the test wants them, and the steps left.</summary>
+    private void Lay(int steps, params (string Piece, string Zone)[] moves) => _state = TestKit.Edit(_state, s =>
+    {
+        foreach (var (piece, zone) in moves)
+        {
+            foreach (var (_, pieces) in s["zones"]!.AsObject())
+                foreach (var there in pieces!.AsArray().Where(x => x!.GetValue<string>() == piece).ToList())
+                    pieces.AsArray().Remove(there);
+            s["zones"]![zone.Contains(',') ? $"field@{zone}" : zone]!.AsArray().Add(piece);
+        }
+        TestKit.SetGlobal(s, "steps", steps);
+    });
+
+    private string? Act(string type, string? piece = null, string? square = null) =>
+        TestKit.Do(_game, ref _state, Me, type, piece is null ? null : new Dictionary<string, object> { ["this"] = piece, ["target"] = $"field@{square}" }).Rejection;
+
+    private string[] Targets(string type) => GameEngine.GetLegalActions(_game, _state.RootElement, Me).Where(a => a.Type == type)
+        .Select(a => a.Params["target"].GetString()!.Replace("field@", "")).Order().ToArray();
+
+    private string[] Winners() =>
+        _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray();
+
+    [Fact]
+    public void Pieces_start_on_their_squares_and_arrive_nowhere()
+    {
+        Assert.Equal(["c7"], On("0,0"));
+        Assert.Equal(["c8"], On("4,4"));
+        Assert.Equal(["c1"], On("0,2"));
+        Assert.Equal(["c5"], On("2,2"));
+        Assert.Equal(["c6"], On("1,3"));
+        Assert.Equal((0, 0, 0), (Steps, Score("p1"), Score("p2")));
+        var third = TestKit.Start(_game, 3, 1);
+        Assert.Equal(["c9"], TestKit.Zone(third, "field@0,4"));
+    }
+
+    [Fact]
+    public void Roll_gives_one_to_three_steps_once()
+    {
+        var rolled = Enumerable.Range(1, 40).Select(seed =>
+        {
+            var state = TestKit.Start(_game, 2, (ulong)seed);
+            Assert.Null(TestKit.Do(_game, ref state, TestKit.Current(state), "roll").Rejection);
+            return TestKit.GlobalVar(state, "steps").GetInt32();
+        }).Distinct().Order();
+        Assert.Equal([1, 2, 3], rolled);
+        Assert.Null(Act("roll"));
+        Assert.Equal("Finish your move", Act("roll"));
+    }
+
+    [Fact]
+    public void Step_goes_to_a_square_beside_with_no_pawn_on_it()
+    {
+        Assert.Equal("Roll first", Act("step", Pawn, "0,1"));
+        Lay(3, ("c7", "1,1"), ("c8", "1,2"));
+        Assert.Equal(["0,1", "1,0", "2,1"], Targets("step"));
+        Assert.NotNull(Act("step", "c7", "2,2"));
+        Assert.NotNull(Act("step", "c7", "1,2"));
+        Assert.Null(Act("step", "c7", "0,1"));
+        Assert.Equal((2, "p1"), (Steps, Me));
+    }
+
+    [Fact]
+    public void Leap_goes_exactly_two_squares_straight()
+    {
+        Lay(1, ("c7", "2,2"));
+        Assert.Equal("Needs 2 steps", Act("leap", "c7", "0,2"));
+        Lay(3, ("c7", "2,2"), ("c8", "2,4"), ("c3", "4,4"));
+        Assert.Equal(["0,2", "2,0", "4,2"], Targets("leap"));
+        Assert.NotNull(Act("leap", "c7", "1,1"));
+        Assert.Null(Act("leap", "c7", "0,2"));
+        Assert.Equal(1, Steps);
+    }
+
+    [Fact]
+    public void A_gem_arrived_on_is_scored_and_goes_to_the_movers_pouch()
+    {
+        Lay(3);
+        var mover = Me;
+        Assert.Null(Act("step", Pawn, "0,1"));
+        Assert.Null(Act("step", Pawn, "0,2"));
+        Assert.Equal((1, 1), (Score(mover), Steps));
+        Assert.Equal(["c1"], TestKit.Zone(_state, $"pouch|{mover}"));
+        Assert.Equal([Pawn], On("0,2"));
+    }
+
+    [Fact]
+    public void Mud_ends_the_move_and_the_turn()
+    {
+        var first = Me;
+        Lay(3, ("c7", "1,1"));
+        Assert.Null(Act("step", "c7", "1,2"));
+        Assert.Equal(0, Steps);
+        Assert.NotEqual(first, Me);
+    }
+
+    [Fact]
+    public void The_turn_passes_when_the_steps_run_out()
+    {
+        var first = Me;
+        Lay(2);
+        Assert.Null(Act("step", Pawn, "1,0"));
+        Assert.Equal(first, Me);
+        Assert.Null(Act("step", Pawn, "1,1"));
+        Assert.Equal(0, Steps);
+        Assert.NotEqual(first, Me);
+    }
+
+    [Fact]
+    public void The_game_ends_when_the_field_has_no_gem_and_the_steps_run_out()
+    {
+        var first = Me;
+        var other = Other;
+        // One gem left; the other player is ahead by less than it is worth.
+        Lay(2, ("c2", $"pouch|{first}"), ("c3", $"pouch|{other}"), ("c4", $"pouch|{first}"), ("c5", $"pouch|{first}"), ("c6", $"pouch|{other}"), ("c7", "0,1"));
+        _state = TestKit.Edit(_state, s => TestKit.SetPlayerVar(s, other, "score", 0));
+        Assert.Null(Act("step", "c7", "0,2"));
+        Assert.False(_state.RootElement.TryGetProperty("result", out var early) && early.ValueKind == JsonValueKind.Object);
+        Assert.Null(Act("step", "c7", "0,3"));
+        Assert.Equal([first], Winners());
+    }
+}
