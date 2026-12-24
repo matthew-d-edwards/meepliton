@@ -1,7 +1,8 @@
 // The grid pictures: a board's squares, to paint and to put pieces on, and the steps painted around a piece.
 import { useRef, useState, type CSSProperties } from 'react'
 import { placeName, SPACE_BUILTINS, squares, startPlace, startsOf } from './model/boards'
-import { kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, type Def } from './model/objects'
+import { cell, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, type Def } from './model/objects'
+import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
 import { StartInput } from './PropertyForm'
 
@@ -42,8 +43,7 @@ export function StepGrid({ rows, cols, chosen, piece, onTick }: { rows: number; 
         const [dr, dc] = [r - up, c - side]
         if (!dr && !dc) return { words: piece.slice(0, 3), name: `this ${piece}`, centre: true }
         const on = chosen.includes(`${dr},${dc}`)
-        const name = [dr && `${Math.abs(dr)} ${dr < 0 ? 'up' : 'down'}`, dc && `${Math.abs(dc)} ${dc < 0 ? 'left' : 'right'}`].filter(Boolean).join(' ')
-        return { words: on ? '●' : '', name, on }
+        return { words: on ? '●' : '', name: sayStep(`${dr},${dc}`), on }
       }} />
   )
 }
@@ -73,7 +73,6 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
   const [chosen, setChosen] = useState('')
   const prop = painted.find(p => p.id === chosen) ?? painted[0]
   const [picked, setPicked] = useState<Record<string, unknown>>({})
-  const blank = prop?.type === 'number' ? 0 : prop?.type === 'yesno' ? false : prop?.type === 'list' ? prop.values![0] : ''
   const value = prop && (picked[prop.id] ?? (prop.type === 'number' ? 1 : prop.type === 'yesno' ? true : prop.type === 'list' ? prop.values![1] ?? prop.values![0] : ''))
   const values = rowsOf(def, id)
   const starts = marks(def, id)
@@ -91,7 +90,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
     if (!prop) return
     const on = `${r},${c}`
     const now = values[r * cols + c]![prop.id]
-    commit('Paint', paint(def, { board: id, prop: prop.id, on: [on], value: now === value ? blank : value }))
+    commit('Paint', paint(def, { board: id, prop: prop.id, on: [on], value: now === value ? cell(prop, undefined) : value }))
   }
   return (
     <div className="st-facts">

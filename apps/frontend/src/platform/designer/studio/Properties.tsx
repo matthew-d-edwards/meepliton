@@ -1,9 +1,9 @@
 // The properties of the game, a player or a kind of piece: one set of controls for a property, whatever it is on. The
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
-import { useState, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { isBoard } from './model/boards'
-import { addProperty, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, isChosen, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 
 interface Props {
@@ -15,16 +15,19 @@ interface Props {
   /** "When it changes", of a property of the game or a player. */
   onWhen: (prop: string) => void
   /** A worked-out property just made: it is opened to say how it is found. */
-  onOpen: (at: RulesetRef) => void
+  onOpen: (at: RulesetRef | null) => void
+  /** The ruleset that is open, and what shows how a worked-out value is found. */
+  open: RulesetRef | null
+  working: (at: RulesetRef) => ReactNode
 }
 
-export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen }: Props) {
+export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, open, working }: Props) {
   const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
   const board = object.on === 'place' && isBoard(def, object.id)
   const player = object.on === 'player'
-  // Down the table: what starts somewhere and changes, and a board's painted ones. Worked-out ones are listed below it.
-  const listed = all.filter(p => p.worked === undefined && !(object.on === 'piece' && p.fixed))
+  // Down the table: what starts somewhere and changes, what is worked out, and a board's painted ones.
+  const listed = all.filter(p => !(object.on === 'piece' && p.fixed))
   const target = (p: Prop) => ({ on: 'property' as const, id: p.id, ...(kind === undefined ? {} : { kind }) })
   // A property of a piece is "property Cost": its values are what the rows call Cost.
   const called = (p: Prop) => (kind === undefined ? p.name : `property ${p.name}`)
@@ -32,7 +35,8 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
     <input type="text" className={kind && 'st-name'} aria-label={`Name of ${called(p)}`} value={p.name}
       onChange={e => commit('Rename', rename(def, { target: target(p), name: e.target.value }), kind === undefined)} />
   )
-  const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} commit={commit} onUsed={onUsed} />
+  const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
+  const shown = (p: Prop) => <input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} />
   const remove = (p: Prop) => <button type="button" className="st-icon" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
@@ -41,23 +45,30 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
           <tbody>
-            {listed.map(p => (
-              <tr key={p.id}>
-                <td>
-                  {name(p)}
-                  {object.on !== 'place' && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
-                </td>
-                <td data-label="Type">{type(p)}</td>
-                {board && p.fixed ? <><td className="st-type" data-label="Starts at">painted</td><td /></> : (
-                  <>
-                    <td data-label="Starts at"><StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} /></td>
-                    <td data-label="On the table"><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} /></td>
-                  </>
-                )}
-                {player && <td data-label="Who sees it"><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
-                <td>{remove(p)}</td>
-              </tr>
-            ))}
+            {listed.map(p => {
+              const at = p.worked === undefined ? null : workedRef(object, p.id)
+              const isOpen = open === at
+              return (
+                <Fragment key={p.id}>
+                  <tr>
+                    <td>
+                      {name(p)}
+                      {object.on !== 'place' && !at && <button type="button" className="st-link st-when" aria-label={`When ${p.name} changes`} onClick={() => onWhen(p.id)}>when it changes</button>}
+                    </td>
+                    <td data-label="Type">{type(p)}</td>
+                    <td data-label="Starts at">
+                      {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : at)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
+                        : board && p.fixed ? <span className="st-type">painted</span>
+                        : <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} />}
+                    </td>
+                    <td data-label="On the table">{!(board && p.fixed) && shown(p)}</td>
+                    {player && <td data-label="Who sees it"><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
+                    <td>{remove(p)}</td>
+                  </tr>
+                  {at && <tr className="st-working" data-ref={at}><td colSpan={player ? 6 : 5}>{working(at)}</td></tr>}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       )}

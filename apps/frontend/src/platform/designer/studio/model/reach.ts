@@ -6,7 +6,7 @@ import { a, kindIn, namedEvents, setParts } from './events'
 import { isConditional, withCond } from './lineEdits'
 import { ARITHMETIC, calc, countOf, HOLE, isHole, otherwise, RELS, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
 import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { isPlayers, kindOfRoot, kindOfSet, propFor, say, sayAt, sayKind, sayOne, sayOp, sayWinners, spaceProps, spaceRoot, type At } from './words'
+import { isPlayers, kindOfRoot, kindOfSet, propFor, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
 export type { At }
 
@@ -534,12 +534,6 @@ function calcParts(c: Ctx, line: Extract<Line, { kind: 'calc' }>): Part[] {
   const words = isHole(t.set) ? '…' : sayOne(def, t.set, at, true)
   const set = pick('Which', words, sets, ast => same((ast as typeof t).set, t.set), { filled: !isHole(t.set), shown: words })
   return [which, ...property, set, ...(isHole(t.set) ? [] : whereParts(c, t, true))]
-}
-
-/** "2 up", "1 down 1 left": a painted step in words. */
-export function sayStep(offset: string): string {
-  const [row = 0, col = 0] = offset.split(',').map(Number)
-  return [row && `${Math.abs(row)} ${row < 0 ? 'up' : 'down'}`, col && `${Math.abs(col)} ${col < 0 ? 'left' : 'right'}`].filter(Boolean).join(' ') || 'here'
 }
 
 /**

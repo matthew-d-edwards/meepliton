@@ -248,7 +248,7 @@ describe('the ruleset editor', () => {
 describe('the piece table', () => {
   it('edits typed cells', () => {
     let next = def
-    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'item' }} commit={(_, d) => { next = d }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} />))
+    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'item' }} commit={(_, d) => { next = d }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} open={null} working={() => null} />))
     render()
     const at = <E extends Element>(label: string) => host.querySelector<E>(`[aria-label="${label}"]`)!
     type(at<HTMLInputElement>('Cost, row 1'), '7'); render()

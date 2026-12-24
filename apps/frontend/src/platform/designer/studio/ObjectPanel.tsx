@@ -1,19 +1,18 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useEffect, useState, type ReactNode } from 'react'
-import { unfinished, written, type Line } from './model/lines'
+import { written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addMethod, addRuleset, create, fromOf, isChosen, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
-  setPlayers, setRuleset, setTo, startIn, updateProperty, uses, type Def, type ObjRef, type Prop, type Ruleset, type RulesetRef, type Sees, type Target,
+  addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
+  setPlayers, setRuleset, setTo, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
-import { atFor, lineWords, verbs } from './model/reach'
+import { atFor, verbs } from './model/reach'
 import { AddForm, NewName, NumberInput, PlacePick } from './Pick'
 import { PlaceChoices } from './ObjectList'
 import { Properties } from './Properties'
-import { SeenBy, TypeSelect } from './PropertyForm'
-import { RulesetEditor, RulesetWords, SpaceEditor } from './RulesetEditor'
+import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { BoardFacts, StartSquares } from './Board'
 
 interface Props {
@@ -67,16 +66,16 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const after = setRuleset(from, { ref: at, lines: written(lines) })
     if (!same(after, def)) commit(rulesetName(after, at), after, true)
   }
-  /** The spaces a method picks: its sentence, or its editor when the method is open. */
+  /** The spaces a method picks: its sentence, or its one line when the method is open. */
   const where = (method: Ruleset, isOpen: boolean) => {
     if (!method.action || !toOf(method.action)) return null
     const at = `where.${method.action.id}`
     const lines = shownLines(def, at, drafts[at])
-    if (isOpen) return <SpaceEditor def={def} at={atFor(def, at)} lines={lines} onChange={change(def, at)} />
-    const line: Line = lines[0] ?? { kind: 'where', cond: { join: 'and', tests: [] } }
-    return <p className="st-to">{lineWords(def, line, atFor(def, at))}{unfinished(line) && <span className="st-mark"> Not finished</span>}</p>
+    const line: Line[] = lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }]
+    return isOpen ? <RulesetEditor def={def} at={atFor(def, at)} lines={line} label="To" onChange={change(def, at)} /> : <RulesetWords def={def} at={atFor(def, at)} lines={line} />
   }
-  function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true, target: Target = { on: 'ruleset', ref: named.ref }) {
+  function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
+    const target: Target = { on: 'ruleset', ref: named.ref }
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
     const isOpen = open === named.ref
     const label = named.name
@@ -105,18 +104,11 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     )
   }
 
-  /** A worked-out property: what it is, then how it is found. */
-  function workedRow(named: Ruleset, p: Prop) {
-    const target = { on: 'property' as const, id: p.id, ...('id' in object ? { kind: object.id } : {}) }
-    return row(named, (
-      <span className="st-row st-word">
-        <TypeSelect def={def} target={target} name={p.name} type={p.type} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
-        <label className="st-row"><input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show}
-          onChange={e => commit('Show', updateProperty(def, { ...target, show: e.target.checked }))} />on the table</label>
-        {object.on === 'player' && <SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target, own }))} />}
-      </span>
-    ), true, true, target)
-  }
+  /** How a worked-out value is found, under its row. */
+  const working = (at: RulesetRef) => (
+    open === at ? <RulesetEditor def={def} at={atFor(def, at)} lines={shownLines(def, at, drafts[at])} label={rulesetName(def, at)} onChange={change(def, at)} />
+      : <RulesetWords def={def} at={atFor(def, at)} lines={shownLines(def, at, drafts[at])} />
+  )
   const choices = eventChoices(def, object)
   /** Makes the event, or opens it when the game has it already. A refusal starts with its line in place. */
   const add = (choice: EventChoice, from: Def = def) => {
@@ -155,13 +147,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         )}
         {object.on === 'game' && <PlayerCount def={def} commit={commit} />}
         {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
-        <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} />
-        {obj.worked.length > 0 && (
-          <>
-            <h3>Worked out</h3>
-            <ul className="st-behaviours">{obj.worked.map(w => workedRow(w, obj.properties.find(p => w.ref.endsWith(`.${p.id}`))!))}</ul>
-          </>
-        )}
+        <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />
         {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
       </Section>
 

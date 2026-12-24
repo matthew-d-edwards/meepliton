@@ -71,12 +71,14 @@
 .st-table td[data-type=number], .st-table th[data-type=number] { width: 5em; }
 .st-page .st-table td[data-type=number] input.st-num { width: 4.5em; }
 .st-table .st-name { font-weight: 600; }
+.st-table .st-working td { padding-left: var(--space-3); }
 .st-table td[data-type=list] select { min-width: 9em; }
 /* A property is one row of controls that wraps; on a narrow screen each says what it is. */
 @media (max-width: 599px) {
   .st-props thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .st-props tr { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--edge-subtle); }
   .st-props td { display: flex; flex-direction: column; min-width: 0; border: 0; }
+  .st-props .st-working td { flex: 1; }
   .st-props td[data-label]::before { content: attr(data-label); font-size: .75rem; color: var(--text-muted); }
 }
 
@@ -85,7 +87,6 @@
 .st-behaviour { background: var(--surface-raised); border: 1px solid var(--edge-subtle); border-radius: var(--radius-md); padding: var(--space-1) var(--space-2); }
 .st-sentences { margin: 0; padding-left: 1.6em; font-size: .82rem; color: var(--text-primary); overflow-wrap: anywhere; }
 .st-behaviour[data-open] { border-color: var(--edge-strong); padding-bottom: var(--space-2); }
-.st-to { margin: 0; font-size: .82rem; color: var(--text-primary); overflow-wrap: anywhere; }
 .st-open { background: none; border: 0; color: var(--text-bright); font-weight: 600; cursor: pointer; min-height: 34px; text-align: left; padding: 0; }
 .st-ruleset { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); min-width: 0; }
 .st-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

@@ -136,6 +136,12 @@ export function sayAt(def: Def, set: Expr, at: At): string {
   return `${!rest.length && (isBoard(def, root) || spaceRoot(def, at, root)) ? 'on' : 'in'} ${say(def, place, at)}`
 }
 
+/** "2 up", "1 down 1 left": a painted step in words. */
+export function sayStep(offset: string): string {
+  const [row = 0, col = 0] = offset.split(',').map(Number)
+  return [row && `${Math.abs(row)} ${row < 0 ? 'up' : 'down'}`, col && `${Math.abs(col)} ${col < 0 ? 'left' : 'right'}`].filter(Boolean).join(' ') || 'here'
+}
+
 const SIGN: Record<Cmp, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥' }
 
 /** `=` for numbers, `is` for everything else. */

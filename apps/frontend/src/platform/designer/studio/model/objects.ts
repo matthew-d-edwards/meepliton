@@ -1,7 +1,7 @@
 // The definition seen as objects with properties, methods and events, and the commands that change it.
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef } from '../../../../engine/types'
-import { boards, isBoard, look, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
+import { asWords, boards, isBoard, look, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
 import { bin, call, get, isNode, lambda, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventInfo, type EventName } from './events'
@@ -273,12 +273,7 @@ function byKind(def: Def, of: (kind: string) => Expr): Expr {
 function face(def: Def, kind: string): { label: Expr; detail: Expr } {
   const title = columns(def, kind).find(c => c.type === 'text')
   const each = def.components.find(c => c.id === kind)?.scope === 'player'
-  const shown = properties(def, { on: 'piece', id: kind }).filter(c => c.id !== title?.id && !(c.worked !== undefined && !c.show)).map(c => {
-    const value = get(ref('card'), c.id)
-    if (c.type === 'number') return bin('+', lit(`${c.name} `), value)
-    // A worked-out value can be nothing (its viewer may not be told it), which is not a yes or a no.
-    return c.type === 'yesno' ? ({ op: 'cond', if: c.worked === undefined ? value : bin('==', value, true), then: lit(c.name), else: lit('') } satisfies Expr) : value
-  })
+  const shown = properties(def, { on: 'piece', id: kind }).filter(c => c.id !== title?.id && !(c.worked !== undefined && !c.show)).map(c => asWords(c, get(ref('card'), c.id)))
   // The table draws a detail that has line breaks on the face.
   const lines = shown.reduce<Expr | null>((all, x) => (all === null ? bin('+', x, lit('\n')) : bin('+', all, bin('+', x, lit('\n')))), null)
   // A player's own piece says whose it is, so it is not told by colour alone.
@@ -323,7 +318,7 @@ export function addKind(def: Def, { name }: { name: string }): Def {
   return sync(withStudio({ ...def, components: [...def.components, set] }, { kinds: { ...studioOf(def).kinds, [id]: { name, columns: [] } } }))
 }
 
-function cell(c: Column, v: unknown): PropValue {
+export function cell(c: Pick<Column, 'type' | 'values'>, v: unknown): PropValue {
   if (c.type === 'number') return Math.trunc(Number(v)) || 0
   if (c.type === 'yesno') return v === true || /^(true|yes|1)$/i.test(String(v))
   const text = v === undefined || v === null ? '' : String(v)

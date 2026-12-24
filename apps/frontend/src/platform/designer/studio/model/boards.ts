@@ -72,6 +72,14 @@ export function placed(def: Def): Def {
   return { ...def, components }
 }
 
+/** A property as it is written on a face or a square: "Cost 2", "Mud", or a list's own word; `end` goes after what is written. */
+export function asWords(p: Prop, value: Expr, end = ''): Expr {
+  // A worked-out value can be nothing (its viewer may not be told it), which is not a yes or a no.
+  if (p.type === 'yesno') return { op: 'cond', if: p.worked === undefined ? value : bin('==', value, true), then: lit(p.name + end), else: lit('') }
+  const words = p.type === 'number' ? bin('+', lit(`${p.name} `), value) : value
+  return end ? bin('+', words, lit(end)) : words
+}
+
 /** Squares with something painted on them are tinted and say what it is, so it is never told by colour alone. */
 const TINTS = ['#6b4e2e', '#2f5d8a', '#3f6b3a', '#7a3d6b', '#8a6d1f', '#5a5a66']
 
@@ -83,14 +91,10 @@ export function look(b: StudioBoard, all: Prop[]): StudioBoard {
   const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
   let tint = 0
   const tints: [Expr, string][] = []
-  const words = props.map((p): Expr => {
-    if (p.type === 'yesno') {
-      const yes = p.worked === undefined ? space(p.id) : bin('==', space(p.id), true)
-      tints.push([yes, TINTS[tint++ % TINTS.length]!])
-      return pick(yes, lit(`${p.name} `), lit(''))
-    }
+  const words = props.map(p => {
+    if (p.type === 'yesno') tints.push([p.worked === undefined ? space(p.id) : bin('==', space(p.id), true), TINTS[tint++ % TINTS.length]!])
     if (p.type === 'list') p.values?.forEach(v => tints.push([bin('==', space(p.id), lit(v)), TINTS[tint++ % TINTS.length]!]))
-    return bin('+', p.type === 'list' ? space(p.id) : bin('+', lit(`${p.name} `), space(p.id)), lit(' '))
+    return asWords(p, space(p.id), ' ')
   })
   const text = words.reduce((all, w) => bin('+', all, w))
   const color = tints.reduceRight<Expr>((rest, [test, c]) => pick(test, lit(c), rest), null)
