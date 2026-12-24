@@ -89,8 +89,9 @@ function spots(b: StudioBoard): { id: string; x: number; y: number }[] {
       return { id, x: ((c + 0.5 + (r % 2) / 2) / (g.cols + 0.5)) * 100, y: ((r + 0.5) / g.rows) * 100 }
     }
     if (g?.kind === 'track') {
-      const [r, c] = [Math.floor(i / g.perRow), i % g.perRow]
-      return { id, x: (((r % 2 ? g.perRow - 1 - c : c) + 0.5) / g.perRow) * 100, y: r ? 25 : 75 }
+      // As the table draws it: clockwise from the bottom.
+      const a = Math.PI / 2 + (2 * Math.PI * i) / g.count
+      return { id, x: 50 + 46 * Math.cos(a), y: 50 + 44 * Math.sin(a) }
     }
     const s = b.spaces?.[i]
     return { id, x: s?.x ?? 50, y: s?.y ?? 50 }
@@ -105,14 +106,15 @@ function BoardPicture({ board, label, cell, onCell }: { board: StudioBoard; labe
   const at = new Map(all.map(s => [s.id, s]))
   return (
     <div className="st-grid-wrap">
-      <div className="st-map" role="group" aria-label={label}>
+      <div className="st-map" role="group" aria-label={label} data-ring={g?.kind === 'track' || undefined}>
+        {g?.kind === 'track' && <span className="st-turn" aria-hidden="true">{'\u21bb'}</span>}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {board.links?.map((l, i) => <line key={i} x1={at.get(l.from)?.x} y1={at.get(l.from)?.y} x2={at.get(l.to)?.x} y2={at.get(l.to)?.y} />)}
         </svg>
         {all.map(({ id, x, y }) => {
           const s = cell(id)
           return (
-            <button type="button" key={id} className="st-square st-spot" style={{ left: `${x}%`, top: `${y}%` }} aria-label={s.name} title={s.name} aria-pressed={s.on}
+            <button type="button" key={id} className="st-square st-spot" style={{ left: `${x}%`, top: `${y}%`, ...(g?.kind === 'track' && g.count > 16 ? { width: 32, height: 32 } : {}) }} aria-label={s.name} title={s.name} aria-pressed={s.on}
               disabled={!onCell} onClick={() => onCell?.(id)}>
               {s.words || spaceName(board, id).replace('space ', '').replace(/row (\d+), column (\d+)/, '$1·$2')}
             </button>

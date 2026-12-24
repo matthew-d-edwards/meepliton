@@ -404,8 +404,7 @@
       "generate": {
         "kind": "track",
         "count": 10,
-        "loop": true,
-        "perRow": 5
+        "loop": true
       },
       "spaces": [
         {

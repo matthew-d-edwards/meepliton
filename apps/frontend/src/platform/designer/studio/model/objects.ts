@@ -33,7 +33,7 @@ export type Rule = Omit<RuleDef, 'do' | 'of'> & { do?: Stmt[]; of?: Expr }
 /** A board as Studio writes it: a grid, with what is painted on its squares. */
 export type StudioBoard = Omit<BoardDef, 'generate' | 'spaces' | 'links'> & {
   /** Absent on a board whose spaces and links are drawn by hand. */
-  generate?: { kind: 'grid'; rows: number; cols: number; diagonals: true } | { kind: 'hex'; rows: number; cols: number } | { kind: 'track'; count: number; loop: true; perRow: number }
+  generate?: { kind: 'grid'; rows: number; cols: number; diagonals: true } | { kind: 'hex'; rows: number; cols: number } | { kind: 'track'; count: number; loop: true }
   spaces?: { id: string; label?: string; x?: number; y?: number; w?: number; h?: number; props?: Record<string, PropValue> }[]
   links?: MapLink[]
 }
@@ -894,9 +894,8 @@ export interface Size { rows: number; cols: number; count: number }
 
 function layout(shape: Shape, { rows, cols, count }: Size): StudioBoard['generate'] {
   const [r, c, n] = [whole(rows, 12), whole(cols, 12), whole(count, 40, 3)]
-  // A ring is drawn as two rows, out and back.
   return shape === 'square' ? { kind: 'grid', rows: r, cols: c, diagonals: true } : shape === 'hex' ? { kind: 'hex', rows: r, cols: c }
-    : shape === 'ring' ? { kind: 'track', count: n, loop: true, perRow: Math.ceil(n / 2) } : undefined
+    : shape === 'ring' ? { kind: 'track', count: n, loop: true } : undefined
 }
 
 export function addBoard(def: Def, { name, shape, ...size }: { name: string; shape: Shape } & Size): Def {

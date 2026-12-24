@@ -630,6 +630,8 @@ export interface PlayerView {
 }
 
 export interface ZoneView {
+  /** What the game writes on the backs of the pieces the viewer is not shown. */
+  backLabel?: string
   key: string
   id: string
   label: string
@@ -651,6 +653,8 @@ export interface ZoneView {
 }
 
 export interface BoardView {
+  /** A looping track drawn as a ring, clockwise. */
+  loop?: boolean
   /** One player's copy only (section 32.2): `id|<player>`. A shared board carries no key. */
   key?: string
   id: string
@@ -668,6 +672,7 @@ export interface BoardView {
 }
 
 export interface SpaceView {
+  backLabel?: string
   key: string
   id: string
   label: string
@@ -692,6 +697,7 @@ export interface SpaceView {
 }
 
 export interface LinkView {
+  backLabel?: string
   /** Non-null when the link is a place (can hold pieces / be chosen). */
   key: string | null
   id: string

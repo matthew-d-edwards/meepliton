@@ -15,6 +15,10 @@ interface Props {
   cards: CardView[]
   /** How many pieces are here when the viewer is shown more than `cards`; null = just `cards`. */
   count?: number | null
+  /** What is written on the backs of the pieces the viewer is not shown. */
+  backLabel?: string
+  /** Drawn as round tokens inside the space, not as cards. */
+  token?: boolean
   /** The top piece's symbols can be chosen. */
   live?: boolean
   /** Which pieces can be chosen on their own (null for those that cannot). */
@@ -47,13 +51,16 @@ function useBox() {
 
 type Shared = Pick<Props, 'taps' | 'onTap'>
 
-function Slot({ card, live, taps, onTap }: Shared & { card: CardView; live: boolean }) {
+/** A card as a token: round, with its name, or its first letter when the name is long. */
+const asToken = (card: CardView): CardView => ({ ...card, outline: 'round', aspect: 100, detail: undefined, label: card.label.length > 4 ? card.label.slice(0, 1) : card.label })
+
+function Slot({ card, live, taps, onTap, token }: Shared & { card: CardView; live: boolean; token?: boolean }) {
   const tap = taps?.(card) ?? null
   const kids = card.on ?? []
   const editHost = useEditHost()
   return (
     <span className={styles.slot} {...editHost?.attrs('piece', card.id)}>
-      <Piece card={card} size="fit" interactiveParts={live} />
+      <Piece card={token && !card.parts?.length ? asToken(card) : card} size="fit" interactiveParts={live} />
       {tap && onTap && <button type="button" className={styles.slotHit} title={tap.label} data-cue={tap.cue ? 'true' : undefined} aria-pressed={tap.selected} aria-label={tap.label} onClick={() => onTap(tap.target)} />}
       {kids.length > 0 && <PlacePieces cards={kids} nested taps={taps} onTap={onTap} />}
     </span>
@@ -64,7 +71,7 @@ function Slot({ card, live, taps, onTap }: Shared & { card: CardView; live: bool
  * Every piece on a place, whatever the place is (a board space, a link, another piece): alone, side by side while each
  * stays at least MIN_CELL wide, otherwise the top piece with a count. Pieces carried by a piece are drawn by this again.
  */
-export function PlacePieces({ cards, count = null, live = false, taps, onTap, onSee, seeLabel, nested = false, children }: Props) {
+export function PlacePieces({ cards, count = null, backLabel, token = false, live = false, taps, onTap, onSee, seeLabel, nested = false, children }: Props) {
   const [ref, box] = useBox()
   const total = Math.max(cards.length, count ?? 0)
   const faceDown = cards.length === 0 && total > 0
@@ -77,10 +84,10 @@ export function PlacePieces({ cards, count = null, live = false, taps, onTap, on
   // Any piece at any depth, so the whole layer sits above the space's own button.
   const tappable = !tiny && taps !== undefined && cards.some(c => { let any = false; walk([c], n => { if (taps(n)) any = true }); return any })
   const buttons = tappable || (counted && onSee !== undefined)
-  const slots = tiny ? null : drawn.map(c => <Slot key={c.id} card={c} live={live && c === top} taps={taps} onTap={onTap} />)
+  const slots = tiny ? null : drawn.map(c => <Slot key={c.id} card={c} token={token} live={live && c === top} taps={taps} onTap={onTap} />)
   return (
     <span ref={ref} className={`${styles.pieces} ${nested ? styles.carried : ''}`} data-up={live || buttons ? 'true' : undefined} aria-hidden={live || buttons ? undefined : 'true'}>
-      {faceDown && <span className={styles.faceDown}>{total}</span>}
+      {faceDown && <span className={styles.faceDown}>{backLabel ? `${backLabel} ${total}` : total}</span>}
       {lay.kind === 'grid' ? <span className={styles.grid} style={{ '--cols': lay.cols, '--cell': `${lay.cell}px` } as CSSProperties}>{slots}</span> : slots}
       {counted && (onSee
         ? <button type="button" className={`${styles.badge} ${styles.seeBtn}`} aria-label={seeLabel ? seeLabel(total) : `See the ${total} pieces`} onClick={e => onSee(e.currentTarget)}>{total}</button>

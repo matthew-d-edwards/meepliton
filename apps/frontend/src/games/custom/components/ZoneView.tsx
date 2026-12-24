@@ -150,8 +150,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   // A look never limits what can be chosen: a stack with a buried piece on offer is laid out so it can be reached.
   const stacked = layout === 'pile' && !cards?.slice(0, -1).some(c => selectable.has(c.id) || selectedIds.has(c.id))
   let body: ReactNode
-  if (cards === null) {
-    body = count === 0 ? null : <CardBack count={count} label={label} back={zone.back} spread={layout !== 'pile'} />
+  if (cards === null || (cards.length === 0 && !!count)) {
+    // Also a place others can see whose pieces are all face down.
+    body = count === 0 ? null : <CardBack count={count} label={label} back={zone.back} text={zone.backLabel} spread={layout !== 'pile'} />
   } else if (cards.length === 0) {
     body = null
   } else if (visibility === 'top' || stacked) {
@@ -176,7 +177,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
     const cls = `${styles.cards} ${layout === 'fan' ? styles.fan : styles.row}`
     // Pieces here that this viewer is not shown (a card turned face down in a place others can see): a back each, not a bare number.
     const hiddenN = count !== null && count > cards.length ? count - cards.length : 0
-    const backs = Array.from({ length: Math.min(hiddenN, 6) }, (_, i) => <CardBack key={`back${i}`} count={null} label={label} back={zone.back} />)
+    const backs = Array.from({ length: Math.min(hiddenN, 6) }, (_, i) => <CardBack key={`back${i}`} count={null} label={label} back={zone.back} text={zone.backLabel} />)
     const artAttr = hasArt(cards) ? 'true' : undefined
     body = layout === 'fan' && artAttr
       ? <Fan cards={cards} label={label} className={cls} render={renderCard} />
@@ -193,7 +194,7 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   if (count === 0 && (cards === null || cards.length === 0)) {
     return <p className={styles.zoneEmptyLine} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
-  const compact = (cards === null || visibility === 'top' || stacked) && !mat
+  const compact = (!cards?.length || visibility === 'top' || stacked) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs} {...editHost?.attrs('place', zone.id)}>

@@ -417,6 +417,9 @@ g[data-color='plain'] { --lc: var(--g-text); }
   background: var(--g-card-back); color: var(--g-back-text); border: 1px dashed var(--g-edge-strong); border-radius: var(--radius-sm);
   font-family: var(--g-f-mono); font-size: .7rem; line-height: 1;
 }
+.backText { max-width: 100%; overflow-wrap: anywhere; text-align: center; font-size: .7rem; }
+.space[data-token] .pieces { inset: 14%; }
+.loopArrow { position: absolute; inset: 0; display: grid; place-items: center; font-size: 3rem; color: var(--g-edge-strong); pointer-events: none; }
 .marker { width: 30%; aspect-ratio: 1; border-radius: 50%; border: 2px dashed var(--g-cue); }
 .check {
   position: absolute; left: 0; top: 0; min-width: var(--space-4); text-align: center; font-size: .7rem; line-height: 1.3;

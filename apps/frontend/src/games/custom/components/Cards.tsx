@@ -426,12 +426,15 @@ interface BackProps {
   back?: ImageRef | string | null
   /** A hand or row: draw several overlapping backs instead of one stack. Only when there is a picture. */
   spread?: boolean
+  /** What is written on the back. */
+  text?: string
 }
 
-export function CardBack({ count, label, back, spread = false }: BackProps) {
+export function CardBack({ count, label, back, spread = false, text }: BackProps) {
   const art = useBack(back)
   if (count === 0) return <div className={styles.empty}>Empty</div>
-  const name = count === null ? `${spoken(label)}: face down` : `${spoken(label)}: ${count} ${count === 1 ? 'piece' : 'pieces'}, face down`
+  const what = text ? ` ${spoken(text)}` : ''
+  const name = count === null ? `${spoken(label)}:${what} face down` : `${spoken(label)}: ${count}${what} ${count === 1 ? 'piece' : 'pieces'}, face down`
   const num = count !== null && <span className={art.ref ? styles.artCount : styles.backCount} aria-hidden="true">{count}</span>
   if (art.ref && spread && count !== null && count > 1) {
     const shown = Math.min(count, MAX_SPREAD)
@@ -454,6 +457,7 @@ export function CardBack({ count, label, back, spread = false }: BackProps) {
       aria-label={name}
     >
       {art.ref && <GameImage className={styles.fillBox} image={art.ref} alt="" decorative fit="cover" onFail={art.fail} />}
+      {!art.ref && text && <span className={styles.backText} aria-hidden="true">{text}</span>}
       {num}
     </div>
   )

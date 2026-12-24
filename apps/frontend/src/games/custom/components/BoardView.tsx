@@ -425,6 +425,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
               <span key={`value|${g.link.id}|${g.link.from}|${g.link.to}`} className={styles.linkValue} style={{ '--x': g.mx, '--y': g.my } as CSSProperties} aria-hidden="true">{chip}</span>
             )
           })}
+          {board.loop && <span className={styles.loopArrow} aria-hidden="true">{'\u21bb'}</span>}
+          {board.loop && <span className="sr-only">The spaces go round clockwise.</span>}
           <ul className={styles.items}>
             {items.map(item => {
               if (item.kind === 'space') {
@@ -453,13 +455,15 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 // Nothing to choose here, but a press says why not: a space for what is chosen, or a piece on it.
                 const why = target !== null || multi ? undefined : table.explain(sp.key) ?? sp.cards.map(c => table.explain(c.id)).find(f => f !== undefined)
                 const info = aboutOn(sp.cards)
+                // Spaces that are not squares of a grid hold round tokens.
+                const token = sp.outline === 'hex' || showNames || !!board.loop
                 const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...editHost?.attrs('space', sp.key)} {...about.on(info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && !isPoint(sp) && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
-                    <PlacePieces cards={sp.cards} count={sp.count} live={live} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi ? undefined : el => openPanel(sp.key, el)} seeLabel={n => `See the ${n} pieces on ${spoken(sp.label) || sp.id}`}>
+                    <PlacePieces cards={sp.cards} count={sp.count} backLabel={sp.backLabel} token={token} live={live} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi ? undefined : el => openPanel(sp.key, el)} seeLabel={n => `See the ${n} pieces on ${spoken(sp.label) || sp.id}`}>
                       <CellMarks target={target} selected={selected} empty={sp.cards.length === 0} dropOk={dropOk} />
                     </PlacePieces>
                     {multi
@@ -494,7 +498,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
               const cls = [styles.place, g.parallel ? styles.placeParallel : '', ch.length > 0 || linkDrop ? styles.placeTarget : '', selected ? styles.placeSelected : ''].join(' ')
               return (
                 <li key={l.key ?? l.id} className={cls} style={vars} data-kind={l.kind === 'side' ? 'side' : undefined} data-drop={l.key ?? undefined} data-drop-ok={linkDrop ? 'true' : undefined} aria-hidden={ch.length === 0 && cards.length === 0 && !l.count && !held ? true : undefined}>
-                  <PlacePieces cards={cards} count={l.count} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi || l.key === null ? undefined : el => l.key !== null && openPanel(l.key, el)} seeLabel={n => `See the ${n} pieces on ${linkName(l)}`}>
+                  <PlacePieces cards={cards} count={l.count} backLabel={l.backLabel} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi || l.key === null ? undefined : el => l.key !== null && openPanel(l.key, el)} seeLabel={n => `See the ${n} pieces on ${linkName(l)}`}>
                     <CellMarks target={target} selected={selected} empty={cards.length === 0} dropOk={linkDrop} />
                   </PlacePieces>
                   {showLabels && l.label && <span className={styles.placeLabel} aria-hidden="true"><RichText text={l.label} /></span>}

@@ -138,6 +138,9 @@
 .st-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .st-map line { stroke: var(--edge-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .st-page .st-spot { position: absolute; transform: translate(-50%, -50%); width: 48px; height: 48px; }
+.st-map[data-ring] { aspect-ratio: 16 / 10; }
+.st-map[data-ring] .st-spot { border-radius: 50%; }
+.st-turn { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.5rem; color: var(--edge-strong); }
 .st-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .st-where { grid-template-columns: minmax(0, 1fr); margin-top: var(--space-2); }
 
