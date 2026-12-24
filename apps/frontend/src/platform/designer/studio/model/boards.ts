@@ -16,14 +16,39 @@ export const places = (def: Def): Place[] => [
 ]
 export const placeName = (def: Def, id: string): string => places(def).find(p => p.id === id)?.name ?? id
 
-/** The ids of a board's squares, row by row. */
-export const squares = (b: StudioBoard): string[] =>
-  Array.from({ length: b.generate.rows * b.generate.cols }, (_, i) => `${Math.floor(i / b.generate.cols)},${i % b.generate.cols}`)
+/** A board is spaces and links. Its shape says how they are laid out and which directions there are. */
+export type Shape = 'square' | 'hex' | 'ring' | 'map'
+export const shapeOf = (b: StudioBoard | undefined): Shape =>
+  (b?.generate?.kind === 'grid' ? 'square' : b?.generate?.kind === 'hex' ? 'hex' : b?.generate?.kind === 'track' ? 'ring' : 'map')
+
+/** Each direction of a shape: the words for it, and the kind of the links that lead that way. A drawn map has none. */
+export const WAYS: Record<Shape, Record<string, string>> = {
+  square: { up: 'n', down: 's', left: 'w', right: 'e', 'up and left': 'nw', 'up and right': 'ne', 'down and left': 'sw', 'down and right': 'se' },
+  hex: { left: 'w', right: 'e', 'up and left': 'nw', 'up and right': 'ne', 'down and left': 'sw', 'down and right': 'se' },
+  ring: { onwards: 'next', backwards: 'prev' },
+  map: {},
+}
+/** The shapes where each player has their own forward. */
+export const hasForward = (shape: Shape): boolean => shape === 'square' || shape === 'hex'
+
+/** The ids of a board's spaces, in the order its painted rows are kept. */
+export const spaceIds = (b: StudioBoard): string[] => {
+  const g = b.generate
+  if (!g) return (b.spaces ?? []).map(s => s.id)
+  if ('count' in g) return Array.from({ length: g.count }, (_, i) => String(i))
+  return Array.from({ length: g.rows * g.cols }, (_, i) => `${Math.floor(i / g.cols)},${i % g.cols}`)
+}
+
+/** What a space is called where it is chosen or painted. */
+export const spaceName = (b: StudioBoard, id: string): string => {
+  const [row, col] = id.split(',').map(Number)
+  return col === undefined ? `space ${spaceIds(b).indexOf(id) + 1}` : `row ${row! + 1}, column ${col + 1}`
+}
 
 /** The place a kind of piece starts in: a board when it starts on a space. */
 export const startPlace = (set: ComponentSet): string => set.zone.split('@')[0]!
 
-/** What every space has besides what the designer gave it. */
+/** What every space of a grid has besides what the designer gave it. */
 export const SPACE_BUILTINS: Prop[] = [
   { id: 'row', name: 'row', type: 'number', fixed: true },
   { id: 'col', name: 'column', type: 'number', fixed: true },
@@ -40,7 +65,7 @@ export function placed(def: Def): Def {
   if (!boards(def).length) return def
   const taken = new Set<string>()
   const on = (set: ComponentSet) => boardAt(def, startPlace(set))
-  const keysOf = (b: StudioBoard) => new Set(squares(b).map(id => `${b.id}@${id}`))
+  const keysOf = (b: StudioBoard) => new Set(spaceIds(b).map(id => `${b.id}@${id}`))
   const seatsOf = (c: ComponentSet) => (c.scope === 'player' ? def.meta.maxPlayers : 1)
   for (const c of def.components) {
     const b = on(c)
@@ -51,11 +76,14 @@ export function placed(def: Def): Def {
     if (!b) return c.items?.some(it => it.at !== undefined) ? { ...c, items: c.items.map(({ at: _at, ...it }) => it) } : c
     const each = c.scope === 'player'
     const valid = keysOf(b)
-    const { rows, cols } = b.generate
-    const corners = [[0, 0], [rows - 1, cols - 1], [0, cols - 1], [rows - 1, 0]].map(([r, k]) => `${b.id}@${r},${k}`)
+    const ids = spaceIds(b)
+    const g = b.generate
+    // Players begin far apart: the corners of a grid, else spaces spread along the list.
+    const corners = (g && 'rows' in g ? [`0,0`, `${g.rows - 1},${g.cols - 1}`, `0,${g.cols - 1}`, `${g.rows - 1},0`]
+      : [0, 2, 1, 3].map(q => ids[Math.floor((q * ids.length) / 4)]!)).map(id => `${b.id}@${id}`)
     const free = (seat: number, row: number) => {
       const key = each && row === 0 && corners[seat] && !taken.has(corners[seat]) ? corners[seat]
-        : [...valid].find(k => !taken.has(k)) ?? `${b.id}@0,0`
+        : [...valid].find(k => !taken.has(k)) ?? `${b.id}@${ids[0]}`
       taken.add(key)
       return key
     }
@@ -67,7 +95,7 @@ export function placed(def: Def): Def {
       const end = spare.findIndex(k => !valid.has(k))
       return { ...it, at: each ? [...at, ...spare.slice(0, end < 0 ? spare.length : end)] : at[0]! }
     })
-    return { ...c, zone: `${b.id}@0,0`, items }
+    return { ...c, zone: `${b.id}@${ids[0]}`, items }
   })
   return { ...def, components }
 }

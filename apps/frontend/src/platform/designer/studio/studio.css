@@ -134,6 +134,11 @@
 .st-page .st-square:disabled { opacity: 1; cursor: default; }
 .st-page .st-square[data-centre] { background: var(--surface-raised); border-style: dashed; }
 .st-line .st-grid-wrap { flex-basis: 100%; }
+.st-map { position: relative; width: min(100%, 440px); aspect-ratio: 4 / 3; margin: var(--space-4) var(--space-6); }
+.st-map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.st-map line { stroke: var(--edge-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.st-page .st-spot { position: absolute; transform: translate(-50%, -50%); width: 48px; height: 48px; }
+.st-links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 .st-where { grid-template-columns: minmax(0, 1fr); margin-top: var(--space-2); }
 
 /* try it */

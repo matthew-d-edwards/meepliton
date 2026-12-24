@@ -1,7 +1,7 @@
 // The definition seen as objects with properties, methods and events, and the commands that change it.
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
-import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
+import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, spaceIds, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
 import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { HELPER_NAMES, pointedSet, readOff, withHelpers } from './point'
@@ -29,10 +29,14 @@ export interface Studio {
 /** A rule as Studio writes it: trees only, and a `check` rule has nothing to do. */
 export type Rule = Omit<RuleDef, 'do' | 'of'> & { do?: Stmt[]; of?: Expr }
 /** A board as Studio writes it: a grid, with what is painted on its squares. */
-export type StudioBoard = Omit<BoardDef, 'generate' | 'spaces'> & {
-  generate: { kind: 'grid'; rows: number; cols: number }
-  spaces?: { id: string; props: Record<string, PropValue> }[]
+export type StudioBoard = Omit<BoardDef, 'generate' | 'spaces' | 'links'> & {
+  /** Absent on a board whose spaces and links are drawn by hand. */
+  generate?: { kind: 'grid'; rows: number; cols: number; diagonals: true } | { kind: 'hex'; rows: number; cols: number } | { kind: 'track'; count: number; loop: true; perRow: number }
+  spaces?: { id: string; x?: number; y?: number; w?: number; h?: number; props?: Record<string, PropValue> }[]
+  links?: MapLink[]
 }
+/** A link drawn between two spaces, and what it costs to go along it. */
+export interface MapLink { from: string; to: string; props: { cost: number } }
 export type Def = Omit<GameDefinition, 'builder' | 'meta' | 'rules' | 'boards'> & {
   boards?: StudioBoard[]
   rules?: Rule[]
@@ -385,8 +389,15 @@ export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<s
   const cells = (row: Record<string, unknown>) => Object.fromEntries(columns(def, kind).map(c => [c.id, cell(c, row[c.id])]))
   const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}) }))
   const painted = (b: StudioBoard): StudioBoard => {
-    const { spaces: _spaces, ...rest } = b
-    return columns(def, kind).length ? { ...rest, spaces: squares(b).map((id, i) => ({ id, props: cells(rows[i] ?? {}) })) } : rest
+    if (b.id !== kind) return b
+    const { spaces, ...rest } = b
+    const painted = columns(def, kind).length > 0
+    // A drawn board keeps where each space is; a laid-out one lists its spaces only to paint them.
+    if (b.generate && !painted) return rest
+    return { ...rest, spaces: spaceIds(b).map((id, i) => {
+      const { props: _props, ...space } = spaces?.find(s => s.id === id) ?? { id }
+      return painted ? { ...space, props: cells(rows[i] ?? {}) } : space
+    }) }
   }
   return sync({
     ...def, components: def.components.map(c => (c.id === kind ? { ...c, items } : c)),
@@ -832,36 +843,67 @@ export const setPlayers = (def: Def, { min, max }: { min: number; max: number })
 
 // ── boards ───────────────────────────────────────────────────────────────
 
-const side = (n: number) => Math.min(12, Math.max(1, Math.trunc(n) || 1))
+const whole = (n: number, max: number, min = 1) => Math.min(max, Math.max(min, Math.trunc(n) || min))
 
-export function addBoard(def: Def, { name, rows, cols }: { name: string; rows: number; cols: number }): Def {
+export interface Size { rows: number; cols: number; count: number }
+
+function layout(shape: Shape, { rows, cols, count }: Size): StudioBoard['generate'] {
+  const [r, c, n] = [whole(rows, 12), whole(cols, 12), whole(count, 40, 3)]
+  // A ring is drawn as two rows, out and back.
+  return shape === 'square' ? { kind: 'grid', rows: r, cols: c, diagonals: true } : shape === 'hex' ? { kind: 'hex', rows: r, cols: c }
+    : shape === 'ring' ? { kind: 'track', count: n, loop: true, perRow: Math.ceil(n / 2) } : undefined
+}
+
+export function addBoard(def: Def, { name, shape, ...size }: { name: string; shape: Shape } & Size): Def {
   const id = newId(def, name)
-  const board: StudioBoard = { id, label: name, generate: { kind: 'grid', rows: side(rows), cols: side(cols) } }
+  const generate = layout(shape, size)
+  const board: StudioBoard = { id, label: name, ...(generate ? { generate } : { drawLinks: true, spaces: around(['s1', 's2', 's3']), links: [] }) }
   return sync(withStudio({ ...def, boards: [...boards(def), board] }, { kinds: { ...studioOf(def).kinds, [id]: { name, columns: [] } } }))
 }
 
+/** Drawn spaces stand in a circle, in the order they were added. */
+export const around = (ids: string[]) => ids.map((id, i) => {
+  const turn = (i / ids.length) * 2 * Math.PI - Math.PI / 2
+  const size = Math.min(18, Math.round(240 / Math.max(ids.length, 8)))
+  return { id, x: Math.round(50 + 40 * Math.cos(turn)), y: Math.round(50 + 40 * Math.sin(turn)), w: size, h: size }
+})
+
 /**
- * What is painted stays on its square; a piece whose square is gone moves to a free one. `lost` says what a smaller board
- * had no room for ('' when nothing).
+ * A board made again with other spaces: what is painted stays on its space; a piece whose space is gone moves to a free one.
+ * `lost` says what there was no room for ('' when nothing).
  */
-export function resizeBoard(def: Def, { id, rows, cols }: { id: string; rows: number; cols: number }): { def: Def; lost: string } {
+function reshape(def: Def, next: StudioBoard): { def: Def; lost: string } {
+  const id = next.id
   const was = boards(def).find(b => b.id === id)!
-  const next: StudioBoard = { ...was, generate: { kind: 'grid', rows: side(rows), cols: side(cols) } }
   const painted = rowsOf(def, id)
-  const at = new Map(squares(was).map((square, i) => [square, painted[i]!]))
-  const keep = new Set(squares(next))
-  const wiped = [...at].filter(([square, row]) => !keep.has(square) && columns(def, id).some(c => row[c.id] !== cell(c, undefined))).length
+  const at = new Map(spaceIds(was).map((space, i) => [space, painted[i]!]))
+  const keep = new Set(spaceIds(next))
+  const wiped = [...at].filter(([space, row]) => !keep.has(space) && columns(def, id).some(c => row[c.id] !== cell(c, undefined))).length
   const moved = def.components.filter(c => startPlace(c) === id).flatMap(c => (c.items ?? []).flatMap(it => startsOf(it).slice(0, c.scope === 'player' ? def.meta.maxPlayers : 1)))
     .filter(key => !keep.has(key.split('@')[1]!)).length
-  const out = setRows({ ...def, boards: boards(def).map(b => (b.id === id ? next : b)) }, { kind: id, rows: squares(next).map(square => at.get(square) ?? {}) })
+  const out = setRows({ ...def, boards: boards(def).map(b => (b.id === id ? next : b)) }, { kind: id, rows: spaceIds(next).map(space => at.get(space) ?? {}) })
   const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
-  const lost = [wiped ? `Off the smaller board: ${count(wiped, 'painted square')}.` : '', moved ? `${count(moved, 'piece')} moved to another square.` : ''].filter(Boolean).join(' ')
+  const lost = [wiped ? `Off the smaller board: ${count(wiped, 'painted space')}.` : '', moved ? `${count(moved, 'piece')} moved to another space.` : ''].filter(Boolean).join(' ')
   return { def: out, lost }
 }
 
-/** Puts a value on squares of a board. */
+export function resizeBoard(def: Def, { id, ...size }: { id: string } & Partial<Size>): { def: Def; lost: string } {
+  const was = boards(def).find(b => b.id === id)!
+  const g = was.generate
+  const now: Size = g && 'rows' in g ? { rows: g.rows, cols: g.cols, count: 0 } : { rows: 0, cols: 0, count: g?.count ?? 0 }
+  return reshape(def, { ...was, generate: layout(shapeOf(was), { ...now, ...size }) })
+}
+
+/** The spaces and links of a drawn board, as they now are. */
+export function drawBoard(def: Def, { id, spaces, links }: { id: string; spaces: string[]; links: MapLink[] }): { def: Def; lost: string } {
+  const was = boards(def).find(b => b.id === id)!
+  const kept = links.filter(l => spaces.includes(l.from) && spaces.includes(l.to))
+  return reshape(def, { ...was, spaces: around(spaces).map(s => ({ ...s, props: was.spaces?.find(o => o.id === s.id)?.props ?? {} })), links: kept })
+}
+
+/** Puts a value on spaces of a board. */
 export function paint(def: Def, { board, prop, value, on }: { board: string; prop: string; value: unknown; on: string[] }): Def {
-  const ids = squares(boards(def).find(b => b.id === board)!)
+  const ids = spaceIds(boards(def).find(b => b.id === board)!)
   return setRows(def, { kind: board, rows: rowsOf(def, board).map((row, i) => (on.includes(ids[i]!) ? { ...row, [prop]: value } : row)) })
 }
 
@@ -989,7 +1031,7 @@ export function setExactly(def: Def, { method, name, exactly }: { method: string
 
 export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {
   const board = boards(def).find(b => b.id === kind)
-  if (board) return squares(board).map(id => board.spaces?.find(s => s.id === id)?.props ?? {})
+  if (board) return spaceIds(board).map(id => board.spaces?.find(s => s.id === id)?.props ?? {})
   return def.components.find(c => c.id === kind)?.items?.map(i => ({ ...(i.props ?? {}), ...(startsOf(i).length ? { [AT]: i.at } : {}) })) ?? []
 }
 

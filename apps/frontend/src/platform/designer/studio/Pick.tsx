@@ -1,6 +1,7 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 // The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
+import type { Shape } from './model/boards'
 import { useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { Announce, focusAdded, focusSoon } from './focus'
@@ -162,6 +163,8 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
 }
 
 export type Made = ZoneLayout | 'board'
+const SHAPES: [Shape, string][] = [['square', 'square grid'], ['hex', 'hex grid'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
+
 export const LAYOUTS: [ZoneLayout, string][] = [['pile', 'stacked'], ['row', 'side by side'], ['fan', 'overlapping']]
 interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; board?: boolean }
 
@@ -198,10 +201,11 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
   const [picked, setMade] = useState<Made>()
   // Until it is chosen: a player's own place shows all its pieces.
   const made = picked ?? (each ? 'fan' : 'pile')
-  const [size, setSize] = useState({ rows: 5, cols: 5 })
+  const [size, setSize] = useState({ rows: 5, cols: 5, count: 10 })
+  const [shape, setShape] = useState<Shape>('square')
   const kinds = objects(def).filter(o => o.ref.on === 'piece')
   const add = (name: string) => {
-    const next = made === 'board' ? addBoard(def, { name, ...size }) : addPlace(def, { name, each, sees, layout: made, ...(kind ? { startsWith: kind } : {}) })
+    const next = made === 'board' ? addBoard(def, { name, shape, ...size }) : addPlace(def, { name, each, sees, layout: made, ...(kind ? { startsWith: kind } : {}) })
     onAdd(next, (made === 'board' ? next.boards! : next.zones).at(-1)!.id)
   }
   return (
@@ -209,8 +213,18 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
       <PlaceChoices board made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
       {made === 'board' ? (
         <>
-          <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
-          <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
+          <label>Shape
+            <select aria-label="Shape" value={shape} onChange={e => setShape(e.target.value as Shape)}>
+              {SHAPES.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+            </select>
+          </label>
+          {(shape === 'square' || shape === 'hex') && (
+            <>
+              <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
+              <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
+            </>
+          )}
+          {shape === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
         </>
       ) : !onCancel && kinds.length > 0 && (
         <label>Starts with

@@ -7,20 +7,21 @@ import { addBoard, addKind, addMethod, addProperty, blank, paint, properties, re
 
 const spaces = call('spaces', ref('b'))
 const action: ActionDef = { id: 'go', label: 'Go', params: [{ name: 'this', from: ref('b') }, { name: 'target', from: spaces }], effect: [] }
-type Rel = Extract<Test, { t: 'near' }>['rel']
 const theirs = { player: ref('me'), board: 'b' }
 const of = { of: call('spaceOf', ref('this')) }
-const EXTRA: Record<Rel, Partial<Extract<Test, { t: 'near' }>>> = {
-  side: of, around: of, line: of, diagonal: of, painted: { ...of, offsets: ['-2,0', '1,1'] }, forward: { ...of, ...theirs }, clear: of,
-  top: {}, bottom: {}, left: {}, right: {}, far: theirs,
-}
-const RELS = Object.keys(EXTRA) as Rel[]
-const near = (rel: Rel): Test => ({ t: 'near', rel, space: ref('target'), offsets: [], ...EXTRA[rel] })
+const nears: Partial<Extract<Test, { t: 'near' }>>[] = [
+  { rel: 'next', ...of }, { rel: 'next', ...of, ways: 'straight' }, { rel: 'next', ...of, ways: 'diagonal' },
+  { rel: 'line', ...of }, { rel: 'line', ...of, ways: 'straight', n: 2 }, { rel: 'line', ...of, ways: 'diagonal', clear: true }, { rel: 'line', ...of, n: ref('me'), clear: true },
+  { rel: 'painted', ...of, offsets: ['-2,0', '1,1'] }, { rel: 'ahead', ...of, ...theirs },
+  { rel: 'edge', edge: 'top' }, { rel: 'edge', edge: 'bottom' }, { rel: 'edge', edge: 'left' }, { rel: 'edge', edge: 'right' },
+  { rel: 'edge', edge: 'top', board: 'hex' }, { rel: 'edge', edge: 'far', ...theirs },
+]
+const near = (extra: (typeof nears)[number]): Test => ({ t: 'near', rel: 'next', space: ref('target'), offsets: [], ...extra })
 const empty: Test = { t: 'cmp', left: call('count', ref('target')), op: '==', right: 0 }
 
 describe('the spaces a method may pick', () => {
   it('reads back every way a space is from a piece, alone and joined', () => {
-    for (const rel of RELS) for (const join of ['and', 'or'] as const) for (const tests of [[near(rel)], [near(rel), empty], [empty, near(rel)]]) {
+    for (const rel of nears) for (const join of ['and', 'or'] as const) for (const tests of [[near(rel)], [near(rel), empty], [empty, near(rel)]]) {
       const lines: Line[] = [{ kind: 'where', cond: { join: tests.length > 1 ? join : 'and', tests } }]
       expect(readWhere(writeWhere(action, lines, spaces))).toEqual(lines)
     }
@@ -48,7 +49,7 @@ it('a test inside "any" with nothing ticked is not finished', () => {
 
 describe('a board', () => {
   const base = (): Def => {
-    let def = addBoard(blank('B'), { name: 'Yard', rows: 3, cols: 3 })
+    let def = addBoard(blank('B'), { name: 'Yard', shape: 'square', count: 0, rows: 3, cols: 3 })
     def = addProperty(def, { kind: 'yard', name: 'Wet', type: 'yesno' })
     def = addKind(def, { name: 'Man' })
     return startIn(def, { kind: 'man', place: 'yard', each: true })
@@ -63,7 +64,7 @@ describe('a board', () => {
     const painted = paint(base(), { board: 'yard', prop: 'wet', value: true, on: ['1,1'] })
     const grown = resizeBoard(painted, { id: 'yard', rows: 4, cols: 4 }).def
     expect(rowsOf(grown, 'yard').filter(r => r['wet'] === true)).toHaveLength(1)
-    expect(boardAt(grown, 'yard')!.spaces!.find(s => s.id === '1,1')!.props['wet']).toBe(true)
+    expect(boardAt(grown, 'yard')!.spaces!.find(s => s.id === '1,1')!.props!['wet']).toBe(true)
     const shrunk = resizeBoard(base(), { id: 'yard', rows: 2, cols: 2 }).def
     expect(new Set(starts(shrunk)).size).toBe(4)
     expect(starts(shrunk).every(k => /@[01],[01]$/.test(k!))).toBe(true)

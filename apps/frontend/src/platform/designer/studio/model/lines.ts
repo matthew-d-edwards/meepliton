@@ -5,7 +5,7 @@ import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { setParts } from './events'
 import { boardSet } from './boards'
-import { ahead, isPiece, isPlace, isPlayer, maybeNothing, readOff, relativeWay, way } from './point'
+import { ahead, isDistance, isPiece, isPlace, isPlayer, maybeNothing, readOff, relativeWay } from './point'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
 const CMP: string[] = ['==', '!=', '<', '<=', '>', '>=']
@@ -19,7 +19,7 @@ export type Test =
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
-  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; n?: Expr; player?: Expr; board?: string }
+  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string }
   /** The player could do nothing if it were their turn. */
   | { t: 'stuck'; player: Expr }
   /** Any one of these, among tests that must all hold. */
@@ -50,7 +50,11 @@ export type Do =
   /** A worked-out value only: what it is, when the line's condition holds. */
   | { do: 'give'; value: Expr }
 
-export type Rel = 'side' | 'around' | 'line' | 'diagonal' | 'painted' | 'forward' | 'clear' | 'top' | 'bottom' | 'left' | 'right' | 'far'
+/** Where a space is from another, the same on every shape of board; `painted` is a grid's own. */
+export type Rel = 'next' | 'line' | 'ahead' | 'painted' | 'edge'
+/** On a square grid: along the sides or across the corners; any way when not said. */
+export type Ways = 'straight' | 'diagonal'
+export type Edge = 'top' | 'bottom' | 'left' | 'right' | 'far'
 
 export type Line =
   | { kind: 'do'; do: Do }
@@ -155,7 +159,7 @@ export function isValue(e: Arg): e is Expr {
   if (!isNode(e) || e.op !== 'call') return false
   if (e.fn === 'random') return e.args.length === 2 && e.args.every(a => typeof litOf(a as Expr) === 'number')
   // The steps from a piece's space to another.
-  if (e.fn === 'distance') return e.args.length === 2 && isPlace(e.args[0] as Expr) && isPlace(e.args[1] as Expr)
+  if (isDistance(e)) return e.args.length === 2 && isPlace(e.args[0] as Expr) && isPlace(e.args[1] as Expr)
   return e.args.length === 1 && ['count', 'first', 'last', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)
 }
 
@@ -165,35 +169,26 @@ export function isFull(e: Expr): boolean { return calcOf(e) !== null || isValue(
 // ── where a space is from another ─────────────────────────────────────────
 
 type Near = Extract<Test, { t: 'near' }>
-const EDGES = ['top', 'bottom', 'left', 'right'] as const
-const EDGE_WAY = { top: 'up', bottom: 'down', left: 'left', right: 'right' } as const
+const list4 = (...kinds: string[]) => list(...kinds.map(lit))
+const WAY_LISTS: Record<Ways, Expr> = { straight: list4('n', 'e', 's', 'w'), diagonal: list4('ne', 'se', 'sw', 'nw') }
+/** The directions that lead off each edge: a grid's, then a hex board's where they differ. */
+const EDGE_WAYS: Record<Exclude<Edge, 'far'>, Expr[]> = {
+  top: [list4('n'), list4('ne', 'nw')], bottom: [list4('s'), list4('se', 'sw')], left: [list4('w')], right: [list4('e')],
+}
+const edgeWays = (t: Near): Expr => (t.edge === 'far' ? list(ahead(t.board!, t.player!)) : EDGE_WAYS[t.edge!].at(t.board === 'hex' ? -1 : 0)!)
 
 function writeNear(t: Near): Expr {
   const [a, b] = [t.space, t.of!]
   switch (t.rel) {
-    case 'forward': return call('isForward', a, b, ahead(t.board!, t.player!))
-    case 'clear': return call('isClear', a, b)
-    case 'far': return call('onEdge', a, ahead(t.board!, t.player!))
-    case 'top': case 'bottom': case 'left': case 'right': return call('onEdge', a, way(EDGE_WAY[t.rel]))
+    case 'edge': return call('onEdge', a, edgeWays(t))
+    case 'ahead': return call('isAhead', a, b, ahead(t.board!, t.player!))
+    case 'next': return t.ways ? call('isLine', a, b, WAY_LISTS[t.ways], 1, false) : call('isNext', a, b)
+    case 'line': return call('isLine', a, b, t.ways ? WAY_LISTS[t.ways] : call('directions', get(b, 'board')), t.n ?? 0, !!t.clear)
   }
   const d = (prop: string) => bin('-', get(a, prop), get(b, prop))
-  const [row, col] = [d('row'), d('col')]
-  const n = t.n
-  const [up, over] = [call('abs', row), call('abs', col)]
-  const test = (): Expr => {
-    switch (t.rel) {
-      case 'side': return bin('==', bin('+', up, over), 1)
-      case 'around': return bin('==', call('max', up, over), t.n ?? 1)
-      case 'line': return n !== undefined ? bin('&&', bin('==', call('min', up, over), 0), bin('==', call('max', up, over), n))
-        : bin('!=', bin('==', row, 0), bin('==', col, 0))
-      // Equal and not nothing, as one comparison.
-      case 'diagonal': return n !== undefined ? bin('&&', bin('==', up, n), bin('==', over, n))
-        : bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
-      default: return call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', row), lit(',')), call('str', col)))
-    }
-  }
+  const test = call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', d('row')), lit(',')), call('str', d('col'))))
   // A space that may not be there is asked about only when it is.
-  return [a, b].filter(maybeNothing).reduceRight<Expr>((rest, e) => bin('&&', bin('!=', e, null), rest), test())
+  return [a, b].filter(maybeNothing).reduceRight<Expr>((rest, e) => bin('&&', bin('!=', e, null), rest), test)
 }
 
 /** The space and the other space of the first row difference in an expression. */
@@ -218,25 +213,29 @@ function unguarded(e: Expr): Expr {
 /** The relation an expression may be; `writeNear` has the last word. */
 function guessNear(e: Expr): Near[] {
   const near = (rel: Rel, space: Expr, more: Partial<Near> = {}): Near => ({ t: 'near', rel, space, offsets: [], ...more })
+  const waysOf = (x: Expr) => (Object.keys(WAY_LISTS) as Ways[]).find(w => same(WAY_LISTS[w], x))
   if (isNode(e) && e.op === 'call') {
-    const [a, b, c] = e.args as Expr[]
-    if (e.fn === 'isClear') return [near('clear', a!, { of: b })]
-    const w = relativeWay((e.fn === 'isForward' ? c : b) ?? null)
-    const theirs = w && { player: w.player, board: w.board }
-    if (e.fn === 'isForward') return theirs ? [near('forward', a!, { of: b, ...theirs })] : []
-    if (e.fn === 'onEdge') return theirs ? [near('far', a!, theirs)] : EDGES.map(rel => near(rel, a!))
+    const [a, b, c, d, clear] = e.args as Expr[]
+    if (e.fn === 'isNext') return [near('next', a!, { of: b })]
+    if (e.fn === 'isLine') {
+      const ways = waysOf(c!)
+      const between = litOf(clear!) === true
+      return [ways && litOf(d!) === 1 && !between ? near('next', a!, { of: b, ways })
+        : near('line', a!, { of: b, ...(ways ? { ways } : {}), ...(litOf(d!) === 0 ? {} : { n: d! }), ...(between ? { clear: true } : {}) })]
+    }
+    const theirs = (w: Expr | undefined) => { const r = relativeWay(w ?? null); return r && { player: r.player, board: r.board } }
+    if (e.fn === 'isAhead') return theirs(c) ? [near('ahead', a!, { of: b, ...theirs(c) })] : []
+    if (e.fn === 'onEdge') {
+      const listed = isNode(b!) && b!.op === 'list' ? theirs(b!.items[0]) : null
+      return listed ? [near('edge', a!, { edge: 'far', ...listed })]
+        : (Object.keys(EDGE_WAYS) as Exclude<Edge, 'far'>[]).flatMap(edge => [near('edge', a!, { edge }), near('edge', a!, { edge, board: 'hex' })])
+    }
   }
   const core = unguarded(e)
   const rows = rowsIn(core)
   if (!rows || !isPlace(rows.space) || !isPlace(rows.of)) return []
   const painted = isNode(core) && core.op === 'call' && core.fn === 'contains' && isNode(core.args[0]!) && (core.args[0] as { op: string }).op === 'list'
-  const offsets = painted ? (core as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) : []
-  // The distance of "exactly N away": the number on the right of its second comparison.
-  const second = isNode(core) && core.op === 'binary' && core.operator === '&&' && isNode(core.right) && core.right.op === 'binary' ? core.right.right : undefined
-  return (['side', 'around', 'line', 'diagonal', 'painted'] as const).flatMap(rel => [near(rel, rows.space, { of: rows.of, offsets }),
-    ...((rel === 'line' || rel === 'diagonal') && second !== undefined && second !== null ? [near(rel, rows.space, { of: rows.of, offsets, n: second })] : []),
-    // A ring further out than the next one.
-    ...(rel === 'around' && isNode(core) && core.op === 'binary' && core.right !== 1 ? [near(rel, rows.space, { of: rows.of, offsets, n: core.right })] : [])])
+  return painted ? [near('painted', rows.space, { of: rows.of, offsets: (core as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) })] : []
 }
 
 const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNear(t), e)) ?? null
@@ -553,6 +552,16 @@ export const readScript = (script: ActionDef['effect'] | undefined): Line[] => r
 const START = 'thisStart'
 const STOOD = call('spaceOf', ref('this'))
 const startOf: Stmt = { op: 'var', name: START, value: STOOD }
+/** Where a relation is taken from stays where the piece stood; what is read off its space is read off where it is now. */
+const FROM_START = ['spaceBetween', 'spaceStep', 'isNext', 'isLine', 'isAhead', 'onEdge', 'distance', 'gridSteps', 'travel']
+function fromStart(v: unknown, related = false): unknown {
+  if (related && same(v, STOOD)) return ref(START)
+  if (Array.isArray(v)) return v.map(x => fromStart(x, related))
+  if (typeof v !== 'object' || v === null) return v
+  const call_ = v as { op?: string; fn?: string }
+  const under = call_.op === 'call' && FROM_START.includes(call_.fn!)
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fromStart(x, k === 'args' && under)]))
+}
 
 /** Every `from` in a tree put as `to`. */
 function swap(v: unknown, from: Expr, to: Expr): unknown {
@@ -572,22 +581,11 @@ export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
   const top = n < 0 ? lines : lines.slice(0, n)
   const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { code: Require }).code))
   const body = writeRuleset(lines.slice(top.length))
-  const from = swap(body, STOOD, ref(START)) as Stmt[]
+  const from = fromStart(body) as Stmt[]
   return { ...action, ...(require.length || action.require ? { require } : {}), effect: same(from, body) ? body : [startOf, ...from] }
 }
 
 // ── the spaces a method may pick: the `target` parameter's list ─────────────
-
-/** "anywhere diagonal from" and "N away any way from" the same space are exactly "N away diagonally". */
-function tidy(c: Cond): Cond {
-  if (c.join !== 'and') return c
-  const near = c.tests.filter((t): t is Near => t.t === 'near')
-  for (const diagonal of near.filter(t => t.rel === 'diagonal' && !t.n)) {
-    const ring = near.find(t => t.rel === 'around' && same(t.space, diagonal.space) && same(t.of, diagonal.of))
-    if (ring) return { ...c, tests: c.tests.flatMap(t => (t === ring ? [] : [t === diagonal ? { ...diagonal, n: ring.n ?? 1 } : t])) }
-  }
-  return c
-}
 
 /** What a parameter picks from and, when narrowed, the test each must pass (a lambda named as the parameter). */
 export function whereOf(from: Expr, name: string): { base: Expr; test?: Expr } {
@@ -600,7 +598,7 @@ export function readWhere(action: ActionDef, name = 'target'): Line[] {
   const test = from === undefined ? undefined : whereOf(from, name).test
   if (test === undefined) return []
   const cond = parseWhere(test)
-  return cond ? [{ kind: 'where', cond: tidy(cond) }] : [{ kind: 'raw', code: test }]
+  return cond ? [{ kind: 'where', cond: (cond) }] : [{ kind: 'raw', code: test }]
 }
 
 /** `base` is everything picked from: every space of the board, every player, every such piece in the place. */

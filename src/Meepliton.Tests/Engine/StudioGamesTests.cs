@@ -809,28 +809,34 @@ public class StudioSpacesTests
     [Fact]
     public void Steps_go_any_way_and_forward_and_back_depend_on_the_seat()
     {
-        Assert.Equal("0,4", At($"spaceStep({S(2, 2)}, [-1, 1], 2).id"));
-        Assert.Equal("true", At($"spaceStep({S(0, 0)}, [-1, 0], 1) == null"));
+        Assert.Equal("0,4", At($"spaceStep({S(2, 2)}, \"ne\", 2).id"));
+        Assert.Equal("true", At($"spaceStep({S(0, 0)}, \"n\", 1) == null"));
         Assert.Equal("1,2", At($"spaceStep({S(2, 2)}, ahead_field(at(players, 0)), 1).id"));
         Assert.Equal("3,2", At($"spaceStep({S(2, 2)}, ahead_field(at(players, 1)), 1).id"));
         Assert.Equal("3,2", At($"spaceStep({S(2, 2)}, behind_field(at(players, 0)), 1).id"));
-        Assert.Equal("true", At($"isForward({S(1, 0)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
-        Assert.Equal("false", At($"isForward({S(2, 0)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
+        Assert.Equal("true", At($"isAhead({S(1, 1)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
+        Assert.Equal("false", At($"isAhead({S(1, 0)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
+        Assert.Equal("false", At($"isAhead({S(3, 2)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
     }
 
+    private static string Clear(int r, int c, int r2, int c2) => $"isLine({S(r, c)}, {S(r2, c2)}, directions(field), 0, true)";
+
     [Fact]
-    public void Edges_and_clear_lines()
+    public void Next_to_edges_clear_lines_and_steps_along_the_sides()
     {
-        Assert.Equal("true", At($"onEdge({S(0, 3)}, [-1, 0])"));
-        Assert.Equal("false", At($"onEdge({S(1, 3)}, [-1, 0])"));
-        Assert.Equal("true", At($"onEdge({S(1, 4)}, [0, 1])"));
-        Assert.Equal("true", At($"isClear({S(0, 0)}, {S(0, 4)})"));
-        Assert.Equal("false", At($"isClear({S(2, 0)}, {S(2, 4)})"));
-        Assert.Equal("false", At($"isClear({S(0, 0)}, {S(4, 4)})"));
+        Assert.Equal("true", At($"isNext({S(1, 1)}, {S(2, 2)})"));
+        Assert.Equal("false", At($"isNext({S(0, 0)}, {S(2, 2)})"));
+        Assert.Equal("4", At($"gridSteps({S(0, 0)}, {S(2, 2)})"));
+        Assert.Equal("true", At($"onEdge({S(0, 3)}, [\"n\"])"));
+        Assert.Equal("false", At($"onEdge({S(1, 3)}, [\"n\"])"));
+        Assert.Equal("true", At($"onEdge({S(1, 4)}, [\"e\"])"));
+        Assert.Equal("true", At(Clear(0, 0, 0, 4)));
+        Assert.Equal("false", At(Clear(2, 0, 2, 4)));
+        Assert.Equal("false", At(Clear(0, 0, 4, 4)));
         // What stands at either end does not block.
-        Assert.Equal("true", At($"isClear({S(2, 2)}, {S(4, 4)})"));
-        Assert.Equal("true", At($"isClear({S(0, 0)}, {S(2, 2)})"));
-        Assert.Equal("false", At($"isClear({S(0, 0)}, {S(1, 2)})"));
+        Assert.Equal("true", At(Clear(2, 2, 4, 4)));
+        Assert.Equal("true", At(Clear(0, 0, 2, 2)));
+        Assert.Equal("false", At(Clear(0, 0, 1, 2)));
     }
 }
 
@@ -1121,5 +1127,65 @@ public class StudioOfferTests
         var totals = new[] { "p1", "p2", "p3" }.ToDictionary(p => p, p => TestKit.Zone(_state, $"shelf|{p}").Sum(c => new[] { 3, 1, 6, 2, 4, 5, 2, 4 }[int.Parse(c[1..]) - 1]));
         Assert.Equal(totals.Where(t => t.Value == totals.Values.Max()).Select(t => t.Key).Order(),
             result.GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).Order());
+    }
+}
+
+/// <summary>
+/// Ring (<c>__built__/ring.json</c>): a race round a loop of ten spaces, each Marker going one to three spaces onwards.
+/// Gains by space: 1 on spaces 1, 4, 7; 2 on 3 and 8; 3 on 6.
+/// </summary>
+public class StudioRingTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "ring.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioRingTests() => _state = TestKit.Start(_game, 2, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private string Me => TestKit.Current(_state);
+    private int Coins(string player) => TestKit.PlayerVar(_state, player, "coins").GetInt32();
+    private string Marker(int space) => TestKit.Zone(_state, $"loop@{space}").Single();
+
+    private string? Go(string marker, long steps) =>
+        TestKit.Do(_game, ref _state, Me, "go", new Dictionary<string, object> { ["this"] = marker, ["askNumber"] = steps }).Rejection;
+
+    [Fact]
+    public void A_marker_goes_onwards_takes_what_the_space_gives_and_the_turn_passes()
+    {
+        var first = Me;
+        var mine = Marker(0);
+        Assert.NotNull(Go(mine, 4));
+        Assert.Null(Go(mine, 3));
+        Assert.Equal(mine, Marker(3));
+        Assert.Equal(2, Coins(first));
+        Assert.NotEqual(first, Me);
+    }
+
+    [Fact]
+    public void It_goes_round_past_the_last_space_and_ten_coins_wins()
+    {
+        var me = Me;
+        var mine = Marker(0);
+        _state = TestKit.Edit(_state, s =>
+        {
+            s["zones"]!["loop@0"] = new JsonArray();
+            s["zones"]!["loop@9"] = new JsonArray(mine);
+            s["vars"]!["p"]![me]!["coins"] = 9;
+        });
+        Assert.Null(Go(mine, 2));
+        Assert.Equal(mine, Marker(1));
+        Assert.Equal([me], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
     }
 }

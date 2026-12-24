@@ -1,9 +1,9 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { askOf, isNode, litOf, pathOf, type Expr } from './ast'
-import { boardSet, isBoard, places, SPACE_BUILTINS, toOf } from './boards'
+import { boardAt, boardSet, hasForward, isBoard, shapeOf, places, SPACE_BUILTINS, toOf } from './boards'
 import { setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Winners } from './lines'
-import { isPiece, pointedSet, rankOf, readOff, relativeWay, wayName } from './point'
+import { isDistance, isPiece, pointedSet, rankOf, readOff, relativeWay, wayName } from './point'
 import { isRef, kindName, placeName, properties, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -155,7 +155,8 @@ export function propName(def: Def, at: At, of: Expr, id: string): string {
 /** The board a name is a space of: the chosen space, or a side of a move onto or off the board. */
 export const spaceRoot = (def: Def, at: At, root: string): string | undefined => named(def, at, root).board
 
-export const spaceProps = (def: Def, board: string): Prop[] => [...SPACE_BUILTINS, ...properties(def, { on: 'place', id: board })]
+export const spaceProps = (def: Def, board: string): Prop[] =>
+  [...(hasForward(shapeOf(boardAt(def, board))) ? SPACE_BUILTINS : []), ...properties(def, { on: 'place', id: board })]
 
 export function propFor(def: Def, at: At, root: string, id: string): Prop | undefined {
   const { is, kind, board } = named(def, at, root)
@@ -183,11 +184,11 @@ export function say(def: Def, e: Expr, at: At): string {
   if (e.fn === 'spaceStep') {
     const [from, to, n] = e.args as Expr[]
     const theirs = relativeWay(to!)
-    const which = theirs ? `${theirs.back ? 'back' : 'forward'} for ${say(def, theirs.player, at)} from` : `${wayName(to!)} from`
+    const which = theirs ? `${theirs.back ? 'back' : 'forward'} for ${say(def, theirs.player, at)} from` : `${wayName(to!, shapeOf(boardAt(def, boardOf(def, at, e.args[0] as Expr) ?? def.boards![0]!.id)))} from`
     return `the space ${say(def, n!, at)} ${which} ${say(def, from!, at)}`
   }
   if (e.fn === 'random') return `a random number from ${litOf(e.args[0] as Expr)} to ${litOf(e.args[1] as Expr)}`
-  if (e.fn === 'distance') return `the distance from this ${kindName(def, kindOfRoot(def, at, 'this'))} to ${say(def, e.args[1] as Expr, at)}`
+  if (isDistance(e)) return `the distance from this ${kindName(def, kindOfRoot(def, at, 'this'))} to ${say(def, e.args[1] as Expr, at)}`
   const of = say(def, e.args[0] as Expr, at)
   switch (e.fn) {
     case 'count': {

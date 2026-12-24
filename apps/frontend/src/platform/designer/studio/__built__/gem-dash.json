@@ -106,7 +106,221 @@
       "show": true
     }
   ],
-  "functions": [],
+  "functions": [
+    {
+      "id": "isLine",
+      "params": [
+        "a",
+        "b",
+        "ways",
+        "n",
+        "clear"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "&&",
+          "left": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "ref",
+              "name": "a"
+            },
+            "right": null
+          },
+          "right": {
+            "op": "binary",
+            "operator": "!=",
+            "left": {
+              "op": "ref",
+              "name": "b"
+            },
+            "right": null
+          }
+        },
+        "then": {
+          "op": "call",
+          "fn": "any",
+          "args": [
+            {
+              "op": "ref",
+              "name": "ways"
+            },
+            {
+              "op": "lambda",
+              "param": "d",
+              "body": {
+                "op": "binary",
+                "operator": "&&",
+                "left": {
+                  "op": "binary",
+                  "operator": "&&",
+                  "left": {
+                    "op": "call",
+                    "fn": "contains",
+                    "args": [
+                      {
+                        "op": "call",
+                        "fn": "ray",
+                        "args": [
+                          {
+                            "op": "ref",
+                            "name": "b"
+                          },
+                          {
+                            "op": "ref",
+                            "name": "d"
+                          }
+                        ]
+                      },
+                      {
+                        "op": "ref",
+                        "name": "a"
+                      }
+                    ]
+                  },
+                  "right": {
+                    "op": "binary",
+                    "operator": "||",
+                    "left": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "ref",
+                        "name": "n"
+                      },
+                      "right": 0
+                    },
+                    "right": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "call",
+                        "fn": "indexOf",
+                        "args": [
+                          {
+                            "op": "call",
+                            "fn": "ray",
+                            "args": [
+                              {
+                                "op": "ref",
+                                "name": "b"
+                              },
+                              {
+                                "op": "ref",
+                                "name": "d"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "ref",
+                            "name": "a"
+                          }
+                        ]
+                      },
+                      "right": {
+                        "op": "binary",
+                        "operator": "-",
+                        "left": {
+                          "op": "ref",
+                          "name": "n"
+                        },
+                        "right": 1
+                      }
+                    }
+                  }
+                },
+                "right": {
+                  "op": "binary",
+                  "operator": "||",
+                  "left": {
+                    "op": "unary",
+                    "operator": "!",
+                    "operand": {
+                      "op": "ref",
+                      "name": "clear"
+                    }
+                  },
+                  "right": {
+                    "op": "call",
+                    "fn": "all",
+                    "args": [
+                      {
+                        "op": "call",
+                        "fn": "take",
+                        "args": [
+                          {
+                            "op": "call",
+                            "fn": "ray",
+                            "args": [
+                              {
+                                "op": "ref",
+                                "name": "b"
+                              },
+                              {
+                                "op": "ref",
+                                "name": "d"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "call",
+                            "fn": "indexOf",
+                            "args": [
+                              {
+                                "op": "call",
+                                "fn": "ray",
+                                "args": [
+                                  {
+                                    "op": "ref",
+                                    "name": "b"
+                                  },
+                                  {
+                                    "op": "ref",
+                                    "name": "d"
+                                  }
+                                ]
+                              },
+                              {
+                                "op": "ref",
+                                "name": "a"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "s",
+                        "body": {
+                          "op": "binary",
+                          "operator": "==",
+                          "left": {
+                            "op": "call",
+                            "fn": "count",
+                            "args": [
+                              {
+                                "op": "ref",
+                                "name": "s"
+                              }
+                            ]
+                          },
+                          "right": 0
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "else": false
+      }
+    }
+  ],
   "setup": "",
   "phases": [
     {
@@ -278,77 +492,47 @@
                   "op": "binary",
                   "operator": "&&",
                   "left": {
-                    "op": "binary",
-                    "operator": "==",
-                    "left": {
-                      "op": "binary",
-                      "operator": "+",
-                      "left": {
+                    "op": "call",
+                    "fn": "isLine",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      {
                         "op": "call",
-                        "fn": "abs",
+                        "fn": "spaceOf",
                         "args": [
                           {
-                            "op": "binary",
-                            "operator": "-",
-                            "left": {
-                              "op": "get",
-                              "target": {
-                                "op": "ref",
-                                "name": "target"
-                              },
-                              "prop": "row"
-                            },
-                            "right": {
-                              "op": "get",
-                              "target": {
-                                "op": "call",
-                                "fn": "spaceOf",
-                                "args": [
-                                  {
-                                    "op": "ref",
-                                    "name": "this"
-                                  }
-                                ]
-                              },
-                              "prop": "row"
-                            }
+                            "op": "ref",
+                            "name": "this"
                           }
                         ]
                       },
-                      "right": {
-                        "op": "call",
-                        "fn": "abs",
-                        "args": [
+                      {
+                        "op": "list",
+                        "items": [
                           {
-                            "op": "binary",
-                            "operator": "-",
-                            "left": {
-                              "op": "get",
-                              "target": {
-                                "op": "ref",
-                                "name": "target"
-                              },
-                              "prop": "col"
-                            },
-                            "right": {
-                              "op": "get",
-                              "target": {
-                                "op": "call",
-                                "fn": "spaceOf",
-                                "args": [
-                                  {
-                                    "op": "ref",
-                                    "name": "this"
-                                  }
-                                ]
-                              },
-                              "prop": "col"
-                            }
+                            "op": "lit",
+                            "value": "n"
+                          },
+                          {
+                            "op": "lit",
+                            "value": "e"
+                          },
+                          {
+                            "op": "lit",
+                            "value": "s"
+                          },
+                          {
+                            "op": "lit",
+                            "value": "w"
                           }
                         ]
-                      }
-                    },
-                    "right": 1
+                      },
+                      1,
+                      false
+                    ]
                   },
                   "right": {
                     "op": "unary",
@@ -889,7 +1073,8 @@
       "generate": {
         "kind": "grid",
         "rows": 5,
-        "cols": 5
+        "cols": 5,
+        "diagonals": true
       },
       "spaces": [
         {

@@ -1,9 +1,9 @@
-// The grid pictures: a board's squares, to paint and to put pieces on, and the steps painted around a piece.
+// The board pictures: a board's spaces, to paint, to put pieces on and to link, and the steps painted around a piece.
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
-import { placeName, squares, startPlace, startsOf } from './model/boards'
-import { cell, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def } from './model/objects'
-import { forwards, setForward, WAYS } from './model/point'
+import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS } from './model/boards'
+import { cell, drawBoard, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
+import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
 import { StartInput } from './PropertyForm'
@@ -80,14 +80,57 @@ function marks(def: Def, board: string): Map<string, string[]> {
   return found
 }
 
-interface Props { def: Def; commit: (label: string, next: Def, coalesce?: boolean) => void }
+/** Where each space of a board that is no square grid stands, in percent across and down. */
+function spots(b: StudioBoard): { id: string; x: number; y: number }[] {
+  const g = b.generate
+  return spaceIds(b).map((id, i) => {
+    if (g?.kind === 'hex') {
+      const [r, c] = [Math.floor(i / g.cols), i % g.cols]
+      return { id, x: ((c + 0.5 + (r % 2) / 2) / (g.cols + 0.5)) * 100, y: ((r + 0.5) / g.rows) * 100 }
+    }
+    if (g?.kind === 'track') {
+      const [r, c] = [Math.floor(i / g.perRow), i % g.perRow]
+      return { id, x: (((r % 2 ? g.perRow - 1 - c : c) + 0.5) / g.perRow) * 100, y: r ? 25 : 75 }
+    }
+    const s = b.spaces?.[i]
+    return { id, x: s?.x ?? 50, y: s?.y ?? 50 }
+  })
+}
 
-const squareName = (r: number, c: number) => `row ${r + 1}, column ${c + 1}`
+/** A board's spaces as buttons: the grid of a square board, else each space where it stands, with the links drawn by hand. */
+function BoardPicture({ board, label, cell, onCell }: { board: StudioBoard; label: string; cell: (id: string) => Cell; onCell?: (id: string) => void }) {
+  const g = board.generate
+  if (g?.kind === 'grid') return <GridPicture rows={g.rows} cols={g.cols} label={label} cell={(r, c) => cell(`${r},${c}`)} {...(onCell ? { onCell: (r: number, c: number) => onCell(`${r},${c}`) } : {})} />
+  const all = spots(board)
+  const at = new Map(all.map(s => [s.id, s]))
+  return (
+    <div className="st-grid-wrap">
+      <div className="st-map" role="group" aria-label={label}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {board.links?.map((l, i) => <line key={i} x1={at.get(l.from)?.x} y1={at.get(l.from)?.y} x2={at.get(l.to)?.x} y2={at.get(l.to)?.y} />)}
+        </svg>
+        {all.map(({ id, x, y }) => {
+          const s = cell(id)
+          return (
+            <button type="button" key={id} className="st-square st-spot" style={{ left: `${x}%`, top: `${y}%` }} aria-label={s.name} title={s.name} aria-pressed={s.on}
+              disabled={!onCell} onClick={() => onCell?.(id)}>
+              {s.words || spaceName(board, id).replace('space ', '').replace(/row (\d+), column (\d+)/, '$1·$2')}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+interface Props { def: Def; commit: (label: string, next: Def, coalesce?: boolean) => void }
 
 /** A board's size, its picture, and painting a property onto its squares. */
 export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; onNote: (words: string) => void }) {
   const board = def.boards!.find(b => b.id === id)!
-  const { rows, cols } = board.generate
+  const g = board.generate
+  const shape = shapeOf(board)
+  const ids = spaceIds(board)
   const painted = properties(def, { on: 'place', id }).filter(p => p.fixed)
   const [chosen, setChosen] = useState('')
   const prop = painted.find(p => p.id === chosen) ?? painted[0]
@@ -99,34 +142,76 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
     const v = row[p.id]
     return p.type === 'yesno' ? (v === true ? [p.name] : []) : p.type === 'number' ? (v ? [`${p.name} ${v}`] : []) : v ? [String(v)] : []
   })
-  const resize = (to: { rows?: number; cols?: number }) => {
-    const made = resizeBoard(def, { id, rows, cols, ...to })
+  const resize = (made: { def: Def; lost: string }) => {
     commit('Size', made.def, true)
     if (made.lost) onNote(made.lost)
   }
-  // Painting a list's first word over itself would do nothing, so a square pressed again is cleared.
-  const press = (r: number, c: number) => {
+  // Linking is by two presses, one on each end; pressing a linked pair again takes the link off.
+  const [linking, setLinking] = useState(false)
+  const [from, setFrom] = useState('')
+  const links = board.links ?? []
+  const draw = (spaces: string[], to: MapLink[]) => resize(drawBoard(def, { id, spaces, links: to }))
+  const link = (to: string) => {
+    if (!from || from === to) { setFrom(from ? '' : to); return }
+    const joins = (l: MapLink) => (l.from === from && l.to === to) || (l.from === to && l.to === from)
+    draw(ids, links.some(joins) ? links.filter(l => !joins(l)) : [...links, { from, to, props: { cost: 1 } }])
+    setFrom('')
+  }
+  // Painting a list's first word over itself would do nothing, so a space pressed again is cleared.
+  const press = (on: string) => {
     if (!prop) return
-    const on = `${r},${c}`
-    const now = values[r * cols + c]![prop.id]
+    const now = values[ids.indexOf(on)]![prop.id]
     commit('Paint', paint(def, { board: id, prop: prop.id, on: [on], value: now === value ? cell(prop, undefined) : value }))
   }
   return (
     <div className="st-facts">
-      <span className="st-row st-word">
-        <NumberInput label="Rows" min={1} value={rows} onCommit={n => resize({ rows: n })} /> rows ×
-        <NumberInput label="Columns" min={1} value={cols} onCommit={n => resize({ cols: n })} /> columns
-      </span>
-      <span className="st-row st-word" role="group" aria-label="Forward">Forward is
-        {forwards(def, id).slice(0, def.meta.maxPlayers).map((way, seat) => (
-          <label className="st-row" key={seat}>
-            <select aria-label={`Forward for player ${seat + 1}`} value={way} onChange={e => commit('Forward', sync(setForward(def, id, seat, e.target.value)))}>
-              {Object.keys(WAYS).map(w => <option key={w} value={w}>{w}</option>)}
-            </select>
-            for player {seat + 1}
-          </label>
-        ))}
-      </span>
+      {g && 'rows' in g && (
+        <span className="st-row st-word">
+          <NumberInput label="Rows" min={1} value={g.rows} onCommit={rows => resize(resizeBoard(def, { id, rows }))} /> rows ×
+          <NumberInput label="Columns" min={1} value={g.cols} onCommit={cols => resize(resizeBoard(def, { id, cols }))} /> columns
+        </span>
+      )}
+      {g && 'count' in g && (
+        <span className="st-row st-word">
+          <NumberInput label="Spaces" min={3} value={g.count} onCommit={count => resize(resizeBoard(def, { id, count }))} /> spaces in a loop
+        </span>
+      )}
+      {!g && (
+        <>
+          <span className="st-row">
+            <button type="button" className="btn-secondary" onClick={() => draw([...ids, `s${Math.max(0, ...ids.map(i => Number(i.slice(1)))) + 1}`], links)}>+ space</button>
+            <label><input type="checkbox" checked={linking} onChange={e => { setLinking(e.target.checked); setFrom('') }} />link two spaces (press both)</label>
+          </span>
+          <ul className="st-links">
+            {ids.map(space => (
+              <li key={space} className="st-row">{spaceName(board, space)}
+                <button type="button" className="st-tool" aria-label={`Remove ${spaceName(board, space)}`} disabled={ids.length < 2} onClick={() => draw(ids.filter(i => i !== space), links)}>×</button>
+              </li>
+            ))}
+            {links.map((l, i) => {
+              const name = `${spaceName(board, l.from)} to ${spaceName(board, l.to)}`
+              return (
+                <li key={name} className="st-row">{name}, cost
+                  <NumberInput label={`Cost from ${name}`} min={0} value={l.props.cost} onCommit={cost => draw(ids, links.map((x, n) => (n === i ? { ...x, props: { cost } } : x)))} />
+                  <button type="button" className="st-tool" aria-label={`Remove link ${name}`} onClick={() => draw(ids, links.filter((_, n) => n !== i))}>×</button>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      {hasForward(shape) && def.functions?.some(f => f.id === `ahead_${id}`) && (
+        <span className="st-row st-word" role="group" aria-label="Forward">Forward is
+          {forwards(def, id).slice(0, def.meta.maxPlayers).map((way, seat) => (
+            <label className="st-row" key={seat}>
+              <select aria-label={`Forward for player ${seat + 1}`} value={way} onChange={e => commit('Forward', sync(setForward(def, id, seat, e.target.value)))}>
+                {Object.keys(WAYS[shape]).map(w => <option key={w} value={w}>{w}</option>)}
+              </select>
+              for player {seat + 1}
+            </label>
+          ))}
+        </span>
+      )}
       {prop && (
         <span className="st-row st-word">Paint
           <select aria-label="Paint property" value={prop.id} onChange={e => setChosen(e.target.value)}>
@@ -135,10 +220,11 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
           <StartInput label="Paint value" type={prop.type} values={prop.values} value={value} onChange={v => setPicked({ ...picked, [prop.id]: v })} />
         </span>
       )}
-      <GridPicture rows={rows} cols={cols} label={`${placeName(def, id)} squares`} {...(prop ? { onCell: press } : {})}
-        cell={(r, c) => {
-          const words = [...said(values[r * cols + c]!), ...(starts.get(`${id}@${r},${c}`) ?? [])]
-          return { words: words.join(' '), name: [squareName(r, c), ...words].join(', '), ...(prop ? { on: said(values[r * cols + c]!).length > 0 } : {}) }
+      <BoardPicture board={board} label={`${placeName(def, id)} spaces`} {...(linking ? { onCell: link } : prop ? { onCell: press } : {})}
+        cell={space => {
+          const i = ids.indexOf(space)
+          const words = [...said(values[i]!), ...(starts.get(`${id}@${space}`) ?? [])]
+          return { words: words.join(' '), name: [spaceName(board, space), ...words].join(', '), ...(linking ? { on: from === space } : prop ? { on: said(values[i]!).length > 0 } : {}) }
         }} />
     </div>
   )
@@ -157,7 +243,6 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   const chosen = Math.min(at, pieces.length - 1)
   const name = (p: { row: number; seat: number }) => `${kindName(def, kind)} ${p.row + 1}${each ? `, player ${p.seat + 1}` : ''}`
   const starts = marks(def, board.id)
-  const all = squares(board)
   return (
     <div className="st-facts">
       <label><input type="checkbox" checked={each} onChange={e => commit('Starts in', startIn(def, { kind, place: board.id, each: e.target.checked }))} />one set for each player</label>
@@ -170,17 +255,17 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
             </select>
             on a space
           </span>
-          <GridPicture rows={board.generate.rows} cols={board.generate.cols} label={`Where each ${kindName(def, kind)} starts`}
-            onCell={(r, c) => {
+          <BoardPicture board={board} label={`Where each ${kindName(def, kind)} starts`}
+            onCell={space => {
               const p = pieces[chosen]!
-              commit('Start square', setStart(def, { kind, row: p.row, seat: p.seat, key: `${board.id}@${all[r * board.generate.cols + c]}` }))
+              commit('Start space', setStart(def, { kind, row: p.row, seat: p.seat, key: `${board.id}@${space}` }))
               setAt((chosen + 1) % pieces.length)
               announce(`Placed ${name(p)}; now ${name(pieces[(chosen + 1) % pieces.length]!)}`)
             }}
-            cell={(r, c) => {
-              const key = `${board.id}@${r},${c}`
+            cell={space => {
+              const key = `${board.id}@${space}`
               const here = starts.get(key) ?? []
-              return { words: here.join(' '), name: [squareName(r, c), ...here].join(', '), on: pieces[chosen]?.key === key }
+              return { words: here.join(' '), name: [spaceName(board, space), ...here].join(', '), on: pieces[chosen]?.key === key }
             }} />
         </>
       )}

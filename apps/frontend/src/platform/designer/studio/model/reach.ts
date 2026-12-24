@@ -1,11 +1,11 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
-import { boards, boardSet, isBoard, places as allPlaces, spacesOf, startPlace } from './boards'
+import { boardAt, boards, boardSet, hasForward, isBoard, shapeOf, places as allPlaces, spacesOf, startPlace, WAYS, type Shape } from './boards'
 import { askOf, call, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Expr } from './ast'
 import { a, kindIn, namedEvents, setParts } from './events'
-import { behind, between, everyPiece, isPiece, isPlace, isTurn, keepPoint, playerWith, pointed, pointedSet, rankOf, readOff, relativeWay, reread, shape, stepped, way, ahead, wayName, WAYS } from './point'
+import { behind, between, everyPiece, isDistance, isPiece, isPlace, isTurn, keepPoint, playerWith, pointed, pointedSet, rankOf, readOff, relativeWay, reread, shape, stepped, stepsFrom, way, ahead, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
-import { unfinished, ARITHMETIC, calc, calcOf, EMPTY, HOLE, NO_TESTS, isHole, lambdaBody, otherwise, parseWhere, writeCalc, writeCond, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
+import { unfinished, ARITHMETIC, calc, calcOf, EMPTY, HOLE, NO_TESTS, isHole, lambdaBody, otherwise, parseWhere, writeCalc, writeCond, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { isRef, kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { boardOf, heldAt, isPlayers, isSpace, kindOfPiece, kindOfRoot, kindOfSet, loopVar, propFor, propName, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
@@ -122,7 +122,7 @@ export function reach(def: Def, at: At): Entry[] {
   // Any method may also pick a space of a board.
   if (at.trigger === 'method' && spaceRoot(def, at, 'target')) {
     space('target', 'The chosen space')
-    if (fromBoard(def, at) === spaceRoot(def, at, 'target')) add(call('distance', here(), ref('target')), 'number', 'The chosen space')
+    if (fromBoard(def, at) === spaceRoot(def, at, 'target')) add(stepsFrom(shapeOf(boardAt(def, spaceRoot(def, at, 'target')!)), here(), ref('target')), 'number', 'The chosen space')
   }
   for (const x of asksIn(def, at)) {
     const sort = askOf(x.name)!.sort
@@ -301,9 +301,9 @@ const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
 interface Spot { space: Expr; rel: string }
 
 export function spotOf(def: Def, at: At, t: Test): Spot | null {
-  if (t.t === 'near') return { space: t.space, rel: t.n === undefined ? t.rel : t.rel === 'line' ? 'lineN' : t.rel === 'around' ? 'aroundN' : t.n === 1 ? 'diag1' : 'diagN' }
+  if (t.t === 'near') return { space: t.space, rel: t.rel }
   if (t.t !== 'cmp' || !isNode(t.left)) return null
-  if (t.left.op === 'call' && t.left.fn === 'distance') return { space: t.left.args[1] as Expr, rel: 'steps' }
+  if (isDistance(t.left)) return { space: (t.left as unknown as { args: Expr[] }).args[1]!, rel: 'steps' }
   // A named space's property is listed by its name; one related to another is chosen part by part.
   const off = pointed(t.left)
   return off && isSpace(def, at, off.of) ? { space: off.of, rel: `prop:${off.prop}` } : null
@@ -325,24 +325,20 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
   const [what, id] = rel.split(':') as [string, string]
   const was = old?.t === 'near' ? old : undefined
   if (what === 'prop') return { t: 'cmp', left: get(space, id), op: '==', right: HOLE }
-  if (what === 'steps') return { t: 'cmp', left: call('distance', here(), space), op: '==', right: HOLE }
-  const exact = { diag1: ['diagonal', 1], diagN: ['diagonal', 2], lineN: ['line', 2], aroundN: ['around', 2] }[rel as 'diag1' | 'diagN' | 'lineN' | 'aroundN'] as [Rel, number] | undefined
-  const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: exact?.[0] ?? rel as Rel, space, offsets: was?.offsets ?? [] }
-  if (['top', 'bottom', 'left', 'right'].includes(rel)) return near
-  if (rel === 'forward' || rel === 'far') {
-    near.player = was?.player ?? someone(def, at)
-    near.board = boardOf(def, at, space) ?? def.boards![0]!.id
-    if (rel === 'far') return near
-  }
-  // A distance already typed is kept, but for "next to".
-  return { ...near, of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(exact ? { n: rel !== 'diag1' && was?.n !== undefined && was.n !== 1 ? was.n : exact[1] } : {}) }
+  if (what === 'steps') return { t: 'cmp', left: stepsFrom(shapeOf(boardAt(def, boardOf(def, at, space) ?? def.boards![0]!.id)), here(), space), op: '==', right: HOLE }
+  const board = boardAt(def, boardOf(def, at, space) ?? def.boards![0]!.id)!
+  const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: rel as Rel, space, offsets: was?.offsets ?? [] }
+  const theirs = () => ({ player: was?.player ?? someone(def, at), board: board.id })
+  // Of the edges, the one a piece is making for comes first: it is what crowns or scores.
+  if (rel === 'edge') return { ...near, edge: 'far', ...theirs() }
+  return { ...near, of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(rel === 'ahead' ? theirs() : {}) }
 }
 
-const POSITION: [rel: string, words: string][] = [
-  ['diag1', 'diagonally next to'], ['side', 'next to (4 sides)'], ['around', 'next to (8 around)'], ['lineN', 'exactly … away straight from'],
-  ['diagN', 'exactly … away diagonally from'], ['aroundN', 'exactly … away any way from'], ['line', 'anywhere straight from'], ['diagonal', 'anywhere diagonal from'], ['forward', 'forward of'],
-  ['clear', 'in a clear line from (nothing between)'], ['painted', 'a painted step from'],
-  ['steps', 'a number of steps from'], ['top', 'on the top edge'], ['bottom', 'on the bottom edge'], ['left', 'on the left edge'], ['right', 'on the right edge'], ['far', 'on the far edge'],
+/** The relations, each with the shapes of board it says something on. */
+const POSITION: [rel: string, words: string, on: Shape[]][] = [
+  ['next', 'next to', ['square', 'hex', 'ring', 'map']], ['line', 'in a line from', ['square', 'hex', 'ring']],
+  ['steps', 'a number of steps from', ['square', 'hex', 'ring', 'map']], ['ahead', 'ahead of', ['square', 'hex']],
+  ['painted', 'a painted step from', ['square']], ['edge', 'on the edge', ['square', 'hex']],
 ]
 const isPosition = (rel: string) => POSITION.some(([r]) => r === rel)
 
@@ -352,8 +348,9 @@ export function relations(def: Def, at: At, t: Test): Option<string>[] {
   const make = (group: string) => ([rel, words]: [string, string]): Option<string> =>
     ({ words, group, ast: rel, apply: (line, i = 0) => editTest(line, i, at, old => spotTest(def, at, spot.space, rel, old)) })
   const board = boardOf(def, at, spot.space)
+  const shape = shapeOf(boardAt(def, board ?? def.boards![0]!.id))
   return [
-    ...POSITION.filter(([rel]) => (rel === 'steps' ? fromBoard(def, at) : true)).map(make('Position')),
+    ...POSITION.filter(([rel, , on]) => on.includes(shape) && (rel !== 'steps' || fromBoard(def, at))).map(([rel, words]) => make('Position')([rel, words])),
     ...(board ? spaceProps(def, board) : []).map(p => make('Property')([`prop:${p.id}`, `${p.name} …`])),
   ]
 }
@@ -375,9 +372,9 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
     return [...entries.filter(e => root(e) === 'x' && testable(e)).map(e => ({ ...testOption(def, e.words, e.group, at, equals(e)), deep: e.deep })), ...counts]
   }
   // The steps between two spaces are said with the other places a space can be.
-  const simple = entries.filter(e => testable(e) && !(isNode(e.path) && e.path.op === 'call' && e.path.fn === 'distance')).map(e => ({ ...testOption(def, e.words, e.group, at, equals(e)), deep: e.deep }))
+  const simple = entries.filter(e => testable(e) && !isDistance(e.path)).map(e => ({ ...testOption(def, e.words, e.group, at, equals(e)), deep: e.deep }))
   // What a space has that no property says: where it is, and what stands on it.
-  const near = namedSpaces(def, at).map(s => testOption(def, `where ${say(def, s.ast, at)} is`, 'Places', at, spotTest(def, at, s.ast, 'side')))
+  const near = namedSpaces(def, at).map(s => testOption(def, `where ${say(def, s.ast, at)} is`, 'Places', at, spotTest(def, at, s.ast, 'next')))
   // Only where nothing is being decided can it be asked whether a player has a move.
   const stuck = at.trigger === 'method' || at.trigger === 'worked' ? []
     : entries.filter(e => e.type === 'player' && !pointed(e.path))
@@ -438,7 +435,8 @@ function spaceValues(def: Def, at: At): Option<Expr>[] {
   // Found from the moving piece and the chosen space, where there are those.
   const from = fromBoard(def, at) ? here() : HOLE
   const to = from !== HOLE && spaceRoot(def, at, 'target') ? ref('target') : HOLE
-  return [...namedSpaces(def, at), ...rememberedPlaces(def, at).map(e => choice(e.words, 'Places', e.path)), choice('the space between…', 'Places', between(from, to)), choice('the space … steps from…', 'Places', stepped(from, way('up'), 1)),
+  return [...namedSpaces(def, at), ...rememberedPlaces(def, at).map(e => choice(e.words, 'Places', e.path)), ...(shapeOf(def.boards[0]) === 'map' ? [] : [choice('the space between…', 'Places', between(from, to)),
+    choice('the space … steps from…', 'Places', stepped(from, way(Object.values(WAYS[shapeOf(def.boards[0])])[0]!), 1))]),
     ...def.components.filter(c => isBoard(def, startPlace(c))).map(c => choice(`${a(kindName(def, c.id))}'s space…`, 'Places', call('spaceOf', call('last', kindIn(HOLE, c.id)))))]
 }
 
@@ -523,13 +521,15 @@ function spot(c: Ctx, e: Expr, label: string, choices: () => Option<Expr>[], put
     const theirs = relativeWay(b!)
     const board = boardOf(def, at, a!) ?? def.boards![0]!.id
     const player = theirs?.player ?? someone(def, at)
-    const ways = (): Option<Expr>[] => [...Object.keys(WAYS).map(w => [w, way(w)] as const), ['forward', ahead(board, player)] as const, ['back', behind(board, player)] as const]
+    const shape = shapeOf(boardAt(def, board))
+    const ways = (): Option<Expr>[] => [...Object.entries(WAYS[shape]).map(([w, kind]) => [w, way(kind)] as const),
+      ...(hasForward(shape) ? [['forward', ahead(board, player)] as const, ['back', behind(board, player)] as const] : [])]
       .map(([words, to]) => ({ words, ast: to, apply: put(stepped(a!, to, n!)) }))
-    const name = theirs ? (theirs.back ? 'back' : 'forward') : wayName(b!)!
+    const name = theirs ? (theirs.back ? 'back' : 'forward') : wayName(b!, shape)!
     return [head('the space'), ...amount(def, at, n!, k => put(stepped(a!, b!, k)), 'How far'),
       pick('Which way', name, ways, ast => same(ast, b), { shown: name }),
       ...(theirs ? ['for', ...playerSlot(c, theirs.player, p => put(stepped(a!, theirs.back ? behind(theirs.board, p) : ahead(theirs.board, p), n!)))] : []),
-      theirs ? 'from' : 'of', ...inner(a!, 'From', spaces, v => stepped(v, b!, n!))]
+      'from', ...inner(a!, 'From', spaces, v => stepped(v, b!, n!))]
   }
   if (!pathOf(e) && node.fn === 'spaceOf' && !pathOf(a!)) {
     const kind = kindOfPiece(def, at, a!)
@@ -583,9 +583,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
     && !(s.space.fn === 'spaceOf' && pathOf(s.space.args[0] as Expr)) ? spot(c, s.space, 'What is tested', () => spaceValues(def, at), retest)
     : [pick('What is tested', say(def, s.space, at), () => [...spaceValues(def, at).map(o => ({ ...o, apply: retest(o.ast) })), ...tests], ast => same(ast, s.space))]
   const words = relations(def, at, t).find(o => o.ast === s.rel)?.words ?? s.rel
-  const n = t.t === 'near' ? t.n : undefined
-  const [exactly, away] = words.split(' … ')
-  const rel = pick('Where it is', away ? exactly! : words.replace(/ (\(nothing between\)|…)$/, ''), d => relations(d, at, t), ast => ast === s.rel, { shown: words })
+  const rel = pick('Where it is', words.replace(/ …$/, ''), d => relations(d, at, t), ast => ast === s.rel, { shown: words })
   const before: Part[] = [...subject, ...(isPosition(s.rel) && s.rel !== 'steps' ? ['is'] : [])]
   if (t.t === 'cmp') {
     const entry = entryFor(def, at, t.left)
@@ -601,14 +599,30 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
       ? [pick('The other space', say(def, pathOf(near.of) ? near.of : (near.of as { args: Expr[] }).args[0]!, at),
         () => spaceValues(def, at).map(o => ({ ...o, apply: set({ of: o.ast }) })), ast => same(ast, near.of), { filled: !isHole(near.of), shown: isHole(near.of) ? 'choose…' : say(def, near.of, at) })]
       : spot(c, near.of, 'The other space', () => spaceValues(def, at), v => set({ of: v }))
-  const board = def.boards?.find(b => b.id === boardOf(def, at, near.space))
+  const board = def.boards?.find(b => b.id === boardOf(def, at, near.space)) ?? def.boards?.[0]
+  const grid = board?.generate?.kind === 'grid' ? board.generate : undefined
   const spelled = near.offsets.map(sayStep).join(', ')
+  const shape = shapeOf(board)
+  /** One of a few words that narrow the relation. */
+  const choose = <V,>(label: string, value: V, of: [V, string][], patch: (v: V) => Partial<typeof near>): Part => {
+    const now = of.find(([v]) => same(v, value))![1]
+    return pick(label, now, () => of.map(([v, words]) => ({ words, ast: words, apply: set(patch(v)) })), ast => ast === now, { shown: now })
+  }
+  const ways = shape === 'square' && (near.rel === 'next' || near.rel === 'line')
+    ? [choose('Which way', near.ways, [[undefined, 'any way'], ['straight', 'straight'], ['diagonal', 'diagonally']] as [Ways | undefined, string][], v => ({ ways: v }))] : []
+  const narrow: Part[] = near.rel !== 'line' ? [] : [
+    choose('How far', near.n !== undefined, [[false, 'any distance'], [true, 'exactly']], v => ({ n: v ? 2 : undefined })),
+    ...(near.n === undefined ? [] : [...amount(def, at, near.n, k => set({ n: k }), 'Distance'), 'away']),
+    choose('What may be between', !!near.clear, [[false, 'over anything'], [true, 'nothing between']], v => ({ clear: v || undefined })),
+  ]
+  const edges: [Edge, string][] = [['top', 'the top'], ['bottom', 'the bottom'], ['left', 'the left'], ['right', 'the right'], ['far', 'the far side']]
   return [
     ...before, rel,
-    ...(away ? [...amount(def, at, n!, k => set({ n: k }), 'How far'), away] : []),
+    ...(near.edge ? [choose('Which edge', near.edge, edges, edge => ({ edge, ...(edge === 'far' ? { player: near.player ?? someone(def, at), board: board!.id } : { player: undefined, board: shape === 'hex' ? 'hex' : undefined }) }))] : []),
     ...other,
+    ...ways, ...narrow,
     ...(near.player ? ['for', ...playerSlot(c, near.player, p => set({ player: p }))] : []),
-    ...(near.rel === 'painted' ? [{ slot: 'grid', said: spelled ? `(${spelled})` : '(…)', rows: board?.generate.rows ?? 1, cols: board?.generate.cols ?? 1,
+    ...(near.rel === 'painted' ? [{ slot: 'grid', said: spelled ? `(${spelled})` : '(…)', rows: grid?.rows ?? 1, cols: grid?.cols ?? 1,
       chosen: near.offsets, tick: (o: string) => step(at, o), piece: kindName(def, kindOfRoot(def, at, 'this')) } as Part] : []),
   ]
 }
@@ -650,8 +664,7 @@ export function entryFor(def: Def, at: At, e: Expr): Entry {
     writable: !!p && !p.fixed && p.worked === undefined, ...(p?.values ? { values: p.values } : {}) }
 }
 
-/** How far away a space is: said in steps along the sides. */
-const isDistance = (e: Expr) => isNode(e) && e.op === 'call' && e.fn === 'distance'
+/** How far away a space is. */
 const FAR: Partial<Record<Cmp, string>> = { '==': 'exactly', '<=': 'at most' }
 
 export function operatorsFor(type: T, at: At, far = false): Option<Cmp | 'oneOf'>[] {
@@ -1047,7 +1060,7 @@ export function testParts(c: Ctx, t: Test): Part[] {
 /** A condition as one sentence; a distance and a straight line to the same space are said as one. */
 function sayCond(def: Def, c: Cond, at: At): string {
   const far = c.join === 'and' ? c.tests.findIndex(t => t.t === 'cmp' && isDistance(t.left)) : -1
-  const straight = far < 0 ? -1 : c.tests.findIndex(t => t.t === 'near' && t.rel === 'line')
+  const straight = far < 0 ? -1 : c.tests.findIndex(t => t.t === 'near' && t.rel === 'line' && t.ways === 'straight' && t.n === undefined && !t.clear)
   return c.tests.flatMap((t, i) => (i === straight ? [] : [said(testParts({ def, at }, t)) + (i === far && straight >= 0 ? ' (straight)' : '')])).join(` ${c.join} `)
 }
 

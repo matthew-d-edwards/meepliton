@@ -497,7 +497,8 @@
       "generate": {
         "kind": "grid",
         "rows": 4,
-        "cols": 4
+        "cols": 4,
+        "diagonals": true
       },
       "spaces": [
         {

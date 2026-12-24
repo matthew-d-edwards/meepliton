@@ -278,7 +278,7 @@ describe('Relay, built from Blank', () => {
 // Gem Dash: a made-up game on a board. Roll for steps, step or leap across the field, collect gems; mud ends the move.
 function gemDash() {
   let def = blank('Gem Dash')
-  def = addBoard(def, { name: 'Field', rows: 5, cols: 5 })
+  def = addBoard(def, { name: 'Field', shape: 'square', count: 0, rows: 5, cols: 5 })
   const field = def.boards![0]!.id
   def = addProperty(def, { kind: field, name: 'Mud', type: 'yesno' })
   def = paint(def, { board: field, prop: 'mud', value: true, on: ['1,2', '2,1', '2,3', '3,2'] })
@@ -325,7 +325,11 @@ function gemDash() {
     line(set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
   at = atFor(b.def, 'where.step')
-  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), and, noPawn(at)))
+  const straight = (l?: Line) => {
+    const way = testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'where' }>).cond.tests[0]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'Which way') as Extract<Part, { slot: 'pick' }>
+    return pick(way.options(b.def), 'straight').apply(l, 0)
+  }
+  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), straight, and, noPawn(at)))
 
   at = atFor(b.def, 'where.leap')
   save('where.leap', line(
@@ -372,7 +376,7 @@ describe('Gem Dash, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
-    expect(say('where.step')).toEqual(['A space where the chosen space is next to (4 sides) this Pawn and there is no Pawn on the chosen space'])
+    expect(say('where.step')).toEqual(['A space where the chosen space is next to this Pawn straight and there is no Pawn on the chosen space'])
     expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and there is no Pawn on the chosen space'])
     expect(say('actions.step')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
     expect(say('actions.stop2')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
@@ -523,7 +527,7 @@ describe('Tally, built from Blank', () => {
 // Harvest: a made-up game on a garden. Plant the top Crop of a hidden Sack on a square you choose; pick Crops for points.
 function harvest() {
   let def = blank('Harvest')
-  def = addBoard(def, { name: 'Garden', rows: 4, cols: 4 })
+  def = addBoard(def, { name: 'Garden', shape: 'square', count: 0, rows: 4, cols: 4 })
   const garden = def.boards![0]!.id
   def = addProperty(def, { kind: garden, name: 'Rich', type: 'yesno' })
   def = paint(def, { board: garden, prop: 'rich', value: true, on: ['0,1', '1,3', '3,0'] })
@@ -626,7 +630,7 @@ describe('Harvest, built from Blank', () => {
 // reaches the far edge is crowned and may go back.
 function hop() {
   let def = setPlayers(blank('Hop'), { min: 2, max: 2 })
-  def = addBoard(def, { name: 'Mat', rows: 6, cols: 6 })
+  def = addBoard(def, { name: 'Mat', shape: 'square', count: 0, rows: 6, cols: 6 })
   const mat = def.boards![0]!.id
   def = addKind(def, { name: 'Stone' })
   const stone = def.components[0]!.id
@@ -684,13 +688,13 @@ function hop() {
     return pick(last('value', 'Compared with').options(), 'the player who did this').apply(l, i)
   }
   const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
-  /** (the chosen space is forward of this Stone, or this Stone is crowned) */
-  const onward = (at: At, i: number) => [asked(at, 'forward of'), (l?: Line) => addEither(l as Cond), ticked(at, i)]
+  /** (the chosen space is ahead of this Stone, or this Stone is crowned) */
+  const onward = (at: At, i: number) => [asked(at, 'ahead of'), (l?: Line) => addEither(l as Cond), ticked(at, i)]
 
   let at = atFor(b.def, 'where.slide')
-  save('where.slide', line(() => asked(at, 'diagonally next to')(nowhere), noneOf(at, 'Stones on the chosen space'), ...onward(at, 2)))
+  save('where.slide', line(() => asked(at, 'next to')(nowhere), choose(at, 0, 'Which way', 'diagonally'), noneOf(at, 'Stones on the chosen space'), ...onward(at, 2)))
   at = atFor(b.def, 'where.jump')
-  save('where.jump', line(() => asked(at, 'exactly … away diagonally from')(nowhere), noneOf(at, 'Stones on the chosen space'),
+  save('where.jump', line(() => asked(at, 'in a line from')(nowhere), choose(at, 0, 'Which way', 'diagonally'), choose(at, 0, 'How far', 'exactly'), noneOf(at, 'Stones on the chosen space'),
     (l?: Line) => pick(conditionLefts(b.def, at), "Stones on the space between this Stone's space and the chosen space").apply(addTest(l as Cond, 'and'), 2),
     theirs(at, 2), ...onward(at, 3)))
 
@@ -732,7 +736,7 @@ function hop() {
   const onFar = () => {
     let l = pick(verbs(at), 'If…').apply()
     l = pick(conditionLefts(b.def, at), 'where this space is').apply(l)
-    l = choose(at, 0, 'Where it is', 'on the far edge')(l)
+    l = choose(at, 0, 'Where it is', 'on the edge')(l)
     const option = pick(setTargets(b.def, at), "the arrived piece's Crowned")
     return literal(at, true, 'set', 'yes').apply(option.apply(l))
   }
@@ -757,17 +761,17 @@ describe('Hop, built from Blank', () => {
   it('is the recorded definition', () => pinned('hop', def))
 
   it('reads back as sentences', () => {
-    const onward = "(the chosen space is forward of this Stone for the player who did this or this Stone's Crowned is yes)"
-    expect(say('where.slide')).toEqual([`A space where the chosen space is diagonally next to this Stone and there is no Stone on the chosen space and ${onward}`])
+    const onward = "(the chosen space is ahead of this Stone for the player who did this or this Stone's Crowned is yes)"
+    expect(say('where.slide')).toEqual([`A space where the chosen space is next to this Stone diagonally and there is no Stone on the chosen space and ${onward}`])
     expect(say('where.jump')[0]).toContain("there is a Stone on the space between this Stone's space and the chosen space where owner is not the player who did this")
-    expect(say('where.jump')[0]).toContain('the chosen space is exactly 2 away diagonally from this Stone')
+    expect(say('where.jump')[0]).toContain('the chosen space is in a line from this Stone diagonally exactly 2 away over anything')
     expect(say('actions.jump')).toEqual([
       "Move the Stone on the space between this Stone's space and the chosen space to Box",
       'Move this Stone to the chosen space',
       'End the turn',
     ])
     expect(say('worked.player.stonesLeft')).toEqual(['the number of Stones on Mat where owner is this player'])
-    expect(say(refs.arrive)).toEqual(["If this space is on the far edge for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
+    expect(say(refs.arrive)).toEqual(["If this space is on the edge the far side for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
     expect(say(refs.turn)).toEqual([
       "If the current player's Stones left = 0 → End the game, whoever has the most Stones left (ties share) wins",
       'If the current player can do nothing → End the game, whoever has the most Stones left (ties share) wins',
@@ -784,7 +788,7 @@ describe('Hop, built from Blank', () => {
 // (StudioSpacesTests).
 describe('spaces related to other spaces', () => {
   it('writes the recorded functions', () => {
-    const def = addBoard(blank('Spaces'), { name: 'Field', rows: 5, cols: 5 })
+    const def = addBoard(blank('Spaces'), { name: 'Field', shape: 'square', count: 0, rows: 5, cols: 5 })
     const field = def.boards![0]!.id
     const calls = [...HELPER_NAMES.map(name => call(name)), call(`ahead_${field}`), call(`behind_${field}`)]
     const { functions, boards } = withHelpers({ ...def, setup: calls as never })
@@ -1217,5 +1221,51 @@ describe('Offer, built from Blank', () => {
   it('gives the same lines back for every ruleset', () => {
     for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
     for (const at of allRefs(def)) expect(linesOf(def, at).filter(l => l.kind === 'raw')).toEqual([])
+  })
+})
+
+// Ring: a made-up race round a loop. Each turn a Marker goes one to three spaces on and takes what the space gives.
+function ring(): { def: Def; say: (at: string) => string[] } {
+  let def = addBoard(blank('Ring'), { name: 'Loop', shape: 'ring', rows: 0, cols: 0, count: 10 })
+  def = addProperty(def, { kind: 'loop', name: 'Gain', type: 'number' })
+  for (const [value, on] of [[1, ['1', '4', '7']], [2, ['3', '8']], [3, ['6']]] as const) def = paint(def, { board: 'loop', prop: 'gain', value, on: [...on] })
+  def = addKind(def, { name: 'Marker' })
+  def = startIn(def, { kind: 'marker', place: 'loop', each: true })
+  def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 0 })
+  def = addMethod(def, { on: { on: 'piece', id: 'marker' }, name: 'Go', from: 'loop' })
+  def = addAsk(def, { method: 'go', sort: 'number' })
+  const b = builder(def)
+  type Value = Extract<Part, { slot: 'value' }>
+  const valueSlot = (at: At, l: Line, label: string) => doParts({ def: b.def, at, line: l }, l.kind === 'if' ? l.then[0]! : (l as Extract<Line, { kind: 'do' }>).do)
+    .find((p): p is Value => typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === label)!
+
+  const most = 'limit.go.askNumber.max'
+  b.save(most, valueSlot(atFor(b.def, most), linesOf(b.def, most)[0]!, 'Value').type(3).apply(linesOf(b.def, most)[0]!))
+
+  const at = atFor(b.def, 'actions.go')
+  const ahead = b.move(at, 'this Marker', 'the space … steps from…')()
+  const go = pick(valueSlot(at, ahead, 'How far').options(), 'the chosen number').apply(ahead)
+  const rich = line(b.when(at, 'my Coins', '≥', 10), l => pick(endWinners(b.def, at, l), 'the player who did this').apply(l))
+  const otherwise = addElse([rich], 0, false)[1]!
+  b.save('actions.go',
+    go,
+    line(b.set(at, 'my Coins', 'Add', b.from("this Marker's space's Gain"))),
+    rich,
+    line(() => pick(verbs(at, otherwise), 'End the turn').apply(otherwise, 0)))
+  return b
+}
+
+describe('Ring, built from Blank', () => {
+  const { def, say } = ring()
+
+  it('is the recorded definition', () => pinned('ring', def))
+
+  it('reads back as sentences', () => {
+    expect(say('actions.go')).toEqual([
+      "Move this Marker to the space the chosen number onwards from this Marker's space",
+      "Add this Marker's space's Gain to my Coins",
+      'If my Coins ≥ 10 → End the game, the player who did this wins',
+      'Otherwise → End the turn',
+    ])
   })
 })

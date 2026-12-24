@@ -52,7 +52,7 @@ describe('moving "to" to another board', () => {
     // With a property of the same name and type there, it moves.
     expect(setPick(addProperty(def, { kind: 'sea', name: 'Mud', type: 'yesno' }), { method: 'step', pick: 'target', place: 'sea' })).toHaveProperty('def')
   })
-  const addSea = () => addBoard(built('gem-dash'), { name: 'Sea', rows: 3, cols: 3 })
+  const addSea = () => addBoard(built('gem-dash'), { name: 'Sea', shape: 'square', count: 0, rows: 3, cols: 3 })
   const withTargetTest = (def: Def): Def => ({ ...def, actions: def.actions.map(a => (a.id !== 'step' ? a : { ...a, params: [a.params![0]!, { ...a.params![1]!,
     from: { op: 'call', fn: 'filter', args: [{ op: 'call', fn: 'spaces', args: [{ op: 'ref', name: 'field' }] }, { op: 'lambda', param: 'target', body: { op: 'binary', operator: '==', left: { op: 'get', target: { op: 'ref', name: 'target' }, prop: 'mud' }, right: false } }] } as never }] })) })
 })
@@ -61,7 +61,7 @@ describe('resizing a board', () => {
   it('keeps what is still on it and says what is not', () => {
     const def = built('gem-dash')
     const smaller = resizeBoard(def, { id: 'field', rows: 3, cols: 5 })
-    expect(smaller.lost).toBe('Off the smaller board: 1 painted square. 3 pieces moved to another square.')
+    expect(smaller.lost).toBe('Off the smaller board: 1 painted space. 3 pieces moved to another space.')
     expect(rowsOf(smaller.def, 'field').filter(r => r['mud'] === true)).toHaveLength(3)
     expect(resizeBoard(def, { id: 'field', rows: 6, cols: 5 }).lost).toBe('')
   })
