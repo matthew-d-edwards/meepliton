@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest'
 import type { ActionDef } from '../../../../engine/types'
 import { call, get, ref } from './ast'
 import { boardAt, startsOf } from './boards'
-import { readWhere, RELS, tested, writeWhere, written, type Cond, type Line, type Test } from './lines'
+import { readWhere, tested, writeWhere, written, type Cond, type Line, type Test } from './lines'
 import { addBoard, addKind, addMethod, addProperty, blank, paint, properties, remove, resizeBoard, rowsOf, setPick, startIn, type Def } from './objects'
 
 const spaces = call('spaces', ref('b'))
 const action: ActionDef = { id: 'go', label: 'Go', params: [{ name: 'this', from: ref('b') }, { name: 'target', from: spaces }], effect: [] }
-const near = (rel: Extract<Test, { t: 'near' }>['rel']): Test =>
-  ({ t: 'near', rel, space: ref('target'), of: call('spaceOf', ref('this')), offsets: rel === 'painted' ? ['-2,0', '1,1'] : [] })
+type Rel = Extract<Test, { t: 'near' }>['rel']
+const theirs = { player: ref('me'), board: 'b' }
+const of = { of: call('spaceOf', ref('this')) }
+const EXTRA: Record<Rel, Partial<Extract<Test, { t: 'near' }>>> = {
+  side: of, around: of, line: of, diagonal: of, painted: { ...of, offsets: ['-2,0', '1,1'] }, forward: { ...of, ...theirs }, clear: of,
+  top: {}, bottom: {}, left: {}, right: {}, far: theirs,
+}
+const RELS = Object.keys(EXTRA) as Rel[]
+const near = (rel: Rel): Test => ({ t: 'near', rel, space: ref('target'), offsets: [], ...EXTRA[rel] })
 const empty: Test = { t: 'cmp', left: call('count', ref('target')), op: '==', right: 0 }
 
 describe('the spaces a method may pick', () => {

@@ -144,7 +144,7 @@ describe('focus in Studio', () => {
     await method('Go')
     change(field('+ line'), 'Set')
     await later()
-    expect(host.querySelector('p[role="status"]')!.textContent).toBe('Not finished')
+    expect(host.querySelector('p[role="status"]')!.textContent).toMatch(/^Needs /)
   })
 
   it('names "when it changes" by the words on it', () => {

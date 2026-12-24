@@ -1,10 +1,11 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { isNode, litOf, same } from './model/ast'
-import { addIf, addTest, dropDo, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { addEither, addIf, addTest, dropDo, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
 import { isHole, isRefuse, otherwise, tested, unfinished, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, eachParts, lineWords, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, eachParts, lineWords, needs, refuseWith, testParts, verbs, type At, type News, type Option, type Part } from './model/reach'
+import { shape } from './model/point'
 import { sayOne } from './model/words'
 import { Fragment, useContext, useRef, useState } from 'react'
 import { Announce, FIELD, focusAdded, focusSoon } from './focus'
@@ -22,7 +23,7 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
       {lines.map((line, i) => (
         <li key={i}>
           {line.kind === 'each' ? `For each ${sayOne(def, line.each, at)}` : lineWords(def, line, at, lines.length === 1)}
-          {unfinished(line) && <span className="st-mark"> Not finished</span>}
+          {unfinished(line) && <span className="st-mark"> Needs {needs(def, line, at)}</span>}
           {line.kind === 'each' && <RulesetWords def={def} at={{ ...at, loop: line.each }} lines={line.lines} />}
         </li>
       ))}
@@ -51,14 +52,16 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
           {lines.map((line, i) => {
             const words = lineWords(def, line, at, lines.length === 1)
             const done = !unfinished(line)
+            const lacks = done ? '' : `needs ${needs(def, line, at)}`
             const up = moveLine(lines, i, -1)
             const down = moveLine(lines, i, 1)
             return (
               <li key={i} className={line.kind === 'where' ? 'st-line st-where' : 'st-line'} data-words={words} data-incomplete={done ? undefined : true}>
                 {line.kind !== 'where' && <span className="st-line-no" aria-hidden="true">{i + 1}</span>}
-                <div className="st-line-body" data-list="" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ' (not finished)'}`}>
+                <div className="st-line-body" data-list="" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ` (${lacks})`}`}>
                   <LineView def={def} at={at} line={line} alone={lines.length === 1} name={`line ${i + 1}`} onEdit={(l, next) => replace(i, l, next)} />
-                  {!done && <span className="st-mark">Not finished</span>}
+                  {/* The line as a sentence, or what it still needs. */}
+                  {line.kind !== 'raw' && <p className={done ? 'st-says st-said' : 'st-mark st-said'}>{done ? words : `Needs ${lacks.slice(6)}`}</p>}
                 </div>
                 {/* "Otherwise" stays last. */}
                 {line.kind !== 'where' && !otherwise(line) && <span className="st-line-tools">
@@ -225,8 +228,10 @@ function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit
   if (!tests.length || !tested(line.cond)) return null
   return (
     <>
-      {(tests.length > 1 ? [join] : ['and', 'or'] as const).map(j => (
-        <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`} onClick={() => { focusAdded(); onEdit(addTest(line, j)) }}>+ {j}</button>
+      {(tests.length > 1 && join === 'or' ? ['or'] as const : ['and', 'or'] as const).map(j => (
+        // After several tests that must all hold, "or" is another way for the last of them.
+        <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`}
+          onClick={() => { focusAdded(); onEdit(j === 'or' && join === 'and' && tests.length > 1 ? addEither(line) : addTest(line, j)) }}>+ {j}</button>
       ))}
     </>
   )
@@ -264,7 +269,7 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
   const [typing, setTyping] = useState(false)
   const rights = slot.options()
   const shown = isHole(slot.value) ? 'choose…' : slot.said
-  const found = rights.findIndex(o => same(o.ast, slot.value))
+  const found = rights.findIndex(o => same(shape(o.ast), shape(slot.value)))
   if (!slot.typed) return <Pick label={slot.label} choices={rights} at={found} shown={shown} onPick={n => onPick(rights[n]!)} />
   const numeric = slot.typed === 'number'
   const given = litOf(slot.value)

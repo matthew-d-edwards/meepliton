@@ -57,10 +57,10 @@ describe('the Studio page', () => {
     add()
     const verbs = field<HTMLSelectElement>('+ line')
     type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
-    expect(host.textContent).toContain('Not finished')
+    expect(host.textContent).toContain('Needs')
     click('Delete Go')
     add()
-    expect(host.textContent).not.toContain('Not finished')
+    expect(host.textContent).not.toContain('Needs')
   })
 
   it('gives a button a piece to pick, which makes it a method of that kind, and takes it back', () => {

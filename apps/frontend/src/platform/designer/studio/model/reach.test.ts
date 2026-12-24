@@ -50,6 +50,12 @@ describe('reach', () => {
       "the current player : player *",
       'Draw pile : place',
       'Discard : place',
+      // A piece pointed to; which one is chosen beside it.
+      "an Item's Name : text",
+      "an Item's Cost : number",
+      "an Item's Coins : number",
+      "an Item's Power : list",
+      "an Item's owner : player",
     ])
   })
 
@@ -65,7 +71,7 @@ describe('reach', () => {
 
   it('offers a list exactly its values on the right', () => {
     const power = reach(def, play).find(e => e.words === "this Item's Power")!
-    expect(rightsFor(def, play, power, 'test').map(o => o.words)).toEqual(['Gain 2 points', 'Draw a card', 'None'])
+    expect(rightsFor(def, play, power, 'test').map(o => o.words)).toEqual(['Gain 2 points', 'Draw a card', 'None', "an Item's Power"])
     expect(operatorsFor(power.type, play).map(o => o.words)).toEqual(['is', 'is not', 'is one of'])
   })
 
@@ -179,22 +185,22 @@ describe('set tests', () => {
     const test = (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
     return testParts({ def: dash, at }, test).find((p): p is Extract<Part, { slot: 'button' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'button' && p.label === label)!
   }
-  /** The choice on the left, then "any", "no" or "how many" of it, then (to count) = 0. */
+  /** The choice on the left, then what is asked of it, then (to count) = 0. */
   function made(left: string, how?: string): Line {
     let line = conditionLefts(dash, at).find(o => o.words === left)!.apply(nowhere)
     const test = () => (line as Extract<Line, { kind: 'where' }>).cond.tests[0]!
-    if (how) line = (testParts({ def: dash, at }, test())[0] as Extract<Part, { slot: 'pick' }>).options(dash).find(o => o.words === how)!.apply(line)
-    if (how === 'how many' || test().t === 'cmp') line = literal(at, 0, 'test').apply(operatorsFor('number', at)[0]!.apply(line))
+    if (how) line = testParts({ def: dash, at }, test()).flatMap(p => (typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && /^(There is|Where it is)/.test(p.label) ? p.options(dash) : [])).find(o => o.words === how)!.apply(line)
+    if (how?.includes('how many') || how === 'the number of' || test().t === 'cmp') line = literal(at, 0, 'test').apply(operatorsFor('number', at)[0]!.apply(line))
     return line
   }
 
   it.each([
-    ['Gems on Field', 'no', 'no Gem is on Field'],
-    ['Gems on Field', 'any', 'a Gem is on Field'],
-    ['Gems on Field', 'how many', 'the number of Gems on Field = 0'],
-    ['Pawns on the chosen space', undefined, 'a Pawn is on the chosen space'],
-    ['Pawns on the chosen space', 'no', 'no Pawn is on the chosen space'],
-    ['Gems anywhere', 'no', 'no Gem is anywhere'],
+    ['Gems on Field', 'there is no', 'there is no Gem on Field'],
+    ['Gems on Field', 'there is a', 'there is a Gem on Field'],
+    ['Gems on Field', 'the number of', 'the number of Gems on Field = 0'],
+    ['Pawns on the chosen space', undefined, 'the chosen space has a Pawn'],
+    ['Pawns on the chosen space', 'has no Pawn', 'the chosen space has no Pawn'],
+    ['Gems anywhere', 'there is no', 'there is no Gem anywhere'],
   ])('%s, %s, is finished with no filter', (left, how, words) => {
     const line = made(left, how)
     expect(unfinished(line)).toBe(false)
@@ -205,7 +211,7 @@ describe('set tests', () => {
   })
 
   it('takes a filter and gives it up again, keeping the test', () => {
-    const line = made('Gems on Field', 'no')
+    const line = made('Gems on Field', 'there is no')
     const filtered = button(line, 'Add where').option.apply(line, 0)
     expect(unfinished(filtered)).toBe(true)
     expect(button(filtered, 'Add where')).toBeUndefined()
@@ -213,7 +219,7 @@ describe('set tests', () => {
   })
 
   it('keeps the number slot of a count of 0', () => {
-    const line = made('Pawns on the chosen space', 'how many')
+    const line = made('Pawns on the chosen space', 'has … of Pawn (how many)')
     expect(lineWords(dash, line, at)).toBe('A space where the number of Pawns on the chosen space = 0')
   })
 

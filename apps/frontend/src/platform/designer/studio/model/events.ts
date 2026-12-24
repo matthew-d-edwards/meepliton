@@ -1,7 +1,7 @@
 // Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`, `check`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { isBoard, places, spacesOf } from './boards'
-import { isPlace } from './lines'
+import { isPlace } from './point'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,

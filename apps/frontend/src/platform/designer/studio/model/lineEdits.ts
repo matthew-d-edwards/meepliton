@@ -25,6 +25,13 @@ export function withCond(line: Conditional, cond: Cond): Line {
 export const addTest = (line: Conditional, join: Cond['join']): Line =>
   withCond(line, { join, tests: [...line.cond.tests, EMPTY] })
 
+/** "or" for the last test, among tests that must all hold. */
+export function addEither(line: Conditional): Line {
+  const tests = [...line.cond.tests]
+  const last = tests.pop()!
+  return withCond(line, { join: 'and', tests: [...tests, { t: 'either', tests: [...(last.t === 'either' ? last.tests : [last]), EMPTY] }] })
+}
+
 export function setJoin(line: Line, join: Cond['join']): Line {
   return isConditional(line) ? withCond(line, { ...line.cond, join }) : line
 }

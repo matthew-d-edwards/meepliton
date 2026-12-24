@@ -68,7 +68,7 @@ const raws: Record<string, Stmt> = {
   bareStop: cmd('stop'),
   stopFirst: when(tests['compare']!, cmd('stop'), move),
   nestedIf: when(tests['compare']!, when(tests['compare']!, move)),
-  mixed: when(bin('&&', bin('||', tests['compare']!, tests['text']!), tests['top']!), move),
+  mixed: when(bin('&&', bin('||', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), tests['top']!), move),
   rightNested: when(bin('&&', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), move),
   otherLoopName: { op: 'foreach', var: 'p', in: ref('players'), do: [move] },
   computedSet: each(call('filter', ref('players'), x(rich)), move),

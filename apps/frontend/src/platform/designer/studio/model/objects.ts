@@ -4,6 +4,7 @@ import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, Rule
 import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
 import { bin, call, get, isNode, lambda, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { HELPER_NAMES, pointed, pointedSet, withHelpers } from './point'
 import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventInfo, type EventName } from './events'
 import { COMMANDS, readCheck, readMethod, readScript, readWhere, readWorked, writeCheck, writeMethod, writeRuleset, writeWhere, writeWorked, type Line } from './lines'
 
@@ -257,6 +258,7 @@ export function newId(def: Def, name: string): string {
   return unused(name, new Set([
     ...RESERVED,
     ...COMMANDS,
+    ...HELPER_NAMES,
     ...[...def.vars, ...def.zones, ...boards(def), ...def.actions, ...def.components, ...(def.procedures ?? []), ...(def.functions ?? [])].map(x => x.id),
   ]))
 }
@@ -327,7 +329,7 @@ export function sync(def0: Def): Def {
     return { ...action, ...(a.params ? { params } : {}), ...(input ? { input } : {}) }
   })
   const drawn = def.boards?.map(b => look(b, properties(def, { on: 'place', id: b.id })))
-  return syncChecks({ ...def, actions, phases: [phase, ...others], view: { ...def.view, card }, ...(drawn ? { boards: drawn } : {}) })
+  return withHelpers(syncChecks({ ...def, actions, phases: [phase, ...others], view: { ...def.view, card }, ...(drawn ? { boards: drawn } : {}) }))
 }
 
 export const withStudio = (def: Def, studio: Partial<Studio>): Def => ({ ...def, builder: { ...def.builder, studio: { ...studioOf(def), ...studio } } })
@@ -514,11 +516,21 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     const full = alias && p.length === 1 && (p[0] === 'old' || p[0] === 'new') ? alias : p
     return { at, path: full, root: env[full[0]!] }
   }
-  const beside = (of: Arg, text: unknown, env: Env) => { const p = pathOf(of); if (p && isLiteral(text)) value(seen(p, env), text) }
+  // What is read off a piece or space that is pointed to is that kind's, or a space's.
+  const readAs = (e: Arg): Seen | null => {
+    const p = pathOf(e)
+    if (p) return null
+    const off = pointed(e)
+    return off && { at, path: ['*', off.prop], root: (pointedSet(off.of) && setParts(pointedSet(off.of)!)?.kind) || '?' }
+  }
+  const seenAs = (e: Arg, env: Env): Seen | null => { const p = pathOf(e); return p ? seen(p, env) : readAs(e) }
+  const beside = (of: Arg, text: unknown, env: Env) => { const s = seenAs(of, env); if (s && isLiteral(text)) value(s, text) }
   const expr = (e: Arg, env: Env): void => {
     if (!isNode(e)) return
     const p = pathOf(e)
     if (p) return visit(seen(p, env))
+    const off = readAs(e)
+    if (off) visit(off)
     if (e.op === 'binary') {
       beside(e.left, e.right, env); beside(e.right, e.left, env)
       // `x.kind == "item"`: the rule is about that kind of piece.
@@ -534,8 +546,8 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   const script = (s: unknown, env: Env): void => {
     for (const st of Array.isArray(s) ? (s as Stmt[]) : []) {
       if (st.op === 'assign') {
-        const [to, from] = [pathOf(st.target), pathOf(st.value)]
-        if (to && from) copy(seen(to, env), seen(from, env))
+        const [to, from] = [seenAs(st.target, env), seenAs(st.value, env)]
+        if (to && from) copy(to, from)
         beside(st.target, st.value, env); expr(st.target, env); expr(st.value, env)
       }
       else if (st.op === 'var') expr(st.value, env)
@@ -764,7 +776,8 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
       return { def: sync(withStudio(next, { kinds: without(studio.kinds, [target.id]), rulesets: without(studio.rulesets, gone.map(id => `actions.${id}`)) })) }
     }
     case 'place': {
-      const next = eachThing(rest, all => not(all, target.id))
+      // A board's way forward goes with it.
+      const next = { ...eachThing(rest, all => not(all, target.id)), functions: rest.functions?.filter(f => f.id !== `ahead_${target.id}`) }
       return { def: sync(withStudio(next, { kinds: without(studio.kinds, [target.id]) })) }
     }
     case 'property': {

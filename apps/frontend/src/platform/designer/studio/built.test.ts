@@ -49,7 +49,7 @@ function builder(start: Def) {
       const [, held] = /^(.+)'s count$/.exec(left) ?? []
       const lefts = conditionLefts(b.def, at)
       const test = held ? lefts.find(o => o.words.endsWith(` in ${held}`))! : pick(lefts, left)
-      const many = (line: Line) => pick((testParts({ def: b.def, at }, (line as Extract<Line, { kind: 'if' }>).cond.tests[0]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'how many').apply(line)
+      const many = (line: Line) => pick((testParts({ def: b.def, at }, (line as Extract<Line, { kind: 'if' }>).cond.tests[0]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'the number of').apply(line)
       const entry = held ? entryFor(b.def, at, call('count', ref('drawPile'))) : entryFor(b.def, at, (test.ast as { left: Parameters<typeof entryFor>[2] }).left)
       const made = test.apply(l)
       const next = pick(operatorsFor(entry.type, at), op).apply(held ? many(made) : made)
@@ -153,7 +153,7 @@ describe('Coin or Power, built from Blank', () => {
       'If this Item\'s Power is “Draw a card” → Move the top of Draw pile to my Hand',
     ])
     expect(say('procedures.afterATurn')).toEqual([
-      "If any player's Points ≥ 20 → End the game, that player wins",
+      'If there is a player where Points ≥ 20 → End the game, that player wins',
       "If the number of Items in Draw pile = 0 → End the game, the player with the most Points wins",
       'End the turn',
     ])
@@ -304,10 +304,8 @@ function gemDash() {
   const b = builder(def)
   const { set, move, when, save, from, event } = b
   const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
-  const noPawn = (at: At) => (l?: Line) => {
-    const asked = pick(conditionLefts(b.def, at), 'Pawns on the chosen space').apply(l, 1) as Extract<Line, { kind: 'if' }>
-    return pick((testParts({ def: b.def, at }, asked.cond.tests[1]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'no').apply(asked, 1)
-  }
+  const said = (at: At, i: number, words: string) => (l?: Line) => pick(relations(b.def, at, (l as Extract<Line, { kind: 'where' }>).cond.tests[i]!), words).apply(l, i)
+  const noPawn = (at: At) => (l?: Line) => said(at, 1, 'has no Pawn')(pick(conditionLefts(b.def, at), 'Pawns on the chosen space').apply(l, 1))
   const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
 
   let at = atFor(b.def, 'actions.roll')
@@ -327,7 +325,7 @@ function gemDash() {
   at = atFor(b.def, 'where.leap')
   save('where.leap', line(
     () => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere),
-    l => pick(relations(at), 'a painted step from').apply(l),
+    said(at, 0, 'a painted step from'),
     ...['-2,0', '2,0', '0,-2', '0,2'].map(o => (l?: Line) => step(at, o).apply(l)),
     and, noPawn(at)))
 
@@ -355,7 +353,7 @@ function gemDash() {
   save(steps,
     line(when(at, 'the new value', '=', 0), and,
       l => pick(conditionLefts(b.def, at), 'Gems on Field').apply(l, 1),
-      l => pick((testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[1]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'no').apply(l, 1),
+      l => pick((testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[1]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'there is no').apply(l, 1),
       l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)),
     line(when(at, 'the new value', '=', 0), l => pick(verbs(at, l), 'End the turn').apply(l, 0)))
 
@@ -369,13 +367,13 @@ describe('Gem Dash, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
-    expect(say('where.step')).toEqual(['A space where the chosen space is next to (4 sides) this Pawn and no Pawn is on the chosen space'])
-    expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and no Pawn is on the chosen space'])
+    expect(say('where.step')).toEqual(['A space where the chosen space is next to (4 sides) this Pawn and the chosen space has no Pawn'])
+    expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and the chosen space has no Pawn'])
     expect(say('actions.step')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
     expect(say('actions.stop2')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
     expect(say(refs.arrive).at(-1)).toBe("If this space's Mud is yes → Set the game's Steps to 0")
     expect(say(refs.steps)).toEqual([
-      'If the new value = 0 and no Gem is on Field → End the game, the player with the most Score wins',
+      'If the new value = 0 and there is no Gem on Field → End the game, the player with the most Score wins',
       'If the new value = 0 → End the turn',
     ])
   })
@@ -566,10 +564,12 @@ function harvest() {
   const refuse = (at: At) => pick(verbs(at), 'Refuse… (checked first)').apply
   /** The number of Crops in Sack against 0: a count is what every player may be told of a Sack nobody can see into. */
   const sack = (at: At, op: string, i = 0) => (l?: Line) => literal(at, 0, 'test').apply(
-    pick(operatorsFor('number', at), op).apply(many(at, 'how many', i)(pick(conditionLefts(b.def, at), 'Crops in Sack').apply(l, i)), i), i)
+    pick(operatorsFor('number', at), op).apply(many(at, 'the number of', i)(pick(conditionLefts(b.def, at), 'Crops in Sack').apply(l, i)), i), i)
 
   at = atFor(b.def, 'where.plant')
-  save('where.plant', line(() => pick(conditionLefts(b.def, at), 'the chosen space has no Crop').apply({ kind: 'where', cond: { join: 'and', tests: [] } })))
+  save('where.plant', line(
+    () => pick(conditionLefts(b.def, at), 'where the chosen space is').apply({ kind: 'where', cond: { join: 'and', tests: [] } }),
+    l => pick(relations(b.def, at, (l as Extract<Line, { kind: 'where' }>).cond.tests[0]!), 'has no Crop').apply(l)))
 
   at = atFor(b.def, 'actions.plant')
   save('actions.plant',
@@ -591,7 +591,7 @@ function harvest() {
   const turn = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, turn)
   save(turn, line(sack(at, '='), l => (isConditional(l) ? addTest(l, 'and') : l!),
-    l => many(at, 'no', 1)(pick(conditionLefts(b.def, at), 'Crops on Garden').apply(l, 1)),
+    l => many(at, 'there is no', 1)(pick(conditionLefts(b.def, at), 'Crops on Garden').apply(l, 1)),
     l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)))
 
   return { def: b.def, lines: b.lines, say: b.say, leaves, turn }
@@ -605,11 +605,11 @@ describe('Harvest, built from Blank', () => {
   it('reads back as sentences', () => {
     expect(say('worked.player.score')).toEqual(["the total of Worth of Crops in this player's Basket"])
     expect(say('worked.game.growing')).toEqual(['the number of Crops on Garden'])
-    expect(say('where.plant')).toEqual(['A space where no Crop is on the chosen space'])
+    expect(say('where.plant')).toEqual(['A space where the chosen space has no Crop'])
     expect(say('actions.plant')).toEqual(['If the number of Crops in Sack = 0 → Refuse “Sack is empty”', 'Move the top of Sack to the chosen space', 'End the turn'])
     expect(say('actions.pick')).toEqual(["If the game's Growing < 3 and the number of Crops in Sack > 0 → Refuse “Let it grow”", 'Move this Crop to my Basket', 'End the turn'])
     expect(say(leaves)).toEqual(["If this space's Rich is yes → Add 2 to the current player's Bonus"])
-    expect(say(turn)).toEqual(['If the number of Crops in Sack = 0 and no Crop is on Garden → End the game, the player with the most Score wins'])
+    expect(say(turn)).toEqual(['If the number of Crops in Sack = 0 and there is no Crop on Garden → End the game, the player with the most Score wins'])
   })
 
   it('gives a button its space, and no button the hidden pieces', () => {

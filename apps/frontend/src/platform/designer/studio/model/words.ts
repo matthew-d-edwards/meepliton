@@ -3,6 +3,7 @@ import { isNode, litOf, pathOf, type Expr } from './ast'
 import { isBoard, places, SPACE_BUILTINS, toOf } from './boards'
 import { setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Winners } from './lines'
+import { isPiece, pointedSet, readOff, relativeWay, wayName } from './point'
 import { kindName, placeName, properties, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -73,6 +74,41 @@ export function named(def: Def, at: At, root: string): Named {
 
 export const kindOfRoot = (def: Def, at: At, root: string): string => named(def, at, root).kind ?? at.event?.kind ?? def.components[0]?.id ?? ''
 
+/** The kind of a piece, given or pointed to. */
+export function kindOfPiece(def: Def, at: At, e: Expr): string {
+  const set = pointedSet(e)
+  return set ? setParts(set)!.kind : kindOfRoot(def, at, pathOf(e)?.[0] ?? '')
+}
+
+/** The board a space is on; undefined for what is not a space. */
+export function boardOf(def: Def, at: At, e: Expr): string | undefined {
+  const p = pathOf(e)
+  if (p) return p.length === 1 ? (isBoard(def, p[0]!) ? p[0] : spaceRoot(def, at, p[0]!)) : undefined
+  if (!isNode(e) || e.op !== 'call') return undefined
+  const [a] = e.args as Expr[]
+  if (e.fn === 'spaceOf') {
+    // Where a piece stands: the board its kind starts on, else the first there is.
+    const kind = kindOfPiece(def, at, a!)
+    const start = def.components.find(c => c.id === kind)?.zone.split('@')[0]
+    return start !== undefined && isBoard(def, start) ? start : def.boards?.[0]?.id
+  }
+  return e.fn === 'spaceBetween' || e.fn === 'spaceStep' ? boardOf(def, at, a!) : undefined
+}
+
+/** A space: the chosen one, this one, a piece's, or one related to another; not a whole board. */
+export function isSpace(def: Def, at: At, e: Expr): boolean {
+  const p = pathOf(e)
+  return !!boardOf(def, at, e) && !(p?.length === 1 && isBoard(def, p[0]!))
+}
+
+/** A value of a piece or a space, by name. */
+export function propName(def: Def, at: At, of: Expr, id: string): string {
+  if (id === 'owner') return 'owner'
+  if (isPiece(of)) return properties(def, { on: 'piece', id: kindOfPiece(def, at, of) }).find(p => p.id === id)?.name ?? id
+  const board = boardOf(def, at, of)
+  return (board ? spaceProps(def, board).find(p => p.id === id)?.name : undefined) ?? id
+}
+
 /** The board a name is a space of: the chosen space, or a side of a move onto or off the board. */
 export const spaceRoot = (def: Def, at: At, root: string): string | undefined => named(def, at, root).board
 
@@ -91,8 +127,18 @@ export function say(def: Def, e: Expr, at: At): string {
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
   if (p) return sayPath(def, p, at)
+  const off = readOff(e)
+  if (off) return `${say(def, off.of, at)}'s ${propName(def, at, off.of, off.prop)}`
   if (!isNode(e) || e.op !== 'call') return 'Advanced'
   if (setParts(e)) return sayOne(def, e, at)
+  if (pointedSet(e)) return sayPointed(def, at, e)
+  if (e.fn === 'spaceBetween') return `the space between ${say(def, e.args[0] as Expr, at)} and ${say(def, e.args[1] as Expr, at)}`
+  if (e.fn === 'spaceStep') {
+    const [from, to, n] = e.args as Expr[]
+    const theirs = relativeWay(to!)
+    const which = theirs ? `${theirs.back ? 'back' : 'forward'} for ${say(def, theirs.player, at)} from` : `${wayName(to!)} from`
+    return `the space ${litOf(n!)} ${which} ${say(def, from!, at)}`
+  }
   if (e.fn === 'random') return `a random number from ${litOf(e.args[0] as Expr)} to ${litOf(e.args[1] as Expr)}`
   if (e.fn === 'distance') return `the distance from this ${kindName(def, kindOfRoot(def, at, 'this'))} to ${say(def, e.args[1] as Expr, at)}`
   const of = say(def, e.args[0] as Expr, at)
@@ -127,6 +173,21 @@ function sayPath(def: Def, parts: string[], at: At): string {
   return `${whose} ${name ?? last}`
 }
 
+/** "the Stone on the chosen space", "the top Card of Deck", "the Stone on Mat with the highest Value". */
+function sayPointed(def: Def, at: At, e: Expr): string {
+  const set = pointedSet(e)!
+  const { kind, place } = setParts(set)!
+  const name = kindName(def, kind)
+  const node = e as { fn: string; args: unknown[] }
+  if (node.fn === 'first' || node.fn === 'last') {
+    const on = place && boardOf(def, at, place) && !(pathOf(place)?.length === 1 && isBoard(def, pathOf(place)![0]!))
+    if (place && on && node.fn === 'last') return `the ${name} on ${say(def, place, at)}`
+    return `the ${node.fn === 'last' ? 'top' : 'bottom'} ${name} of ${place ? say(def, place, at) : 'every one'}`
+  }
+  const prop = pathOf((node.args[1] as { body: Expr }).body)?.[1]
+  return `the ${name} ${sayAt(def, set, at) || 'anywhere'} with the ${node.fn === 'maxBy' ? 'highest' : 'lowest'} ${prop ? propName(def, at, e, prop) : '…'}`
+}
+
 /** The word for what a test is about: a player, or a kind of piece, in a place or anywhere. */
 export function sayOne(def: Def, set: Expr, at: At, many = false): string {
   return isHole(set) ? '…' : [sayKind(def, set, many), sayAt(def, set, at)].filter(Boolean).join(' ')
@@ -141,8 +202,7 @@ export function sayKind(def: Def, set: Expr, many = false): string {
 export function sayAt(def: Def, set: Expr, at: At): string {
   const place = setParts(set)?.place
   if (!place) return ''
-  const [root = '', ...rest] = pathOf(place) ?? []
-  return `${!rest.length && (isBoard(def, root) || spaceRoot(def, at, root)) ? 'on' : 'in'} ${say(def, place, at)}`
+  return `${boardOf(def, at, place) ? 'on' : 'in'} ${say(def, place, at)}`
 }
 
 /** "2 up", "1 down 1 left": a painted step in words. */

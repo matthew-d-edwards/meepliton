@@ -4,6 +4,7 @@
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { isCheckGuard, setParts } from './events'
+import { ahead, isPiece, isPlace, maybeNothing, readOff, relativeWay, way } from './point'
 import type { Rule } from './objects'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
@@ -15,8 +16,13 @@ export type Test =
   | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[] }
   | { t: 'any'; not: boolean; set: Expr; where: Cond }
   | { t: 'count'; set: Expr; where: Cond; op: Cmp; right: Expr }
-  /** Where a space is from a piece's space: a relation, or the steps painted around the piece (`"row,col"` differences). */
-  | { t: 'near'; space: Expr; of: Expr; rel: Rel; offsets: string[] }
+  /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
+   *  on an edge of the board, or forward or on the far edge for a player of that board. */
+  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; n?: number; player?: Expr; board?: string }
+  /** The player could do nothing if it were their turn. */
+  | { t: 'stuck'; player: Expr }
+  /** Any one of these, among tests that must all hold. */
+  | { t: 'either'; tests: Test[] }
 
 /** Never mixes and with or. */
 export interface Cond { join: 'and' | 'or'; tests: Test[] }
@@ -39,8 +45,7 @@ export type Do =
   /** A worked-out value only: what it is, when the line's condition holds. */
   | { do: 'give'; value: Expr }
 
-export type Rel = 'side' | 'around' | 'line' | 'diagonal' | 'painted'
-export const RELS: Rel[] = ['side', 'around', 'line', 'diagonal', 'painted']
+export type Rel = 'side' | 'around' | 'line' | 'diagonal' | 'painted' | 'forward' | 'clear' | 'top' | 'bottom' | 'left' | 'right' | 'far'
 
 export type Line =
   | { kind: 'do'; do: Do }
@@ -80,7 +85,7 @@ const holes = (v: unknown): boolean => isHole(v) || (typeof v === 'object' && v 
 
 /** Every slot of the test is filled, and of the tests inside it. */
 const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.length === 0) && !(t.t === 'near' && t.rel === 'painted' && t.offsets.length === 0)
-  && !((t.t === 'any' || t.t === 'count') && !t.where.tests.every(filled))
+  && !((t.t === 'any' || t.t === 'count') && !t.where.tests.every(filled)) && !(t.t === 'either' && !t.tests.every(filled))
 export const tested = (c: Cond): boolean => c.tests.every(filled)
 const kept = (c: Cond): Cond => ({ ...c, tests: c.tests.filter(filled) })
 const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event)
@@ -118,44 +123,54 @@ export const otherwise = (l: Line): boolean => l.kind === 'if' && l.then[0]?.do 
 
 // ── values ────────────────────────────────────────────────────────────────
 
-/** A literal, a path of at most two steps, or a built-in read of a path: a value with no working of its own. */
+/** A literal, a path of at most two steps, a piece or a space pointed to, or a built-in read of one: no working of its own. */
 export function isValue(e: Arg): e is Expr {
   if (litOf(e) !== undefined) return true
   const p = pathOf(e)
   if (p) return p.length <= 3
+  if (readOff(e) || isPlace(e) || isPiece(e)) return true
   if (!isNode(e) || e.op !== 'call') return false
   if (e.fn === 'random') return e.args.length === 2 && e.args.every(a => typeof litOf(a as Expr) === 'number')
   // The steps from a piece's space to another.
-  if (e.fn === 'distance') return e.args.length === 2 && spaceOfPiece(e.args[0] as Expr) && pathOf(e.args[1]!) !== null
-  if (e.args.length !== 1) return false
-  return (['count', 'first', 'last', 'next', 'prev', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)) || isPlace(e)
+  if (e.fn === 'distance') return e.args.length === 2 && isPlace(e.args[0] as Expr) && isPlace(e.args[1] as Expr)
+  return e.args.length === 1 && ['count', 'first', 'last', 'next', 'prev', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)
 }
 
 /** What a value slot can hold: a plain value, or one worked out. */
 const isFull = (e: Expr): boolean => calcOf(e) !== null || isValue(e)
 
-const spaceOfPiece = (e: Expr) => isNode(e) && e.op === 'call' && e.fn === 'spaceOf' && pathOf(e.args[0]!) !== null
+// ── where a space is from another ─────────────────────────────────────────
 
-/** A place named by a path, or where a piece is (its space, its place). */
-export const isPlace = (e: Arg): boolean => pathOf(e) !== null || (isNode(e) && e.op === 'call' && (e.fn === 'spaceOf' || e.fn === 'placeOf') && pathOf(e.args[0]!) !== null)
+type Near = Extract<Test, { t: 'near' }>
+const EDGES = ['top', 'bottom', 'left', 'right'] as const
+const EDGE_WAY = { top: 'up', bottom: 'down', left: 'left', right: 'right' } as const
 
-// ── where a space is from a piece ─────────────────────────────────────────
-
-function writeNear(t: Extract<Test, { t: 'near' }>): Expr {
-  const d = (prop: string) => bin('-', get(t.space, prop), get(t.of, prop))
+function writeNear(t: Near): Expr {
+  const [a, b] = [t.space, t.of!]
+  switch (t.rel) {
+    case 'forward': return call('isForward', a, b, ahead(t.board!, t.player!))
+    case 'clear': return call('isClear', a, b)
+    case 'far': return call('onEdge', a, ahead(t.board!, t.player!))
+    case 'top': case 'bottom': case 'left': case 'right': return call('onEdge', a, way(EDGE_WAY[t.rel]))
+  }
+  const d = (prop: string) => bin('-', get(a, prop), get(b, prop))
   const [row, col] = [d('row'), d('col')]
   const [up, over] = [call('abs', row), call('abs', col)]
-  switch (t.rel) {
-    case 'side': return bin('==', bin('+', up, over), 1)
-    case 'around': return bin('==', call('max', up, over), 1)
-    case 'line': return bin('!=', bin('==', row, 0), bin('==', col, 0))
-    // Equal and not nothing, as one comparison.
-    case 'diagonal': return bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
-    case 'painted': return call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', row), lit(',')), call('str', col)))
+  const test = (): Expr => {
+    switch (t.rel) {
+      case 'side': return bin('==', bin('+', up, over), 1)
+      case 'around': return bin('==', call('max', up, over), t.n ?? 1)
+      case 'line': return bin('!=', bin('==', row, 0), bin('==', col, 0))
+      // Equal and not nothing, as one comparison.
+      case 'diagonal': return bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
+      default: return call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', row), lit(',')), call('str', col)))
+    }
   }
+  // A space that may not be there is asked about only when it is.
+  return [a, b].filter(maybeNothing).reduceRight<Expr>((rest, e) => bin('&&', bin('!=', e, null), rest), test())
 }
 
-/** The space and the piece's space of the first row difference in an expression. */
+/** The space and the other space of the first row difference in an expression. */
 function rowsIn(e: unknown): { space: Expr; of: Expr } | null {
   if (typeof e !== 'object' || e === null) return null
   const n = e as { op?: string; operator?: string; left?: Expr; right?: Expr }
@@ -168,22 +183,41 @@ function rowsIn(e: unknown): { space: Expr; of: Expr } | null {
   return null
 }
 
-function parseNear(e: Expr): Test | null {
-  const rows = rowsIn(e)
-  if (!rows || !pathOf(rows.space) || !spaceOfPiece(rows.of)) return null
-  const painted = isNode(e) && e.op === 'call' && e.fn === 'contains' && isNode(e.args[0]!) && (e.args[0] as { op: string }).op === 'list'
-  const offsets = painted ? (e as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) : []
-  for (const rel of RELS) {
-    const t: Test = { t: 'near', ...rows, rel, offsets }
-    if (same(writeNear(t as Extract<Test, { t: 'near' }>), e)) return t
-  }
-  return null
+/** Past the "is it there" guards. */
+function unguarded(e: Expr): Expr {
+  return isNode(e) && e.op === 'binary' && e.operator === '&&' && isNode(e.left) && e.left.op === 'binary' && e.left.operator === '!=' && e.left.right === null
+    ? unguarded(e.right) : e
 }
+
+/** The relation an expression may be; `writeNear` has the last word. */
+function guessNear(e: Expr): Near[] {
+  const near = (rel: Rel, space: Expr, more: Partial<Near> = {}): Near => ({ t: 'near', rel, space, offsets: [], ...more })
+  if (isNode(e) && e.op === 'call') {
+    const [a, b, c] = e.args as Expr[]
+    if (e.fn === 'isClear') return [near('clear', a!, { of: b })]
+    const w = relativeWay((e.fn === 'isForward' ? c : b) ?? null)
+    const theirs = w && { player: w.player, board: w.board }
+    if (e.fn === 'isForward') return theirs ? [near('forward', a!, { of: b, ...theirs })] : []
+    if (e.fn === 'onEdge') return theirs ? [near('far', a!, theirs)] : EDGES.map(rel => near(rel, a!))
+  }
+  const core = unguarded(e)
+  const rows = rowsIn(core)
+  if (!rows || !isPlace(rows.space) || !isPlace(rows.of)) return []
+  const painted = isNode(core) && core.op === 'call' && core.fn === 'contains' && isNode(core.args[0]!) && (core.args[0] as { op: string }).op === 'list'
+  const offsets = painted ? (core as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) : []
+  const n = isNode(core) && core.op === 'binary' ? litOf(core.right) : undefined
+  return (['side', 'around', 'line', 'diagonal', 'painted'] as const).map(rel => near(rel, rows.space,
+    { of: rows.of, offsets, ...(rel === 'around' && typeof n === 'number' && n !== 1 ? { n } : {}) }))
+}
+
+const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNear(t), e)) ?? null
 
 // ── conditions ────────────────────────────────────────────────────────────
 
 export function writeTest(t: Test): Expr {
   if (t.t === 'near') return writeNear(t)
+  if (t.t === 'stuck') return not(call('canAct', t.player))
+  if (t.t === 'either') return t.tests.map(writeTest).reduce((a, b) => bin('||', a, b))
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
   if (t.t === 'oneOf') return call('contains', list(...t.of.map(lit)), t.value)
   if (t.t === 'count') return bin(t.op, call('count', t.set, lambda('x', writeCond(t.where))), t.right)
@@ -205,6 +239,8 @@ function parseTest(e: Expr): Test | null {
   const near = parseNear(e)
   if (near) return near
   if (e.op === 'unary' && e.operator === '!') {
+    const o = e.operand
+    if (isNode(o) && o.op === 'call' && o.fn === 'canAct') return isValue(o.args[0]!) ? { t: 'stuck', player: o.args[0] as Expr } : null
     const t = parseTest(e.operand)
     return t?.t === 'any' && !t.not ? { ...t, not: true } : null
   }
@@ -218,6 +254,10 @@ function parseTest(e: Expr): Test | null {
     const [set, l] = e.args
     const where = parseWhere(lambdaBody(l))
     return where && set && isSet(set) ? { t: 'any', not: false, set: set as Expr, where } : null
+  }
+  if (e.op === 'binary' && e.operator === '||') {
+    const any = parseCond(e)
+    return any && any.join === 'or' && any.tests.length > 1 ? { t: 'either', tests: any.tests } : null
   }
   if (e.op !== 'binary' || !CMP.includes(e.operator) || !isFull(e.right)) return null
   const { left, right } = e
@@ -291,7 +331,7 @@ export function writeDo(d: Do): Stmt {
 function parseDo(s: Stmt): Do | null {
   if (s.op === 'assign') {
     const { target, value } = s
-    if (!pathOf(target)) return null
+    if (!pathOf(target) && !readOff(target)) return null
     if (isNode(value) && value.op === 'binary' && (value.operator === '+' || value.operator === '-') && same(value.left, target) && isFull(value.right))
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
     return isFull(value) ? { do: 'set', target, how: 'to', value } : null
