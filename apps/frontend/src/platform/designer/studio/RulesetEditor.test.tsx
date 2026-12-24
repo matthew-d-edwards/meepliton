@@ -156,7 +156,7 @@ describe('the ruleset editor', () => {
     choose(1, 'What moves', 'the top of Draw pile', 0, each)
     expect(texts(control(1, 'Where it goes', 0, each))).not.toContain("the current player's Hand")
     choose(1, 'Where it goes', "each player's Hand", 0, each)
-    type(control<HTMLInputElement>(1, 'How many', 0, each), '3')
+    type(control<HTMLInputElement>(1, 'Typed value', 0, each), '3')
     expect(lines).toEqual(linesOf(def, 'setup'))
   })
 
@@ -213,7 +213,7 @@ describe('the ruleset editor', () => {
   it('shows empty slots as empty after a reload, when they are new objects', () => {
     const empty = { op: 'ref', name: '?' }
     start = JSON.parse(JSON.stringify([
-      { kind: 'each', each: HOLE, lines: [] },
+      { kind: 'do', do: { do: 'each', var: 'each', each: HOLE, lines: [] } },
       { kind: 'do', do: { do: 'set', target: empty, how: 'to', value: empty } },
       { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: empty, op: '==', right: empty }] }, then: [] },
     ])) as Line[]

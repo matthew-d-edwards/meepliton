@@ -65,8 +65,8 @@ describe('reach', () => {
     expect(words(rule)).toContain("the current player's Points")
     expect(words(rule)).not.toContain('my Points')
     expect(words(rule).some(w => w.startsWith('their'))).toBe(false)
-    expect(words({ ...rule, loop: ref('players') })).toContain("each player's Hand")
-    expect(words({ ...rule, loop: ref('drawPile') })).toContain("each Item's Cost")
+    expect(words({ ...rule, loops: [ref('players')] })).toContain("each player's Hand")
+    expect(words({ ...rule, loops: [ref('drawPile')] })).toContain("each Item's Cost")
   })
 
   it('offers a list exactly its values on the right', () => {
@@ -97,7 +97,7 @@ describe('reach', () => {
   it('does not offer the current player\'s places to move to while going through the players', () => {
     const setup = atFor(def, 'setup')
     const where = (at: At) => moveWheres(def, at).map(o => o.words)
-    expect(where({ ...setup, loop: ref('players') })).toEqual(["each player's Hand", 'Draw pile', 'Discard', "the bottom of each player's Hand", 'the bottom of Draw pile', 'the bottom of Discard'])
+    expect(where({ ...setup, loops: [ref('players')] })).toEqual(["each player's Hand", 'Draw pile', 'Discard', "the bottom of each player's Hand", 'the bottom of Draw pile', 'the bottom of Discard'])
     expect(where(setup)).toContain("the current player's Hand")
   })
 
@@ -108,7 +108,7 @@ describe('reach', () => {
     }
     for (const id of ['actions.play', 'actions.endTurn', 'setup', 'procedures.afterATurn']) {
       for (const loop of [undefined, ref('players'), ref('drawPile')]) {
-        const at: At = { ...atFor(def, id), loop }
+        const at: At = { ...atFor(def, id), ...(loop ? { loops: [loop] } : {}) }
         for (const left of conditionLefts(def, at)) {
           const first = left.apply()
           roundTrips(first, at)
@@ -149,7 +149,7 @@ describe('reach', () => {
         }
         for (const what of moveWhats(def, at)) check(moveWheres(def, at), at, what.apply())
         check([...shufflePlaces(def, at), ...runTargets(def, at), ...endWinners(def, at)], at)
-        for (const set of forEachSets(def, at)) roundTrips({ ...set.apply(), lines: [shufflePlaces(def, at)[0]!.apply()] } as Line, at)
+        for (const set of forEachSets(def, at)) roundTrips({ kind: 'do', do: { ...(set.apply() as Extract<Line, { kind: 'do' }>).do, lines: [shufflePlaces(def, at)[0]!.apply()] } } as Line, at)
       }
     }
     expect(finished).toBeGreaterThan(400)

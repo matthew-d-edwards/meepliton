@@ -2,12 +2,12 @@
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { isNode, litOf, same } from './model/ast'
 import { addEither, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
-import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Line } from './model/lines'
+import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, eachParts, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, inEach, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/point'
 import { sayOne } from './model/words'
-import { Fragment, useContext, useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { Announce, FIELD, focusAdded, focusSoon } from './focus'
 import { newPlace, NumberInput, Pick, type New } from './Pick'
 import { StepGrid } from './Board'
@@ -22,9 +22,9 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
     <ol className="st-sentences">
       {lines.map((line, i) => (
         <li key={i}>
-          {line.kind === 'each' ? `For each ${sayOne(def, line.each, at)}` : lineWords(def, line, at, lines.length === 1)}
+          {line.kind === 'do' && line.do.do === 'each' ? `For each ${sayOne(def, line.do.each, at)}` : lineWords(def, line, at, lines.length === 1)}
           {unfinished(line) && <span className="st-mark"> Needs {needs(def, line, at)}</span>}
-          {line.kind === 'each' && <RulesetWords def={def} at={{ ...at, loop: line.each }} lines={line.lines} />}
+          {line.kind === 'do' && line.do.do === 'each' && <RulesetWords def={def} at={inEach(at, line.do.each)} lines={line.do.lines} />}
         </li>
       ))}
     </ol>
@@ -153,16 +153,11 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       )
     case 'do':
       return (
-        <span className="st-row">
-          <Parts def={def} line={line} i={0} parts={doParts({ def, at, line }, line.do)} onEdit={onEdit} />
-        </span>
-      )
-    case 'each':
-      return (
         <>
-          <span className="st-row"><Parts def={def} line={line} i={0} parts={eachParts(def, at, line.each)} onEdit={onEdit} /></span>
-          {!isHole(line.each) && <RulesetEditor def={def} at={{ ...at, loop: line.each }} lines={line.lines} label={`For each ${sayOne(def, line.each, at)}`}
-            onChange={(inner, next) => onEdit({ ...line, lines: inner }, next)} />}
+          <span className="st-row">
+            <Parts def={def} line={line} i={0} parts={doParts({ def, at, line }, line.do)} onEdit={onEdit} />
+          </span>
+          <Nested def={def} at={at} d={line.do} name={name} onChange={(d, next) => onEdit({ ...line, do: d }, next)} />
         </>
       )
     default: {
@@ -171,6 +166,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       const otherwiseLine = otherwise(line)
       const where = line.kind === 'where'
       return (
+        <>
         <span className="st-row st-sentence">
           {!otherwiseLine && <span className="st-word">{!where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? `A ${whereNoun(def, at)} where` : `Any ${whereNoun(def, at)}`}</span>}
           {!otherwiseLine && <Tests def={def} at={at} line={line} name={name} onEdit={onEdit} />}
@@ -208,9 +204,19 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
           )}
           {!otherwiseLine && <Joins line={line} name={where ? 'the To line' : name} onEdit={onEdit} />}
         </span>
+        {then.map((d, i) => <Nested key={i} def={def} at={at} d={d} name={name} onChange={(to, next) => onEdit({ ...(line as Extract<Line, { kind: 'if' }>), then: then.map((x, n) => (n === i ? to : x)) }, next)} />)}
+        </>
       )
     }
   }
+}
+
+/** The lines inside a For each, or an If among the outcomes of a line: a ruleset of its own. */
+function Nested({ def, at, d, name, onChange }: { def: Def; at: At; d: Do; name: string; onChange: (d: Do, def?: Def) => void }) {
+  if (d.do !== 'if' && !(d.do === 'each' && !isHole(d.each))) return null
+  const each = d.do === 'each'
+  return <RulesetEditor def={def} at={each ? inEach(at, d.each) : at} lines={d.lines} label={each ? `For each ${sayOne(def, d.each, at)}` : `If inside ${name}`}
+    onChange={(lines, next) => onChange({ ...d, lines }, next)} />
 }
 
 /** A condition: its tests, joined by "and" or "or", and the buttons that add one. A method's "to a space" may have none. */
@@ -260,7 +266,6 @@ export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i
           case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={put} />
           case 'value': return <Value key={n} slot={p} onPick={put} />
           case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
-          case 'count': return <Fragment key={n}>{p.times && <span className="st-word">×</span>}<NumberInput label="How many" min={1} value={p.value} onCommit={c => put(p.type(c))} /></Fragment>
           case 'button': return <button type="button" key={n} className="st-quiet st-join" aria-label={p.label} onClick={() => put(p.option)}>{p.text}</button>
           case 'values': return (
             <fieldset className="st-values" key={n}>

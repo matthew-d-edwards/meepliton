@@ -1,7 +1,8 @@
 // Pieces you can point to, and spaces related to other spaces. A pointed piece is a built-in read of a set (the top, the
 // bottom, the most of a property); a related space is a call of a rule function of the game's own, written here once.
-import { bin, call, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr } from './ast'
+import { bin, call, get, isNode, lambda, list, lit, not, path, pathOf, ref, same, type Arg, type Expr } from './ast'
 import { boards } from './boards'
+import { isFull } from './lines'
 import { setParts } from './events'
 import type { Def } from './objects'
 
@@ -30,7 +31,7 @@ export function relativeWay(e: Arg): { back: boolean; board: string; player: Exp
 // ── spaces and pieces ────────────────────────────────────────────────────
 
 export const between = (a: Expr, b: Expr): Expr => call('spaceBetween', a, b)
-export const stepped = (space: Expr, to: Expr, n: number): Expr => call('spaceStep', space, to, n)
+export const stepped = (space: Expr, to: Expr, n: Expr): Expr => call('spaceStep', space, to, n)
 
 const fnOf = (e: Arg): string => (isNode(e) && e.op === 'call' ? e.fn : '')
 const args = (e: Arg): Expr[] => (isNode(e) && e.op === 'call' ? (e.args as Expr[]) : [])
@@ -74,7 +75,7 @@ export function isPlace(e: Arg): boolean {
   switch (fnOf(e)) {
     case 'spaceOf': case 'placeOf': return args(e).length === 1 && isPiece(a!)
     case 'spaceBetween': return args(e).length === 2 && isPlace(a!) && isPlace(b!)
-    case 'spaceStep': return args(e).length === 3 && isPlace(a!) && (wayName(b!) !== undefined || relativeWay(b!) !== null) && typeof litOf(c!) === 'number'
+    case 'spaceStep': return args(e).length === 3 && isPlace(a!) && (wayName(b!) !== undefined || relativeWay(b!) !== null) && isFull(c!)
     default: return false
   }
 }
@@ -195,7 +196,7 @@ export const everyPiece = (kind: string): Expr => call('pieces', lit(kind))
 /** A property or owner read off a piece or space that is pointed to (not one that has a name of its own). */
 export function pointed(e: Arg): { of: Expr; prop: string } | null {
   const off = readOff(e)
-  return off && !pathOf(off.of) ? off : null
+  return off && !pathOf(off.of) && !(fnOf(off.of) === 'spaceOf' && pathOf(args(off.of)[0]!)) ? off : null
 }
 
 /** The same value read off another piece or space. */

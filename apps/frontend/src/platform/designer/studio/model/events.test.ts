@@ -202,11 +202,11 @@ describe('events', () => {
     const sets = forEachSets(def, at).map(o => o.words)
     expect(sets).toEqual(expect.arrayContaining(['each player', 'each Item in Pile', 'each Coin in Pile', 'each Coin in Purse', 'each Item', 'each Coin']))
     for (const set of [kindIn(ref('pile'), 'coin'), call('pieces', lit('item'))]) {
-      const stmts = writeRuleset([{ kind: 'each', each: set, lines: [addRound] }])
-      expect(readRuleset(stmts)[0]!.kind).toBe('each')
+      const stmts = writeRuleset([{ kind: 'do', do: { do: 'each', var: 'each', each: set, lines: [addRound] } }])
+      expect(readRuleset(stmts)[0]).toMatchObject({ do: { do: 'each' } })
       expect(same(writeRuleset(readRuleset(stmts)), stmts)).toBe(true)
     }
-    const inner = { ...at, loop: call('pieces', lit('item')) }
+    const inner = { ...at, loops: [call('pieces', lit('item'))] }
     expect(reach(def, inner).map(e => e.words)).toContain("each Item's Colour")
   })
 })

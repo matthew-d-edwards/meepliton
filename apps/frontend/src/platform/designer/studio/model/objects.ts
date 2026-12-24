@@ -4,7 +4,7 @@ import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, Rule
 import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, squares, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
 import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
-import { HELPER_NAMES, pointed, pointedSet, withHelpers } from './point'
+import { HELPER_NAMES, pointedSet, readOff, withHelpers } from './point'
 import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Line } from './lines'
 
@@ -258,7 +258,7 @@ export function opensInStudio(def: Def): boolean {
 
 /** Names the engine or Studio already means something by. */
 const RESERVED = [...['askNumber', 'askPlayer', 'askChoice'].flatMap(n => [n, ...[2, 3, 4, 5, 6].map(i => `${n}${i}`)]), 'var', 'if', 'else', 'foreach', 'in', 'true', 'false', 'null', 'and', 'or', 'not', 'is', 'me', 'current', 'players', 'phase',
-  'order', 'option', 'this', 'each', 'x', 'target', 'space', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team']
+  'order', 'option', 'this', 'each', 'each2', 'each3', 'x', 'target', 'space', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team']
 const RESERVED_COLUMNS = ['kind', 'item', 'owner', 'index', 'id']
 /** A space's own names. */
 const RESERVED_SPACE = [...RESERVED_COLUMNS, 'row', 'col', 'label', 'state']
@@ -547,8 +547,8 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   const readAs = (e: Arg): Seen | null => {
     const p = pathOf(e)
     if (p) return null
-    const off = pointed(e)
-    return off && { at, path: ['*', off.prop], root: (pointedSet(off.of) && setParts(pointedSet(off.of)!)?.kind) || '?' }
+    const off = readOff(e)
+    return off && !pathOf(off.of) ? { at, path: ['*', off.prop], root: (pointedSet(off.of) && setParts(pointedSet(off.of)!)?.kind) || '?' } : null
   }
   const seenAs = (e: Arg, env: Env): Seen | null => { const p = pathOf(e); return p ? seen(p, env) : readAs(e) }
   const beside = (of: Arg, text: unknown, env: Env) => { const s = seenAs(of, env); if (s && isLiteral(text)) value(s, text) }

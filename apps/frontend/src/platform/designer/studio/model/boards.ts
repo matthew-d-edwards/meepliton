@@ -120,3 +120,8 @@ export function movesNowhere(action: ActionDef): boolean {
 }
 
 export const spacesOf = (board: string): Expr => call('spaces', ref(board))
+/** The board whose spaces these are, when the set is every space of one. */
+export const boardSet = (set: unknown): string | undefined => {
+  const e = set as { op?: string; fn?: string; args?: Expr[] } | undefined
+  return e?.op === 'call' && e.fn === 'spaces' && e.args?.length === 1 ? pathOf(e.args[0]!)?.[0] : undefined
+}

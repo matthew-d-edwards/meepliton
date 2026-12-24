@@ -24,7 +24,7 @@ describe('editing after creation', () => {
   it('keeps a list that another is copied into able to hold every word', () => {
     let d = addProperty(def, { on: 'game', name: 'Last', type: 'list', values: ['Gain 2 points', 'Draw a card', 'None'] })
     const last: PropRef = { on: 'property', id: 'last' }
-    d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'each', each: call('pieces', lit('item')), lines: [{ kind: 'do', do: { do: 'set', target: ref('last'), how: 'to', value: get(ref('each'), 'power') } }] }] })
+    d = setRuleset(d, { ref: 'setup', lines: [{ kind: 'do', do: { do: 'each', var: 'each', each: call('pieces', lit('item')), lines: [{ kind: 'do', do: { do: 'set', target: ref('last'), how: 'to', value: get(ref('each'), 'power') } }] } }] })
     for (const target of [power, last]) {
       const next = renameValue(d, { target, from: 'None', to: 'Nothing' })
       expect([valuesOf(next, power), valuesOf(next, last)].every(v => v.includes('Nothing') && !v.includes('None'))).toBe(true)

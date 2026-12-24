@@ -4,6 +4,7 @@
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { setParts } from './events'
+import { boardSet } from './boards'
 import { ahead, isPiece, isPlace, isPlayer, maybeNothing, readOff, relativeWay, way } from './point'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
@@ -18,7 +19,7 @@ export type Test =
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
-  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; n?: number; player?: Expr; board?: string }
+  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; n?: Expr; player?: Expr; board?: string }
   /** The player could do nothing if it were their turn. */
   | { t: 'stuck'; player: Expr }
   /** Any one of these, among tests that must all hold. */
@@ -42,6 +43,10 @@ export type Do =
   | { do: 'raise'; event: string }
   /** End the turn: it passes once everything the ruleset caused has happened. */
   | { do: 'pass' }
+  /** Go through a set: `var` is what each one is called inside (`each`, `each2` in an inner one, …). */
+  | { do: 'each'; var: string; each: Expr; lines: Line[] }
+  /** An If among the outcomes of another line. */
+  | { do: 'if'; lines: Line[] }
   /** A worked-out value only: what it is, when the line's condition holds. */
   | { do: 'give'; value: Expr }
 
@@ -51,7 +56,6 @@ export type Line =
   | { kind: 'do'; do: Do }
   /** `else`: it runs only when the If lines right above did not ("Otherwise", with no test, or "Otherwise if"). */
   | { kind: 'if'; cond: Cond; then: Do[]; stop?: boolean; else?: boolean }
-  | { kind: 'each'; each: Expr; lines: Line[] }
   | { kind: 'refuse'; cond: Cond; message: string }
   /** The spaces a method may pick: a condition alone. */
   | { kind: 'where'; cond: Cond }
@@ -72,8 +76,8 @@ export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'en
 
 const STOP = cmd('stop')
 const players = ref('players')
-/** What can be gone through or asked about: the players, or the pieces of one kind. */
-const isSet = (set: Arg) => same(set, players) || setParts(set) !== null
+/** What can be gone through or asked about: the players, the pieces of one kind, or the spaces of a board. */
+const isSet = (set: Arg) => same(set, players) || setParts(set) !== null || boardSet(set) !== undefined
 
 // ── empty slots ────────────────────────────────────────────────────────────
 
@@ -92,21 +96,27 @@ const kept = (c: Cond): Cond => ({ ...c, tests: c.tests.filter(filled) })
 const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event)
   && (!('value' in d) || (calcOf(d.value)?.where.tests.every(filled) ?? true))
 
+/** A For each keeps the lines inside that can be written; an If among outcomes too; anything else is all or nothing. */
+function writableDo(d: Do): Do | null {
+  if (d.do !== 'each' && d.do !== 'if') return done(d) ? d : null
+  const lines = written(d.lines)
+  return lines.length && !(d.do === 'each' && holes(d.each)) ? { ...d, lines } : null
+}
+
 /**
- * What of a line goes into the definition; null while nothing of it can. A For each keeps the lines inside that can and a
- * "to" its finished tests; every other line is written whole or not at all.
+ * What of a line goes into the definition; null while nothing of it can. A "to" keeps its finished tests; every other line
+ * is written whole or not at all, but for what is nested in it.
  */
 function writable(l: Line): Line | null {
   switch (l.kind) {
     case 'raw': return l
     case 'where': return { ...l, cond: kept(l.cond) }
-    case 'each': {
-      const lines = written(l.lines)
-      return !holes(l.each) && lines.length ? { ...l, lines } : null
-    }
-    case 'do': return done(l.do) ? l : null
+    case 'do': { const made = writableDo(l.do); return made && { ...l, do: made } }
     case 'refuse': return tested(l.cond) && l.message !== '' ? l : null
-    case 'if': return tested(l.cond) && (l.then.length > 0 || !!l.stop) && l.then.every(done) ? l : null
+    case 'if': {
+      const then = l.then.map(writableDo)
+      return tested(l.cond) && (then.length > 0 || !!l.stop) && then.every(d => d !== null) ? { ...l, then: then as Do[] } : null
+    }
   }
 }
 
@@ -150,7 +160,7 @@ export function isValue(e: Arg): e is Expr {
 }
 
 /** What a value slot can hold: a plain value, or one worked out. */
-const isFull = (e: Expr): boolean => calcOf(e) !== null || isValue(e)
+export function isFull(e: Expr): boolean { return calcOf(e) !== null || isValue(e) }
 
 // ── where a space is from another ─────────────────────────────────────────
 
@@ -168,15 +178,16 @@ function writeNear(t: Near): Expr {
   }
   const d = (prop: string) => bin('-', get(a, prop), get(b, prop))
   const [row, col] = [d('row'), d('col')]
+  const n = t.n
   const [up, over] = [call('abs', row), call('abs', col)]
   const test = (): Expr => {
     switch (t.rel) {
       case 'side': return bin('==', bin('+', up, over), 1)
       case 'around': return bin('==', call('max', up, over), t.n ?? 1)
-      case 'line': return t.n ? bin('&&', bin('==', call('min', up, over), 0), bin('==', call('max', up, over), t.n))
+      case 'line': return n !== undefined ? bin('&&', bin('==', call('min', up, over), 0), bin('==', call('max', up, over), n))
         : bin('!=', bin('==', row, 0), bin('==', col, 0))
       // Equal and not nothing, as one comparison.
-      case 'diagonal': return t.n ? bin('&&', bin('==', up, t.n), bin('==', over, t.n))
+      case 'diagonal': return n !== undefined ? bin('&&', bin('==', up, n), bin('==', over, n))
         : bin('==', call('min', up, over), call('max', 1, call('max', up, over)))
       default: return call('contains', list(...t.offsets.map(lit)), bin('+', bin('+', call('str', row), lit(',')), call('str', col)))
     }
@@ -221,11 +232,11 @@ function guessNear(e: Expr): Near[] {
   const painted = isNode(core) && core.op === 'call' && core.fn === 'contains' && isNode(core.args[0]!) && (core.args[0] as { op: string }).op === 'list'
   const offsets = painted ? (core as unknown as { args: [{ items: Expr[] }] }).args[0].items.map(x => String(litOf(x))) : []
   // The distance of "exactly N away": the number on the right of its second comparison.
-  const second = isNode(core) && core.op === 'binary' && core.operator === '&&' && isNode(core.right) && core.right.op === 'binary' ? litOf(core.right.right) : undefined
+  const second = isNode(core) && core.op === 'binary' && core.operator === '&&' && isNode(core.right) && core.right.op === 'binary' ? core.right.right : undefined
   return (['side', 'around', 'line', 'diagonal', 'painted'] as const).flatMap(rel => [near(rel, rows.space, { of: rows.of, offsets }),
-    ...((rel === 'line' || rel === 'diagonal') && typeof second === 'number' ? [near(rel, rows.space, { of: rows.of, offsets, n: second })] : []),
+    ...((rel === 'line' || rel === 'diagonal') && second !== undefined && second !== null ? [near(rel, rows.space, { of: rows.of, offsets, n: second })] : []),
     // A ring further out than the next one.
-    ...(rel === 'around' && isNode(core) && core.op === 'binary' && typeof litOf(core.right) === 'number' && litOf(core.right) !== 1 ? [near(rel, rows.space, { of: rows.of, offsets, n: litOf(core.right) as number })] : [])])
+    ...(rel === 'around' && isNode(core) && core.op === 'binary' && core.right !== 1 ? [near(rel, rows.space, { of: rows.of, offsets, n: core.right })] : [])])
 }
 
 const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNear(t), e)) ?? null
@@ -335,6 +346,8 @@ function parseWinners(e: Expr): Winners | null {
 
 export function writeDo(d: Do): Stmt {
   switch (d.do) {
+    case 'each': return { op: 'foreach', var: d.var, in: d.each, do: writeRuleset(d.lines) }
+    case 'if': return writeRuleset(d.lines)[0]!
     case 'set': return { op: 'assign', target: d.target, value: d.how === 'to' ? d.value : bin(d.how === 'add' ? '+' : '-', d.target, d.value) }
     case 'move': return cmd('move', d.top === undefined ? d.what : call('take', call('reverse', d.what), d.top), d.to, ...(d.bottom ? [lit('bottom')] : []))
     case 'shuffle': return cmd('shuffle', d.place)
@@ -354,6 +367,8 @@ function parseDo(s: Stmt): Do | null {
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
     return isFull(value) ? { do: 'set', target, how: 'to', value } : null
   }
+  if (s.op === 'foreach') return isSet(s.in) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
+  if (s.op === 'if') { const lines = parseIf(s); return lines && { do: 'if', lines } }
   if (s.op !== 'do') return null
   const [a, b, c] = s.args
   if (s.fn === 'move') {
@@ -362,7 +377,7 @@ function parseDo(s: Stmt): Do | null {
     if (isNode(a) && a.op === 'call' && a.fn === 'take') {
       const [from, top] = a.args as Expr[]
       const what = from !== undefined && isNode(from) && from.op === 'call' && from.fn === 'reverse' ? (from.args[0] as Expr) : undefined
-      return what !== undefined && top !== undefined && pathOf(what) && isValue(top) ? { do: 'move', what, top, to: b, ...end } : null
+      return what !== undefined && top !== undefined && pathOf(what) && isFull(top) ? { do: 'move', what, top, to: b, ...end } : null
     }
     return isValue(a) ? { do: 'move', what: a, to: b, ...end } : null
   }
@@ -381,7 +396,6 @@ export function writeLine(l: Line): Stmt[] {
   switch (l.kind) {
     case 'do': return [writeDo(l.do)]
     case 'if': return [{ op: 'if', cond: writeCond(l.cond), then: [...l.then.map(writeDo), ...(l.stop ? [STOP] : [])] }]
-    case 'each': return [{ op: 'foreach', var: 'each', in: l.each, do: writeRuleset(l.lines) }]
     case 'raw': return [l.code as Stmt]
     default: throw new Error('A Refuse line belongs at the top of a method.')
   }
@@ -427,20 +441,18 @@ function parseIf(s: Extract<Stmt, { op: 'if' }>): Line[] | null {
   return last && [head, { ...last, else: true }]
 }
 
-function parseLines(s: Stmt, inEach: boolean): Line[] | null {
+function parseLines(s: Stmt): Line[] | null {
   if (s.op === 'if') return parseIf(s)
-  if (s.op === 'foreach')
-    return !inEach && isSet(s.in) ? [{ kind: 'each', each: s.in, lines: s.do.flatMap(x => readStmt(x, true)) }] : null
   const d = parseDo(s)
   return d && [{ kind: 'do', do: d }]
 }
 
-function readStmt(stmt: Stmt, inEach: boolean): Line[] {
-  const lines = parseLines(stmt, inEach)
+function readStmt(stmt: Stmt): Line[] {
+  const lines = parseLines(stmt)
   return lines && same(writeRuleset(lines), [stmt]) ? lines : [{ kind: 'raw', code: stmt }]
 }
 
-export const readRuleset = (stmts: Stmt[]): Line[] => stmts.flatMap(s => readStmt(s, false))
+export const readRuleset = (stmts: Stmt[]): Line[] => stmts.flatMap(readStmt)
 
 // ── calculations ───────────────────────────────────────────────────────────
 

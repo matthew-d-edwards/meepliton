@@ -1,9 +1,9 @@
 // The spec's worked examples 1 and 2 (object-model.md), built from Blank with only the commands and slot options the UI calls.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { call, ref } from './model/ast'
+import { call, ref, type Expr } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
-import { unfinished, type Line } from './model/lines'
+import { unfinished, type Do, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk,
@@ -29,6 +29,9 @@ function pick<O extends { words: string }>(options: O[], words: string): O {
   if (!found) throw new Error(`No “${words}” among: ${options.map(o => o.words).join(' | ')}`)
   return found
 }
+
+/** A For each line with these lines inside. */
+const inside = (l: Line, ...lines: Line[]): Line => ({ kind: 'do', do: { ...(l as Extract<Line, { kind: 'do' }>).do as Extract<Do, { do: 'each' }>, lines } })
 
 /** A line made by applying choices one after another. */
 const line = (...steps: ((l?: Line) => Line)[]): Line => steps.reduce<Line | undefined>((l, step) => step(l), undefined)!
@@ -119,12 +122,12 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
     line(pick(runTargets(b.def, at), 'After a turn').apply))
 
   at = atFor(b.def, 'setup')
-  const each: At = { ...at, loop: ref('players') }
+  const each: At = { ...at, loops: [ref('players')] }
   const deal = line(move(each, 'the top of Draw pile', "each player's Hand"), moveCount(3).apply)
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Draw pile').apply),
-    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [deal] })
+    inside(forEach, ...[deal]))
 
   at = atFor(b.def, 'procedures.afterATurn')
   const inner: At = { ...at, within: ref('players') }
@@ -205,11 +208,11 @@ function relay() {
   save('actions.clearRow', line(move(at, 'everything in Row', 'my Scored')))
 
   at = atFor(b.def, 'setup')
-  const each: At = { ...at, loop: ref('players') }
+  const each: At = { ...at, loops: [ref('players')] }
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Bag').apply),
-    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Bag', "each player's Rack"), moveCount(4).apply)] })
+    inside(forEach, ...[line(move(each, 'the top of Bag', "each player's Rack"), moveCount(4).apply)]))
 
   const named = addNamedEvent(b.def, 'Token placed')
   b.def = named.def
@@ -341,13 +344,13 @@ function gemDash() {
 
   const arrive = event({ on: 'place', id: field }, 'a Pawn arrives on a space')
   at = atFor(b.def, arrive)
-  const forEach = pick(forEachSets(b.def, at), 'each Gem on this space').apply() as Extract<Line, { kind: 'each' }>
-  const each: At = { ...at, loop: forEach.each }
+  const forEach = pick(forEachSets(b.def, at), 'each Gem on this space').apply() 
+  const each: At = { ...at, loops: [(forEach as { do: { each: Expr } }).do.each] }
   save(arrive,
-    { ...forEach, lines: [
+    inside(forEach,
       line(set(each, "the current player's Score", 'Add', from("each Gem's Value"))),
       line(move(each, 'each Gem', "the current player's Pouch")),
-    ] },
+    ),
     line(when(at, "this space's Mud", 'is', 'yes'), set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
   const steps = event({ on: 'game' }, 'Steps changes')
@@ -472,11 +475,11 @@ function tally() {
     line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'setup')
-  const each: At = { ...at, loop: ref('players') }
+  const each: At = { ...at, loops: [ref('players')] }
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Deck').apply),
-    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Deck', "each player's Hand"), moveCount(3).apply)] })
+    inside(forEach, ...[line(move(each, 'the top of Deck', "each player's Hand"), moveCount(3).apply)]))
 
   const turn = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, turn)
@@ -838,11 +841,11 @@ function lead() {
   save('worked.player.score', l)
 
   at = atFor(b.def, 'setup')
-  const each: At = { ...at, loop: ref('players') }
+  const each: At = { ...at, loops: [ref('players')] }
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Deck').apply),
-    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Deck', "each player's Hand"), moveCount(5).apply)] })
+    inside(forEach, ...[line(move(each, 'the top of Deck', "each player's Hand"), moveCount(5).apply)]))
 
   at = atFor(b.def, 'actions.play')
   const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
@@ -1094,8 +1097,8 @@ function offer() {
   }
 
   at = atFor(b.def, 'procedures.settle')
-  const each: At = { ...at, loop: ref('players') }
-  const forEach = pick(forEachSets(b.def, at), 'each player').apply() as Extract<Line, { kind: 'each' }>
+  const each: At = { ...at, loops: [ref('players')] }
+  const forEach = pick(forEachSets(b.def, at), 'each player').apply() 
   const nobody = when(at, "the game's Leader", 'is', 'nobody')
   const [kept, sold] = [
     line(nobody, move(at, 'everything in Stand', 'Bin')),
@@ -1108,7 +1111,7 @@ function offer() {
     { ...toBin, then: [(sold as Extract<Line, { kind: 'do' }>).do, (paid() as Extract<Line, { kind: 'do' }>).do] },
     line(set(at, "the game's High", 'Set', a => literal(a, 0, 'set'))),
     line(set(at, "the game's Leader", 'Set', from('nobody'))),
-    { ...forEach, lines: [line(set(each, "each player's Out", 'Set', a => literal(a, false, 'set')))] },
+    inside(forEach, line(set(each, "each player's Out", 'Set', a => literal(a, false, 'set')))),
     line(when(at, "Stack's count", '=', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Total (ties share)').apply(l)),
     line(move(at, 'the top of Stack', 'Stand')),
     line(pick(verbs(at), 'End the turn').apply))
