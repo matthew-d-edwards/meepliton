@@ -4,7 +4,7 @@ import { isBoard, places as allPlaces, toOf } from './boards'
 import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { a, kindIn, namedEvents, setParts } from './events'
 import { isConditional, withCond } from './lineEdits'
-import { ARITHMETIC, calc, countOf, HOLE, isHole, otherwise, RELS, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
+import { ARITHMETIC, calc, calcOf, HOLE, isHole, otherwise, RELS, writeCalc, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
 import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindOfRoot, kindOfSet, propFor, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
@@ -167,7 +167,7 @@ function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
 function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
   const typed = entry.type === 'number' ? 'number' : entry.type === 'text' ? 'string' : null
   const chance = entry.type === 'number' && isNode(value) && value.op === 'call' && value.fn === 'random'
-  return isHole(value) || chance || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
+  return isHole(value) || chance || (entry.type === 'number' && !!calcOf(value)) || typeof litOf(value) === typed || rightsFor(def, at, entry, 'test').some(o => same(o.ast, value))
 }
 
 /** The new thing to test, keeping the other slots of the old test wherever they still fit. */
@@ -343,7 +343,9 @@ export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'):
   // What is worked out can also be how many pieces a place holds.
   const counts = at.trigger === 'worked' && entry.type === 'number'
     ? places(reach(def, at)).map(p => other(say(def, call('count', p.path), at), call('count', p.path), 'How many pieces')) : []
-  return [...fixed, ...turns, ...peers.map(e => other(e.words, e.path, e.group)), ...counts]
+  // What is asked of a filtered piece is asked plainly.
+  const work = entry.type === 'number' && !at.within ? (Object.keys(HOW) as How[]).map(h => other(HOW[h], writeCalc(calc(h)), WORK_OUT)) : []
+  return [...fixed, ...turns, ...peers.map(e => other(e.words, e.path, e.group)), ...counts, ...work]
 }
 
 /** What Set (any property) or Add and Subtract (numbers) can change. */
@@ -457,12 +459,30 @@ const pick = (label: string, text: string, options: (def: Def) => Option[], is: 
   { filled = true, news, shown = text }: { filled?: boolean; news?: News[]; shown?: string } = {}): Part =>
   ({ slot: 'pick', label, said: text, options, is, shown: filled ? shown : undefined, news })
 
-/** The right side of a test or the value of a Set. */
-function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set'): Part {
+const WORK_OUT = 'Work out'
+const HOW: Record<How, string> = { count: 'how many', total: 'the total of', highest: 'the highest', lowest: 'the lowest', '+': '+', '-': '−', '*': '×' }
+
+/** The right side of a test, the value of a Set or what is given back: one slot, or the parts of a number worked out. */
+function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set', plain = false): Part[] {
+  const work = plain ? null : calcOf(v)
+  if (work) return calcParts({ def, at }, work, entry, into)
   const typed = entry.type === 'number' || entry.type === 'text' ? entry.type : undefined
-  return { slot: 'value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into), type: n => literal(at, n, into),
+  return [{ slot: 'value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into).filter(o => !plain || o.group !== WORK_OUT), type: n => literal(at, n, into),
     // Chance is for what happens, not for what is asked.
-    ...(into === 'set' && typed === 'number' && at.trigger !== 'worked' ? { chance: random } : {}) }
+    ...(into === 'set' && typed === 'number' && at.trigger !== 'worked' ? { chance: random } : {}) }]
+}
+
+/** The part with every choice in it passed through `f`. */
+function through(p: Part, f: <A>(o: Option<A>) => Option<A>): Part {
+  if (typeof p === 'string' || !('slot' in p)) return p
+  switch (p.slot) {
+    case 'pick': return { ...p, options: d => p.options(d).map(f) }
+    case 'value': { const { chance } = p; return { ...p, options: () => p.options().map(f), type: (n: string | number) => f(p.type(n)), ...(chance ? { chance: (a: number, b: number) => f(chance(a, b)) } : {}) } }
+    case 'count': return { ...p, type: (n: number) => f(p.type(n)) }
+    case 'values': return { ...p, tick: v => f(p.tick(v)) }
+    case 'grid': return { ...p, tick: o => f(p.tick(o)) }
+    case 'button': return { ...p, option: f(p.option) }
+  }
 }
 
 /** Where the line is; `line` is needed only by what follows a test of it (the winners). */
@@ -477,63 +497,55 @@ const left = ({ def, at }: Ctx, t: Test, text: string): Part => pick('What is te
 /** The operator and what it compares with. */
 function compare({ def, at }: Ctx, entry: Entry, op: Cmp, right: Expr, numbers: boolean): Part[] {
   const far = isDistance(entry.path)
-  return [pick('Compare', (far && FAR[op]) || sayOp(op, numbers), () => operatorsFor(entry.type, at, far), ast => ast === op, { shown: 'Compare' }), value(def, at, entry, right, 'test')]
+  return [pick('Compare', (far && FAR[op]) || sayOp(op, numbers), () => operatorsFor(entry.type, at, far), ast => ast === op, { shown: 'Compare' }), ...value(def, at, entry, right, 'test')]
 }
 
-// ── worked-out values ──────────────────────────────────────────────────────
+// ── numbers worked out ─────────────────────────────────────────────────────
 
-/** A choice that fills one field of a calculation or a "give back". */
-const to = <A>(field: 'a' | 'b' | 'value', o: Option<A>): Option<A> => ({ ...o, apply: line => ({ ...line!, [field]: o.ast }) as Line })
-
-/** The value slot of a worked-out value; its type is the property's (a number inside arithmetic). */
-function given(def: Def, at: At, field: 'a' | 'b' | 'value', v: Expr, type?: T): Part {
-  const own = properties(def, at.owner).find(p => p.id === at.ref!.split('.')[2])!
-  const entry: Entry = { path: HOLE, words: '', type: type ?? own.type, group: '', writable: false, ...(own.values ? { values: own.values } : {}) }
-  const slot = value(def, at, entry, v, 'set') as Extract<Part, { slot: 'value' }>
-  return { ...slot, options: () => slot.options().map(o => to(field, o)), type: (n: number | string) => to(field, slot.type(n)) }
-}
-
-const HOW: Record<How, string> = { value: 'a value', count: 'how many', total: 'the total of', highest: 'the highest', lowest: 'the lowest', '+': '+', '-': '−', '*': '×' }
-
-/** The number properties a calculation can go through, by kind of piece. */
+/** The number properties a calculation can go through, by kind of piece; a worked-out value is not found from itself. */
 const numbers = (def: Def, at: At) => def.components.flatMap(c => properties(def, { on: 'piece', id: c.id })
-  .filter(p => p.type === 'number' && !(at.owner.on === 'piece' && at.owner.id === c.id && p.id === at.ref!.split('.')[2])).map(p => ({ kind: c.id, p })))
+  .filter(p => p.type === 'number' && !(at.owner.on === 'piece' && at.owner.id === c.id && p.id === at.ref?.split('.')[2])).map(p => ({ kind: c.id, p })))
 
-function calcParts(c: Ctx, line: Extract<Line, { kind: 'calc' }>): Part[] {
+/** Each of its choices puts the whole new value into the slot it stands in. */
+function calcParts(c: Ctx, work: Calc, entry: Entry, into: 'test' | 'set'): Part[] {
   const { def, at } = c
-  const { how } = line
-  const number = properties(def, at.owner).find(p => p.id === at.ref!.split('.')[2])?.type === 'number'
-  // Another calculation starts over, but for a value already chosen going into a sum, and what is counted staying.
-  const other = (h: How, l: typeof line) => {
-    const t = countOf(l)
-    const arithmetic = ARITHMETIC.includes(h)
-    const sets = !arithmetic && h !== 'value'
-    return calc(h, arithmetic || h === 'value' ? l.a : HOLE, arithmetic ? l.b : HOLE, sets ? t.set : HOLE, sets ? t.where : NONE, sets && h !== 'count' ? l.prop : '')
-  }
-  const hows = (): Option<How>[] => (Object.keys(HOW) as How[]).map(h => ({ words: HOW[h], ast: h, apply: l => other(h, l as typeof line) }))
+  const { how, set } = work
+  const put = (v: Expr): Option['apply'] => (into === 'set' ? intoDo({ value: v }) : intoTest(at, { right: v }))
+  const to = <A>(words: string, ast: A, next: Partial<Calc>, more: Partial<Option<A>> = {}): Option<A> => ({ words, ast, apply: put(writeCalc({ ...work, ...next })), ...more })
+  const arithmetic = ARITHMETIC.includes(how)
+  const hows = (): Option<How | 'value'>[] => [
+    { words: 'a value', ast: 'value', apply: put(HOLE) },
+    ...(Object.keys(HOW) as How[]).map(h => ({ words: HOW[h], ast: h, apply: put(writeCalc(ARITHMETIC.includes(h)
+      ? calc(h, arithmetic ? work : {}) : calc(h, arithmetic ? {} : { set, where: work.where, prop: h === 'count' ? '' : work.prop }))) })),
+  ]
   const which = pick('Calculation', HOW[how], hows, ast => ast === how)
-  if (how === 'value') return [...(number ? [which] : []), given(def, at, 'a', line.a)]
-  if (ARITHMETIC.includes(how)) return [given(def, at, 'a', line.a, 'number'), which, given(def, at, 'b', line.b, 'number')]
-  const t = countOf(line)
+  if (arithmetic) {
+    const side = (key: 'a' | 'b') => value(def, at, { ...entry, type: 'number' }, work[key], 'set', true)
+      .map(p => through(p, o => ({ ...o, apply: put(writeCalc({ ...work, [key]: o.ast as Expr })) })))
+    return [...side('a'), which, ...side('b')]
+  }
   const all = numbers(def, at)
-  const chosen = all.find(x => x.p.id === line.prop && (isHole(t.set) || x.kind === kindOfSet(def, t.set)))
-  const holds = (set: Expr) => how === 'count' || (!isPlayers(set) && all.some(x => x.p.id === line.prop && x.kind === kindOfSet(def, set)))
-  const sets = (d: Def) => testSets(d, at, t).filter(o => holds((o.ast as typeof t).set))
+  const chosen = all.find(x => x.p.id === work.prop && (isHole(set) || x.kind === kindOfSet(def, set)))
+  const holds = (s: Expr) => how === 'count' || !work.prop || (!isPlayers(s) && all.some(x => x.p.id === work.prop && x.kind === kindOfSet(def, s)))
   const property: Part[] = how === 'count' ? [] : [
-    pick('Property', chosen ? chosen.p.name : '…', () => all.map(x => ({
-      words: def.components.length > 1 ? `${kindName(def, x.kind)} ${x.p.name}` : x.p.name, ast: `${x.kind}.${x.p.id}`,
+    pick('Property', chosen ? chosen.p.name : '…', () => all.map(x => {
       // A set of another kind is chosen again.
-      apply: l => {
-        const was = l as typeof line
-        const set = countOf(was).set
-        return { ...was, prop: x.p.id, cond: isHole(set) || kindOfSet(def, set) === x.kind ? was.cond : { join: 'and', tests: [{ ...countOf(was), set: HOLE, where: NONE }] } }
-      },
-    })), ast => ast === `${chosen?.kind}.${line.prop}`, { filled: !!chosen, shown: 'property' }),
+      const fits = isHole(set) || kindOfSet(def, set) === x.kind
+      return to(def.components.length > 1 ? `${kindName(def, x.kind)} ${x.p.name}` : x.p.name, `${x.kind}.${x.p.id}`, { prop: x.p.id, ...(fits ? {} : { set: HOLE, where: NONE }) })
+    }), ast => ast === `${chosen?.kind}.${work.prop}`, { filled: !!chosen, shown: 'property' }),
     'of',
   ]
-  const words = isHole(t.set) ? '…' : sayOne(def, t.set, at, true)
-  const set = pick('Which', words, sets, ast => same((ast as typeof t).set, t.set), { filled: !isHole(t.set), shown: words })
-  return [which, ...property, set, ...(isHole(t.set) ? [] : whereParts(c, t, true))]
+  const words = isHole(set) ? '…' : sayOne(def, set, at, true)
+  const counted: Extract<Test, { t: 'count' }> = { t: 'count', set, where: work.where, op: '>=', right: HOLE }
+  const sets = (d: Def) => testSets(d, at, counted).map(o => ({ ...o, apply: put(writeCalc({ ...work, set: (o.ast as typeof counted).set, where: same((o.ast as typeof counted).set, set) ? work.where : NONE })) }))
+    .filter(o => holds((o.ast as typeof counted).set))
+  // The filter is edited as the one test of a line of its own, and put back into the value.
+  const own: Line = { kind: 'where', cond: { join: 'and', tests: [counted] } }
+  const filter = (isHole(set) ? [] : whereParts(c, counted, true)).map(p => through(p, o => ({ ...o, apply: (line, i) => {
+    const made = (o.apply(own, 0) as Extract<Line, { kind: 'where' }>).cond.tests[0] as typeof counted
+    return put(writeCalc({ ...work, where: made.where }))(line, i)
+  } })))
+  return [which, ...property, pick('Which', words, sets, ast => same((ast as typeof counted).set, set), { filled: !isHole(set), shown: words }), ...filter]
 }
 
 /**
@@ -632,6 +644,11 @@ function numeric(def: Def, leftSide: Expr, right: Expr, at: At): boolean {
 
 const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = {
   pass: () => ['End the turn'],
+  give: ({ def, at }, d) => {
+    // Its type is the worked-out property's.
+    const own = properties(def, at.owner).find(p => p.id === at.ref!.split('.')[2])!
+    return value(def, at, { path: HOLE, words: '', type: own.type, group: '', writable: false, ...(own.values ? { values: own.values } : {}) }, d.value, 'set')
+  },
   set: ({ def, at }, d) => {
     const empty = isHole(d.target)
     const entry = empty ? undefined : entryFor(def, at, d.target)
@@ -641,8 +658,8 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
     const verb: Part = empty || entry!.type === 'number'
       ? pick('How it changes', HOW_WORDS[d.how], n => setHows({ ...entryFor(n, at, d.target), type: 'number' }), ast => ast === d.how)
       : HOW_WORDS[d.how]
-    const to: Part = entry ? value(def, at, entry, d.value, 'set') : { said: say(def, d.value, at), word: '…' }
-    return d.how === 'to' ? [verb, target, 'to', to] : [verb, to, d.how === 'add' ? 'to' : 'from', target]
+    const to: Part[] = entry ? value(def, at, entry, d.value, 'set') : [{ said: say(def, d.value, at), word: '…' }]
+    return d.how === 'to' ? [verb, target, 'to', ...to] : [verb, ...to, d.how === 'add' ? 'to' : 'from', target]
   },
   move: ({ def, at }, d) => {
     const from = say(def, d.what, at)
@@ -671,20 +688,17 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
 
 export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) => Part[])(c, d)
 
-/** The slots of a calculation, or of what a "give back" line gives. */
-export const workedParts = (c: Ctx, line: Extract<Line, { kind: 'calc' | 'give' }>): Part[] =>
-  (line.kind === 'calc' ? calcParts(c, line) : [given(c.def, c.at, 'value', line.value)])
-
 export function eachParts(def: Def, at: At, set: Expr): Part[] {
   const text = `each ${sayOne(def, set, at)}`
   return ['For', pick('Each', text, d => forEachSets(d, at), ast => same(ast, set), { filled: !isHole(set), news: ['place'] })]
 }
 
-export function lineWords(def: Def, line: Line, at: At): string {
+/** `alone`: the only line of a worked-out value, which is then just what it is. */
+export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   const sayDo = (d: Do) => said(doParts({ def, at }, d))
+  const gives = line.kind === 'if' && line.then[0]?.do === 'give' ? sayDo(line.then[0]) : null
+  if (gives !== null) return otherwise(line) ? `${alone ? '' : 'Otherwise → give back '}${gives}` : `If ${sayCond(def, (line as Extract<Line, { kind: 'if' }>).cond, at)} → give back ${gives}`
   switch (line.kind) {
-    case 'calc': return said(calcParts({ def, at }, line))
-    case 'give': return `${otherwise(line) ? 'Otherwise' : `If ${sayCond(def, line.cond, at)}`} → give back ${say(def, line.value, at)}`
     case 'where': return line.cond.tests.length ? `To: a space where ${sayCond(def, line.cond, at)}` : 'To: any space'
     case 'do': return sayDo(line.do)
     case 'if': return `If ${sayCond(def, line.cond, at)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`

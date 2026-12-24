@@ -1,9 +1,9 @@
 // Edits to lines that no dropdown option covers: taking things off a line, and reordering lines.
-import { calc, HOLE, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
+import { HOLE, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
 import { same } from './ast'
 
 /** Winners of an "any player…" ending copy that test, so they follow when it changes. */
-export type Conditional = Extract<Line, { kind: 'if' | 'refuse' | 'where' | 'calc' | 'give' }>
+export type Conditional = Extract<Line, { kind: 'if' | 'refuse' | 'where' }>
 export const isConditional = (line: Line | undefined): line is Conditional => !!line && 'cond' in line
 
 export function withCond(line: Conditional, cond: Cond): Line {
@@ -23,7 +23,7 @@ export function withCond(line: Conditional, cond: Cond): Line {
 
 /** One more test, still empty, joined the way asked. */
 export const addTest = (line: Conditional, join: Cond['join']): Line =>
-  withCond(line, { join, tests: [...line.cond.tests, { t: 'cmp', left: HOLE, op: '==', right: HOLE }] })
+  withCond(line, { join, tests: [...line.cond.tests, EMPTY] })
 
 export function setJoin(line: Line, join: Cond['join']): Line {
   return isConditional(line) ? withCond(line, { ...line.cond, join }) : line
@@ -60,19 +60,8 @@ export function moveLine(lines: Line[], i: number, by: -1 | 1): Line[] | null {
   return next
 }
 
-type Give = Extract<Line, { kind: 'give' }>
 const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
 
 /** One more "If … give back …", still empty, above the "otherwise". */
-export function addIf(lines: Line[]): Line[] {
-  const last = lines.at(-1) as Give
-  return [...lines.slice(0, -1), { kind: 'give', cond: { join: 'and', tests: [EMPTY] }, value: HOLE }, last]
-}
-
-/** The two ways a value is worked out; going from one to the other keeps what a plain value holds. */
-export function otherWay(lines: Line[], way: 'calc' | 'give'): Line[] {
-  const [first] = lines
-  if (way === 'calc') return [calc('value', (lines.find(otherwise) as Give | undefined)?.value ?? HOLE)]
-  const value = first?.kind === 'calc' && first.how === 'value' ? first.a : HOLE
-  return addIf([{ kind: 'give', cond: { join: 'and', tests: [] }, value }])
-}
+export const addIf = (lines: Line[]): Line[] =>
+  [...lines.slice(0, -1), { kind: 'if', cond: { join: 'and', tests: [EMPTY] }, then: [{ do: 'give', value: HOLE }] }, ...lines.slice(-1)]

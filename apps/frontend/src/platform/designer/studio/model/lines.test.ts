@@ -55,6 +55,9 @@ const shapes: Record<string, Stmt | Stmt[]> = {
   ...Object.fromEntries(Object.entries(tests).map(([k, t]) => [`if ${k}`, when(t, move)])),
 }
 
+// A Set takes a number worked out like any other value.
+Object.assign(shapes, { sum: assign(coins, bin('+', 1, coins)), product: assign(coins, bin('*', coins, 2)) })
+
 const raws: Record<string, Stmt> = {
   else: { op: 'if', cond: tests['compare']!, then: [move], else: [move] },
   emptyElse: { op: 'if', cond: tests['compare']!, then: [move], else: [] },
@@ -67,8 +70,6 @@ const raws: Record<string, Stmt> = {
   nestedIf: when(tests['compare']!, when(tests['compare']!, move)),
   mixed: when(bin('&&', bin('||', tests['compare']!, tests['text']!), tests['top']!), move),
   rightNested: when(bin('&&', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), move),
-  sum: assign(coins, bin('+', 1, coins)),
-  product: assign(coins, bin('*', coins, 2)),
   otherLoopName: { op: 'foreach', var: 'p', in: ref('players'), do: [move] },
   computedSet: each(call('filter', ref('players'), x(rich)), move),
   drawUnreversed: cmd('move', call('take', ref('pile'), 1), ref('other')),

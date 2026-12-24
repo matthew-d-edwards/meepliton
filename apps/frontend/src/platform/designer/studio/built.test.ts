@@ -3,15 +3,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
-import { countOf, unfinished, type Line, type Test } from './model/lines'
+import { unfinished, type Line, type Test } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   addBoard, paint, setStart, setTo, startIn, updateProperty,
 } from './model/objects'
-import { addIf, addTest, isConditional, otherWay } from './model/lineEdits'
+import { addIf, addTest, isConditional } from './model/lineEdits'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
-  raiseTargets, random, workedParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
+  raiseTargets, random, doParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, testSets, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
 
@@ -62,7 +62,7 @@ function builder(start: Def) {
       return made.ref
     },
     /** The sentences of a ruleset as it is read back from the definition. */
-    say: (at: string) => linesOf(b.def, at).map(l => lineWords(b.def, l, atFor(b.def, at))),
+    say: (at: string) => linesOf(b.def, at).map((l, _, all) => lineWords(b.def, l, atFor(b.def, at), all.length === 1)),
   }
   return b
 }
@@ -133,7 +133,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
 
 describe('Coin or Power, built from Blank', () => {
   const { def, lines } = build()
-  const say = (at: string) => lines[at]!.map(l => lineWords(def, l, atFor(def, at)))
+  const say = (at: string) => lines[at]!.map((l, _, all) => lineWords(def, l, atFor(def, at), all.length === 1))
 
   it('is the recorded definition', () => {
     pinned('coin-or-power', def)
@@ -403,9 +403,11 @@ function tally() {
   const { set, move, when, save, event } = b
 
   type Slot<K> = Extract<Exclude<Part, string>, { slot: K }>
-  /** A slot of a calculation or a "give back" line, as the editor offers it. */
+  /** A slot of what a "give back" line gives, as the editor offers it. */
+  type Give = Extract<Line, { kind: 'if' }>
+  const given = (l: Line | undefined) => (l as Give).then[0] as Extract<Give['then'][number], { do: 'give' }>
   const part = <K extends 'pick' | 'value' | 'button'>(at: At, l: Line | undefined, kind: K, label?: string): Slot<K> => {
-    const found = workedParts({ def: b.def, at, line: l }, l as Extract<Line, { kind: 'calc' }>)
+    const found = doParts({ def: b.def, at, line: l }, given(l))
       .find(p => typeof p !== 'string' && 'slot' in p && p.slot === kind && (!label || (p as Slot<'pick'>).label === label))
     if (!found) throw new Error(`No ${kind} slot ${label ?? ''}`)
     return found as Slot<K>
@@ -414,26 +416,31 @@ function tally() {
   const value = (at: At, words: string) => (l?: Line) => pick(part(at, l, 'value').options(), words).apply(l)
   const where = (at: At) => (l?: Line) => part(at, l, 'button').option.apply(l)
   /** A test of the filter, on what is counted. */
-  const filtered = (at: At, left: string, op: string, right: string) => (l?: Line) =>
-    when({ ...at, within: countOf(l as Extract<Line, { kind: 'calc' }>).set }, left, op, right)(l)
+  const filtered = (at: At, left: string, op: string, right: string) => (l?: Line) => {
+    // The filter's own slots follow the set.
+    const choose = (label: string, words: string) => (line?: Line) => {
+      const parts = doParts({ def: b.def, at, line }, given(line))
+      const from = parts.findIndex(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'Which')
+      const found = parts.slice(from + 1).find(p => typeof p !== 'string' && 'slot' in p && (p.slot === 'pick' || p.slot === 'value') && (p.slot === 'value' ? label === 'Value' : p.label === label)) as Slot<'pick'> | Slot<'value'>
+      return pick(found.slot === 'pick' ? found.options(b.def) : found.options(), words).apply(line)
+    }
+    return [choose('What is tested', left), choose('Compare', op), choose('Value', right)].reduce<Line>((line, s) => s(line), l!)
+  }
   const worked = (ref: string) => ({ at: atFor(b.def, ref), start: linesOf(b.def, ref)[0]! })
-  const calculate = (ref: string, ...steps: ((at: At) => (l?: Line) => Line)[]) => {
+  const calculate = (ref: string, how: string, ...steps: ((at: At) => (l?: Line) => Line)[]) => {
     const { at, start } = worked(ref)
-    save(ref, steps.reduce((l, s) => s(at)(l), start))
+    save(ref, steps.reduce((l, s) => s(at)(l), value(at, how)(start)))
   }
   const giveBack = (ref: string, ifs: [(at: At) => (l?: Line) => Line, string][], last: string) => {
     const { at } = worked(ref)
-    let lines = otherWay(linesOf(b.def, ref), 'give')
-    for (let n = 1; n < ifs.length; n++) lines = addIf(lines)
+    let lines = linesOf(b.def, ref)
+    for (let n = 0; n < ifs.length; n++) lines = addIf(lines)
     save(ref, ...ifs.map(([test, words], n) => value(at, words)(test(at)(lines[n]))), value(at, last)(lines.at(-1)))
   }
 
-  calculate('worked.place:pile.topPoints',
-    at => slot(at, 'Calculation', 'the highest'), at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this Pile'))
-  calculate('worked.player.handTotal',
-    at => slot(at, 'Calculation', 'the total of'), at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in my Hand'))
-  calculate('worked.player.reds',
-    at => slot(at, 'Calculation', 'how many'), at => slot(at, 'Which', 'Card in my Hand'),
+  calculate('worked.place:pile.topPoints', 'the highest', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this Pile'))
+  calculate('worked.player.handTotal', 'the total of', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in my Hand'))
+  calculate('worked.player.reds', 'how many', at => slot(at, 'Which', 'Card in my Hand'),
     where, at => filtered(at, "one Card's Colour", 'is', 'Red'))
   giveBack('worked.player.standing', [
     [at => when(at, 'my Hand total', '≥', 15), 'Strong'],
