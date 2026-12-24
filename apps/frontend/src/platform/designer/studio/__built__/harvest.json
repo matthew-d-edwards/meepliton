@@ -180,34 +180,8 @@
         "fn": "count",
         "args": [
           {
-            "op": "call",
-            "fn": "filter",
-            "args": [
-              {
-                "op": "ref",
-                "name": "garden"
-              },
-              {
-                "op": "lambda",
-                "param": "x",
-                "body": {
-                  "op": "binary",
-                  "operator": "==",
-                  "left": {
-                    "op": "get",
-                    "target": {
-                      "op": "ref",
-                      "name": "x"
-                    },
-                    "prop": "kind"
-                  },
-                  "right": {
-                    "op": "lit",
-                    "value": "crop"
-                  }
-                }
-              }
-            ]
+            "op": "ref",
+            "name": "garden"
           }
         ]
       },

@@ -4,7 +4,7 @@
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { isCheckGuard, setParts } from './events'
-import { ahead, isPiece, isPlace, maybeNothing, readOff, relativeWay, way } from './point'
+import { ahead, isPiece, isPlace, isPlayer, maybeNothing, readOff, relativeWay, way } from './point'
 import type { Rule } from './objects'
 
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
@@ -129,12 +129,12 @@ export function isValue(e: Arg): e is Expr {
   if (litOf(e) !== undefined) return true
   const p = pathOf(e)
   if (p) return p.length <= 3
-  if (readOff(e) || isPlace(e) || isPiece(e)) return true
+  if (readOff(e) || isPlace(e) || isPiece(e) || isPlayer(e)) return true
   if (!isNode(e) || e.op !== 'call') return false
   if (e.fn === 'random') return e.args.length === 2 && e.args.every(a => typeof litOf(a as Expr) === 'number')
   // The steps from a piece's space to another.
   if (e.fn === 'distance') return e.args.length === 2 && isPlace(e.args[0] as Expr) && isPlace(e.args[1] as Expr)
-  return e.args.length === 1 && ['count', 'first', 'last', 'next', 'prev', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)
+  return e.args.length === 1 && ['count', 'first', 'last', 'owner'].includes(e.fn) && isPlace(e.args[0] as Expr)
 }
 
 /** What a value slot can hold: a plain value, or one worked out. */
@@ -302,7 +302,7 @@ function parseWinners(e: Expr): Winners | null {
   if (e.op === 'list') {
     const [player] = e.items
     if (e.items.length === 0) return { who: 'nobody' }
-    return player !== undefined && pathOf(player) ? { who: 'player', player } : null
+    return player !== undefined && isPlayer(player) ? { who: 'player', player } : null
   }
   if (e.op !== 'call' || e.fn !== 'filter') return null
   const body = lambdaBody(e.args[1])
@@ -430,7 +430,8 @@ function guessCalc(e: Expr): Calc | null {
   if (e.op === 'call' && e.fn === 'count') {
     const [set, l] = e.args as Arg[]
     const where = l === undefined ? NO_TESTS : parseWhere(lambdaBody(l))
-    return over(set) && where ? calc('count', { set: set as Expr, where }) : null
+    // Of a whole place, how many it holds.
+    return (over(set) || (!where?.tests.length && set !== undefined && pathOf(set as Expr))) && where ? calc('count', { set: set as Expr, where }) : null
   }
   if (e.op === 'call' && e.fn === 'sum') return through('total', e.args[0] as Arg, e.args[1] as Arg)
   const most = e.op === 'cond' && isNode(e.else) && e.else.op === 'call' ? e.else : undefined

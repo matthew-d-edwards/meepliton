@@ -3,8 +3,8 @@ import { isNode, litOf, pathOf, type Expr } from './ast'
 import { isBoard, places, SPACE_BUILTINS, toOf } from './boards'
 import { setParts, type EventInfo } from './events'
 import { isHole, type Cmp, type Winners } from './lines'
-import { isPiece, pointedSet, readOff, relativeWay, wayName } from './point'
-import { kindName, placeName, properties, type Def, type ObjRef, type Prop } from './objects'
+import { isPiece, pointedSet, rankOf, readOff, relativeWay, wayName } from './point'
+import { isRef, kindName, placeName, properties, type Def, type ObjRef, type Prop } from './objects'
 
 /** Where a ruleset sits, and what its names stand for. */
 export interface At {
@@ -43,7 +43,8 @@ export function named(def: Def, at: At, root: string): Named {
   const zone = at.event?.zone
   const given = at.event?.kind ?? def.components[0]?.id ?? ''
   switch (root) {
-    case 'me': return event !== 'before' ? player('me', 'my') : player(onlyCurrentMoves(def) ? 'the current player' : 'the mover')
+    case 'me': return event !== 'before' ? player('the player who did this', 'my') : player(onlyCurrentMoves(def) ? 'the current player' : 'the mover')
+    case 'actor': return player('the player who did this', "that player's")
     case 'current': return player('the current player')
     case 'player': return player('this player')
     case 'players': return player('player')
@@ -69,7 +70,25 @@ export function named(def: Def, at: At, root: string): Named {
     }
   }
   if (places(def).some(z => z.id === root)) return other(placeName(def, root))
-  return other(`the game's ${properties(def, { on: 'game' }).find(v => v.id === root)?.name ?? root}`)
+  const own = properties(def, { on: 'game' }).find(v => v.id === root)
+  const words = `the game's ${own?.name ?? root}`
+  // A remembered player or piece is spoken of as one.
+  return own?.type === 'player' ? player(words) : own?.type === 'piece' ? piece(own.of!, () => words) : other(words)
+}
+
+/** What a path ends at, when it is a remembered property: its values are its own. */
+function remembered(def: Def, at: At, parts: string[]): Prop | undefined {
+  if (parts.length < 2) return properties(def, { on: 'game' }).find(p => p.id === parts[0] && isRef(p.type))
+  const { is, kind } = heldAt(def, at, parts.slice(0, -1))
+  const of: ObjRef | null = is === 'player' ? { on: 'player' } : is === 'piece' ? { on: 'piece', id: kind! } : null
+  return of ? properties(def, of).find(p => p.id === parts.at(-1) && isRef(p.type)) : undefined
+}
+
+/** What stands at a path: a name of the ruleset's own, or what a remembering property holds. */
+export function heldAt(def: Def, at: At, parts: string[]): Pick<Named, 'is' | 'kind'> {
+  if (parts.length === 1) return named(def, at, parts[0]!)
+  const p = remembered(def, at, parts)
+  return p?.type === 'player' ? { is: 'player' } : p?.type === 'piece' ? { is: 'piece', kind: p.of } : { is: 'other' }
 }
 
 export const kindOfRoot = (def: Def, at: At, root: string): string => named(def, at, root).kind ?? at.event?.kind ?? def.components[0]?.id ?? ''
@@ -77,7 +96,7 @@ export const kindOfRoot = (def: Def, at: At, root: string): string => named(def,
 /** The kind of a piece, given or pointed to. */
 export function kindOfPiece(def: Def, at: At, e: Expr): string {
   const set = pointedSet(e)
-  return set ? setParts(set)!.kind : kindOfRoot(def, at, pathOf(e)?.[0] ?? '')
+  return set ? setParts(set)!.kind : heldAt(def, at, pathOf(e) ?? ['']).kind ?? kindOfRoot(def, at, pathOf(e)?.[0] ?? '')
 }
 
 /** The board a space is on; undefined for what is not a space. */
@@ -132,6 +151,8 @@ export function say(def: Def, e: Expr, at: At): string {
   if (off) return `${say(def, off.of, at)}'s ${propName(def, at, off.of, off.prop)}`
   if (!isNode(e) || e.op !== 'call') return 'Advanced'
   if (setParts(e)) return sayOne(def, e, at)
+  const rank = rankOf(e)
+  if (rank) return `the player with the ${rank.who} ${properties(def, { on: 'player' }).find(v => v.id === rank.prop)?.name ?? rank.prop}`
   if (pointedSet(e)) return sayPointed(def, at, e)
   if (e.fn === 'spaceBetween') return `the space between ${say(def, e.args[0] as Expr, at)} and ${say(def, e.args[1] as Expr, at)}`
   if (e.fn === 'spaceStep') {
@@ -151,8 +172,8 @@ export function say(def: Def, e: Expr, at: At): string {
     }
     case 'last': return `the top of ${of}`
     case 'first': return `the bottom of ${of}`
-    case 'next': return 'the next player'
-    case 'prev': return 'the previous player'
+    case 'next': return `the next player after ${of}`
+    case 'prev': return `the previous player before ${of}`
     case 'owner': return `${of}'s owner`
     case 'spaceOf': return `${of}'s space`
     case 'placeOf': return `${of}'s place`
@@ -170,6 +191,12 @@ function sayPath(def: Def, parts: string[], at: At): string {
   if (place) return `${sayPath(def, parts.slice(0, -1), at)}'s ${place.name}`
   const { is, word, whose } = named(def, at, root)
   if (last === undefined) return word
+  if (parts.length > 2) {
+    const before = parts.slice(0, -1)
+    const { is, kind } = heldAt(def, at, before)
+    const found = is === 'piece' ? properties(def, { on: 'piece', id: kind! }) : is === 'player' ? properties(def, { on: 'player' }) : []
+    return `${sayPath(def, before, at)}'s ${is === 'player' && places(def).some(z => z.id === last) ? placeName(def, last) : found.find(p => p.id === last)?.name ?? last}`
+  }
   const name = is === 'player' && places(def).some(z => z.id === last) ? placeName(def, last) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`
 }
@@ -222,9 +249,6 @@ export function sayOp(op: Cmp, numeric: boolean): string {
 export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'
   if (w.who === 'matching') return 'that player wins'
-  if (w.who === 'player') {
-    const root = pathOf(w.player)?.[0]
-    return root === 'me' ? 'I win' : root === 'each' ? 'that player wins' : `${say(def, w.player, at)} wins`
-  }
+  if (w.who === 'player') return pathOf(w.player)?.join('.') === 'each' ? 'that player wins' : `${say(def, w.player, at)} wins`
   return `the player with the ${w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} wins`
 }

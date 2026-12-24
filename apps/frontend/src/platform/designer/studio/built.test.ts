@@ -8,7 +8,7 @@ import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers,
 } from './model/objects'
-import { addEither, addIf, addTest, isConditional } from './model/lineEdits'
+import { addEither, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
 import {
   atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
@@ -460,7 +460,7 @@ function tally() {
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "this Card's Beats pile", 'is', 'no'), refuseWith('Too low').apply),
     line(move(at, 'this Card', 'Pile')),
     line(set(at, 'my Score', 'Add', a => literal(a, 1, 'set'))),
-    line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'me').apply(l)),
+    line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'the player who did this').apply(l)),
     line(when(at, "Deck's count", '>', 0), move(at, 'the top of Deck', 'my Hand')),
     line(pick(verbs(at), 'End the turn').apply))
 
@@ -737,7 +737,7 @@ describe('Hop, built from Blank', () => {
   it('is the recorded definition', () => pinned('hop', def))
 
   it('reads back as sentences', () => {
-    const onward = "(the chosen space is forward of this Stone for me or this Stone's Crowned is yes)"
+    const onward = "(the chosen space is forward of this Stone for the player who did this or this Stone's Crowned is yes)"
     expect(say('where.slide')).toEqual([`A space where the chosen space is diagonally next to this Stone and the chosen space has no Stone and ${onward}`.replace('(the', '( the').replace('yes)', 'yes )')])
     expect(say('where.jump')[0]).toContain("the space between this Stone's space and the chosen space has another player's Stone")
     expect(say('where.jump')[0]).toContain('the chosen space is exactly 2 away diagonally from this Stone')
@@ -770,5 +770,140 @@ describe('spaces related to other spaces', () => {
     const { functions, boards } = withHelpers({ ...def, setup: calls as never })
     expect(functions!.length).toBe(calls.length)
     pinned('spaces', { boards, functions } as never)
+  })
+})
+
+// Lead: a made-up card game of following a colour. It remembers the best card and who played it, and that player leads next.
+function lead() {
+  let def = blank('Lead')
+  def = addKind(def, { name: 'Card' })
+  const card = def.components[0]!.id
+  def = addProperty(def, { kind: card, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind: card, name: 'Colour', type: 'list', values: ['Red', 'Blue', 'Green'] })
+  def = addProperty(def, { kind: card, name: 'Rank', type: 'number' })
+  def = setRows(def, { kind: card, rows: ['Red', 'Blue', 'Green'].flatMap(colour => Array.from({ length: 8 }, (_, i) => ({ name: `${colour} ${i + 1}`, colour, rank: i + 1 }))) })
+  def = addPlace(def, { name: 'Deck', each: false, sees: 'nobody', startsWith: card })
+  def = addPlace(def, { name: 'Hand', each: true, sees: 'owner' })
+  def = addPlace(def, { name: 'Middle', each: false, sees: 'everyone', layout: 'row' })
+  def = addPlace(def, { name: 'Won', each: true, sees: 'nobody' })
+  def = addProperty(def, { on: 'game', name: 'Led colour', type: 'list', values: ['None', 'Red', 'Blue', 'Green'] })
+  def = addProperty(def, { on: 'game', name: 'Best card', type: 'piece', of: card })
+  def = addProperty(def, { on: 'game', name: 'Best player', type: 'player' })
+  def = addProperty(def, { on: 'game', name: 'Played', type: 'number' })
+  def = addProperty(def, { on: 'player', name: 'Can follow', type: 'yesno', worked: true })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', worked: true })
+  def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Play', from: 'hand' })
+  const b = builder(def)
+  const { set, move, when, save } = b
+
+  type Slot<K> = Extract<Part, { slot: K }>
+  const parts = (at: At, l: Line) => doParts({ def: b.def, at, line: l }, (l as Extract<Line, { kind: 'if' }>).then[0]!)
+  const part = <K extends 'pick' | 'value' | 'button'>(all: Part[], slot: K, label?: string) =>
+    all.find(p => typeof p !== 'string' && 'slot' in p && p.slot === slot && (label === undefined || (p as Slot<'pick'>).label === label)) as Slot<K>
+
+  // Can follow: a Card of the led colour is in this player's Hand.
+  let at = atFor(b.def, 'worked.player.canFollow')
+  let follow = addIf(linesOf(b.def, 'worked.player.canFollow'))
+  let l = pick(conditionLefts(b.def, at), "Cards in this player's Hand").apply(follow[0])
+  l = part(testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!), 'button').option.apply(l)
+  const test = () => testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!)
+  const lastPick = (label: string) => test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label).at(-1) as Slot<'pick'>
+  l = pick(lastPick('What is tested').options(b.def), 'its Colour').apply(l)
+  l = pick((test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value').at(-1) as Slot<'value'>).options(), "the game's Led colour").apply(l)
+  l = pick(part(parts(at, l), 'value').options(), 'yes').apply(l)
+  follow = [l, pick(part(parts(at, follow[1]!), 'value').options(), 'no').apply(follow[1])]
+  save('worked.player.canFollow', ...follow)
+
+  at = atFor(b.def, 'worked.player.score')
+  const start = linesOf(b.def, 'worked.player.score')[0]!
+  l = pick(part(parts(at, start), 'value').options(), 'the number of').apply(start)
+  l = pick(part(parts(at, l), 'pick', 'Which').options(b.def), "Card in this player's Won").apply(l)
+  save('worked.player.score', l)
+
+  at = atFor(b.def, 'setup')
+  const each: At = { ...at, loop: ref('players') }
+  const forEach = pick(forEachSets(b.def, at), 'each player').apply()
+  save('setup',
+    line(pick(shufflePlaces(b.def, at), 'Deck').apply),
+    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Deck', "each player's Hand"), moveCount(5).apply)] })
+
+  at = atFor(b.def, 'actions.play')
+  const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
+  /** Test `i` of a line, added to it, against a value picked or typed. */
+  const also = (i: number, left: string, op: string, right: string | number) => (l?: Line) => {
+    const option = pick(conditionLefts(b.def, at), left)
+    const made = option.apply(and(l), i)
+    const entry = entryFor(b.def, at, (option.ast as { left: Parameters<typeof entryFor>[2] }).left)
+    const next = pick(operatorsFor(entry.type, at), op).apply(made, i)
+    return (typeof right === 'number' ? literal(at, right, 'test') : pick(rightsFor(b.def, at, entry, 'test'), right)).apply(next, i)
+  }
+  /** One more thing the line does. */
+  const then = (verb: string, ...slots: ((l: Line, i: number) => Line)[]) => (l?: Line): Line => {
+    const i = (l as Extract<Line, { kind: 'if' }>).then.length
+    return slots.reduce((made, s) => s(made, i), pick(verbs(at, l), verb).apply(l, i))
+  }
+  const setting = (target: string, value: string | number) => (l?: Line) => {
+    const option = pick(setTargets(b.def, at), target)
+    return then('Set', (x, i) => option.apply(x, i), (x, i) => (typeof value === 'number' ? literal(at, value, 'set') : pick(rightsFor(b.def, at, option.entry, 'set'), value)).apply(x, i))(l)
+  }
+  const turnTo = (who: string) => (value: Line, i: number) => pick(part(doParts({ def: b.def, at, line: value }, (value as Extract<Line, { kind: 'if' }>).then[i]!), 'value').options(), who).apply(value, i)
+  const ifThe = (left: string, op: string, right: string | number) => when(at, left, op, right)
+
+  // "Each player's Hand has nothing": no player where the number of Cards in their Hand is over 0.
+  const nobodyHolds = (l?: Line): Line => {
+    let made = pick(conditionLefts(b.def, at), 'players').apply(and(l), 1)
+    const test = () => testParts({ def: b.def, at }, (made as Extract<Line, { kind: 'if' }>).cond.tests[1]!)
+    made = pick(part(test(), 'pick', 'There is, or how many').options(b.def), 'there is no').apply(made, 1)
+    made = part(test(), 'button').option.apply(made, 1)
+    const last = (label: string) => test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label).at(-1) as Slot<'pick'>
+    made = pick(last('What is tested').options(b.def), 'the number of Cards in their Hand').apply(made, 1)
+    made = pick(last('Compare').options(b.def), '>').apply(made, 1)
+    return (test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value').at(-1) as Slot<'value'>).type(0).apply(made, 1)
+  }
+
+  save('actions.play',
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, ifThe("the game's Played", '>', 0),
+      also(1, "this Card's Colour", 'is not', "the game's Led colour"), also(2, 'my Can follow', 'is', 'yes'), refuseWith('Follow the colour').apply),
+    line(move(at, 'this Card', 'Middle')),
+    line(ifThe("the game's Played", '=', 0), setting("the game's Led colour", "this Card's Colour"),
+      setting("the game's Best card", 'this Card'), setting("the game's Best player", 'the player who did this')),
+    line(ifThe("this Card's Colour", 'is', "the game's Led colour"), also(1, "this Card's Rank", '>', "the game's Best card's Rank"),
+      setting("the game's Best card", 'this Card'), setting("the game's Best player", 'the player who did this')),
+    line(set(at, "the game's Played", 'Add', a => literal(a, 1, 'set'))),
+    line(ifThe("the game's Played", '=', 'the number of'),
+      l => pick(part(testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!), 'pick', 'Which').options(b.def), 'players').apply(l),
+      l => pick(moveWheres(b.def, at), "the game's Best player's Won").apply(pick(moveWhats(b.def, at), 'everything in Middle').apply(l, 0), 0),
+      setting("the game's Played", 0), setting("the game's Best card", 'nothing')),
+    line(ifThe("the game's Played", '=', 0), nobodyHolds, l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)),
+    line(ifThe("the game's Played", '=', 0), l => then('The turn goes to…', turnTo("the game's Best player"))(l), l => setStop(l!, true)),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  return { def: b.def, lines: b.lines, say: b.say }
+}
+
+describe('Lead, built from Blank', () => {
+  const { def, lines, say } = lead()
+
+  it('is the recorded definition', () => pinned('lead', def))
+
+  it('reads back as sentences', () => {
+    expect(say('worked.player.canFollow')).toEqual(["If there is a Card in this player's Hand where Colour is the game's Led colour → give back yes", 'Otherwise → give back no'])
+    expect(say('worked.player.score')).toEqual(["the number of Cards in this player's Won"])
+    expect(say('actions.play')).toEqual([
+      "If the game's Played > 0 and this Card's Colour is not the game's Led colour and my Can follow is yes → Refuse “Follow the colour”",
+      'Move this Card to Middle',
+      "If the game's Played = 0 → Set the game's Led colour to this Card's Colour. Set the game's Best card to this Card. Set the game's Best player to the player who did this",
+      "If this Card's Colour is the game's Led colour and this Card's Rank > the game's Best card's Rank → Set the game's Best card to this Card. Set the game's Best player to the player who did this",
+      "Add 1 to the game's Played",
+      "If the game's Played = the number of players → Move everything in Middle to the game's Best player's Won. Set the game's Played to 0. Set the game's Best card to nothing",
+      "If the game's Played = 0 and there is no player where the number of Cards in their Hand > 0 → End the game, the player with the most Score wins",
+      "If the game's Played = 0 → The turn goes to the game's Best player. Stop",
+      'End the turn',
+    ])
+  })
+
+  it('gives the same lines back for every ruleset', () => {
+    expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
+    for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
   })
 })

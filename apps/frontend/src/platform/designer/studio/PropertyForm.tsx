@@ -2,10 +2,14 @@
 import { useContext, useRef, useState } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput } from './Pick'
-import { addValue, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type PropRef, type T } from './model/objects'
+import { addValue, isRef, kindName, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type PropRef, type T } from './model/objects'
 
-export const TYPE_WORDS: Record<T, string> = { number: 'number', text: 'text', yesno: 'yes/no', list: 'list', player: 'player', piece: 'piece', place: 'place' }
-const OFFERED: T[] = ['number', 'text', 'yesno', 'list']
+/** The types on offer, by the word each is chosen as: a remembered piece is chosen by its kind (`piece:card`). */
+const typeOptions = (def: Def, remembers: boolean): [value: string, words: string][] => [
+  ['number', 'number'], ['text', 'text'], ['yesno', 'yes/no'], ['list', 'list'],
+  ...(remembers ? [['player', 'a player'], ...def.components.map(c => [`piece:${c.id}`, `a ${kindName(def, c.id)}`]), ['place', 'a place or space']] as [string, string][] : []),
+]
+const typeOf = (value: string) => { const [type, of] = value.split(':') as [T, string?]; return { type, ...(of ? { of } : {}) } }
 
 interface ValuesProps { def: Def; target: PropRef; name: string; commit: (label: string, next: Def) => void; onUsed: (uses: string[]) => void }
 
@@ -50,16 +54,16 @@ function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
 }
 
 /** `warn`: what a change of type would take with it, asked about first. */
-interface TypeProps extends ValuesProps { type: T; warn?: string }
+interface TypeProps extends ValuesProps { type: T; of?: string; warn?: string; /** It may hold a player, a piece or a place. */ remembers: boolean }
 
-const options = OFFERED.map(t => <option key={t} value={t}>{TYPE_WORDS[t]}</option>)
+const optionsOf = (all: [string, string][]) => all.map(([value, words]) => <option key={value} value={value}>{words}</option>)
 
 /** The type of a property already made, and a list's words; a change is refused, with what uses it, while a change would break something. */
-export function TypeSelect({ def, target, name, type, warn, commit, onUsed }: TypeProps) {
+export function TypeSelect({ def, target, name, type, of, remembers, warn, commit, onUsed }: TypeProps) {
   const [asking, setAsking] = useState<string | null>(null)
   const select = useRef<HTMLSelectElement>(null)
-  const change = (next: T, values?: string[]) => {
-    const result = setType(def, { target, type: next, ...(values ? { values } : {}) })
+  const change = (next: string, values?: string[]) => {
+    const result = setType(def, { target, ...typeOf(next), ...(values ? { values } : {}) })
     if ('uses' in result) onUsed(result.uses)
     else if (!warn || window.confirm(warn)) commit('Type', result.def)
     if (asking !== null) focusSoon(() => select.current)
@@ -68,13 +72,12 @@ export function TypeSelect({ def, target, name, type, warn, commit, onUsed }: Ty
   const list = words(asking ?? '')
   return (
     <>
-      <select ref={select} aria-label={`Type of ${name}`} value={asking === null ? type : 'list'} onChange={e => {
-        const next = e.target.value as T
+      <select ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onChange={e => {
+        const next = e.target.value
         if (next === 'list' && needsValues(def, target)) setAsking('')
         else change(next)
       }}>
-        {!OFFERED.includes(type) && <option value={type}>{TYPE_WORDS[type]}</option>}
-        {options}
+        {optionsOf(typeOptions(def, remembers))}
       </select>
       {asking !== null && (
         <span className="st-ask">
@@ -90,7 +93,7 @@ export function TypeSelect({ def, target, name, type, warn, commit, onUsed }: Ty
 
 const words = (text: string) => [...new Set(text.split('\n').map(v => v.trim()).filter(Boolean))]
 
-export interface NewProperty { name: string; type: T; values?: string[]; start?: Start; changes?: boolean; worked?: boolean }
+export interface NewProperty { name: string; type: T; of?: string; values?: string[]; start?: Start; changes?: boolean; worked?: boolean }
 type Start = number | string | boolean
 
 /** The starting value of a property, asked for in the way its type is typed. */
@@ -116,11 +119,14 @@ export function SeenBy({ name, own, onChange }: { name: string; own: boolean; on
 }
 
 /** `each` is how a property that does not change is filled in; every property can also change in play or be worked out. */
-export function PropertyForm({ label, each, onAdd }: { label: string; each?: string; onAdd: (p: NewProperty) => void }) {
+export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: string; each?: string; onAdd: (p: NewProperty) => void }) {
   const first = each ? 'each' : 'changes'
-  const [filled, setFilled] = useState<'each' | 'changes' | 'worked'>(first)
-  const withStart = filled === 'changes'
-  const [type, setType] = useState<T>('number')
+  const [chosen, setFilled] = useState<'each' | 'changes' | 'worked'>(first)
+  const [picked, setPicked] = useState('number')
+  const { type, of } = typeOf(picked)
+  // What remembers something is never typed in, and starts with nothing.
+  const filled = isRef(type) && chosen === 'each' ? 'changes' : chosen
+  const withStart = filled === 'changes' && !isRef(type)
   const [values, setValues] = useState('')
   const [start, setStart] = useState<Start>()
   const list = words(values)
@@ -128,18 +134,18 @@ export function PropertyForm({ label, each, onAdd }: { label: string; each?: str
     <AddForm label={label} row ready={type !== 'list' || list.length > 0} onAdd={name => {
       // A list value typed over since it was picked falls back to the first.
       const kept = type === 'list' && !list.includes(String(start)) ? undefined : start
-      onAdd({ name, type, ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
+      onAdd({ name, type, ...(of ? { of } : {}), ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
         ...(each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}) })
-      setType('number'); setValues(''); setStart(undefined); setFilled(first)
+      setPicked('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
       <label>Type
-        <select value={type} onChange={e => { setType(e.target.value as T); setStart(undefined) }}>
-          {options}
+        <select value={picked} onChange={e => { setPicked(e.target.value); setStart(undefined) }}>
+          {optionsOf(typeOptions(def, true))}
         </select>
       </label>
       <label>Filled in
         <select value={filled} onChange={e => setFilled(e.target.value as typeof filled)}>
-          {each && <option value="each">{each}</option>}
+          {each && !isRef(type) && <option value="each">{each}</option>}
           <option value="changes">changes in play</option>
           <option value="worked">worked out</option>
         </select>

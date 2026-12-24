@@ -1,6 +1,6 @@
 // Pieces you can point to, and spaces related to other spaces. A pointed piece is a built-in read of a set (the top, the
 // bottom, the most of a property); a related space is a call of a rule function of the game's own, written here once.
-import { bin, call, get, isNode, lambda, list, lit, litOf, not, pathOf, ref, same, type Arg, type Expr } from './ast'
+import { bin, call, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr } from './ast'
 import { boards } from './boards'
 import { setParts } from './events'
 import type { Def } from './objects'
@@ -44,6 +44,25 @@ export const isPiece = (e: Arg): boolean => {
   if (pathOf(e)?.length === 1) return true
   if (!pointedSet(e)) return false
   return fnOf(e) === 'first' || fnOf(e) === 'last' ? args(e).length === 1 : args(e).length === 2
+}
+
+const playersOnly = (e: Arg) => pathOf(e)?.join('.') === 'players'
+
+/** `the player with the most ⟨property⟩`; the first in seat order of those level. */
+export const playerWith = (who: 'most' | 'fewest', prop: string): Expr => call(who === 'most' ? 'maxBy' : 'minBy', ref('players'), lambda('x', path('x', prop)))
+export function rankOf(e: Arg): { who: 'most' | 'fewest'; prop: string } | null {
+  if (!['maxBy', 'minBy'].includes(fnOf(e)) || !playersOnly(args(e)[0]!)) return null
+  const body = args(e)[1] as unknown as { body?: Expr }
+  const prop = pathOf(body.body ?? null)?.[1]
+  return prop ? { who: fnOf(e) === 'maxBy' ? 'most' : 'fewest', prop } : null
+}
+export const isTurn = (e: Arg): boolean => (fnOf(e) === 'next' || fnOf(e) === 'prev') && args(e).length === 1
+
+/** A player: named by a path, a piece's owner, one chosen by a number of theirs, or the one before or after another. */
+export function isPlayer(e: Arg): boolean {
+  if (pathOf(e) !== null || rankOf(e)) return true
+  if (isTurn(e)) return isPlayer(args(e)[0]!)
+  return fnOf(e) === 'owner' && args(e).length === 1 && isPiece(args(e)[0]!) || readOff(e)?.prop === 'owner'
 }
 
 /** A place: named by a path, where a piece is, or a space related to another. */

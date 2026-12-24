@@ -40,7 +40,7 @@ export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: stri
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
  *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
  *  that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean }
+export interface Prop { id: string; name: string; type: T; values?: string[]; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -54,6 +54,9 @@ export const kindName = (def: Def, id: string): string => studioOf(def).kinds[id
 export const columns = (def: Def, kind: string): Column[] => studioOf(def).kinds[kind]?.columns ?? []
 
 const FROM_ENGINE: Partial<Record<string, T>> = { toggle: 'yesno', choice: 'list' }
+/** A property that remembers something of the game: it starts with nothing and changes in play. */
+export const isRef = (type: T): boolean => type === 'player' || type === 'piece' || type === 'place'
+
 const TO_ENGINE: Partial<Record<T, VarDef['type']>> = { yesno: 'toggle', list: 'choice' }
 
 function propOf(v: VarDef | ValueDef): Prop {
@@ -61,7 +64,7 @@ function propOf(v: VarDef | ValueDef): Prop {
   const { compute, visibility } = v as VarDef
   const { min, max } = v as VarDef
   return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), show: 'show' in v && v.show === true,
-    ...(v.values ? { values: v.values.map(String) } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}) }
+    ...(v.values ? { values: v.values.map(String) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}) }
 }
 
 /** The kinds of piece, the places and the boards: each has an id, and may have values of its own. */
@@ -288,7 +291,7 @@ function byKind(def: Def, of: (kind: string) => Expr): Expr {
 function face(def: Def, kind: string): { label: Expr; detail: Expr } {
   const title = columns(def, kind).find(c => c.type === 'text')
   const each = def.components.find(c => c.id === kind)?.scope === 'player'
-  const shown = properties(def, { on: 'piece', id: kind }).filter(c => c.id !== title?.id && !(c.worked !== undefined && !c.show)).map(c => asWords(c, get(ref('card'), c.id)))
+  const shown = properties(def, { on: 'piece', id: kind }).filter(c => c.id !== title?.id && !isRef(c.type) && !(c.worked !== undefined && !c.show)).map(c => asWords(c, get(ref('card'), c.id)))
   // The table draws a detail that has line breaks on the face.
   const lines = shown.reduce<Expr | null>((all, x) => (all === null ? bin('+', x, lit('\n')) : bin('+', all, bin('+', x, lit('\n')))), null)
   // A player's own piece says whose it is, so it is not told by colour alone.
@@ -398,9 +401,9 @@ const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type
  * A new property: of the game or each player; or of a kind of piece or a board's spaces, where it is either typed in for each
  * (a column) or one that `changes` in play.
  */
-export function addProperty(def: Def, { name, type, values, start, changes, worked, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; start?: number | string | boolean; changes?: boolean; worked?: boolean }): Def {
+export function addProperty(def: Def, { name, type, values, of: holds, start, changes, worked, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; of?: string; start?: number | string | boolean; changes?: boolean; worked?: boolean }): Def {
   const value = (id: string) => ({
-    id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values } : {}),
+    id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values } : {}), ...(holds ? { kind: holds } : {}),
     ...(worked ? { compute: lit(initialFor(type, values)) } : { initial: start ?? initialFor(type, values) }), label: name, show: true,
   })
   if ('kind' in of) {
@@ -408,7 +411,7 @@ export function addProperty(def: Def, { name, type, values, start, changes, work
     const vars = varsOn(def, of.kind)
     const ofPlace = !def.components.some(c => c.id === of.kind)
     const id = unused(name, new Set([...(ofPlace ? RESERVED_SPACE : RESERVED_COLUMNS), ...[...(entry?.columns ?? []), ...vars].map(c => c.id)]))
-    if (changes || worked) return sync(withVars(def, of.kind, [...vars, value(id)]))
+    if (changes || worked || isRef(type)) return sync(withVars(def, of.kind, [...vars, value(id)]))
     const next = withStudio(def, { kinds: { ...studioOf(def).kinds, [of.kind]: { ...entry, columns: [...entry.columns, { id, name, type, ...(values ? { values } : {}) }] } } })
     return setRows(next, { kind: of.kind, rows: rowsOf(def, of.kind) })
   }
@@ -465,14 +468,14 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 // ── changing what is declared ──
 
 /** Changes what is said about a property; a key given as undefined is taken off. */
-export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
+export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; of?: string; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
   const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
-  const { name, type, start, worked, own, min, max, ...rest } = to
+  const { name, type, of, start, worked, own, min, max, ...rest } = to
   // A number may be kept from … to …; no other type has limits.
   const limits = (now: { min?: number; max?: number }) => (type !== undefined && type !== 'number' ? { min: undefined, max: undefined }
     : { min: min === undefined ? now.min : min ?? undefined, max: max === undefined ? now.max : max ?? undefined })
   if (kind === undefined || !isColumn(def, kind, id)) {
-    const more = { ...rest, ...(name === undefined ? {} : { label: name }), ...(type === undefined ? {} : { type: TO_ENGINE[type] ?? (type as VarDef['type']) }),
+    const more = { ...rest, ...(name === undefined ? {} : { label: name }), ...(type === undefined ? {} : { type: TO_ENGINE[type] ?? (type as VarDef['type']), kind: of }),
       ...(own === undefined ? {} : { visibility: own ? 'owner' : undefined }), ...(worked === undefined ? {} : { compute: worked }) }
     // A worked-out value has no start: what would be its start is what it is until something is chosen.
     const starts = (v: object) => (!('start' in to) ? {} : 'compute' in v ? { compute: lit(start ?? null) } : { initial: start })
@@ -512,9 +515,13 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     return isNode(set) && set.op === 'call' && (set.fn === 'filter' || set.fn === 'map') ? rootOf(set.args[0]!) : '?'
   }
   let alias: string[] | null = null
+  /** What each remembering property holds: a player (`@`) or a kind of piece. */
+  const held = new Map([...def.vars, ...things(def).flatMap(x => x.vars ?? [])]
+    .flatMap(v => (v.type === 'player' ? [[v.id, '@'] as const] : v.type === 'piece' && v.kind ? [[v.id, v.kind] as const] : [])))
   const seen = (p: string[], env: Env): Seen => {
     const full = alias && p.length === 1 && (p[0] === 'old' || p[0] === 'new') ? alias : p
-    return { at, path: full, root: env[full[0]!] }
+    // What comes after a remembered player or piece is theirs.
+    return { at, path: full, root: full.slice(1, -1).reduce((root, step) => held.get(step) ?? root, env[full[0]!]) }
   }
   // What is read off a piece or space that is pointed to is that kind's, or a space's.
   const readAs = (e: Arg): Seen | null => {
@@ -557,7 +564,8 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     }
   }
   // A `changed` rule's watched value is named by its kind (`item.cost`).
-  const base: Env = { me: '@', current: '@', ...Object.fromEntries(def.components.map(c => [c.id, c.id])) }
+  const base: Env = { me: '@', actor: '@', current: '@', ...Object.fromEntries(def.components.map(c => [c.id, c.id])),
+    ...Object.fromEntries(def.vars.filter(v => v.scope === 'shared' && held.has(v.id)).map(v => [v.id, held.get(v.id)])) }
   script(def.setup, base)
   for (const r of def.rules ?? []) {
     at = refOfRule(r)
@@ -614,7 +622,7 @@ function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
     if (target.on === 'piece' && first === 'pieces') return rest[0] === kind
     return (root === kind || root === '?') && !!prop && cols.includes(prop)
   }
-  if (target.on === 'place') return first === target.id || (root === '@' && path[1] === target.id)
+  if (target.on === 'place') return first === target.id || (root === '@' && rest.includes(target.id))
   if (target.on !== 'property') return false
   return def.vars.find(v => v.id === target.id)?.scope === 'shared' ? path.length === 1 && first === target.id : root === '@' && prop === target.id
 }
@@ -635,7 +643,8 @@ export function uses(def: Def, target: Target): string[] {
     const [section, of = '', id] = at.split('.')
     if (section === 'worked' && ((target.on === 'property' && id === target.id && (target.kind ?? '') === (of.split(':')[1] ?? '')) || ((target.on === 'piece' || target.on === 'place') && of === keyOf(target)))) found.delete(at)
   }
-  const starts = target.on === 'place' ? def.components.filter(c => startPlace(c) === target.id).map(c => `${kindName(def, c.id)} starts here`) : []
+  const starts = target.on === 'place' ? def.components.filter(c => startPlace(c) === target.id).map(c => `${kindName(def, c.id)} starts here`)
+    : target.on === 'piece' ? def.vars.filter(v => v.kind === target.id).map(v => `${v.label ?? v.id} remembers one`) : []
   return [...[...found].map(at => rulesetName(def, at)), ...starts]
 }
 
@@ -715,7 +724,7 @@ export const needsValues = (def: Def, { kind, id }: PropRef): boolean =>
   kind === undefined || !isColumn(def, kind, id) || rowsOf(def, kind).every(r => ['', '0', 'false', 'undefined'].includes(String(r[id])))
 
 /** A property's type changes only while no rule uses it and no typed cell would be lost. */
-export function setType(def: Def, { target, type, values: given }: { target: PropRef; type: T; values?: string[] }): { def: Def } | { uses: string[] } {
+export function setType(def: Def, { target, type, of, values: given }: { target: PropRef; type: T; of?: string; values?: string[] }): { def: Def } | { uses: string[] } {
   const used = uses(def, target)
   if (used.length) return { uses: used }
   const { kind, id } = target
@@ -723,7 +732,7 @@ export function setType(def: Def, { target, type, values: given }: { target: Pro
   const rows = column ? rowsOf(def, kind) : []
   const cells = [...new Set(rows.map(r => String(r[id] ?? '')).filter(Boolean))]
   const values = type === 'list' ? (given ?? (cells.length ? cells : ['Value 1'])) : undefined
-  if (!column) return { def: updateProperty(def, { ...target, type, values, start: initialFor(type, values) }) }
+  if (!column) return { def: updateProperty(def, { ...target, type, of, values, start: initialFor(type, values) }) }
   const next = { ...columns(def, kind).find(c => c.id === id)!, type, values }
   const lost = rows.filter(r => ![undefined, '', 0, false].includes(r[id] as never) && String(cell(next, r[id])) !== String(r[id])).length
   if (lost) return { uses: [rowCount(def, kind, lost)] }

@@ -85,7 +85,8 @@ const TINTS = ['#6b4e2e', '#2f5d8a', '#3f6b3a', '#7a3d6b', '#8a6d1f', '#5a5a66']
 
 export function look(b: StudioBoard, all: Prop[]): StudioBoard {
   const { view: _view, ...board } = b
-  const props = all.filter(p => p.worked === undefined || p.show)
+  // A remembered player or piece is an id, not something to write on a square.
+  const props = all.filter(p => !['player', 'piece', 'place'].includes(p.type) && (p.worked === undefined || p.show))
   if (!props.length) return board
   const space = (prop: string) => get(ref('space'), prop)
   const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })

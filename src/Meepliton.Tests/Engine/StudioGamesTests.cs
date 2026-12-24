@@ -833,3 +833,99 @@ public class StudioSpacesTests
         Assert.Equal("false", At($"isClear({S(0, 0)}, {S(1, 2)})"));
     }
 }
+
+/// <summary>
+/// Lead (<c>__built__/lead.json</c>), a game of following a colour: what it remembers (the led colour, the best card and
+/// who played it) decides who takes the Middle and leads next. Cards <c>c1</c>-<c>c8</c> are Red 1 to 8, then Blue, then Green.
+/// </summary>
+public class StudioLeadTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "lead.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioLeadTests() => _state = TestKit.Start(_game, 3, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private static string Red(int rank) => $"c{rank}";
+    private static string Blue(int rank) => $"c{8 + rank}";
+    private static string Green(int rank) => $"c{16 + rank}";
+
+    /// <summary>The three hands, in seat order; the other cards are in the Deck. It is p1's turn to lead.</summary>
+    private void Deal(string[] one, string[] two, string[] three) => _state = TestKit.Edit(_state, s =>
+    {
+        TestKit.Arrange(s, "deck", ("hand|p1", one), ("hand|p2", two), ("hand|p3", three));
+        s["current"] = "p1";
+    });
+
+    private string Me => TestKit.Current(_state);
+    private string? Play(string card) => TestKit.Do(_game, ref _state, Me, "play", new Dictionary<string, object> { ["this"] = card }).Rejection;
+    /// <summary>Score is worked out, so it is read off a view.</summary>
+    private int Score(string player)
+    {
+        using var view = GameEngine.Project(_game, _state.RootElement, player);
+        return view.RootElement.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == player)
+            .GetProperty("vars").EnumerateArray().Single(v => v.GetProperty("id").GetString() == "score").GetProperty("value").GetInt32();
+    }
+
+    private string? Global(string id) => TestKit.GlobalVar(_state, id) is { ValueKind: JsonValueKind.String } v ? v.GetString() : null;
+
+    [Fact]
+    public void The_led_colour_must_be_followed_by_whoever_can()
+    {
+        Deal([Red(3), Green(1)], [Red(2), Blue(8)], [Blue(1), Green(2)]);
+        Assert.Null(Play(Red(3)));
+        Assert.Equal(("Red", "p1", Red(3)), (Global("ledColour"), Global("bestPlayer"), Global("bestCard")));
+        Assert.Equal("Follow the colour", Play(Blue(8)));
+        Assert.Null(Play(Red(2)));
+        // The third player has no Red, so anything may be played.
+        Assert.Null(Play(Green(2)));
+    }
+
+    [Fact]
+    public void The_highest_card_of_the_led_colour_takes_the_middle_and_leads_next()
+    {
+        Deal([Red(3), Green(1)], [Red(7), Green(3)], [Blue(8), Green(2)]);
+        Assert.Null(Play(Red(3)));
+        Assert.Null(Play(Red(7)));
+        Assert.Equal(("p2", Red(7)), (Global("bestPlayer"), Global("bestCard")));
+        // A higher card of another colour does not count.
+        Assert.Null(Play(Blue(8)));
+        Assert.Equal((0, 3, 0), (Score("p1"), Score("p2"), Score("p3")));
+        Assert.Equal(3, TestKit.Zone(_state, "won|p2").Length);
+        Assert.Empty(TestKit.Zone(_state, "middle"));
+        Assert.Null(Global("bestCard"));
+        Assert.Equal("p2", Me);
+    }
+
+    [Fact]
+    public void The_game_ends_when_the_hands_are_empty_and_the_biggest_Won_pile_wins()
+    {
+        Deal([Red(3)], [Red(2)], [Red(5)]);
+        Assert.Null(Play(Red(3)));
+        Assert.Null(Play(Red(2)));
+        Assert.Null(Play(Red(5)));
+        Assert.Equal(["p3"], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!));
+    }
+
+    [Fact]
+    public void The_table_names_the_remembered_player_and_card()
+    {
+        Deal([Red(3), Green(1)], [Red(2), Blue(8)], [Blue(1), Green(2)]);
+        Assert.Null(Play(Red(3)));
+        using var view = GameEngine.Project(_game, _state.RootElement, "p2");
+        string Shown(string id) => view.RootElement.GetProperty("globals").EnumerateArray().Single(v => v.GetProperty("id").GetString() == id).GetProperty("valueLabel").GetString()!;
+        Assert.Equal(("Player 1", "Red 3"), (Shown("bestPlayer"), Shown("bestCard")));
+    }
+}

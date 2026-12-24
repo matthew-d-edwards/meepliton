@@ -3,7 +3,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../workshop/sheet/paste'
 import { isBoard } from './model/boards'
-import { addProperty, isChosen, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { focusAdded } from './focus'
 import { NumberInput } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
@@ -37,7 +37,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
     <input type="text" className={kind && 'st-name'} aria-label={`Name of ${called(p)}`} value={p.name}
       onChange={e => commit('Rename', rename(def, { target: target(p), name: e.target.value }), kind === undefined)} />
   )
-  const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
+  const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} of={p.of} remembers={!p.fixed} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
   const shown = (p: Prop) => <input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} />
   const limit = (p: Prop, to: { min?: number | null; max?: number | null }) => commit('Limit', updateProperty(def, { ...target(p), ...to }))
   /** What a number is kept to (one that changes) or meant to be within (one typed for each piece). */
@@ -75,6 +75,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                     <td data-label="Starts at">
                       {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : at)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
                         : board && p.fixed ? <span className="st-type">painted</span>
+                        : isRef(p.type) ? <span className="st-type">{p.type === 'player' ? 'nobody' : 'nothing'}</span>
                         : <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} />}
                     </td>
                     <td data-label="On the table">{!(board && p.fixed) && shown(p)}</td>
@@ -88,7 +89,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           </tbody>
         </table>
       )}
-      <PropertyForm label="New property" each={board ? 'painted on squares' : object.on === 'piece' ? 'typed for each piece' : undefined}
+      <PropertyForm def={def} label="New property" each={board ? 'painted on squares' : object.on === 'piece' ? 'typed for each piece' : undefined}
         onAdd={p => {
           const next = addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p })
           commit('Add property', next)

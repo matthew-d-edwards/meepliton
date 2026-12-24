@@ -43,11 +43,11 @@ describe('reach', () => {
       "this Item's Coins : number",
       "this Item's Power : list",
       "this Item's owner : player",
-      'me : player',
+      'the player who did this : player',
       'my Points : number *',
       'my Coins this turn : number *',
       'my Hand : place',
-      "the current player : player *",
+      "the current player : player",
       'Draw pile : place',
       'Discard : place',
       // A piece pointed to; which one is chosen beside it.
@@ -63,7 +63,7 @@ describe('reach', () => {
     const rule = atFor(def, 'procedures.afterATurn')
     const words = (at: At) => reach(def, at).map(e => e.words)
     expect(words(rule)).toContain("the current player's Points")
-    expect(words(rule)).not.toContain('me')
+    expect(words(rule)).not.toContain('my Points')
     expect(words(rule).some(w => w.startsWith('their'))).toBe(false)
     expect(words({ ...rule, loop: ref('players') })).toContain("each player's Hand")
     expect(words({ ...rule, loop: ref('drawPile') })).toContain("each Item's Cost")
@@ -82,7 +82,7 @@ describe('reach', () => {
       else expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
-    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'The turn goes to…', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
   })
 
   it('"End the turn" asks for the turn to pass once everything has happened', () => {
@@ -91,7 +91,7 @@ describe('reach', () => {
     expect(readRuleset(writeRuleset([line]))).toEqual([line])
     // Passing at once is still a line, read as the Set it is.
     const atOnce = readRuleset([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
-    expect(lineWords(def, atOnce[0]!, play)).toBe("Set the current player to the next player")
+    expect(lineWords(def, atOnce[0]!, play)).toBe("The turn goes to the next player after the current player")
   })
 
   it('does not offer the current player\'s places to move to while going through the players', () => {
