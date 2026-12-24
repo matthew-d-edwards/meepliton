@@ -5,7 +5,7 @@ import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
 import { editKey, useHistory } from '../workshop/useHistory'
 import { unfinished, type Line } from './model/lines'
-import { allRefs, keyOf, opensInStudio, ownerOf, remove, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { allRefs, keyOf, opensInStudio, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
@@ -79,7 +79,7 @@ function Studio({ id }: { id: string }) {
   if (!opensInStudio(def))
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to={`/designer/${id}`} className="st-link">Open it in the Workshop</Link></p>
 
-  const show = (object: ObjRef, ruleset?: RulesetRef) => { setSelected(object); setOpen(ruleset ?? null); setTab('edit'); setUsed(null) }
+  const show = (object: ObjRef, at?: RulesetRef) => { setSelected(object); setOpen(at ?? null); setTab('edit'); setUsed(null) }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : def.zones).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first ruleset with a line still to finish, and the object it is on.
@@ -96,7 +96,7 @@ function Studio({ id }: { id: string }) {
         <Link to="/designer" className="st-link">← Games</Link>
         <span className="st-game">{def.meta.name}</span>
         <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : half ? '' : 'Saved'}</span>
-        {half && <button type="button" className="st-link" onClick={() => show(ownerOf(def, half), half)}>Unfinished line: {rulesetName(def, half)}</button>}
+        {half && <button type="button" className="st-link" onClick={() => show(ruleset(def, half).owner, half)}>Unfinished line: {rulesetName(def, half)}</button>}
         {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>

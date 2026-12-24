@@ -5,7 +5,7 @@ import { same } from './model/ast'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
-  setRuleset, startIn, uses, type Def, type Named, type ObjRef, type RulesetRef, type Sees, type Target,
+  setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
 import { AddForm, NewName, PlacePick } from './Pick'
@@ -47,16 +47,15 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
   useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
-  function row(named: Named, more?: ReactNode, editName = true, deletable = true) {
-    const listed = named.ref.startsWith('procedures.') && obj!.rulesets.some(r => r.ref === named.ref)
+  function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
+    const listed = obj!.rulesets.some(r => r.ref === named.ref)
     const isOpen = open === named.ref
-    const [section, id] = named.ref.split('.')
-    const label = section === 'actions' ? (def.actions.find(a => a.id === id)?.label ?? '') : named.name
+    const label = named.name
     return (
       <li key={named.ref} className="st-behaviour" data-ref={named.ref} data-open={isOpen || undefined}>
         <div className="st-row">
           <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : named.ref)}>
-            <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? named.name : label || '(no name)'}
+            <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? label : label || '(no name)'}
           </button>
           {more}
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
@@ -68,7 +67,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         </div>
         {!isOpen && <RulesetWords def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} />}
         {isOpen && (
-          <RulesetEditor def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} label={rulesetName(def, named.ref)}
+          <RulesetEditor def={def} at={atFor(def, named.ref)} lines={shownLines(def, named.ref, drafts[named.ref])} label={named.title}
             onChange={(lines, next = def) => {
               setDraft(named.ref, lines)
               const after = setRuleset(next, { ref: named.ref, lines: written(lines) })
@@ -123,7 +122,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         {obj.methods.length > 0 ? (
           <ul className="st-behaviours">
             {obj.methods.map(m => {
-              const action = def.actions.find(a => `actions.${a.id}` === m.ref)!
+              const action = m.action!
               return row(m, object.on === 'piece' && (
                 <span className="st-row st-word">from
                   <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => commit('From', setFrom(next, { method: action.id, place }))} />

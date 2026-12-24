@@ -179,9 +179,9 @@ const movesOf = (def: Def, on: ObjRef): RulesetRef[] => (on.on !== 'piece' ? []
 export const ownEvents = (def: Def, on: ObjRef): RulesetRef[] => [...storedOn(def, on), ...movesOf(def, on)]
 
 /** The events on one object, in the order of the definition. A kind of piece also shows the arrivals and departures that are about it. */
-export function eventsOf(def: Def, on: ObjRef): { ref: RulesetRef; name: string }[] {
+export function eventsOf(def: Def, on: ObjRef): RulesetRef[] {
   const order = [...(def.rules ?? []).map(refOfRule), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
-  return ownEvents(def, on).sort((x, y) => order.indexOf(x) - order.indexOf(y)).map(at => ({ ref: at, name: eventWords(def, eventInfo(def, at)!, on) }))
+  return ownEvents(def, on).sort((x, y) => order.indexOf(x) - order.indexOf(y))
 }
 
 /** The events this object can have and does not have yet. */
@@ -196,7 +196,7 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
     infos.push({ name: 'before', on, zone: on.id })
   }
   namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
-  const has = new Set(eventsOf(def, on).map(e => e.name))
+  const has = new Set(eventsOf(def, on).map(at => eventWords(def, eventInfo(def, at)!, on)))
   return infos.map(info => ({ words: eventWords(def, info), info }))
     .filter(c => (c.info.name === 'arrive' || c.info.name === 'leave' ? !moveEvent(def, c.info) : !has.has(c.words)))
 }
@@ -251,12 +251,12 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
 
 /** Takes a method, ruleset or event off the game, with what made it happen. */
 export function dropRuleset(def: Def, at: RulesetRef): Def {
-  const [section, id] = at.split('.')
+  const called = def.procedures?.find(p => `procedures.${p.id}` === at)?.id
   const rulesets = Object.fromEntries(Object.entries(studioOf(def).rulesets).filter(([k]) => k !== at))
-  const calls = (s: unknown) => section === 'procedures' && stmtsOf(s).some(x => x.op === 'do' && x.fn === id)
+  const calls = (s: unknown) => called !== undefined && stmtsOf(s).some(x => x.op === 'do' && x.fn === called)
   const actions = def.actions.filter(a => `actions.${a.id}` !== at)
   const rules = def.rules?.filter(r => refOfRule(r) !== at && !calls(r.do))
   const procedures = def.procedures?.filter(p => `procedures.${p.id}` !== at)
-    .map(p => (calls(p.body) ? { ...p, body: stmtsOf(p.body).filter(x => !(x.op === 'do' && x.fn === id)) } : p))
+    .map(p => (calls(p.body) ? { ...p, body: stmtsOf(p.body).filter(x => !(x.op === 'do' && x.fn === called)) } : p))
   return withStudio({ ...def, actions, ...(rules ? { rules } : {}), ...(procedures ? { procedures } : {}) }, { rulesets })
 }

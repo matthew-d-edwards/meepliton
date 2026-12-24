@@ -1,10 +1,10 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
 import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
-import { eventInfo, kindIn, namedEvents } from './events'
+import { kindIn, namedEvents } from './events'
 import { withCond } from './lineEdits'
 import { HOLE, isHole, type Cmp, type Cond, type Do, type Line, type Test, type Winners } from './lines'
-import { kindName, kindOf, namedRulesets, properties, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
+import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindOfRoot, propFor, say, sayOne, sayOp, sayWinners, type At } from './words'
 
 export type { At }
@@ -12,14 +12,8 @@ export type { At }
 export interface Entry { path: Expr; words: string; type: T; values?: string[]; kind?: string; writable: boolean; group: string }
 
 export function atFor(def: Def, at: RulesetRef): At {
-  const action = def.actions.find(a => `actions.${a.id}` === at)
-  if (action) {
-    const kind = kindOf(def, action)
-    return { owner: kind ? { on: 'piece', id: kind } : { on: 'game' }, trigger: 'method', ref: at }
-  }
-  const event = eventInfo(def, at)
-  if (event) return { owner: event.on, trigger: event.name === 'happens' ? 'ruleset' : 'event', event, ref: at }
-  return { owner: { on: 'game' }, trigger: at === 'setup' ? 'event' : 'ruleset', ref: at }
+  const { owner, trigger, event } = ruleset(def, at)
+  return { owner, trigger, ref: at, ...(event ? { event } : {}) }
 }
 
 export function reach(def: Def, at: At): Entry[] {

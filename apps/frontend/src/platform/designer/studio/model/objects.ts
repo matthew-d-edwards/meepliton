@@ -2,7 +2,7 @@
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef } from '../../../../engine/types'
 import { bin, call, get, isNode, lambda, lit, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
-import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventName } from './events'
+import { addNamedEvent, checkGuard, checkPrefix, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, refOfRule, setParts, syncChecks, zoneOfCheck, type EventInfo, type EventName } from './events'
 import { COMMANDS, readCheck, readMethod, readScript, writeCheck, writeMethod, writeRuleset, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
@@ -28,8 +28,7 @@ export type Def = Omit<GameDefinition, 'builder' | 'meta' | 'rules'> & {
 export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: string } | { on: 'place'; id: string }
 /** A property of the game, a player or a kind of piece. `fixed` ones are typed in for each piece; the others start somewhere and change. */
 export interface Prop { id: string; name: string; type: T; values?: string[]; fixed: boolean; start?: unknown; show?: boolean }
-export interface Named { ref: RulesetRef; name: string }
-export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Named[]; events: Named[]; rulesets: Named[] }
+export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
 export function objOf(key: string): ObjRef {
@@ -71,37 +70,76 @@ const placeName = (def: Def, id: string) => def.zones.find(z => z.id === id)?.la
 export const objectName = (def: Def, at: ObjRef): string =>
   at.on === 'piece' ? kindName(def, at.id) : at.on === 'place' ? placeName(def, at.id) : at.on === 'game' ? 'Game' : 'Player'
 
-export function rulesetName(def: Def, at: RulesetRef): string {
-  if (at === 'setup') return 'Game starts'
+// ── rulesets ─────────────────────────────────────────────────────────────
+
+export interface Ruleset {
+  ref: RulesetRef
+  /** The object it sits on. */
+  owner: ObjRef
+  trigger: 'method' | 'event' | 'ruleset'
+  event?: EventInfo
+  /** The method it is, when it is one. */
+  action?: ActionDef
+  /** Its name on its object (`viewer`, for an event two objects show); `title` says the object too. */
+  name: string
+  title: string
+  lines: Line[]
+  put(lines: Line[]): Def
+  rename(name: string): Def
+}
+
+/**
+ * One ruleset, wherever the engine keeps it: a method, a named ruleset, an event of any sort, a refusal or setup.
+ * Only this function reads what a ref begins with.
+ */
+export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
   const [section, id = ''] = at.split('.')
   const event = eventInfo(def, at)
-  if (event) return `${objectName(def, event.on)} · ${eventWords(def, event)}`
-  if (section === 'procedures') return studioOf(def).rulesets[at]?.name ?? id
-  const a = def.actions.find(x => x.id === id)
-  if (!a) return at
-  const kind = kindOf(def, a)
-  return kind ? `${kindName(def, kind)} · ${a.label}` : a.label
+  const action = section === 'actions' ? def.actions.find(a => a.id === id) : undefined
+  const kind = action && kindOf(def, action)
+  const studio = studioOf(def)
+  const owner: ObjRef = kind ? { on: 'piece', id: kind } : objOf(studio.rulesets[at]?.on ?? 'game')
+  const name = action ? action.label
+    : at === 'setup' ? 'Game starts'
+      : event ? eventWords(def, event, viewer)
+        : section === 'procedures' ? (studio.rulesets[at]?.name ?? id) : at
+  const title = event ? `${objectName(def, event.on)} · ${eventWords(def, event)}` : kind ? `${kindName(def, kind)} · ${name}` : name
+
+  const [read, write]: [() => Line[], (lines: Line[]) => Def] =
+    at === 'setup' ? [() => readScript(def.setup), l => ({ ...def, setup: writeRuleset(l) })]
+      : section === 'actions' ? [() => (action ? readMethod(action) : []), l => ({ ...def, actions: def.actions.map(a => (a === action ? writeMethod(a, l) : a)) })]
+        : section === 'check' ? [() => readCheck((def.rules ?? []).filter(r => zoneOfCheck(r) === id)), l => setChecks(def, id, l)]
+          : section === 'rules' ? [() => readScript(def.rules?.find(r => r.id === id)?.do), l => ({ ...def, rules: def.rules?.map(r => (r.id === id ? { ...r, do: writeRuleset(l) } : r)) })]
+            : [() => readScript(def.procedures?.find(p => p.id === id)?.body), l => ({ ...def, procedures: def.procedures?.map(p => (p.id === id ? { ...p, body: writeRuleset(l) } : p)) })]
+
+  return {
+    ref: at, owner, name, title, action, event,
+    trigger: action ? 'method' : event ? (event.name === 'happens' ? 'ruleset' : 'event') : at === 'setup' ? 'event' : 'ruleset',
+    get lines() { return read() },
+    put: lines => sync(write(lines)),
+    rename: to => (section === 'actions'
+      ? { ...def, actions: def.actions.map(a => (a === action ? { ...a, label: to } : a)) }
+      : withStudio(def, { rulesets: { ...studio.rulesets, [at]: { ...studio.rulesets[at]!, name: to } } })),
+  }
 }
 
-/** The object a ruleset sits on. */
-export function ownerOf(def: Def, at: RulesetRef): ObjRef {
-  const action = def.actions.find(a => `actions.${a.id}` === at)
-  const kind = action && kindOf(def, action)
-  return kind ? { on: 'piece', id: kind } : objOf(studioOf(def).rulesets[at]?.on ?? 'game')
-}
+export const linesOf = (def: Def, at: RulesetRef): Line[] => ruleset(def, at).lines
+export const rulesetName = (def: Def, at: RulesetRef): string => ruleset(def, at).title
+export const setRuleset = (def: Def, { ref: at, lines }: { ref: RulesetRef; lines: Line[] }): Def => ruleset(def, at).put(lines)
 
 /** The rulesets the designer named: not events, not listeners. */
-const named = (def: Def) => (def.procedures ?? []).filter(p => (studioOf(def).rulesets[`procedures.${p.id}`]?.as ?? 'ruleset') === 'ruleset')
-export const namedRulesets = (def: Def): Named[] => named(def).map(p => ({ ref: `procedures.${p.id}`, name: rulesetName(def, `procedures.${p.id}`) }))
+export const namedRulesets = (def: Def): Ruleset[] => (def.procedures ?? [])
+  .filter(p => (studioOf(def).rulesets[`procedures.${p.id}`]?.as ?? 'ruleset') === 'ruleset').map(p => ruleset(def, `procedures.${p.id}`))
 
 export function objects(def: Def): Obj[] {
-  const methods = (kind: string | null): Named[] => def.actions.filter(a => kindOf(def, a) === kind).map(a => ({ ref: `actions.${a.id}`, name: a.label }))
-  const obj = (at: ObjRef, name: string, more: Partial<Obj> = {}): Obj => ({ ref: at, name, properties: [], methods: [], events: eventsOf(def, at), rulesets: [], ...more })
+  const methods = (kind: string | null) => def.actions.filter(a => kindOf(def, a) === kind).map(a => ruleset(def, `actions.${a.id}`))
+  const events = (of: ObjRef) => eventsOf(def, of).map(at => ruleset(def, at, of))
+  const obj = (at: ObjRef, name: string, more: Partial<Obj> = {}): Obj => ({ ref: at, name, properties: [], methods: [], events: events(at), rulesets: [], ...more })
   return [
     obj({ on: 'game' }, 'Game', {
       properties: properties(def, { on: 'game' }),
       methods: methods(null),
-      events: [{ ref: 'setup', name: rulesetName(def, 'setup') }, ...eventsOf(def, { on: 'game' })],
+      events: [ruleset(def, 'setup'), ...events({ on: 'game' })],
       rulesets: namedRulesets(def),
     }),
     obj({ on: 'player' }, 'Player', { properties: properties(def, { on: 'player' }) }),
@@ -112,18 +150,7 @@ export function objects(def: Def): Obj[] {
 
 /** Every ruleset with lines of its own. */
 export const allRefs = (def: Def): RulesetRef[] => ['setup', ...def.actions.map(a => `actions.${a.id}`),
-  ...Object.keys(studioOf(def).rulesets).filter(at => !at.startsWith('actions.') && studioOf(def).rulesets[at]!.as !== 'named')]
-
-export function linesOf(def: Def, at: RulesetRef): Line[] {
-  if (at === 'setup') return readScript(def.setup)
-  const [section, id] = at.split('.')
-  if (section === 'actions') {
-    const a = def.actions.find(x => x.id === id)
-    return a ? readMethod(a) : []
-  }
-  if (section === 'check') return readCheck((def.rules ?? []).filter(r => zoneOfCheck(r) === id))
-  return readScript(section === 'rules' ? def.rules?.find(r => r.id === id)?.do : def.procedures?.find(p => p.id === id)?.body)
-}
+  ...Object.entries(studioOf(def).rulesets).filter(([, e]) => e.as === 'ruleset' || e.as === 'event').map(([at]) => at)]
 
 /** Mirrors the API's Blank template (DesignerTemplates.Blank). */
 export function blank(name: string): Def {
@@ -305,15 +332,6 @@ function setChecks(def: Def, zone: string, lines: Line[]): Def {
   return { ...def, rules: others }
 }
 
-export function setRuleset(def: Def, { ref: at, lines }: { ref: RulesetRef; lines: Line[] }): Def {
-  const [section, id = ''] = at.split('.')
-  if (at === 'setup') return sync({ ...def, setup: writeRuleset(lines) })
-  if (section === 'actions') return sync({ ...def, actions: def.actions.map(a => (a.id === id ? writeMethod(a, lines) : a)) })
-  if (section === 'check') return sync(setChecks(def, id, lines))
-  if (section === 'rules') return sync({ ...def, rules: def.rules?.map(r => (r.id === id ? { ...r, do: writeRuleset(lines) } : r)) })
-  return sync({ ...def, procedures: def.procedures?.map(p => (p.id === id ? { ...p, body: writeRuleset(lines) } : p)) })
-}
-
 export type Target =
   | Exclude<ObjRef, { on: 'game' } | { on: 'player' }>
   /** Of a kind of piece when `kind` is said, else of the game or the players. */
@@ -323,16 +341,11 @@ export type Target =
 /** Changes what is shown; ids, and so rules, stay as they are. */
 export function rename(def: Def, { target, name }: { target: Target; name: string }): Def {
   const studio = studioOf(def)
-  const label = <X extends { id: string }>(all: X[], id: string) => all.map(x => (x.id === id ? { ...x, label: name } : x))
   switch (target.on) {
     case 'piece': return sync(withStudio(def, { kinds: { ...studio.kinds, [target.id]: { ...studio.kinds[target.id]!, name } } }))
-    case 'place': return { ...def, zones: label(def.zones, target.id) }
+    case 'place': return { ...def, zones: def.zones.map(z => (z.id === target.id ? { ...z, label: name } : z)) }
     case 'property': return updateProperty(def, { ...target, name })
-    case 'ruleset': {
-      const [section, id] = target.ref.split('.')
-      if (section === 'actions') return { ...def, actions: label(def.actions, id!) }
-      return withStudio(def, { rulesets: { ...studio.rulesets, [target.ref]: { ...studio.rulesets[target.ref]!, name } } })
-    }
+    case 'ruleset': return ruleset(def, target.ref).rename(name)
   }
 }
 
@@ -640,7 +653,7 @@ export function whereIs(def: Def, path: string): { object: ObjRef; ruleset?: Rul
   const [, section, index] = m
   const n = Number(index ?? -1)
   if (section === 'setup') return { object: { on: 'game' }, ruleset: 'setup' }
-  const at = (ruleset: RulesetRef) => ({ object: ownerOf(def, ruleset), ruleset })
+  const at = (ref: RulesetRef) => ({ object: ruleset(def, ref).owner, ruleset: ref })
   if (section === 'actions') return def.actions[n] ? at(`actions.${def.actions[n]!.id}`) : null
   if (section === 'procedures') return def.procedures?.[n] ? at(`procedures.${def.procedures[n]!.id}`) : null
   if (section === 'rules') return def.rules?.[n] ? at(refOfRule(def.rules[n]!)) : null
