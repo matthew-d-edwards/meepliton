@@ -4,7 +4,7 @@ import { call, get, lit, ref, same } from './ast'
 import { addEvent, addNamedEvent, eventChoices, kindIn } from './events'
 import { readRuleset, writeRuleset, type Line } from './lines'
 import {
-  addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, remove, renameValue, setRows, setRuleset,
+  addColumn, addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, renameValue, setRows, setRuleset,
   uses, type Def, type ObjRef,
 } from './objects'
 import { problems } from './problems'
@@ -51,6 +51,13 @@ describe('events', () => {
     expect(words(def, hand)).toEqual(['a piece arrives here', 'a piece leaves here', 'before a piece is put here', 'when Done happens'])
     def = add(def, hand, 'a piece arrives here').def
     expect(words(def, hand)).not.toContain('a piece arrives here')
+  })
+
+  it('lists events in the order of the definition, refusals among them', () => {
+    let next = add(game(), hand, 'a piece arrives here')
+    next = add(next.def, hand, 'before a piece is put here')
+    const def = setRuleset(next.def, { ref: next.ref, lines: [{ kind: 'refuse', cond: { join: 'and', tests: [{ t: 'cmp', left: call('count', ref('pile')), op: '>', right: 9 }] }, message: 'No' }] })
+    expect(objects(def).find(o => o.ref.on === 'place' && o.name === 'Hand')!.events.map(e => e.name)).toEqual(['a piece arrives here', 'before a piece is put here'])
   })
 
   /** One of every sort of event, each using what it is given; `gamecheck` is run on the dump of this by hand. */

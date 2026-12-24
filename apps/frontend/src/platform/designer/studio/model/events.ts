@@ -190,7 +190,7 @@ export function eventWords(def: Def, info: EventInfo): string {
 
 /** The events on one object, in the order of the definition. */
 export function eventsOf(def: Def, on: ObjRef): { ref: RulesetRef; name: string }[] {
-  const order = [...(def.rules ?? []).map(r => `rules.${r.id}`), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
+  const order = [...(def.rules ?? []).map(r => { const zone = zoneOfCheck(r); return zone ? `check.${zone}` : `rules.${r.id}` }), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
   const mine = Object.entries(studioOf(def).rulesets).filter(([, e]) => e.as === 'event' && e.on === keyOf(on)).map(([at]) => at)
   return mine.sort((x, y) => order.indexOf(x) - order.indexOf(y)).map(at => ({ ref: at, name: eventWords(def, eventInfo(def, at)!) }))
 }
