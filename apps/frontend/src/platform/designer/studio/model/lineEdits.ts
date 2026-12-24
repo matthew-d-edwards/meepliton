@@ -1,5 +1,5 @@
 // Edits to lines that no dropdown option covers: taking things off a line, and reordering lines.
-import { HOLE, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
+import { EMPTY, HOLE, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
 import { same } from './ast'
 
 /** Winners of an "any player…" ending copy that test, so they follow when it changes. */
@@ -59,8 +59,6 @@ export function moveLine(lines: Line[], i: number, by: -1 | 1): Line[] | null {
   next[j] = a
   return next
 }
-
-const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
 
 /** One more "If … give back …", still empty, above the "otherwise". */
 export const addIf = (lines: Line[]): Line[] =>

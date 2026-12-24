@@ -1,6 +1,6 @@
 // The grid pictures: a board's squares, to paint and to put pieces on, and the steps painted around a piece.
 import { useRef, useState, type CSSProperties } from 'react'
-import { placeName, SPACE_BUILTINS, squares, startPlace, startsOf } from './model/boards'
+import { placeName, squares, startPlace, startsOf } from './model/boards'
 import { cell, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, type Def } from './model/objects'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
@@ -111,7 +111,6 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
           const words = [...said(values[r * cols + c]!), ...(starts.get(`${id}@${r},${c}`) ?? [])]
           return { words: words.join(' '), name: [squareName(r, c), ...words].join(', '), ...(prop ? { on: said(values[r * cols + c]!).length > 0 } : {}) }
         }} />
-      <span>Built in: {SPACE_BUILTINS.map(p => p.name).join(', ')}, is empty, count, pieces here</span>
     </div>
   )
 }

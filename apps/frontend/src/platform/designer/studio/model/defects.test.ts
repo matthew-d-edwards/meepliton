@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  addBoard, addKind, addMethod, addProperty, addValue, blank, linesOf, pasteRows, setRows, updateProperty, remove, renameValue, resizeBoard, rowsOf, setFrom, setPlayers, setStart, setTo, type Def,
+  addBoard, addKind, addMethod, addProperty, addValue, blank, linesOf, pasteRows, setRows, updateProperty, remove, renameValue, resizeBoard, rowsOf, setPick, setPlayers, setStart, type Def,
 } from './objects'
 import { atFor, lineWords, reach } from './reach'
 import { startsOf } from './boards'
@@ -32,22 +32,22 @@ describe('changing where a method takes its piece from', () => {
   it('keeps the space it goes to', () => {
     let def = built('gem-dash')
     def = addMethod(def, { on: { on: 'piece', id: kindOfName(def, 0) }, name: 'Hop', from: 'field' })
-    def = made(setTo(def, { method: 'hop', board: 'field' }))
-    const next = made(setFrom(def, { method: 'hop', place: 'pouch' }))
+    def = made(setPick(def, { method: 'hop', pick: 'target', place: 'field' }))
+    const next = made(setPick(def, { method: 'hop', pick: 'this', place: 'pouch' }))
     expect(next.actions.find(a => a.id === 'hop')!.params!.map(p => p.name)).toEqual(['this', 'target'])
   })
   it('is refused while a test is about the square the piece is on', () => {
-    expect(setFrom(built('gem-dash'), { method: 'leap', place: 'pouch' })).toEqual({ uses: ['Pawn · Leap'] })
+    expect(setPick(built('gem-dash'), { method: 'leap', pick: 'this', place: 'pouch' })).toEqual({ uses: ['Pawn · Leap'] })
   })
 })
 
 describe('moving "to" to another board', () => {
   it('is refused while a test names a property it has not got', () => {
-    let def = made(setTo(addSea(), { method: 'step', board: 'field' }))
+    let def = made(setPick(addSea(), { method: 'step', pick: 'target', place: 'field' }))
     def = withTargetTest(def)
-    expect(setTo(def, { method: 'step', board: 'sea' })).toEqual({ uses: ['Pawn · Step'] })
+    expect(setPick(def, { method: 'step', pick: 'target', place: 'sea' })).toEqual({ uses: ['Pawn · Step'] })
     // With a property of the same name and type there, it moves.
-    expect(setTo(addProperty(def, { kind: 'sea', name: 'Mud', type: 'yesno' }), { method: 'step', board: 'sea' })).toHaveProperty('def')
+    expect(setPick(addProperty(def, { kind: 'sea', name: 'Mud', type: 'yesno' }), { method: 'step', pick: 'target', place: 'sea' })).toHaveProperty('def')
   })
   const addSea = () => addBoard(built('gem-dash'), { name: 'Sea', rows: 3, cols: 3 })
   const withTargetTest = (def: Def): Def => ({ ...def, actions: def.actions.map(a => (a.id !== 'step' ? a : { ...a, params: [a.params![0]!, { ...a.params![1]!,

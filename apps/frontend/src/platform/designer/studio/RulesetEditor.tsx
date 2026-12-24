@@ -148,7 +148,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       const where = line.kind === 'where'
       return (
         <span className="st-row st-sentence">
-          {!otherwiseLine && <span className="st-word">{!where ? 'If' : line.cond.tests.length ? 'To: a space where' : 'To: any space'}</span>}
+          {!otherwiseLine && <span className="st-word">{!where ? 'If' : line.cond.tests.length ? 'A space where' : 'Any space'}</span>}
           {!otherwiseLine && <Tests def={def} at={at} line={line} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
           {!where && !(otherwiseLine && alone) && <span className="st-word" aria-label="then">→</span>}

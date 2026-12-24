@@ -4,7 +4,7 @@ import { isBoard, places as allPlaces, toOf } from './boards'
 import { call, get, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { a, kindIn, namedEvents, setParts } from './events'
 import { isConditional, withCond } from './lineEdits'
-import { ARITHMETIC, calc, calcOf, HOLE, isHole, otherwise, RELS, writeCalc, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
+import { ARITHMETIC, calc, calcOf, EMPTY, HOLE, NO_TESTS, isHole, otherwise, RELS, writeCalc, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
 import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { isPlayers, kindOfRoot, kindOfSet, onlyCurrentMoves, propFor, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
@@ -80,10 +80,11 @@ export function reach(def: Def, at: At): Entry[] {
   if (at.owner.on === 'piece' && at.trigger === 'method') {
     piece('this', `This ${kindWord('this')}`)
     add(call('owner', ref('this')), 'player', `This ${kindWord('this')}`)
-    if (spaceRoot(def, at, 'target')) {
-      space('target', 'The chosen space')
-      if (fromBoard(def, at)) add(call('distance', call('spaceOf', ref('this')), ref('target')), 'number', 'The chosen space')
-    }
+  }
+  // Any method may also pick a space of a board.
+  if (at.trigger === 'method' && spaceRoot(def, at, 'target')) {
+    space('target', 'The chosen space')
+    if (fromBoard(def, at)) add(call('distance', call('spaceOf', ref('this')), ref('target')), 'number', 'The chosen space')
   }
   // What the event gives.
   const event = at.event
@@ -131,7 +132,7 @@ function fromBoard(def: Def, at: At): boolean {
 // ── slot options ───────────────────────────────────────────────────────────
 
 /** A choice in a dropdown. `apply` puts it into test or outcome `i` of a line (none: a new line). */
-export interface Option<A = unknown> { words: string; group?: string; ast: A; apply(line?: Line, i?: number): Line }
+export interface Option<A = unknown> { words: string; group?: string; ast: A; work?: boolean; apply(line?: Line, i?: number): Line }
 
 const places = (entries: Entry[]) => entries.filter(e => e.type === 'place')
 const root = (e: Entry) => pathOf(e.path)?.[0]
@@ -186,10 +187,6 @@ const intoTest = (at: At, patch: object): Option['apply'] => (line, i = 0) => ed
 const testOption = (def: Def, words: string, group: string, at: At, test: Test): Option<Test> =>
   ({ words, group, ast: test, apply: (line, i = 0) => editTest(line, i, at, old => keeping(def, at, old, test)) })
 const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
-
-const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
-/** A set test's filter before one is added. */
-const NONE: Cond = { join: 'and', tests: [] }
 
 /** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
 export function verbs(at: At, line?: Line): Option<string>[] {
@@ -261,12 +258,18 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
     return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
   })
   // The set comes first; "any", "no" or "how many" of it is chosen beside it.
-  const ofSets = sets(def, at).map(({ set, group }): Option<Test> => ({ words: setWords(def, at, set, group, true), group, ast: { t: 'any', not: false, set, where: NONE },
+  const ofSets = sets(def, at).map(({ set, group }): Option<Test> => ({ words: setWords(def, at, set, group, true), group, ast: { t: 'any', not: false, set, where: NO_TESTS },
     apply: (line, i = 0) => editTest(line, i, at, old => {
       const was = old && asSet(def, at, old)
-      return was ? asStored(def, at, { ...was, set, where: same(was.set, set) ? was.where : NONE }) : { t: 'any', not: false, set, where: NONE }
+      return was ? asStored(def, at, { ...was, set, where: same(was.set, set) ? was.where : NO_TESTS }) : { t: 'any', not: false, set, where: NO_TESTS }
     }) }))
-  return [...simple, ...near, ...ofSets, ...whole]
+  // A chosen space with nothing on it, said outright. Last, so a stored test is still shown by its set.
+  const spot = spaceRoot(def, at, 'target') ? ref('target') : null
+  const bare = !spot ? [] : [
+    ...(def.components.length > 1 ? [testOption(def, 'the chosen space has no pieces', 'The chosen space', at, { t: 'cmp', left: call('count', spot), op: '==', right: 0 })] : []),
+    ...def.components.map(c => testOption(def, `the chosen space has no ${kindName(def, c.id)}`, 'The chosen space', at, { t: 'any', not: true, set: kindIn(spot, c.id), where: NO_TESTS })),
+  ]
+  return [...simple, ...near, ...ofSets, ...whole, ...bare]
 }
 
 /** What "any", "how many", a calculation and For each can go through. */
@@ -286,7 +289,7 @@ function asSet(def: Def, at: At, t: Test): SetTest | null {
   if (t.t === 'any' || t.t === 'count') return t
   if (t.t !== 'cmp' || !isNode(t.left) || t.left.op !== 'call' || t.left.fn !== 'count' || t.left.args.length !== 1) return null
   const set = soleSet(def, at, t.left.args[0] as Expr)
-  return set ? { t: 'count', set, where: NONE, op: t.op, right: t.right } : null
+  return set ? { t: 'count', set, where: NO_TESTS, op: t.op, right: t.right } : null
 }
 
 function asStored(def: Def, at: At, t: SetTest): Test {
@@ -349,14 +352,11 @@ export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'):
   const peers = reach(def, at).filter(e => e.type === entry.type && !same(e.path, entry.path) &&
     (e.type !== 'list' || within(e.values, entry.values) || (into === 'test' && within(entry.values, e.values))))
   const turns = entry.type !== 'player' ? [] : (['next', 'prev'] as const).map(fn => other(say(def, call(fn, ref('current')), at), call(fn, ref('current')), 'The game'))
-  // What is worked out can also be how many pieces a place holds.
-  const counts = at.trigger === 'worked' && entry.type === 'number'
-    ? places(reach(def, at)).map(p => other(say(def, call('count', p.path), at), call('count', p.path), 'How many pieces')) : []
   // What is asked of a filtered piece is asked plainly.
-  const work = entry.type === 'number' && !at.within ? (Object.keys(HOW) as How[]).map(h => other(HOW[h], writeCalc(calc(h)), WORK_OUT)) : []
+  const work = entry.type === 'number' && !at.within ? (Object.keys(HOW) as How[]).map(h => ({ ...other(HOW[h][0], writeCalc(calc(h)), HOW[h][1]), work: true })) : []
   // The same object's properties come first.
   const near = (e: Entry) => Number(same(pathOf(e.path)?.slice(0, -1), pathOf(entry.path)?.slice(0, -1)))
-  return [...fixed, ...turns, ...peers.sort((a, b) => near(b) - near(a)).map(e => other(e.words, e.path, e.group)), ...counts, ...work]
+  return [...fixed, ...turns, ...peers.sort((a, b) => near(b) - near(a)).map(e => other(e.words, e.path, e.group)), ...work]
 }
 
 /** What Set (any property) or Add and Subtract (numbers) can change. */
@@ -470,15 +470,18 @@ const pick = (label: string, text: string, options: (def: Def) => Option[], is: 
   { filled = true, news, shown = text }: { filled?: boolean; news?: News[]; shown?: string } = {}): Part =>
   ({ slot: 'pick', label, said: text, options, is, shown: filled ? shown : undefined, news })
 
-const WORK_OUT = 'Work out'
-const HOW: Record<How, string> = { count: 'how many', total: 'the total of', highest: 'the highest', lowest: 'the lowest', '+': '+', '-': '−', '*': '×' }
+/** Each calculation's words and the heading it is under. */
+const HOW: Record<How, [words: string, group: string]> = {
+  count: ['the number of', 'Count'], total: ['the total of', 'Total'], highest: ['the highest', 'Highest or lowest'], lowest: ['the lowest', 'Highest or lowest'],
+  '+': ['+', 'Two values'], '-': ['−', 'Two values'], '*': ['×', 'Two values'],
+}
 
 /** The right side of a test, the value of a Set or what is given back: one slot, or the parts of a number worked out. */
 function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set', plain = false): Part[] {
   const work = plain ? null : calcOf(v)
   if (work) return calcParts({ def, at }, work, entry, into)
   const typed = entry.type === 'number' || entry.type === 'text' ? entry.type : undefined
-  return [{ slot: 'value', label: into === 'test' ? 'Compared with' : 'Value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into).filter(o => !plain || o.group !== WORK_OUT), type: n => literal(at, n, into),
+  return [{ slot: 'value', label: into === 'test' ? 'Compared with' : 'Value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into).filter(o => !plain || !o.work), type: n => literal(at, n, into),
     // Chance is for what happens, not for what is asked.
     ...(into === 'set' && typed === 'number' && at.trigger !== 'worked' ? { chance: random } : {}) }]
 }
@@ -526,10 +529,10 @@ function calcParts(c: Ctx, work: Calc, entry: Entry, into: 'test' | 'set'): Part
   const arithmetic = ARITHMETIC.includes(how)
   const hows = (): Option<How | 'value'>[] => [
     { words: 'a value', ast: 'value', apply: put(HOLE) },
-    ...(Object.keys(HOW) as How[]).map(h => ({ words: HOW[h], ast: h, apply: put(writeCalc(ARITHMETIC.includes(h)
+    ...(Object.keys(HOW) as How[]).map(h => ({ words: HOW[h][0], group: HOW[h][1], ast: h, apply: put(writeCalc(ARITHMETIC.includes(h)
       ? calc(h, arithmetic ? work : {}) : calc(h, arithmetic ? {} : { set, where: work.where, prop: h === 'count' ? '' : work.prop }))) })),
   ]
-  const which = pick('Calculation', HOW[how], hows, ast => ast === how)
+  const which = pick('Calculation', HOW[how][0], hows, ast => ast === how)
   if (arithmetic) {
     const side = (key: 'a' | 'b') => value(def, at, { ...entry, type: 'number' }, work[key], 'set', true)
       .map(p => through(p, o => ({ ...o, apply: put(writeCalc({ ...work, [key]: o.ast as Expr })) })))
@@ -542,14 +545,14 @@ function calcParts(c: Ctx, work: Calc, entry: Entry, into: 'test' | 'set'): Part
     pick('Property', chosen ? chosen.p.name : '…', () => all.map(x => {
       // A set of another kind is chosen again.
       const fits = isHole(set) || kindOfSet(def, set) === x.kind
-      return to(def.components.length > 1 ? `${kindName(def, x.kind)} ${x.p.name}` : x.p.name, `${x.kind}.${x.p.id}`, { prop: x.p.id, ...(fits ? {} : { set: HOLE, where: NONE }) })
+      return to(def.components.length > 1 ? `${kindName(def, x.kind)} ${x.p.name}` : x.p.name, `${x.kind}.${x.p.id}`, { prop: x.p.id, ...(fits ? {} : { set: HOLE, where: NO_TESTS }) })
     }), ast => ast === `${chosen?.kind}.${work.prop}`, { filled: !!chosen, shown: 'property' }),
     'of',
   ]
   const words = isHole(set) ? '…' : sayOne(def, set, at, true)
   const counted: SetTest = { t: 'count', set, where: work.where, op: '>=', right: HOLE }
   const over = (): Option<Expr>[] => sets(def, at).filter(o => holds(o.set)).map(o => ({ words: setWords(def, at, o.set, o.group), group: o.group, ast: o.set,
-    apply: put(writeCalc({ ...work, set: o.set, where: same(o.set, set) ? work.where : NONE })) }))
+    apply: put(writeCalc({ ...work, set: o.set, where: same(o.set, set) ? work.where : NO_TESTS })) }))
   // The filter is edited as the one test of a line of its own, and put back into the value.
   const own: Line = { kind: 'where', cond: { join: 'and', tests: [counted] } }
   const filter = (isHole(set) ? [] : whereParts(c, counted, true)).map(p => through(p, o => ({ ...o, apply: (line, i) => {
@@ -716,7 +719,7 @@ export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   const gives = line.kind === 'if' && line.then[0]?.do === 'give' ? sayDo(line.then[0]) : null
   if (gives !== null) return otherwise(line) ? `${alone ? '' : 'Otherwise → give back '}${gives}` : `If ${sayCond(def, (line as Extract<Line, { kind: 'if' }>).cond, at)} → give back ${gives}`
   switch (line.kind) {
-    case 'where': return line.cond.tests.length ? `To: a space where ${sayCond(def, line.cond, at)}` : 'To: any space'
+    case 'where': return line.cond.tests.length ? `A space where ${sayCond(def, line.cond, at)}` : 'Any space'
     case 'do': return sayDo(line.do)
     case 'if': return `If ${sayCond(def, line.cond, at)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
     case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`

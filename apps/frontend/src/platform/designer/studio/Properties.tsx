@@ -38,10 +38,21 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
   )
   const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
   const shown = (p: Prop) => <input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} />
+  const limit = (p: Prop, to: { min?: number | null; max?: number | null }) => commit('Limit', updateProperty(def, { ...target(p), ...to }))
+  /** What a number is kept to (one that changes) or meant to be within (one typed for each piece). */
+  const limits = (p: Prop) => p.type === 'number' && (
+    <span className="st-row st-limits">
+      {(['min', 'max'] as const).map(end => (
+        <label key={end} className="st-row st-word">{end === 'min' ? 'from' : 'to'}
+          <NumberInput label={`${p.name} ${end === 'min' ? 'from' : 'to'}`} value={p[end] ?? null} onClear={() => limit(p, { [end]: null })} onCommit={n => limit(p, { [end]: n })} />
+        </label>
+      ))}
+    </span>
+  )
   const remove = (p: Prop) => <button type="button" className="st-icon" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
-      {object.on === 'piece' && <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}</>} />}
+      {object.on === 'piece' && <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}</>} />}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
@@ -58,15 +69,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                     </td>
                     <td data-label="Type">
                       {type(p)}
-                      {p.type === 'number' && !at && !(board && p.fixed) && (
-                        <span className="st-row st-limits">
-                          {(['min', 'max'] as const).map(end => (
-                            <label key={end} className="st-row st-word">{end === 'min' ? 'from' : 'to'}
-                              <NumberInput label={`${p.name} ${end === 'min' ? 'from' : 'to'}`} value={p[end] ?? null} onClear={() => commit('Limit', updateProperty(def, { ...target(p), [end]: null }))} onCommit={n => commit('Limit', updateProperty(def, { ...target(p), [end]: n }))} />
-                            </label>
-                          ))}
-                        </span>
-                      )}
+                      {!at && !(board && p.fixed) && limits(p)}
                     </td>
                     <td data-label="Starts at">
                       {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : at)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
@@ -92,6 +95,12 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
         }} />
     </>
   )
+}
+
+/** "outside 1–4", for a number that is. */
+function outside({ type, min, max }: Prop, v: unknown): string {
+  if (type !== 'number' || (Number(v) >= (min ?? -Infinity) && Number(v) <= (max ?? Infinity))) return ''
+  return min === undefined ? `over ${max}` : max === undefined ? `under ${min}` : `outside ${min}–${max}`
 }
 
 interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop) => ReactNode }
@@ -125,7 +134,10 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
                     if (!/[\t\n]/.test(text.trim())) return
                     e.preventDefault()
                     paste(text, r, n)
-                  }}><StartInput label={`${c.name}, row ${r + 1}`} type={c.type} values={c.values} value={rows[r]![c.id]} onChange={v => setCell(r, c.id, v)} /></td>
+                  }}>
+                    <StartInput label={`${c.name}, row ${r + 1}`} type={c.type} values={c.values} value={rows[r]![c.id]} onChange={v => setCell(r, c.id, v)} />
+                    {outside(c, rows[r]![c.id]) && <span className="st-mark">{outside(c, rows[r]![c.id])}</span>}
+                  </td>
                 ))}
                 <td><button type="button" className="st-icon" aria-label={`Delete row ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
               </tr>

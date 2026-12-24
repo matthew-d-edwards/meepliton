@@ -101,9 +101,12 @@ export function look(b: StudioBoard, all: Prop[]): StudioBoard {
   return { ...board, view: { space: { label: pick(bin('==', text, lit('')), space('label'), text), ...(tints.length ? { color } : {}) } } }
 }
 
-/** The board a method picks a space of, after its piece; '' when it picks none. */
+/** What a method picks: its piece (`this`, which makes it a method of a kind) and a space of a board (`target`). */
+export const pickOf = (action: ActionDef | undefined, name: 'this' | 'target') => action?.params?.find(p => p.name === name)
+
+/** The board a method picks a space of; '' when it picks none. */
 export function toOf(action: ActionDef | undefined): string {
-  const from = action?.params?.[1]?.from
+  const from = pickOf(action, 'target')?.from
   if (from === undefined || !isNode(from) || from.op !== 'call') return ''
   const set = (from.fn === 'filter' ? from.args[0] : from) as Expr
   return isNode(set) && set.op === 'call' && set.fn === 'spaces' ? (pathOf(set.args[0]!)?.[0] ?? '') : ''

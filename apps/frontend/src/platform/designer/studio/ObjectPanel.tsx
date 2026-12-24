@@ -1,12 +1,13 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { useEffect, useState, type ReactNode } from 'react'
+import type { ZoneLayout } from '../../../engine/types'
 import { written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace, toOf } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setFrom, setPlace,
-  setPlayers, setRuleset, setTo, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  addMethod, addRuleset, create, fromOf, kindName, linesOf, objects, rename, rulesetName, setPick, setPlace,
+  placeName, setPlayers, setRuleset, startIn, takesTop, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, verbs } from './model/reach'
 import { AddForm, NumberInput, PlacePick } from './Pick'
@@ -72,7 +73,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
     const at = `where.${method.action.id}`
     const lines = shownLines(def, at, drafts[at])
     const line: Line[] = lines.length ? lines : [{ kind: 'where', cond: { join: 'and', tests: [] } }]
-    return isOpen ? <RulesetEditor def={def} at={atFor(def, at)} lines={line} label="To" onChange={change(def, at)} /> : <RulesetWords def={def} at={atFor(def, at)} lines={line} />
+    return isOpen ? <RulesetEditor def={def} at={atFor(def, at)} lines={line} label="Which space" onChange={change(def, at)} /> : <RulesetWords def={def} at={atFor(def, at)} lines={line} />
   }
   function row(named: Ruleset, more?: ReactNode, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
@@ -101,6 +102,42 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
             onChange={change(def, named.ref)} />
         )}
       </li>
+    )
+  }
+
+  /** What a method picks, on its header: for a piece's method the place its piece is in; for any method a space. */
+  const picks = (m: Ruleset) => {
+    const action = m.action!
+    const piece = object.on === 'piece'
+    if (!piece && !def.boards?.length) return null
+    return (
+      <span className="st-row st-word">
+        {piece && (
+          <>
+            from
+            <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => {
+              const result = setPick(next, { method: action.id, pick: 'this', place })
+              if ('uses' in result) onUsed(result.uses)
+              else commit('From', result.def)
+            }} />
+          </>
+        )}
+        {!!def.boards?.length && (
+          <>
+            {piece ? 'to' : 'choose'}
+            <select aria-label={`${action.label} to`} value={toOf(action)} onChange={e => {
+              const result = setPick(def, { method: action.id, pick: 'target', place: e.target.value })
+              if ('uses' in result) return onUsed(result.uses)
+              commit('Choose a space', result.def)
+              setOpen(m.ref)
+            }}>
+              <option value="">— nothing more</option>
+              {def.boards.map(b => <option key={b.id} value={b.id}>a space on {b.label}</option>)}
+            </select>
+          </>
+        )}
+        {piece && takesTop(def, action) && <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span>}
+      </span>
     )
   }
 
@@ -154,32 +191,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
       <Section title="Methods" hint="Players can">
         {obj.methods.length > 0 ? (
           <ul className="st-behaviours">
-            {obj.methods.map(m => {
-              const action = m.action!
-              return row(m, object.on === 'piece' && (
-                <span className="st-row st-word">from
-                  <PlacePick def={def} label={`${action.label} from`} value={fromOf(action)} onPick={(place, next) => {
-                    const result = setFrom(next, { method: action.id, place })
-                    if ('uses' in result) onUsed(result.uses)
-                    else commit('From', result.def)
-                  }} />
-                  {!!def.boards?.length && (
-                    <>
-                      to
-                      <select aria-label={`${action.label} to`} value={toOf(action)} onChange={e => {
-                        const result = setTo(def, { method: action.id, board: e.target.value })
-                        if ('uses' in result) return onUsed(result.uses)
-                        commit('To a space', result.def)
-                        setOpen(m.ref)
-                      }}>
-                        <option value="">— nothing more</option>
-                        {def.boards.map(b => <option key={b.id} value={b.id}>a space on {b.label}</option>)}
-                      </select>
-                    </>
-                  )}
-                </span>
-              ))
-            })}
+            {obj.methods.map(m => row(m, picks(m)))}
           </ul>
         ) : (object.on === 'player' || object.on === 'place') && <None />}
         {(object.on === 'game' || object.on === 'piece') && (
@@ -242,17 +254,16 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = def.zones.find(x => x.id === id)!
   const starts = def.components.filter(c => startPlace(c) === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
-  const change = (to: { each?: boolean; sees?: Sees }) => {
+  const change = (to: { each?: boolean; sees?: Sees; layout?: ZoneLayout }) => {
     const result = setPlace(def, { id, ...to })
     if ('uses' in result) onUsed(result.uses)
     else commit('Place', result.def)
   }
   return (
     <div className="st-facts">
-      <PlaceChoices each={z.scope === 'player'} sees={z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody'}
+      <PlaceChoices made={z.layout ?? 'pile'} onMade={v => change({ layout: v as ZoneLayout })} each={z.scope === 'player'} sees={z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody'}
         onEach={each => change({ each })} onSees={sees => change({ sees })} />
       <span>Starts with: {starts.join(', ') || 'nothing'}</span>
-      <span>Built in: count</span>
     </div>
   )
 }

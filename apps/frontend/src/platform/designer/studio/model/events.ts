@@ -4,7 +4,7 @@ import { isBoard, places, spacesOf } from './boards'
 import { isPlace } from './lines'
 import { bin, call, cmd, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
-  keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
+  addRuleset, keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
@@ -215,8 +215,7 @@ export const moveChoices = (def: Def, kind: string, name: 'arrive' | 'leave'): E
 
 export function addNamedEvent(def: Def, name: string): { def: Def; id: string } {
   const id = `event_${unused(name, new Set((def.procedures ?? []).map(p => p.id.replace('event_', ''))))}`
-  const rulesets = { ...studioOf(def).rulesets, [`procedures.${id}`]: { on: 'game', as: 'named' as const, name } }
-  return { def: withStudio({ ...def, procedures: [...(def.procedures ?? []), { id, params: [], body: [] }] }, { rulesets }), id }
+  return { def: addRuleset(def, { name, as: 'named', id }), id }
 }
 
 export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; ref: RulesetRef } {

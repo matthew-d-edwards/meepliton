@@ -198,7 +198,7 @@ describe('set tests', () => {
   ])('%s, %s, is finished with no filter', (left, how, words) => {
     const line = made(left, how)
     expect(unfinished(line)).toBe(false)
-    expect(lineWords(dash, line, at)).toBe(`To: a space where ${words}`)
+    expect(lineWords(dash, line, at)).toBe(`A space where ${words}`)
     const stmt = writeRuleset([{ kind: 'if', cond: (line as Extract<Line, { kind: 'where' }>).cond, then: [], stop: true }])
     expect(writeRuleset(readRuleset(stmt))).toEqual(stmt)
     expect(readRuleset(stmt)[0]!.kind).toBe('if')
@@ -214,7 +214,7 @@ describe('set tests', () => {
 
   it('keeps the number slot of a count of 0', () => {
     const line = made('Pawns on the chosen space', 'how many')
-    expect(lineWords(dash, line, at)).toBe('To: a space where the number of Pawns on the chosen space = 0')
+    expect(lineWords(dash, line, at)).toBe('A space where the number of Pawns on the chosen space = 0')
   })
 
   it('leaves every line of the pinned games finished', () => {

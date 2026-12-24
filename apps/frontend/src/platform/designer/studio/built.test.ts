@@ -6,7 +6,7 @@ import { addEvent, addNamedEvent, eventChoices } from './model/events'
 import { unfinished, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
-  addBoard, paint, setStart, setTo, startIn, updateProperty,
+  addBoard, paint, setStart, setPick, startIn, updateProperty,
 } from './model/objects'
 import { addIf, addTest, isConditional } from './model/lineEdits'
 import {
@@ -297,7 +297,7 @@ function gemDash() {
   def = addMethod(def, { on: { on: 'game' }, name: 'Stop' })
   for (const name of ['Step', 'Leap']) {
     def = addMethod(def, { on: { on: 'piece', id: pawn }, name, from: field })
-    const to = setTo(def, { method: def.actions.at(-1)!.id, board: field })
+    const to = setPick(def, { method: def.actions.at(-1)!.id, pick: 'target', place: field })
     if ('uses' in to) throw new Error(to.uses.join())
     def = to.def
   }
@@ -369,8 +369,8 @@ describe('Gem Dash, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
-    expect(say('where.step')).toEqual(['To: a space where the chosen space is next to (4 sides) this Pawn and no Pawn is on the chosen space'])
-    expect(say('where.leap')).toEqual(['To: a space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and no Pawn is on the chosen space'])
+    expect(say('where.step')).toEqual(['A space where the chosen space is next to (4 sides) this Pawn and no Pawn is on the chosen space'])
+    expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and no Pawn is on the chosen space'])
     expect(say('actions.step')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
     expect(say('actions.stop2')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
     expect(say(refs.arrive).at(-1)).toBe("If this space's Mud is yes → Set the game's Steps to 0")
@@ -448,7 +448,7 @@ function tally() {
 
   calculate('worked.place:pile.topPoints', 'the highest', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this Pile'))
   calculate('worked.player.handTotal', 'the total of', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this player\'s Hand'))
-  calculate('worked.player.reds', 'how many', at => slot(at, 'Which', 'Card in this player\'s Hand'),
+  calculate('worked.player.reds', 'the number of', at => slot(at, 'Which', 'Card in this player\'s Hand'),
     where, at => filtered(at, 'its Colour', 'is', 'Red'))
   giveBack('worked.player.standing', [
     [at => when(at, "this player's Hand total", '≥', 15), 'Strong'],
@@ -493,7 +493,7 @@ describe('Tally, built from Blank', () => {
   it('reads back as sentences', () => {
     expect(say('worked.place:pile.topPoints')).toEqual(['the highest Points of Cards in this Pile'])
     expect(say('worked.player.handTotal')).toEqual(["the total of Points of Cards in this player's Hand"])
-    expect(say('worked.player.reds')).toEqual(["how many Cards in this player's Hand where Colour is “Red”"])
+    expect(say('worked.player.reds')).toEqual(["the number of Cards in this player's Hand where Colour is “Red”"])
     expect(say('worked.player.standing')).toEqual([
       "If this player's Hand total ≥ 15 → give back “Strong”", "If this player's Hand total ≥ 8 → give back “Fair”", 'Otherwise → give back “Weak”',
     ])

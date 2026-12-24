@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ref } from './ast'
 import { dropDo, dropTest, moveLine, setStop, withCond } from './lineEdits'
 import { readRuleset, writeLine, type Line } from './lines'
-import { addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setFrom, updateProperty, whereIs } from './objects'
+import { addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setPick, updateProperty, whereIs } from './objects'
 import { atFor, conditionLefts, endWinners, literal } from './reach'
 
 const test = (v: string) => ({ t: 'cmp' as const, left: ref(v), op: '>' as const, right: 0 })
@@ -57,7 +57,7 @@ describe('commands the screens use', () => {
 
   it('changes where a method works from, and a property', () => {
     expect(fromOf(def.actions[0]!)).toBe('hand')
-    expect(fromOf((setFrom(def, { method: 'play', place: 'pile' }) as { def: typeof def }).def.actions[0]!)).toBe('pile')
+    expect(fromOf((setPick(def, { method: 'play', pick: 'this', place: 'pile' }) as { def: typeof def }).def.actions[0]!)).toBe('pile')
     const p = updateProperty(addProperty(def, { on: 'player', name: 'Points', type: 'number' }), { id: 'points', start: 3, show: false })
     expect(p.vars[0]).toMatchObject({ initial: 3, show: false })
   })

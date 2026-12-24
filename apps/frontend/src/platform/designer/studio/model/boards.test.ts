@@ -3,7 +3,7 @@ import type { ActionDef } from '../../../../engine/types'
 import { call, get, ref } from './ast'
 import { boardAt, startsOf } from './boards'
 import { readWhere, RELS, tested, writeWhere, written, type Cond, type Line, type Test } from './lines'
-import { addBoard, addKind, addMethod, addProperty, blank, paint, properties, remove, resizeBoard, rowsOf, setTo, startIn, type Def } from './objects'
+import { addBoard, addKind, addMethod, addProperty, blank, paint, properties, remove, resizeBoard, rowsOf, setPick, startIn, type Def } from './objects'
 
 const spaces = call('spaces', ref('b'))
 const action: ActionDef = { id: 'go', label: 'Go', params: [{ name: 'this', from: ref('b') }, { name: 'target', from: spaces }], effect: [] }
@@ -70,9 +70,9 @@ describe('a board', () => {
   it('cannot be deleted while pieces start on it, and the second pick is taken off only when unused', () => {
     expect(remove(base(), { target: { on: 'place', id: 'yard' } })).toEqual({ uses: ['Man starts here'] })
     const def = addMethod(base(), { on: { on: 'piece', id: 'man' }, name: 'Go', from: 'yard' })
-    const to = setTo(def, { method: 'go', board: 'yard' })
+    const to = setPick(def, { method: 'go', pick: 'target', place: 'yard' })
     if ('uses' in to) throw new Error()
-    const off = setTo(to.def, { method: 'go', board: '' })
+    const off = setPick(to.def, { method: 'go', pick: 'target', place: '' })
     expect('def' in off && off.def.actions[0]!.params).toHaveLength(1)
   })
 })

@@ -364,7 +364,9 @@ export function writeCalc(c: Calc): Expr {
   return { op: 'cond', if: bin('==', call('count', kept), 0), then: 0, else: call(c.how === 'highest' ? 'max' : 'min', call('map', kept, each)) }
 }
 
-const NO_TESTS: Cond = { join: 'and', tests: [] }
+export const NO_TESTS: Cond = { join: 'and', tests: [] }
+/** A test with nothing chosen yet. */
+export const EMPTY: Test = { t: 'cmp', left: HOLE, op: '==', right: HOLE }
 export const calc = (how: How, more: Partial<Calc> = {}): Calc => ({ how, prop: '', set: HOLE, where: NO_TESTS, a: HOLE, b: HOLE, ...more })
 
 /** The calculation an expression may be; `writeCalc` has the last word. */
@@ -471,10 +473,10 @@ export function readCheck(rules: Rule[]): Line[] {
   })
 }
 
-// ── the spaces a method may pick: the second parameter's list ───────────────
+// ── the spaces a method may pick: the `target` parameter's list ─────────────
 
 export function readWhere(action: ActionDef): Line[] {
-  const from = action.params?.[1]?.from
+  const from = action.params?.find(p => p.name === 'target')?.from
   if (from === undefined || !isNode(from) || from.op !== 'call' || from.fn !== 'filter') return []
   const cond = parseWhere(lambdaBody(from.args[1]))
   return cond ? [{ kind: 'where', cond }] : [{ kind: 'raw', code: lambdaBody(from.args[1]) }]
@@ -482,9 +484,8 @@ export function readWhere(action: ActionDef): Line[] {
 
 /** `spaces` is every space of the board picked from. */
 export function writeWhere(action: ActionDef, lines: Line[], spaces: Expr): ActionDef {
-  const [first, second] = action.params!
   const [line] = lines
   const test = line?.kind === 'where' ? writeCond(line.cond) : line?.kind === 'raw' ? line.code as Expr : true
   const from = test === true ? spaces : call('filter', spaces, lambda('target', test))
-  return { ...action, params: [first!, { ...second!, from }] }
+  return { ...action, params: action.params!.map(p => (p.name === 'target' ? { ...p, from } : p)) }
 }
