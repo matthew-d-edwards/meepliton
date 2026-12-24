@@ -395,15 +395,17 @@ const counted = (def: Def, at: At, p: Entry): Option<Test> => {
 
 // ── players, spaces and pieces that are chosen part by part ────────────────
 
+/** One thing that can stand in a slot. Whoever offers it says how it is put there, in place of this `apply`. */
+const choice = (words: string, group: string, ast: Expr, deep?: boolean): Option<Expr> => ({ words, group, ast, deep, apply: line => line! })
+
 /** Every player that can be named: those in reach, then one chosen by a rule. */
 function playerValues(def: Def, at: At): Option<Expr>[] {
-  const made = (words: string, group: string, ast: Expr): Option<Expr> => ({ words, group, ast, apply: line => line! })
   return [
-    ...reach(def, at).filter(e => e.type === 'player').map(e => ({ ...made(e.words, e.group, e.path), deep: e.deep })),
+    ...reach(def, at).filter(e => e.type === 'player').map(e => choice(e.words, e.group, e.path, e.deep)),
     ...properties(def, { on: 'player' }).filter(p => p.type === 'number').flatMap(p =>
-      (['most', 'fewest'] as const).map(who => made(`the player with the ${who} ${p.name}`, 'Players', playerWith(who, p.id)))),
-    made('the next player after…', 'Players', call('next', ref('current'))),
-    made('the previous player before…', 'Players', call('prev', ref('current'))),
+      (['most', 'fewest'] as const).map(who => choice(`the player with the ${who} ${p.name}`, 'Players', playerWith(who, p.id)))),
+    choice('the next player after…', 'Players', call('next', ref('current'))),
+    choice('the previous player before…', 'Players', call('prev', ref('current'))),
   ]
 }
 
@@ -412,7 +414,7 @@ const namedPieces = (def: Def, at: At): Entry[] => reach(def, at).filter(e => e.
 
 /** The spaces that have a name: those the ruleset is given, and where its pieces stand. */
 function namedSpaces(def: Def, at: At): Option<Expr>[] {
-  const made = (ast: Expr): Option<Expr> => ({ words: say(def, ast, at), group: 'Places', ast, apply: line => line! })
+  const made = (ast: Expr) => choice(say(def, ast, at), 'Places', ast)
   const given = places(reach(def, at)).filter(p => isSpace(def, at, p.path)).map(p => made(p.path))
   const stands = (e: Entry) => (root(e) === 'this' ? fromBoard(def, at) : isBoard(def, startPlace(def.components.find(c => c.id === e.kind)!)))
   return [...given, ...namedPieces(def, at).filter(e => ['this', 'each', 'piece', 'thing', 'self'].includes(root(e)!) && stands(e)).map(e => made(call('spaceOf', e.path)))]
@@ -424,17 +426,16 @@ const rememberedPlaces = (def: Def, at: At): Entry[] => places(reach(def, at)).f
 /** Every space: the named ones, then those found from another. */
 function spaceValues(def: Def, at: At): Option<Expr>[] {
   if (!def.boards?.length) return []
-  const made = (words: string, ast: Expr): Option<Expr> => ({ words, group: 'Places', ast, apply: line => line! })
   // Found from the moving piece and the chosen space, where there are those.
   const from = fromBoard(def, at) ? here() : HOLE
   const to = from !== HOLE && spaceRoot(def, at, 'target') ? ref('target') : HOLE
-  return [...namedSpaces(def, at), ...rememberedPlaces(def, at).map(e => made(e.words, e.path)), made('the space between…', between(from, to)), made('the space … steps from…', stepped(from, way('up'), 1)),
-    ...def.components.filter(c => isBoard(def, startPlace(c))).map(c => made(`${a(kindName(def, c.id))}'s space…`, call('spaceOf', call('last', kindIn(HOLE, c.id)))))]
+  return [...namedSpaces(def, at), ...rememberedPlaces(def, at).map(e => choice(e.words, 'Places', e.path)), choice('the space between…', 'Places', between(from, to)), choice('the space … steps from…', 'Places', stepped(from, way('up'), 1)),
+    ...def.components.filter(c => isBoard(def, startPlace(c))).map(c => choice(`${a(kindName(def, c.id))}'s space…`, 'Places', call('spaceOf', call('last', kindIn(HOLE, c.id)))))]
 }
 
 /** The places a pointed piece can be found in, or a piece sent to: the piles and rows, and the spaces. */
 function placeValues(def: Def, at: At): Option<Expr>[] {
-  const piles = movable(def, reach(def, at)).filter(p => !isSpace(def, at, p.path)).map(p => ({ words: p.words, group: 'Places', ast: p.path, apply: (line?: Line) => line! }))
+  const piles = movable(def, reach(def, at)).filter(p => !isSpace(def, at, p.path)).map(p => choice(p.words, 'Places', p.path))
   return [...piles, ...spaceValues(def, at)]
 }
 
@@ -442,19 +443,18 @@ function placeValues(def: Def, at: At): Option<Expr>[] {
 function standing(def: Def, at: At, kind: string): Option<Expr>[] {
   // Not on "a Stone's space": that is the Stone it is found from.
   return spaceValues(def, at).filter(o => pathOf(o.ast) || !(isNode(o.ast) && o.ast.op === 'call' && o.ast.fn === 'spaceOf' && !pathOf(o.ast.args[0]!)))
-    .map(o => ({ words: `the ${kindName(def, kind)} on ${o.words}`, group: 'Pieces', ast: call('last', kindIn(o.ast, kind)), apply: line => line! }))
+    .map(o => choice(`the ${kindName(def, kind)} on ${o.words}`, 'Pieces', call('last', kindIn(o.ast, kind))))
 }
 
 /** The forms a pointed piece of one kind takes; the place stays as it is chosen. */
 function pieceForms(def: Def, kind: string, place: Expr): Option<Expr>[] {
   const name = kindName(def, kind)
   const set = kindIn(place, kind)
-  const made = (words: string, ast: Expr): Option<Expr> => ({ words, group: 'Pieces', ast, apply: line => line! })
   const numbered = properties(def, { on: 'piece', id: kind }).some(p => p.type === 'number')
   return [
-    made(`the top ${name} of…`, call('last', set)),
-    made(`the bottom ${name} of…`, call('first', set)),
-    ...(numbered ? (['maxBy', 'minBy'] as const).map(fn => made(`the ${name} with the ${fn === 'maxBy' ? 'highest' : 'lowest'}…`, call(fn, set, lambda('x', HOLE)))) : []),
+    choice(`the top ${name} of…`, 'Pieces', call('last', set)),
+    choice(`the bottom ${name} of…`, 'Pieces', call('first', set)),
+    ...(numbered ? (['maxBy', 'minBy'] as const).map(fn => choice(`the ${name} with the ${fn === 'maxBy' ? 'highest' : 'lowest'}…`, 'Pieces', call(fn, set, lambda('x', HOLE)))) : []),
   ]
 }
 
@@ -466,8 +466,7 @@ function pointable(def: Def, at: At, e: Expr = HOLE): Option<Expr>[] {
 
 /** Every piece that can stand here: the pointed ones and the named ones. */
 function pieceChoices(def: Def, at: At, e: Expr): Option<Expr>[] {
-  return [...pointable(def, at, e), ...namedPieces(def, at)
-    .map(x => ({ words: x.words, group: x.group, ast: x.path, apply: (line?: Line) => line! }))]
+  return [...pointable(def, at, e), ...namedPieces(def, at).map(x => choice(x.words, x.group, x.path))]
 }
 
 const spotPiece = (c: Ctx, e: Expr, put: Put, others?: Option[]): Part[] => spot(c, e, 'Which piece', () => pieceChoices(c.def, c.at, e), put, others)
@@ -686,7 +685,7 @@ export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'):
   if (isRef(entry.type)) {
     const same_ = (o: Option<Expr>) => !same(o.ast, entry.path)
     const all: Option<Expr>[] = entry.type === 'player' ? playerValues(def, at)
-      : entry.type === 'place' ? [...movable(def, reach(def, at)).map(p => ({ words: p.words, group: p.group, ast: p.path, apply: (line?: Line) => line! })), ...spaceValues(def, at)]
+      : entry.type === 'place' ? [...movable(def, reach(def, at)).map(p => choice(p.words, p.group, p.path)), ...spaceValues(def, at)]
         : pieceChoices(def, at, HOLE).filter(o => (pointedSet(o.ast) ? setParts(pointedSet(o.ast)!)!.kind : heldAt(def, at, pathOf(o.ast)!).kind) === entry.kind)
     return [literal(at, null, into, entry.type === 'player' ? 'nobody' : 'nothing'),
       ...all.filter(same_).map(o => other(o.words, o.ast, o.group!, o.deep))]
