@@ -119,7 +119,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
 
   at = atFor(b.def, 'setup')
   const each: At = { ...at, loop: ref('players') }
-  const deal = line(move(each, 'the top of Draw pile', "that player's Hand"), moveCount(3).apply)
+  const deal = line(move(each, 'the top of Draw pile', "each player's Hand"), moveCount(3).apply)
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Draw pile').apply),
@@ -161,7 +161,7 @@ describe('Coin or Power, built from Blank', () => {
     expect(say('actions.endTurn')).toEqual([
       'Set my Coins this turn to 0', "If the number of Items in Draw pile > 0 → Move the top of Draw pile to my Hand", 'Run “After a turn”',
     ])
-    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 of Draw pile to that player's Hand"])
+    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 of Draw pile to each player's Hand"])
   })
 
   it('gives the same lines back through objects()', () => {
@@ -206,7 +206,7 @@ function relay() {
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Bag').apply),
-    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Bag', "that player's Rack"), moveCount(4).apply)] })
+    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Bag', "each player's Rack"), moveCount(4).apply)] })
 
   const named = addNamedEvent(b.def, 'Token placed')
   b.def = named.def
@@ -447,12 +447,12 @@ function tally() {
   }
 
   calculate('worked.place:pile.topPoints', 'the highest', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this Pile'))
-  calculate('worked.player.handTotal', 'the total of', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in my Hand'))
-  calculate('worked.player.reds', 'how many', at => slot(at, 'Which', 'Card in my Hand'),
-    where, at => filtered(at, "one Card's Colour", 'is', 'Red'))
+  calculate('worked.player.handTotal', 'the total of', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this player\'s Hand'))
+  calculate('worked.player.reds', 'how many', at => slot(at, 'Which', 'Card in this player\'s Hand'),
+    where, at => filtered(at, 'its Colour', 'is', 'Red'))
   giveBack('worked.player.standing', [
-    [at => when(at, 'my Hand total', '≥', 15), 'Strong'],
-    [at => when(at, 'my Hand total', '≥', 8), 'Fair'],
+    [at => when(at, "this player's Hand total", '≥', 15), 'Strong'],
+    [at => when(at, "this player's Hand total", '≥', 8), 'Fair'],
   ], 'Weak')
   giveBack(`worked.piece:${card}.beatsPile`, [[at => when(at, "this Card's Points", '>', "Pile's Top points"), 'yes']], 'no')
 
@@ -476,7 +476,7 @@ function tally() {
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Deck').apply),
-    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Deck', "that player's Hand"), moveCount(3).apply)] })
+    { ...(forEach as Extract<Line, { kind: 'each' }>), lines: [line(move(each, 'the top of Deck', "each player's Hand"), moveCount(3).apply)] })
 
   const turn = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, turn)
@@ -492,10 +492,10 @@ describe('Tally, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('worked.place:pile.topPoints')).toEqual(['the highest Points of Cards in this Pile'])
-    expect(say('worked.player.handTotal')).toEqual(['the total of Points of Cards in my Hand'])
-    expect(say('worked.player.reds')).toEqual(['how many Cards in my Hand where Colour is “Red”'])
+    expect(say('worked.player.handTotal')).toEqual(["the total of Points of Cards in this player's Hand"])
+    expect(say('worked.player.reds')).toEqual(["how many Cards in this player's Hand where Colour is “Red”"])
     expect(say('worked.player.standing')).toEqual([
-      'If my Hand total ≥ 15 → give back “Strong”', 'If my Hand total ≥ 8 → give back “Fair”', 'Otherwise → give back “Weak”',
+      "If this player's Hand total ≥ 15 → give back “Strong”", "If this player's Hand total ≥ 8 → give back “Fair”", 'Otherwise → give back “Weak”',
     ])
     expect(say(`worked.piece:${card}.beatsPile`)).toEqual(["If this Card's Points > Pile's Top points → give back yes", 'Otherwise → give back no'])
     expect(say('actions.lay')[0]).toBe("If this Card's Beats pile is no → Refuse “Too low”")
@@ -505,7 +505,7 @@ describe('Tally, built from Blank', () => {
   it('gives the same lines back for every ruleset, and a worked-out property is never set', () => {
     expect(allRefs(def).filter(at => linesOf(def, at).length).sort()).toEqual(Object.keys(lines).sort())
     for (const at of Object.keys(lines)) expect(linesOf(def, at)).toEqual(lines[at])
-    expect(setTargets(def, atFor(def, 'actions.lay')).map(o => o.words)).toEqual(expect.not.arrayContaining(['my Hand total', "this Card's Beats pile", "Pile's Top points"]))
+    expect(setTargets(def, atFor(def, 'actions.lay')).map(o => o.words)).toEqual(expect.not.arrayContaining(["this player's Hand total", "this Card's Beats pile", "Pile's Top points"]))
   })
 
   it('keeps what uses a property, and follows its new name', () => {
@@ -513,6 +513,6 @@ describe('Tally, built from Blank', () => {
     expect(remove(def, { target: { on: 'property', id: 'handTotal' } })).toEqual({ uses: ['Player · Standing'] })
     expect(remove(def, { target: { on: 'property', id: 'reds' } })).toHaveProperty('def')
     const renamed = rename(def, { target: { on: 'property', id: 'handTotal' }, name: 'Sum' })
-    expect(lineWords(renamed, linesOf(renamed, 'worked.player.standing')[0]!, atFor(renamed, 'worked.player.standing'))).toBe('If my Sum ≥ 15 → give back “Strong”')
+    expect(lineWords(renamed, linesOf(renamed, 'worked.player.standing')[0]!, atFor(renamed, 'worked.player.standing'))).toBe("If this player's Sum ≥ 15 → give back “Strong”")
   })
 })

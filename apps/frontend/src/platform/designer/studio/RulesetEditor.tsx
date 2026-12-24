@@ -254,7 +254,7 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
   const rights = slot.options()
   const shown = isHole(slot.value) ? 'choose…' : slot.said
   const found = rights.findIndex(o => same(o.ast, slot.value))
-  if (!slot.typed) return <Pick label="Value" choices={rights} at={found} shown={shown} onPick={n => onPick(rights[n]!)} />
+  if (!slot.typed) return <Pick label={slot.label} choices={rights} at={found} shown={shown} onPick={n => onPick(rights[n]!)} />
   const numeric = slot.typed === 'number'
   const given = litOf(slot.value)
   const own = typeof given === (numeric ? 'number' : 'string')
@@ -266,7 +266,7 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
   ]
   return (
     <>
-      <Pick label="Value" choices={[...first, ...rights]} at={chance ? 1 : open ? 0 : found < 0 ? -1 : found + first.length} shown={shown}
+      <Pick label={slot.label} choices={[...first, ...rights]} at={chance ? 1 : open ? 0 : found < 0 ? -1 : found + first.length} shown={shown}
         onPick={n => { if (n < first.length) first[n]!.go(); else { setTyping(false); onPick(rights[n - first.length]!) } }} />
       {open && (numeric
         ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />

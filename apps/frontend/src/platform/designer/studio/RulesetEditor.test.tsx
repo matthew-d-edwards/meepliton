@@ -65,7 +65,9 @@ function choose(n: number, label: string, words: string, nth = 0, within?: Eleme
 const add = (verb: string, within?: Element) => choose(0, '+ line', verb, 0, within)
 /** Types a number into the `nth` value slot of a line: "number…" first, then the field beside it. */
 function number(n: number, value: string, nth = 0, within?: Element) {
-  choose(n, 'Value', 'number…', nth, within)
+  const line = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!
+  const select = line.querySelectorAll<HTMLSelectElement>('[aria-label="Value"], [aria-label="Compared with"]')[nth]!
+  type(select, [...select.options].find(o => o.text === 'number…')!.value)
   const fields = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!.querySelectorAll<HTMLInputElement>('[aria-label="Typed value"]')
   type(fields[fields.length - 1]!, value)
 }
@@ -102,7 +104,7 @@ describe('the ruleset editor', () => {
     add('Refuse… (checked first)')
     choose(1, 'What is tested', 'my Coins this turn')
     choose(1, 'Compare', '<')
-    choose(1, 'Value', "this Item's Cost")
+    choose(1, 'Compared with', "this Item's Cost")
     type(control<HTMLInputElement>(1, 'Reason the player sees'), 'Needs more coins')
     add('Subtract')
     choose(2, 'What changes', 'my Coins this turn')
@@ -112,13 +114,13 @@ describe('the ruleset editor', () => {
     choose(3, 'Where it goes', 'Discard')
     add('If…')
     choose(4, 'What is tested', "this Item's Power")
-    choose(4, 'Value', 'Gain 2 points')
+    choose(4, 'Compared with', 'Gain 2 points')
     choose(4, 'do…', 'Add')
     choose(4, 'What changes', 'my Points')
     number(4, '2', 1)
     add('If…')
     choose(5, 'What is tested', "this Item's Power")
-    choose(5, 'Value', 'Draw a card')
+    choose(5, 'Compared with', 'Draw a card')
     choose(5, 'do…', 'Move')
     choose(5, 'What moves', 'the top of Draw pile')
     choose(5, 'Where it goes', 'my Hand')
@@ -153,7 +155,7 @@ describe('the ruleset editor', () => {
     add('Move', each)
     choose(1, 'What moves', 'the top of Draw pile', 0, each)
     expect(texts(control(1, 'Where it goes', 0, each))).not.toContain("the current player's Hand")
-    choose(1, 'Where it goes', "that player's Hand", 0, each)
+    choose(1, 'Where it goes', "each player's Hand", 0, each)
     type(control<HTMLInputElement>(1, 'How many', 0, each), '3')
     expect(lines).toEqual(linesOf(def, 'setup'))
   })
@@ -178,13 +180,13 @@ describe('the ruleset editor', () => {
     expect(lines).toEqual(linesOf(def, 'procedures.afterATurn'))
   })
 
-  it('calls the looped player "that player", and writes them as the winner', () => {
+  it('calls the looped player "each player", and writes them as the winner', () => {
     open('setup')
     add('For each')
     choose(1, 'Each', 'each player')
     const each = host.querySelector(':scope > .st-ruleset > .st-lines > li .st-line-body')!
     add('If…', each)
-    choose(1, 'What is tested', "that player's Points", 0, each)
+    choose(1, 'What is tested', "each player's Points", 0, each)
     choose(1, 'Compare', '≥', 0, each)
     number(1, '4', 0, each)
     choose(1, 'do…', 'End the game', 0, each)
@@ -192,7 +194,7 @@ describe('the ruleset editor', () => {
     const stmts = writeRuleset(written(lines))
     expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }] }] }])
     expect(readScript(stmts)).toEqual(written(lines))
-    expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe("For each player → If that player's Points ≥ 4 → End the game, that player wins")
+    expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe("For each player → If each player's Points ≥ 4 → End the game, that player wins")
   })
 
   it('keeps the other slots when one changes and they still fit', () => {
@@ -217,7 +219,7 @@ describe('the ruleset editor', () => {
     ])) as Line[]
     open('actions.spend')
     expect(host.querySelectorAll('.st-ruleset')).toHaveLength(1)
-    expect(host.querySelector('[aria-label="Compare"]')).toBeNull()
+    expect(host.querySelector('[aria-label="Compared with"]')).toBeNull()
     expect(host.querySelector('[aria-label="Value"]')).toBeNull()
   })
 

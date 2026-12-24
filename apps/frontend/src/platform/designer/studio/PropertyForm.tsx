@@ -101,8 +101,8 @@ export function StartInput({ label, type, values, value, onChange }: { label: st
 export function SeenBy({ name, own, onChange }: { name: string; own: boolean; onChange: (own: boolean) => void }) {
   return (
     <select aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onChange={e => onChange(e.target.value === 'own')}>
-      <option value="all">everyone sees</option>
-      <option value="own">only that player sees</option>
+      <option value="all">everyone</option>
+      <option value="own">only its player</option>
     </select>
   )
 }

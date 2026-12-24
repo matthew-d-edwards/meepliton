@@ -6,7 +6,7 @@ import { a, kindIn, namedEvents, setParts } from './events'
 import { isConditional, withCond } from './lineEdits'
 import { ARITHMETIC, calc, calcOf, HOLE, isHole, otherwise, RELS, writeCalc, type Calc, type Cmp, type Cond, type Do, type How, type Line, type Rel, type Test, type Winners } from './lines'
 import { kindName, namedRulesets, properties, ruleset, rulesetName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { isPlayers, kindOfRoot, kindOfSet, propFor, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
+import { isPlayers, kindOfRoot, kindOfSet, onlyCurrentMoves, propFor, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, type At } from './words'
 
 export type { At }
 
@@ -51,12 +51,12 @@ export function reach(def: Def, at: At): Entry[] {
   }
 
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
-  if (at.loop) isPlayers(at.loop) ? player('each', 'That player') : piece('each', `Each ${kindWord('each')}`)
+  if (at.loop) isPlayers(at.loop) ? player('each', 'Each player') : piece('each', `Each ${kindWord('each')}`)
   if (at.within) isPlayers(at.within) ? player('x', 'Player tested') : piece('x', `That ${kindWord('x')}`)
   if (at.trigger === 'worked') {
     // The object's own names; never the value being worked out, which cannot be found from itself.
     const own = at.owner
-    if (own.on === 'player') player('player', 'Me')
+    if (own.on === 'player') player('player', 'This player')
     if (own.on === 'piece') {
       piece('self', `This ${kindWord('self')}`)
       const set = def.components.find(c => c.id === own.id)!
@@ -109,7 +109,7 @@ export function reach(def: Def, at: At): Entry[] {
       if (event.on.on === 'piece') piece('thing', `This ${kindWord('thing')}`)
       break
     // Nothing has happened yet, so there is no piece; the player trying to move it is known.
-    case 'before': player('me', 'The mover'); break
+    case 'before': if (!onlyCurrentMoves(def)) player('me', 'The mover'); break
   }
   // `me` is nothing in setup and in rules, so there it is the current player.
   if (at.trigger === 'method') {
@@ -354,13 +354,15 @@ export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'):
     ? places(reach(def, at)).map(p => other(say(def, call('count', p.path), at), call('count', p.path), 'How many pieces')) : []
   // What is asked of a filtered piece is asked plainly.
   const work = entry.type === 'number' && !at.within ? (Object.keys(HOW) as How[]).map(h => other(HOW[h], writeCalc(calc(h)), WORK_OUT)) : []
-  return [...fixed, ...turns, ...peers.map(e => other(e.words, e.path, e.group)), ...counts, ...work]
+  // The same object's properties come first.
+  const near = (e: Entry) => Number(same(pathOf(e.path)?.slice(0, -1), pathOf(entry.path)?.slice(0, -1)))
+  return [...fixed, ...turns, ...peers.sort((a, b) => near(b) - near(a)).map(e => other(e.words, e.path, e.group)), ...counts, ...work]
 }
 
 /** What Set (any property) or Add and Subtract (numbers) can change. */
 export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 'to'): (Option<Do> & { entry: Entry })[] {
   return reach(def, at).filter(e => e.writable && (how === 'to' || e.type === 'number')).map(e => ({
-    ...doOption(isCurrent(e.path) ? "the game's current player" : e.words, old => {
+    ...doOption(e.words, old => {
       const was = old?.do === 'set' ? old : undefined
       return { do: 'set', target: e.path, how: was?.how ?? how, value: was && fits(def, at, e, was.value) ? was.value : HOLE }
     }, isCurrent(e.path) ? 'The game' : e.group),
@@ -450,7 +452,7 @@ export const refuseWith = (message: string): Option<string> => ({ words: message
 export type Part = string | ({ said: string; hidden?: boolean } & (
   | { word: string }
   | { slot: 'pick'; label: string; options: (def: Def) => Option[]; is: (ast: unknown, words: string) => boolean; shown?: string; news?: News[] }
-  | { slot: 'value'; value: Expr; typed?: 'number' | 'text'; options: () => Option<Expr>[]; type: (v: number | string) => Option<Expr>; chance?: (from: number, to: number) => Option<Expr> }
+  | { slot: 'value'; label: string; value: Expr; typed?: 'number' | 'text'; options: () => Option<Expr>[]; type: (v: number | string) => Option<Expr>; chance?: (from: number, to: number) => Option<Expr> }
   | { slot: 'count'; value: number; type: (n: number) => Option<number> }
   | { slot: 'values'; values: string[]; chosen: unknown[]; tick: (v: string) => Option<Expr> }
   | { slot: 'grid'; rows: number; cols: number; chosen: string[]; tick: (offset: string) => Option<string>; piece: string }
@@ -476,7 +478,7 @@ function value(def: Def, at: At, entry: Entry, v: Expr, into: 'test' | 'set', pl
   const work = plain ? null : calcOf(v)
   if (work) return calcParts({ def, at }, work, entry, into)
   const typed = entry.type === 'number' || entry.type === 'text' ? entry.type : undefined
-  return [{ slot: 'value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into).filter(o => !plain || o.group !== WORK_OUT), type: n => literal(at, n, into),
+  return [{ slot: 'value', label: into === 'test' ? 'Compared with' : 'Value', said: say(def, v, at), value: v, typed, options: () => rightsFor(def, at, entry, into).filter(o => !plain || o.group !== WORK_OUT), type: n => literal(at, n, into),
     // Chance is for what happens, not for what is asked.
     ...(into === 'set' && typed === 'number' && at.trigger !== 'worked' ? { chance: random } : {}) }]
 }
@@ -621,7 +623,8 @@ const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] 
     const subject = far ? `${say(c.def, (t.left as { args: Expr[] }).args[1]!, c.at)} is` : say(c.def, t.left, c.at)
     const parts = [left(c, t, subject), ...compare(c, entryFor(c.def, c.at, t.left), t.op, t.right, numeric(c.def, t.left, t.right, c.at)),
       ...(far ? [{ said: 'steps away', word: `steps from this ${kindName(c.def, kindOfRoot(c.def, c.at, 'this'))}` }] : [])]
-    return isHole(t.left) ? [parts[0]!, ...parts.slice(1).map(hide)] : parts
+    // The operator always stands between the two sides; the right side opens once the left is chosen.
+    return isHole(t.left) ? [parts[0]!, parts[1]!, ...parts.slice(2).map(hide)] : parts
   },
   oneOf: (c, t) => {
     const entry = entryFor(c.def, c.at, t.value)
@@ -666,7 +669,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   set: ({ def, at }, d) => {
     const empty = isHole(d.target)
     const entry = empty ? undefined : entryFor(def, at, d.target)
-    const target = pick('What changes', pathOf(d.target)?.join('.') === 'current' ? "the game's current player" : say(def, d.target, at), n => setTargets(n, at, d.how),
+    const target = pick('What changes', say(def, d.target, at), n => setTargets(n, at, d.how),
       ast => same((ast as typeof d).target, d.target), { filled: !empty, news: d.how === 'to' ? ['player', 'game'] : [{ kind: 'player', numberOnly: true }, { kind: 'game', numberOnly: true }] })
     // Only a number can be added to, so only it has the choice of verb.
     const verb: Part = empty || entry!.type === 'number'

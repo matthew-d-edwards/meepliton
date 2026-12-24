@@ -47,7 +47,7 @@ describe('reach', () => {
       'my Points : number *',
       'my Coins this turn : number *',
       'my Hand : place',
-      "the game's current player : player *",
+      "the current player : player *",
       'Draw pile : place',
       'Discard : place',
     ])
@@ -59,7 +59,7 @@ describe('reach', () => {
     expect(words(rule)).toContain("the current player's Points")
     expect(words(rule)).not.toContain('me')
     expect(words(rule).some(w => w.startsWith('their'))).toBe(false)
-    expect(words({ ...rule, loop: ref('players') })).toContain("that player's Hand")
+    expect(words({ ...rule, loop: ref('players') })).toContain("each player's Hand")
     expect(words({ ...rule, loop: ref('drawPile') })).toContain("each Item's Cost")
   })
 
@@ -85,13 +85,13 @@ describe('reach', () => {
     expect(readRuleset(writeRuleset([line]))).toEqual([line])
     // Passing at once is still a line, read as the Set it is.
     const atOnce = readRuleset([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
-    expect(lineWords(def, atOnce[0]!, play)).toBe("Set the game's current player to the next player")
+    expect(lineWords(def, atOnce[0]!, play)).toBe("Set the current player to the next player")
   })
 
   it('does not offer the current player\'s places to move to while going through the players', () => {
     const setup = atFor(def, 'setup')
     const where = (at: At) => moveWheres(def, at).map(o => o.words)
-    expect(where({ ...setup, loop: ref('players') })).toEqual(["that player's Hand", 'Draw pile', 'Discard', "the bottom of that player's Hand", 'the bottom of Draw pile', 'the bottom of Discard'])
+    expect(where({ ...setup, loop: ref('players') })).toEqual(["each player's Hand", 'Draw pile', 'Discard', "the bottom of each player's Hand", 'the bottom of Draw pile', 'the bottom of Discard'])
     expect(where(setup)).toContain("the current player's Hand")
   })
 

@@ -99,7 +99,7 @@ describe('events', () => {
     expect(say(def, ref('to'), arrive)).toBe('this place')
     expect(say(def, ref('from'), arrive)).toBe('where it came from')
     expect(reach(def, arrive).map(e => e.words)).not.toContain('me')
-    expect(reach(def, atFor(def, 'check.pile')).map(e => e.words)).toContain('the mover')
+    expect(reach(def, atFor(def, 'check.pile')).map(e => e.words)).toContain('the current player')
     expect(verbs(atFor(def, 'check.pile')).map(v => v.words)).toEqual(['If…'])
   })
 
