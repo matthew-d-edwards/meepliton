@@ -587,13 +587,15 @@ export function readCheck(rules: Rule[]): Line[] {
 
 // ── the spaces a method may pick: the `target` parameter's list ─────────────
 
-/** "anywhere diagonal from" and "next to (8 around)" the same space are exactly "diagonally next to". */
+/** "anywhere diagonal from" and "N away any way from" the same space are exactly "N away diagonally". */
 function tidy(c: Cond): Cond {
-  const two = (t: Test, rel: Rel, u?: Near): t is Near => t.t === 'near' && t.rel === rel && !t.n && (!u || (same(t.space, u.space) && same(t.of, u.of)))
-  const i = c.join === 'and' ? c.tests.findIndex(t => two(t, 'diagonal') && c.tests.some(u => two(u, 'around', t))) : -1
-  if (i < 0) return c
-  const diagonal = c.tests[i] as Near
-  return { ...c, tests: c.tests.flatMap((t, n) => (two(t, 'around', diagonal) ? [] : [n === i ? { ...diagonal, n: 1 } : t])) }
+  if (c.join !== 'and') return c
+  const near = c.tests.filter((t): t is Near => t.t === 'near')
+  for (const diagonal of near.filter(t => t.rel === 'diagonal' && !t.n)) {
+    const ring = near.find(t => t.rel === 'around' && same(t.space, diagonal.space) && same(t.of, diagonal.of))
+    if (ring) return { ...c, tests: c.tests.flatMap(t => (t === ring ? [] : [t === diagonal ? { ...diagonal, n: ring.n ?? 1 } : t])) }
+  }
+  return c
 }
 
 export function readWhere(action: ActionDef): Line[] {

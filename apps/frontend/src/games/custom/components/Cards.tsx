@@ -42,7 +42,7 @@ function cardName(card: CardView): string {
 
 /** A piece by name, with what its mark says. */
 export function describeCard(card: CardView): string {
-  return card.mark ? `${cardName(card)}, ${card.mark}` : cardName(card)
+  return card.mark?.trim() ? `${cardName(card)}, ${card.mark.trim()}` : cardName(card)
 }
 
 /** The seat whose name a piece's label starts with ("Ada's Pawn"), or -1. */

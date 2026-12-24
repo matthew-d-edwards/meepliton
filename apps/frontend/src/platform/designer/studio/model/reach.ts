@@ -808,7 +808,7 @@ export type News = NewThing | { kind: 'player' | 'game'; numberOnly: true }
 /** Said in the sentence, and shown once the slot before it is chosen. */
 const hide = (p: Part): Part => (typeof p === 'string' ? p : { ...p, hidden: true })
 
-const said = (parts: Part[]) => parts.map(p => (typeof p === 'string' ? p : p.said)).filter(Boolean).join(' ').replace(/ '/g, "'")
+const said = (parts: Part[]) => parts.map(p => (typeof p === 'string' ? p : p.said)).filter(Boolean).join(' ').replace(/ '/g, "'").replace(/\( /g, '(').replace(/ \)/g, ')')
 
 /** A dropdown; while nothing is chosen it shows what it is for. */
 const pick = (label: string, text: string, options: (def: Def) => Option[], is: (ast: unknown, words: string) => boolean,

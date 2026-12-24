@@ -738,7 +738,7 @@ describe('Hop, built from Blank', () => {
 
   it('reads back as sentences', () => {
     const onward = "(the chosen space is forward of this Stone for the player who did this or this Stone's Crowned is yes)"
-    expect(say('where.slide')).toEqual([`A space where the chosen space is diagonally next to this Stone and the chosen space has no Stone and ${onward}`.replace('(the', '( the').replace('yes)', 'yes )')])
+    expect(say('where.slide')).toEqual([`A space where the chosen space is diagonally next to this Stone and the chosen space has no Stone and ${onward}`])
     expect(say('where.jump')[0]).toContain("the space between this Stone's space and the chosen space has another player's Stone")
     expect(say('where.jump')[0]).toContain('the chosen space is exactly 2 away diagonally from this Stone')
     expect(say('actions.jump')).toEqual([
