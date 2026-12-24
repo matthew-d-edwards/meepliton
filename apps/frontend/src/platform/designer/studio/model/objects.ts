@@ -467,23 +467,24 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
   const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
   const { name, type, start, worked, own, min, max, ...rest } = to
+  // A number may be kept from … to …; no other type has limits.
+  const limits = (now: { min?: number; max?: number }) => (type !== undefined && type !== 'number' ? { min: undefined, max: undefined }
+    : { min: min === undefined ? now.min : min ?? undefined, max: max === undefined ? now.max : max ?? undefined })
   if (kind === undefined || !isColumn(def, kind, id)) {
-    // A number may be kept from … to …; the engine pins it there. No other type has limits.
-    const limits = (v: ValueDef) => {
-      const { min: from, max: to_ } = v as VarDef
-      const next = type !== undefined && type !== 'number' ? {} : { min: min === undefined ? from : min ?? undefined, max: max === undefined ? to_ : max ?? undefined }
-      return { min: next.min, max: next.max, clamp: next.min === undefined && next.max === undefined ? undefined : true }
-    }
     const more = { ...rest, ...(name === undefined ? {} : { label: name }), ...(type === undefined ? {} : { type: TO_ENGINE[type] ?? (type as VarDef['type']) }),
       ...(own === undefined ? {} : { visibility: own ? 'owner' : undefined }), ...(worked === undefined ? {} : { compute: worked }) }
     // A worked-out value has no start: what would be its start is what it is until something is chosen.
     const starts = (v: object) => (!('start' in to) ? {} : 'compute' in v ? { compute: lit(start ?? null) } : { initial: start })
-    const changed = <X extends ValueDef>(v: X): X => (v.id === id ? change(v, { ...more, ...starts(v), ...limits(v) }) : v)
+    const changed = <X extends ValueDef>(v: X): X => {
+      if (v.id !== id) return v
+      const kept = limits(v as { min?: number; max?: number })
+      // The engine pins a number inside its limits.
+      return change(v, { ...more, ...starts(v), ...kept, clamp: kept.min === undefined && kept.max === undefined ? undefined : true })
+    }
     return kind === undefined ? { ...def, vars: def.vars.map(changed) } : sync(withVars(def, kind, varsOn(def, kind).map(changed)))
   }
   const entry = studioOf(def).kinds[kind]!
-  const limit = (now: number | undefined, to: number | null | undefined) => (type !== undefined && type !== 'number' ? undefined : to === undefined ? now : to ?? undefined)
-  const cols = entry.columns.map(c => (c.id === id ? change(c, { ...rest, ...(name === undefined ? {} : { name }), ...(type === undefined ? {} : { type }), min: limit(c.min, min), max: limit(c.max, max) }) : c))
+  const cols = entry.columns.map(c => (c.id === id ? change(c, { ...rest, ...(name === undefined ? {} : { name }), ...(type === undefined ? {} : { type }), ...limits(c) }) : c))
   return sync(withStudio(def, { kinds: { ...studioOf(def).kinds, [kind]: { ...entry, columns: cols } } }))
 }
 

@@ -541,3 +541,84 @@ public class StudioTallyTests
         Assert.Equal([other], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
     }
 }
+
+/// <summary>
+/// Harvest (<c>__built__/harvest.json</c>): a button that picks a square and plants the top Crop of a Sack nobody can see into.
+/// Crops <c>c1</c>-<c>c10</c> are worth 1, 2, 3, 4, 1, 2, 3, 4, 1, 2; squares 0,1 1,3 and 3,0 are Rich.
+/// </summary>
+public class StudioHarvestTests
+{
+    private static readonly string Json = File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "harvest.json"));
+    private readonly CompiledGame _game = TestKit.Compile(Json);
+    private JsonDocument _state;
+
+    public StudioHarvestTests() => _state = TestKit.Start(_game, 2, 1);
+
+    [Fact]
+    public void Fifty_random_games_of_each_player_count_finish()
+    {
+        Assert.DoesNotContain(TestKit.Validate(Json).Diagnostics, d => d.Severity == Diagnostic.Error);
+        for (var players = 2; players <= 4; players++)
+        {
+            var r = GameEngine.Simulate(_game, players, 50, 1, CancellationToken.None);
+            Assert.Empty(r.RuleErrors);
+            Assert.Equal((50, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+        }
+    }
+
+    private string Me => TestKit.Current(_state);
+    private int Var(string player, string id) => GameEngine.Project(_game, _state.RootElement, player).RootElement.GetProperty("players").EnumerateArray()
+        .Single(p => p.GetProperty("id").GetString() == player).GetProperty("vars").EnumerateArray()
+        .Single(v => v.GetProperty("id").GetString() == id).GetProperty("value").GetInt32();
+
+    private string? Plant(string square) =>
+        TestKit.Do(_game, ref _state, Me, "plant", new Dictionary<string, object> { ["target"] = $"garden@{square}" }).Rejection;
+
+    private string? Pick(string crop) =>
+        TestKit.Do(_game, ref _state, Me, "pick", new Dictionary<string, object> { ["this"] = crop }).Rejection;
+
+    [Fact]
+    public void Plant_takes_the_top_of_the_sack_to_an_empty_square_and_passes_the_turn()
+    {
+        var (first, top) = (Me, TestKit.Zone(_state, "sack")[^1]);
+        Assert.Null(Plant("2,2"));
+        Assert.Equal([top], TestKit.Zone(_state, "garden@2,2"));
+        Assert.Equal(9, TestKit.Zone(_state, "sack").Length);
+        Assert.NotEqual(first, Me);
+        Assert.NotNull(Plant("2,2"));
+        var targets = GameEngine.GetLegalActions(_game, _state.RootElement, Me).Where(a => a.Type == "plant").ToList();
+        Assert.Equal(15, targets.Count);
+        Assert.All(targets, a => Assert.Equal(["target"], a.Params.Keys));
+        Assert.All(targets, a => Assert.True(a.Input!.Button));
+    }
+
+    [Fact]
+    public void Pick_waits_until_three_are_growing_and_a_rich_square_gives_a_bonus()
+    {
+        var one = TestKit.Zone(_state, "sack")[^1];
+        Assert.Null(Plant("0,1"));
+        Assert.Equal("Let it grow", Pick(one));
+        Assert.Null(Plant("0,0"));
+        Assert.Null(Plant("2,2"));
+        var mover = Me;
+        Assert.Null(Pick(one));
+        Assert.Equal([one], TestKit.Zone(_state, $"basket|{mover}"));
+        Assert.Equal(2, Var(mover, "bonus"));
+        Assert.Equal((int.Parse(one[1..]) - 1) % 4 + 1, Var(mover, "score"));
+        Assert.NotEqual(mover, Me);
+    }
+
+    [Fact]
+    public void Once_the_sack_is_empty_the_last_pick_ends_it_with_the_most_score()
+    {
+        var first = Me;
+        _state = TestKit.Edit(_state, s => TestKit.Arrange(s, "sack", ($"basket|{first}", []), ($"basket|{(first == "p1" ? "p2" : "p1")}", ["c1", "c2", "c3", "c5", "c6", "c7", "c9", "c10"]), ("garden@1,1", ["c4"]), ("garden@2,2", ["c8"]), ("sack", [])));
+        Assert.Equal("Sack is empty", Plant("0,0"));
+        Assert.Null(Pick("c4"));
+        Assert.False(_state.RootElement.TryGetProperty("result", out var early) && early.ValueKind == JsonValueKind.Object);
+        var last = Me;
+        Assert.Null(Pick("c8"));
+        // p2 of the two started with eight crops worth 15; 4 and 4 cannot catch up.
+        Assert.Equal([first == "p1" ? "p2" : "p1"], _state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).ToArray());
+    }
+}

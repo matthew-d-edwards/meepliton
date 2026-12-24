@@ -516,3 +516,103 @@ describe('Tally, built from Blank', () => {
     expect(lineWords(renamed, linesOf(renamed, 'worked.player.standing')[0]!, atFor(renamed, 'worked.player.standing'))).toBe("If this player's Sum ≥ 15 → give back “Strong”")
   })
 })
+
+// Harvest: a made-up game on a garden. Plant the top Crop of a hidden Sack on a square you choose; pick Crops for points.
+function harvest() {
+  let def = blank('Harvest')
+  def = addBoard(def, { name: 'Garden', rows: 4, cols: 4 })
+  const garden = def.boards![0]!.id
+  def = addProperty(def, { kind: garden, name: 'Rich', type: 'yesno' })
+  def = paint(def, { board: garden, prop: 'rich', value: true, on: ['0,1', '1,3', '3,0'] })
+  def = addKind(def, { name: 'Crop' })
+  const crop = def.components[0]!.id
+  def = addProperty(def, { kind: crop, name: 'Name', type: 'text' })
+  def = addProperty(def, { kind: crop, name: 'Worth', type: 'number' })
+  def = updateProperty(def, { id: 'worth', kind: crop, min: 1, max: 4 })
+  def = setRows(def, { kind: crop, rows: ['Wheat', 'Barley', 'Corn', 'Bean', 'Squash', 'Pea', 'Oat', 'Rye', 'Leek', 'Carrot'].map((name, i) => ({ name, worth: (i % 4) + 1 })) })
+  def = addPlace(def, { name: 'Sack', each: false, sees: 'nobody', startsWith: crop })
+  def = addPlace(def, { name: 'Basket', each: true, sees: 'everyone' })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', worked: true })
+  def = addProperty(def, { on: 'player', name: 'Bonus', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'game', name: 'Growing', type: 'number', worked: true })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Plant' })
+  const chosen = setPick(def, { method: 'plant', pick: 'target', place: garden })
+  if ('uses' in chosen) throw new Error(chosen.uses.join())
+  def = addMethod(chosen.def, { on: { on: 'piece', id: crop }, name: 'Pick', from: garden })
+  const b = builder(def)
+  const { set, move, when, save, event } = b
+
+  type Value = Extract<Part, { slot: 'value' }>
+  type Picked = Extract<Part, { slot: 'pick' }>
+  /** A worked-out number: the calculation, then each of its slots by name. */
+  const calculate = (ref: string, how: string, ...picks: [string, string][]) => {
+    const at = atFor(b.def, ref)
+    const parts = (l: Line) => doParts({ def: b.def, at, line: l }, (l as Extract<Line, { kind: 'if' }>).then[0]!)
+    const value = parts(linesOf(b.def, ref)[0]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as Value
+    save(ref, picks.reduce((l, [label, words]) => pick((parts(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label) as Picked).options(b.def), words).apply(l),
+      pick(value.options(), how).apply(linesOf(b.def, ref)[0]!)))
+  }
+  calculate('worked.player.score', 'the total of', ['Property', 'Worth'], ['Which', "Crop in this player's Basket"])
+  calculate('worked.game.growing', 'the number of', ['Which', 'Crop on Garden'])
+
+  let at = atFor(b.def, 'setup')
+  save('setup', line(pick(shufflePlaces(b.def, at), 'Sack').apply))
+
+  /** "any", "no" or "how many" of the set just chosen. */
+  const many = (at: At, words: string, i = 0) => (l: Line | undefined) => {
+    const test = (l as Extract<Line, { kind: 'if' }>).cond.tests[i]!
+    return pick((testParts({ def: b.def, at }, test)[0] as Picked).options(b.def), words).apply(l, i)
+  }
+  const refuse = (at: At) => pick(verbs(at), 'Refuse… (checked first)').apply
+  /** The number of Crops in Sack against 0: a count is what every player may be told of a Sack nobody can see into. */
+  const sack = (at: At, op: string, i = 0) => (l?: Line) => literal(at, 0, 'test').apply(
+    pick(operatorsFor('number', at), op).apply(many(at, 'how many', i)(pick(conditionLefts(b.def, at), 'Crops in Sack').apply(l, i)), i), i)
+
+  at = atFor(b.def, 'where.plant')
+  save('where.plant', line(() => pick(conditionLefts(b.def, at), 'the chosen space has no Crop').apply({ kind: 'where', cond: { join: 'and', tests: [] } })))
+
+  at = atFor(b.def, 'actions.plant')
+  save('actions.plant',
+    line(refuse(at), sack(at, '='), refuseWith('Sack is empty').apply),
+    line(move(at, 'the top of Sack', 'the chosen space')),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  at = atFor(b.def, 'actions.pick')
+  save('actions.pick',
+    line(refuse(at), when(at, "the game's Growing", '<', 3), l => (isConditional(l) ? addTest(l, 'and') : l!),
+      sack(at, '>', 1), refuseWith('Let it grow').apply),
+    line(move(at, 'this Crop', 'my Basket')),
+    line(pick(verbs(at), 'End the turn').apply))
+
+  const leaves = event({ on: 'place', id: garden }, 'a piece leaves a space')
+  at = atFor(b.def, leaves)
+  save(leaves, line(when(at, "this space's Rich", 'is', 'yes'), set(at, "the current player's Bonus", 'Add', a => literal(a, 2, 'set'))))
+
+  const turn = event({ on: 'game' }, 'a turn starts')
+  at = atFor(b.def, turn)
+  save(turn, line(sack(at, '='), l => (isConditional(l) ? addTest(l, 'and') : l!),
+    l => many(at, 'no', 1)(pick(conditionLefts(b.def, at), 'Crops on Garden').apply(l, 1)),
+    l => pick(endWinners(b.def, at, l), 'the player with the most Score').apply(l)))
+
+  return { def: b.def, lines: b.lines, say: b.say, leaves, turn }
+}
+
+describe('Harvest, built from Blank', () => {
+  const { def, say, leaves, turn } = harvest()
+
+  it('is the recorded definition', () => pinned('harvest', def))
+
+  it('reads back as sentences', () => {
+    expect(say('worked.player.score')).toEqual(["the total of Worth of Crops in this player's Basket"])
+    expect(say('worked.game.growing')).toEqual(['the number of Crops on Garden'])
+    expect(say('where.plant')).toEqual(['A space where no Crop is on the chosen space'])
+    expect(say('actions.plant')).toEqual(['If the number of Crops in Sack = 0 → Refuse “Sack is empty”', 'Move the top of Sack to the chosen space', 'End the turn'])
+    expect(say('actions.pick')).toEqual(["If the game's Growing < 3 and the number of Crops in Sack > 0 → Refuse “Let it grow”", 'Move this Crop to my Basket', 'End the turn'])
+    expect(say(leaves)).toEqual(["If this space's Rich is yes → Add 2 to the current player's Bonus"])
+    expect(say(turn)).toEqual(['If the number of Crops in Sack = 0 and no Crop is on Garden → End the game, the player with the most Score wins'])
+  })
+
+  it('gives a button its space, and no button the hidden pieces', () => {
+    expect(def.actions.map(a => [a.id, a.params!.map(p => p.name), a.input])).toEqual([['plant', ['target'], { button: true }], ['pick', ['this'], undefined]])
+  })
+})
