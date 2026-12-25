@@ -375,8 +375,8 @@ export interface PromptDef {
 }
 
 export type BoardGenerator =
-  | { kind: 'grid'; rows: number; cols: number; diagonals?: boolean; corners?: boolean; sides?: boolean }
-  | { kind: 'hex'; rows: number; cols: number; corners?: boolean; sides?: boolean }
+  | { kind: 'grid'; rows: number; cols: number; diagonals?: boolean; corners?: boolean; sides?: boolean; /** Section 39 */ grows?: boolean }
+  | { kind: 'hex'; rows: number; cols: number; corners?: boolean; sides?: boolean; grows?: boolean }
   | { kind: 'track'; count: number; loop?: boolean; /** Spaces drawn in a row; ten at most when left out. */ perRow?: number }
 
 /** `point` (section 27.5): a small round target drawn above the area spaces; corners of a generated board. */

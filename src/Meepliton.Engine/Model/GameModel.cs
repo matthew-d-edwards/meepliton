@@ -288,6 +288,16 @@ internal sealed class GameModel
     /// <summary>True when some board has a copy for each player, so a board cannot be found from the definition alone.</summary>
     public bool HasPlayerBoards { get; init; }
 
+    private bool? _hasGrowingBoards;
+
+    /// <summary>True when some board grows as pieces are put on it (format reference, 39.2).</summary>
+    public bool HasGrowingBoards => _hasGrowingBoards ??= Boards.Any(b => b.Generator is { Grows: true });
+
+    private HashSet<string>? _playerBoardIds;
+
+    /// <summary>The ids of the boards each player has a copy of.</summary>
+    public IReadOnlySet<string> PlayerBoardIds => _playerBoardIds ??= Boards.Where(b => b.PerPlayer).Select(b => b.Id).ToHashSet();
+
     /// <summary>
     /// The one reader of place keys. A key is <c>zone</c>, <c>zone|player</c>, <c>board@space</c>, <c>board@~link</c>, and for a
     /// per-player board <c>board|player@space</c> and <c>board|player@~link</c>. Gives the container the key belongs to and the player whose copy it is (null for a shared one).

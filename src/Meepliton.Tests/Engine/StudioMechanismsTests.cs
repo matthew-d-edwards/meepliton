@@ -32,6 +32,9 @@ public class StudioMechanismsTests
     [InlineData("pairs", null)]
     [InlineData("patch", null)]
     [InlineData("reach", null)]
+    [InlineData("plots", null)]
+    [InlineData("lines", null)]
+    [InlineData("spread", null)]
     public void Fifty_random_games_of_each_player_count_finish(string name, string? options)
     {
         Assert.DoesNotContain(TestKit.Validate(Json(name)).Diagnostics, d => d.Severity == Diagnostic.Error);
@@ -48,6 +51,8 @@ public class StudioMechanismsTests
     [Theory]
     [InlineData("rounds", "stack")]
     [InlineData("patch", "stack")]
+    [InlineData("plots", "bag")]
+    [InlineData("spread", "stack")]
     [InlineData("snatch", null)]
     public void A_piece_in_a_place_nobody_sees_is_in_no_seats_view(string name, string? zone)
     {
@@ -310,5 +315,149 @@ public class StudioMechanismsTests
         Assert.NotNull(On(game, ref state, "p1", "go", cart, to));
         state = TestKit.Edit(state, s => TestKit.SetPlayerVar(s, "p1", "coins", 0));
         Assert.Equal("Too far", On(game, ref state, "p1", "go", cart, from));
+    }
+
+    // ── Plots ──
+
+    private static string[] Targets(CompiledGame game, JsonDocument state, string player, string type) =>
+        GameEngine.GetLegalActions(game, state.RootElement, player).Where(a => a.Type == type).Select(a => a.Params["target"].ToString()!).Distinct().Order().ToArray();
+
+    private static int Var(CompiledGame game, JsonDocument state, string player, string id) =>
+        GameEngine.Project(game, state.RootElement, player).RootElement.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == player)
+            .GetProperty("vars").EnumerateArray().Single(v => v.GetProperty("id").GetString() == id).GetProperty("value").GetInt32();
+
+    [Fact]
+    public void Plots_each_player_plants_on_a_board_of_their_own_and_like_seeds_side_by_side_score()
+    {
+        var state = Begin("plots", out var game);
+        // Each player's post starts on the same square of their own plot.
+        Assert.Equal(["c37"], TestKit.Zone(state, "plot|p1@0,0"));
+        Assert.Equal(["c38"], TestKit.Zone(state, "plot|p2@0,0"));
+        // c1 and c4 are corn, c2 is bean.
+        state = Put(state, "bag", TestKit.Zone(state, "stall"));
+        state = Put(state, "stall", "c1", "c4", "c2");
+
+        // Only my own plot's empty squares can be chosen.
+        Assert.All(Targets(game, state, "p1", "plant"), t => Assert.StartsWith("plot|p1@", t));
+        Assert.Equal(8 * 3, GameEngine.GetLegalActions(game, state.RootElement, "p1").Count(a => a.Type == "plant"));
+        Assert.NotNull(On(game, ref state, "p1", "plant", "c1", "plot|p2@1,1"));
+        Assert.NotNull(On(game, ref state, "p1", "plant", "c1", "plot|p1@0,0"));
+
+        // The middle square is painted rich on every player's plot.
+        Assert.Null(On(game, ref state, "p1", "plant", "c1", "plot|p1@1,1"));
+        Assert.Equal(2, TestKit.PlayerVar(state, "p1", "score").GetInt32());
+        Assert.Null(On(game, ref state, "p2", "plant", "c2", "plot|p2@1,1"));
+        // Corn beside my corn scores; the bean on the same square of the other plot is not beside it.
+        Assert.Null(On(game, ref state, "p1", "plant", "c4", "plot|p1@1,2"));
+        Assert.Equal(3, TestKit.PlayerVar(state, "p1", "score").GetInt32());
+
+        // Everyone is shown both plots, each under its owner.
+        var boards = GameEngine.Project(game, state.RootElement, "p2").RootElement.GetProperty("boards").EnumerateArray().ToList();
+        Assert.Equal(["p1", "p2"], boards.Select(b => b.GetProperty("owner").GetString()).ToArray());
+    }
+
+    // ── Lines ──
+
+    [Fact]
+    public void Lines_a_link_is_claimed_for_its_cost_then_counted_in_a_chain_and_ridden_along()
+    {
+        var state = Begin("lines", out var game);
+        string Link(string a, string b) => Targets(game, state, "p1", "claim").Concat(Targets(game, state, "p2", "claim")).First(t => t.Contains(a + "-" + b) || t.Contains(b + "-" + a));
+        Assert.Equal(11, Targets(game, state, "p1", "claim").Length);
+        var (first, second) = (Link("s1", "s2"), Link("s2", "s3"));
+
+        Assert.Null(TestKit.Do(game, ref state, "p1", "claim", new Dictionary<string, object> { ["target"] = first }).Rejection);
+        Assert.Equal(2, TestKit.PlayerVar(state, "p1", "coins").GetInt32());
+        Assert.Equal(1, Var(game, state, "p1", "chain"));
+        // A link that is owned is no longer a choice.
+        Assert.DoesNotContain(first, Targets(game, state, "p2", "claim"));
+        Assert.Null(Do(game, ref state, "p2", "rest"));
+        Assert.Equal(4, TestKit.PlayerVar(state, "p2", "coins").GetInt32());
+
+        Assert.Null(TestKit.Do(game, ref state, "p1", "claim", new Dictionary<string, object> { ["target"] = second }).Rejection);
+        Assert.Equal(0, TestKit.PlayerVar(state, "p1", "coins").GetInt32());
+        Assert.Equal(2, Var(game, state, "p1", "chain"));
+        Assert.Equal(0, Var(game, state, "p2", "chain"));
+        // With no coins, no link can be paid for.
+        Assert.Empty(Targets(game, state, "p1", "claim"));
+        // The table is told whose each link is.
+        var links = GameEngine.Project(game, state.RootElement, "p2").RootElement.GetProperty("boards")[0].GetProperty("links").EnumerateArray()
+            .Where(l => l.GetProperty("color").ValueKind == JsonValueKind.String).ToList();
+        Assert.Equal(2, links.Count);
+        Assert.All(links, l => Assert.Contains("Player 1", l.GetProperty("label").GetString()));
+
+        // A rider goes only where its player's links lead.
+        state = Put(state, "map@s5", "c2");
+        state = Put(state, "map@s1", "c1");
+        Assert.Null(Do(game, ref state, "p2", "rest"));
+        Assert.Equal(["map@s2", "map@s3"], Targets(game, state, "p1", "ride"));
+        Assert.Null(On(game, ref state, "p1", "ride", "c1", "map@s3"));
+        Assert.Equal(2, TestKit.PlayerVar(state, "p1", "coins").GetInt32());
+        Assert.Empty(Targets(game, state, "p2", "ride"));
+    }
+
+    // ── Spread ──
+
+    [Fact]
+    public void Spread_the_board_grows_where_a_tile_is_laid_and_a_turned_tile_shows_another_side()
+    {
+        var state = Begin("spread", out var game);
+        // c1 is all field; c2 has a road on its upper side only.
+        state = Put(state, "stack", TestKit.Zone(state, "land@0,0").Concat(TestKit.Zone(state, "row")).ToArray());
+        state = Put(state, "land@0,0", "c1");
+        state = Put(state, "row", "c2");
+
+        // The board began as one space: the spaces round it were made when the first tile was put there.
+        Assert.Equal(["land@-1,0", "land@0,-1", "land@0,1"], Targets(game, state, "p1", "lay"));
+        Assert.Equal("Sides differ", On(game, ref state, "p1", "lay", "c2", "land@1,0"));
+        // A quarter turn: the road now faces right, and field faces up.
+        Assert.Null(Do(game, ref state, "p1", "turn", "c2"));
+        Assert.Equal(["land@-1,0", "land@0,1", "land@1,0"], Targets(game, state, "p1", "lay"));
+        Assert.Null(On(game, ref state, "p1", "lay", "c2", "land@1,0"));
+        Assert.Equal(["c2"], TestKit.Zone(state, "land@1,0"));
+        Assert.Equal(1, Var(game, state, "p1", "group"));
+
+        // The board grew again: there is now a space two below the first.
+        var tile = TestKit.Zone(state, "row")[0];
+        state = Put(state, "stack", tile);
+        state = Put(state, "row", "c17");
+        Assert.Contains("land@2,0", Targets(game, state, "p2", "lay"));
+        var view = GameEngine.Project(game, state.RootElement, "p2").RootElement.GetProperty("boards")[0];
+        // Rows -1 to 2 and columns -1 to 1, laid out afresh: the first space is no longer the whole picture.
+        Assert.Equal(12, view.GetProperty("spaces").GetArrayLength());
+        var origin = view.GetProperty("spaces").EnumerateArray().Single(sp => sp.GetProperty("id").GetString() == "0,0");
+        Assert.Equal("row 2, column 2", origin.GetProperty("label").GetString());
+        Assert.InRange(origin.GetProperty("w").GetDouble(), 33, 34);
+        // Four turns bring a tile back to where it was.
+        for (var i = 0; i < 4; i++) Assert.Null(Do(game, ref state, "p2", "turn", "c17"));
+        Assert.Null(Do(game, ref state, "p2", "toss", "c17"));
+        Assert.Equal(["c17"], TestKit.Zone(state, "bin"));
+    }
+
+    /// <summary>A hex board grows the same way, with its odd rows still shifted half a cell when the rows above the first are added.</summary>
+    [Fact]
+    public void A_growing_hex_board_makes_the_six_cells_round_a_piece()
+    {
+        var def = JsonNode.Parse(Json("spread"))!;
+        def["boards"]![0]!["generate"] = JsonNode.Parse("""{ "kind": "hex", "rows": 1, "cols": 1, "grows": true }""");
+        var game = TestKit.Compile(def);
+        var state = TestKit.Start(game, 2, 1);
+        var board = GameEngine.Project(game, state.RootElement, "p1").RootElement.GetProperty("boards")[0];
+        Assert.Equal(["-1,-1", "-1,0", "0,-1", "0,0", "0,1", "1,-1", "1,0"], board.GetProperty("spaces").EnumerateArray().Select(sp => sp.GetProperty("id").GetString()!).Order(StringComparer.Ordinal).ToArray());
+        var r = GameEngine.Simulate(game, 2, 20, 1, CancellationToken.None);
+        Assert.Empty(r.RuleErrors);
+        Assert.Equal((20, 0, 0), (r.Completed, r.DeadEnds, r.LimitHits));
+    }
+
+    [Fact]
+    public void A_board_only_grows_where_it_can_and_per_player_pieces_alone_start_on_a_players_own_board()
+    {
+        var track = JsonNode.Parse(Json("spread"))!;
+        track["boards"]![0]!["generate"] = JsonNode.Parse("""{ "kind": "track", "count": 4, "grows": true }""");
+        Assert.Contains(TestKit.Validate(track).Diagnostics, d => d.Severity == Diagnostic.Error && d.Message.Contains("Only grid and hex boards grow"));
+
+        var shared = JsonNode.Parse(Json("plots"))!;
+        shared["components"]![1]!.AsObject().Remove("scope");
+        Assert.Contains(TestKit.Validate(shared).Diagnostics, d => d.Severity == Diagnostic.Error && d.Message.Contains("only per-player pieces can start there"));
     }
 }

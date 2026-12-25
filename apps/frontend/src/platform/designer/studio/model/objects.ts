@@ -1,13 +1,13 @@
 // The definition seen as objects with properties, methods and events, and the commands that change it.
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
-import { asWords, boards, isBoard, look, pickOf, placed, placeName, places, spacesOf, spaceIds, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
+import { asWords, linkLook, targetOf, boardAt, boardNamed, boardSet, boards, isBoard, look, pickOf, placed, placeName, placeOf, places, spaceIds, grows, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
-import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
 import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
-import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Line } from './lines'
+import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
 /** `min` and `max`: what a typed number is meant to be within. A row outside them is marked; nothing is changed. */
@@ -34,7 +34,7 @@ export type Rule = Omit<RuleDef, 'do' | 'of'> & { do?: Stmt[]; of?: Expr }
 /** A board as Studio writes it: a grid, with what is painted on its squares. */
 export type StudioBoard = Omit<BoardDef, 'generate' | 'spaces' | 'links'> & {
   /** Absent on a board whose spaces and links are drawn by hand. */
-  generate?: { kind: 'grid'; rows: number; cols: number; diagonals: true } | { kind: 'hex'; rows: number; cols: number } | { kind: 'track'; count: number; loop: true }
+  generate?: { kind: 'grid'; rows: number; cols: number; diagonals: true; grows?: true } | { kind: 'hex'; rows: number; cols: number; grows?: true } | { kind: 'track'; count: number; loop: true }
   spaces?: { id: string; label?: string; x?: number; y?: number; w?: number; h?: number; props?: Record<string, PropValue> }[]
   links?: MapLink[]
 }
@@ -51,7 +51,7 @@ export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: stri
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
  *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
  *  that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; /** A list that may hold nothing yet: the engine has '' among its values. */ empty?: boolean; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean }
+export interface Prop { id: string; name: string; type: T; values?: string[]; /** A list that may hold nothing yet: the engine has '' among its values. */ empty?: boolean; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -75,7 +75,7 @@ function propOf(v: VarDef | ValueDef): Prop {
   const { compute, visibility } = v as VarDef
   const { min, max } = v as VarDef
   return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), show: 'show' in v && v.show === true,
-    ...(v.values ? { values: v.values.map(String).filter(x => x !== ''), ...(v.values.includes('') ? { empty: true } : {}) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}) }
+    ...(v.values ? { values: v.values.map(String).filter(x => x !== ''), ...(v.values.includes('') ? { empty: true } : {}) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}), ...((v as ValueDef).on === 'link' ? { link: true } : {}) }
 }
 
 /** The kinds of piece, the places and the boards: each has an id, and may have values of its own. */
@@ -160,7 +160,7 @@ export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
   const [read, write]: [() => Line[], (lines: Line[]) => Def] =
     at === 'setup' ? [() => readScript(def.setup), l => ({ ...def, setup: writeRuleset(l) })]
     : section === 'where' ? [() => (action ? readWhere(action, param?.name) : []),
-      l => (action && param ? withAction(writeWhere(action, l, worked ? whereOf(param.from!, worked).base : spacesOf(toOf(action)), param.name)) : def)]
+      l => (action && param ? withAction(writeWhere(action, l, whereOf(param.from!, param.name).base, param.name)) : def)]
       : section === 'limit' ? [() => (param ? readWorked(param[bound] as Expr) : []),
         l => (action && param ? withAction(setLimit(action, param.name, bound, writeWorked(l, param[bound] as Expr))) : def)]
       : section === 'actions' ? [() => (action ? readMethod(action) : []), l => (action ? withAction(writeMethod(action, l)) : def)]
@@ -271,7 +271,7 @@ const RESERVED = [...['askNumber', 'askPlayer', 'askChoice'].flatMap(n => [n, ..
   'order', 'option', 'this', 'each', 'each2', 'each3', 'x', 'target', 'space', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team']
 const RESERVED_COLUMNS = ['kind', 'item', 'owner', 'index', 'id']
 /** A space's own names. */
-const RESERVED_SPACE = [...RESERVED_COLUMNS, 'row', 'col', 'label', 'state']
+const RESERVED_SPACE = [...RESERVED_COLUMNS, 'row', 'col', 'label', 'state', 'board', 'cost']
 
 function camel(name: string): string {
   const words = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean)
@@ -353,7 +353,7 @@ export function sync(def0: Def): Def {
     const [param, ...rest] = params
     if (kind && param) {
       const place = fromPlace(param.from!)
-      const board = isBoard(def, pathOf(place)?.[0] ?? '')
+      const board = !!boardNamed(def, place)
       const isKind = bin('==', get(ref('x'), 'kind'), lit(kind))
       const test = board && owned(kind) ? bin('&&', isKind, bin('==', get(ref('x'), 'owner'), ref('me'))) : isKind
       top = takesTop(def, a)
@@ -368,8 +368,12 @@ export function sync(def0: Def): Def {
     const clicked = (p: (typeof params)[number]) => Number(!!p.kind && p.kind !== 'pick')
     return { ...action, ...(a.params ? { params: [...params].sort((x, y) => clicked(x) - clicked(y)) } : {}), ...(input ? { input } : {}) }
   })
-  const drawn = def.boards?.map(b => look(b, properties(def, { on: 'place', id: b.id })))
-  return withHelpers({ ...def, actions, phases, view: { ...def.view, card }, ...(drawn ? { boards: drawn } : {}) })
+  // A link a method picks is clicked on the table like a space, so it is a place there.
+  const picked = new Set(def.actions.map(a => targetOf(a)).filter(t => t?.links).map(t => t!.board))
+  const drawn = def.boards?.map(({ linkPlaces: _was, ...b }) => ({ ...look(b, properties(def, { on: 'place', id: b.id })), ...(picked.has(b.id) ? { linkPlaces: true } : {}) }))
+  const { link: _link, ...view } = def.view ?? {}
+  const link = linkLook(boards(def).flatMap(b => properties(def, { on: 'place', id: b.id })), boards(def).some(b => b.links?.some(l => l.label)))
+  return withHelpers({ ...def, actions, phases, view: { ...view, card, ...(link ? { link } : {}) }, ...(drawn ? { boards: drawn } : {}) })
 }
 
 export const withStudio = (def: Def, studio: Partial<Studio>): Def => ({ ...def, builder: { ...def.builder, studio: { ...studioOf(def), ...studio } } })
@@ -454,7 +458,8 @@ export function startIn(def: Def, { kind, place, each }: { kind: string; place: 
   const next: Def = { ...def, components: def.components.map(c => {
     if (c.id !== kind) return c
     const { scope, ...set } = c
-    const theirs = board ? (each ?? scope === 'player') : def.zones.find(z => z.id === place)?.scope === 'player'
+    // What starts on a board each player has is that player's.
+    const theirs = board ? boardAt(def, place)!.scope === 'player' || (each ?? scope === 'player') : def.zones.find(z => z.id === place)?.scope === 'player'
     const items = board && !set.items?.length ? [{ id: 'r1', props: Object.fromEntries(columns(def, kind).map(x => [x.id, cell(x, undefined)])) }]
       : set.items?.map(({ at, ...item }) => (board && at !== undefined ? { ...item, at } : item))
     return { ...set, zone: board ? `${place}@0,0` : place, ...(items ? { items } : {}), ...(theirs ? { scope: 'player' as const } : {}) }
@@ -465,9 +470,26 @@ export function startIn(def: Def, { kind, place, each }: { kind: string; place: 
 export type Sees = 'everyone' | 'owner' | 'nobody'
 const visibilityOf = (sees: Sees, each: boolean) => (sees === 'everyone' ? 'public' : sees === 'owner' && each ? 'owner' : 'hidden')
 
-export function addPlace(def: Def, { name, each, sees, startsWith, layout = each ? 'fan' : 'pile' }: { name: string; each: boolean; sees: Sees; startsWith?: string; layout?: ZoneLayout }): Def {
+/** How a place is laid out: its pieces in one pile, row or fan, or on the spaces of a board of some shape. */
+export type Made = ZoneLayout | Shape
+export const isShape = (made: Made): made is Shape => made === 'square' || made === 'hex' || made === 'ring' || made === 'map'
+export interface Size { rows: number; cols: number; count: number }
+
+/**
+ * A new place. Its layout, whose it is and who sees its pieces are chosen apart: a pile, a row or a board, shared or one for
+ * each player. A board's spaces can then be painted, and pieces start on them.
+ */
+export function addPlace(def: Def, { name, each, sees, startsWith, layout = each ? 'fan' : 'pile', rows = 5, cols = 5, count = 10, grows }:
+  { name: string; each: boolean; sees: Sees; startsWith?: string; layout?: Made; grows?: boolean } & Partial<Size>): Def {
   const id = newId(def, name)
-  const next: Def = { ...def, zones: [...def.zones, { id, label: name, scope: each ? 'player' : 'shared', visibility: visibilityOf(sees, each), layout }] }
+  const visibility = visibilityOf(sees, each)
+  let next: Def
+  if (isShape(layout)) {
+    const generate = generated(layout, { rows, cols, count }, grows)
+    const board: StudioBoard = { id, label: name, ...(each ? { scope: 'player' as const } : {}), ...(visibility === 'public' ? {} : { visibility }),
+      ...(generate ? { generate } : { drawLinks: true, spaces: around(['s1', 's2', 's3']), links: [] }) }
+    next = sync(withStudio({ ...def, boards: [...boards(def), board] }, { kinds: { ...studioOf(def).kinds, [id]: { name, columns: [] } } }))
+  } else next = { ...def, zones: [...def.zones, { id, label: name, scope: each ? 'player' : 'shared', visibility, layout }] }
   return startsWith ? startIn(next, { kind: startsWith, place: id }) : next
 }
 
@@ -477,17 +499,17 @@ const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type
  * A new property: of the game or each player; or of a kind of piece or a board's spaces, where it is either typed in for each
  * (a column) or one that `changes` in play.
  */
-export function addProperty(def: Def, { name, type, values, of: holds, start, changes, worked, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; of?: string; start?: number | string | boolean; changes?: boolean; worked?: boolean }): Def {
+export function addProperty(def: Def, { name, type, values, of: holds, start, changes, worked, link, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; of?: string; start?: number | string | boolean; changes?: boolean; worked?: boolean; /** Of a board's links: one that changes in play. */ link?: boolean }): Def {
   const value = (id: string) => ({
     id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values: start === '' && type === 'list' ? ['', ...values] : values } : {}), ...(holds ? { kind: holds } : {}),
-    ...(worked ? { compute: lit(initialFor(type, values)) } : { initial: start ?? initialFor(type, values) }), label: name, show: true,
+    ...(worked ? { compute: lit(initialFor(type, values)) } : { initial: start ?? initialFor(type, values) }), label: name, show: true, ...(link ? { on: 'link' as const } : {}),
   })
   if ('kind' in of) {
     const entry = studioOf(def).kinds[of.kind]!
     const vars = varsOn(def, of.kind)
     const ofPlace = !def.components.some(c => c.id === of.kind)
     const id = unused(name, new Set([...(ofPlace ? RESERVED_SPACE : RESERVED_COLUMNS), ...[...(entry?.columns ?? []), ...vars].map(c => c.id)]))
-    if (changes || worked || isRef(type)) return sync(withVars(def, of.kind, [...vars, value(id)]))
+    if (changes || worked || link || isRef(type)) return sync(withVars(def, of.kind, [...vars, value(id)]))
     const next = withStudio(def, { kinds: { ...studioOf(def).kinds, [of.kind]: { ...entry, columns: [...entry.columns, { id, name, type, ...(values ? { values } : {}) }] } } })
     return setRows(next, { kind: of.kind, rows: rowsOf(def, of.kind) })
   }
@@ -495,8 +517,6 @@ export function addProperty(def: Def, { name, type, values, of: holds, start, ch
   return { ...def, vars: [...def.vars, { id, scope: of.on === 'game' ? 'shared' : 'player', ...v }] }
 }
 
-/** Where a method takes its piece from: the player's own, of a place each player has. */
-const inPlace = (zone: { id: string; each: boolean }): Expr => (zone.each ? get(ref('me'), zone.id) : ref(zone.id))
 
 /** A method of a piece kind works on a piece in the place `from`; a method of the game is a button. */
 export function addMethod(def: Def, { on, name, from }: { on: ObjRef; name: string; from?: string }): Def {
@@ -535,6 +555,34 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 // ── changing what is declared ──
 
 /** Changes what is said about a property; a key given as undefined is taken off. */
+/** The four ways a piece on a grid has a side, clockwise from the top. */
+export const SIDES = ['up', 'right', 'down', 'left'] as const
+
+/**
+ * Sides that turn: four properties of a kind are what is printed on its sides. This adds how far the piece has been turned
+ * (0 to 3 quarter turns, changed by any rule) and, for each way, the side now facing it: a worked-out property whose lines
+ * can be opened and read like any other.
+ */
+export function addSides(def: Def, { kind, sides }: { kind: string; sides: string[] }): Def {
+  const of: ObjRef = { on: 'piece', id: kind }
+  const had = columns(def, kind).filter(c => sides.includes(c.id))
+  if (sides.length !== SIDES.length || new Set(sides).size !== SIDES.length || had.length !== SIDES.length || new Set(had.map(c => c.type)).size !== 1) return def
+  let next = properties(def, of).some(p => p.id === 'turned') ? def : addProperty(def, { kind, name: 'Turned', type: 'number', start: 0, changes: true })
+  next = updateProperty(next, { id: 'turned', kind, min: 0, max: 3, show: false })
+  const turned = path('self', 'turned')
+  SIDES.forEach((way, i) => {
+    const before = properties(next, of).length
+    next = addProperty(next, { kind, name: `Facing ${way}`, type: had[0]!.type, ...(had[0]!.values ? { values: had[0]!.values } : {}), worked: true })
+    if (properties(next, of).length === before) return
+    const side = (turns: number): Do => ({ do: 'give', value: path('self', sides[(i - turns + SIDES.length) % SIDES.length]!) })
+    next = ruleset(next, workedRef(of, properties(next, of).at(-1)!.id)).put([
+      ...[0, 1, 2].map((t): Line => ({ kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: turned, op: '==', right: lit(t) }] }, then: [side(t)] })),
+      { kind: 'if', cond: { join: 'and', tests: [] }, then: [side(3)] },
+    ])
+  })
+  return next
+}
+
 export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; of?: string; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
   const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
   const { name, type, of, start, worked, own, min, max, ...rest } = to
@@ -576,7 +624,7 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
   type Env = Record<string, string | undefined>
   const rootOf = (set: Arg): string => {
     const of = isNode(set) && set.op === 'call' ? pathOf(set.args[0]!)?.[0] : undefined
-    if (isNode(set) && set.op === 'call' && set.fn === 'spaces') return of ?? '?'
+    if (boardSet(set)) return boardSet(set)!
     if (pathOf(set)?.[0] === 'players' || of === 'players') return '@'
     const parts = setParts(set)
     if (parts) return parts.kind
@@ -827,18 +875,29 @@ export function setType(def: Def, { target, type, of, values: given }: { target:
 }
 
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */
+export const seesOf = (z: { visibility?: string; scope?: string }): Sees => (!z.visibility || z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
+
 export function setPlace(def: Def, { id, each, sees, layout }: { id: string; each?: boolean; sees?: Sees; layout?: ZoneLayout }): { def: Def } | { uses: string[] } {
-  const z = def.zones.find(x => x.id === id)!
+  const board = boardAt(def, id)
+  const z = board ?? def.zones.find(x => x.id === id)!
   const wasEach = z.scope === 'player'
   const isEach = each ?? wasEach
+  const starting = def.components.filter(c => startPlace(c) === id)
   if (isEach !== wasEach) {
-    const used = uses({ ...def, components: def.components.map(c => (c.zone === id ? { ...c, zone: '' } : c)) }, { on: 'place', id })
+    const used = uses({ ...def, components: def.components.map(c => (startPlace(c) === id ? { ...c, zone: '' } : c)) }, { on: 'place', id })
     if (used.length) return { uses: used }
   }
   // Who sees it stays as it is while it still fits.
-  const seen: Sees = sees ?? (z.visibility === 'public' || (z.visibility === 'owner' && !isEach) ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
-  const next: Def = { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility: visibilityOf(seen, isEach), layout: layout ?? (isEach === wasEach ? x.layout : isEach ? 'fan' : 'pile') } : x)) }
-  return { def: sync(def.components.filter(c => c.zone === id).reduce((d, c) => startIn(d, { kind: c.id, place: id }), next)) }
+  const seen: Sees = sees ?? (seesOf(z) === 'owner' && !isEach ? 'everyone' : seesOf(z))
+  const visibility = visibilityOf(seen, isEach)
+  const next: Def = board
+    ? { ...def, boards: boards(def).map(b => {
+      if (b.id !== id) return b
+      const { scope: _scope, visibility: _visibility, ...rest } = b
+      return { ...rest, ...(isEach ? { scope: 'player' as const } : {}), ...(visibility === 'public' ? {} : { visibility }) }
+    }) }
+    : { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility, layout: layout ?? (isEach === wasEach ? (x as { layout?: ZoneLayout }).layout : isEach ? 'fan' : 'pile') } : x)) }
+  return { def: sync(starting.reduce((d, c) => startIn(d, { kind: c.id, place: id }), next)) }
 }
 
 /** A thing made from inside a dropdown: the new definition and the new thing's id. */
@@ -901,19 +960,12 @@ export const setTeams = (def: Def, on: boolean): Def =>
 
 const whole = (n: number, max: number, min = 1) => Math.min(max, Math.max(min, Math.trunc(n) || min))
 
-export interface Size { rows: number; cols: number; count: number }
-
-function layout(shape: Shape, { rows, cols, count }: Size): StudioBoard['generate'] {
+/** `grows`: a grid that gets a new space wherever a piece is put on its edge. */
+function generated(shape: Shape, { rows, cols, count }: Size, grows = false): StudioBoard['generate'] {
   const [r, c, n] = [whole(rows, 12), whole(cols, 12), whole(count, 40, 3)]
-  return shape === 'square' ? { kind: 'grid', rows: r, cols: c, diagonals: true } : shape === 'hex' ? { kind: 'hex', rows: r, cols: c }
+  const more = grows ? { grows: true as const } : {}
+  return shape === 'square' ? { kind: 'grid', rows: r, cols: c, diagonals: true, ...more } : shape === 'hex' ? { kind: 'hex', rows: r, cols: c, ...more }
     : shape === 'ring' ? { kind: 'track', count: n, loop: true } : undefined
-}
-
-export function addBoard(def: Def, { name, shape, ...size }: { name: string; shape: Shape } & Size): Def {
-  const id = newId(def, name)
-  const generate = layout(shape, size)
-  const board: StudioBoard = { id, label: name, ...(generate ? { generate } : { drawLinks: true, spaces: around(['s1', 's2', 's3']), links: [] }) }
-  return sync(withStudio({ ...def, boards: [...boards(def), board] }, { kinds: { ...studioOf(def).kinds, [id]: { name, columns: [] } } }))
 }
 
 /** Drawn spaces stand in a circle, in the order they were added. */
@@ -946,7 +998,7 @@ export function resizeBoard(def: Def, { id, ...size }: { id: string } & Partial<
   const was = boards(def).find(b => b.id === id)!
   const g = was.generate
   const now: Size = g && 'rows' in g ? { rows: g.rows, cols: g.cols, count: 0 } : { rows: 0, cols: 0, count: g?.count ?? 0 }
-  return reshape(def, { ...was, generate: layout(shapeOf(was), { ...now, ...size }) })
+  return reshape(def, { ...was, generate: generated(shapeOf(was), { ...now, ...size }, grows(was)) })
 }
 
 /** The spaces and links of a drawn board, as they now are. */
@@ -985,7 +1037,7 @@ export function fromOf(action: ActionDef): string {
  * board a space is picked on ('' for none). Refused while a line asks what there will then not be: about the piece or the
  * chosen space or a property of either, or about the square the piece stands on, which it has only where it is taken from now.
  */
-export function setPick(def: Def, { method, pick, place, kind }: { method: string; pick: 'this' | 'target'; place: string; kind?: string }): { def: Def } | { uses: string[] } {
+export function setPick(def: Def, { method, pick, place, kind, whose, links = false }: { method: string; pick: 'this' | 'target'; place: string; kind?: string; whose?: string; links?: boolean }): { def: Def } | { uses: string[] } {
   const action = def.actions.find(a => a.id === method)!
   const params = action.params ?? []
   const had = pickOf(action, pick)
@@ -1006,15 +1058,17 @@ export function setPick(def: Def, { method, pick, place, kind }: { method: strin
     const rest = params.filter(p => p !== had)
     if (to !== was && had && asks(rest, (root, prop) => root === 'this' && (!to || prop !== undefined))) return refused
     const [at, { rulesets }] = [`actions.${method}`, studioOf(def)]
-    return done(to ? [{ name: 'this', label: kindName(def, to), from: inPlace(zone!) }, ...rest] : rest,
+    return done(to ? [{ name: 'this', label: kindName(def, to), from: placeOf(def, zone!.id) }, ...rest] : rest,
       withStudio(def, { rulesets: { ...rulesets, [at]: { ...rulesets[at]!, on: to ? `piece:${to}` : 'game' } } }))
   }
-  const has = (b: string, id: string) => spaceProps(def, b).find(p => p.id === id)?.type
+  const has = (b: string, of: boolean, id: string) => spaceProps(def, b, of).find(p => p.id === id)?.type
+  const was = targetOf(action)
   // With no board, the spaces it may pick go too, so only what it does is asked.
-  if (asks(place ? params : [], (root, prop) => root === 'target' && (!place || (prop !== undefined && has(place, prop) !== has(toOf(action), prop))))) return refused
-  // What was asked of the old board's squares is asked of the new one's.
-  const from = !had || toOf(action) === place ? (had?.from ?? spacesOf(place)) : pickOf(writeWhere(action, readWhere(action), spacesOf(place)), 'target')!.from
-  return done([...params.filter(p => p !== had), ...(place ? [{ name: 'target', label: 'Space', from }] : [])])
+  if (asks(place ? params : [], (root, prop) => root === 'target' && (!place || (prop !== undefined && has(place, links, prop) !== has(was?.board ?? '', !!was?.links, prop))))) return refused
+  // What was asked of the old board's spaces (or links) is asked of the new one's.
+  const all = call(links ? 'links' : 'spaces', placeOf(def, place, whose ? ref(whose) : undefined))
+  const from = had ? pickOf(writeWhere(action, readWhere(action), all), 'target')!.from : all
+  return done([...params.filter(p => p !== had), ...(place ? [{ name: 'target', label: links ? 'Link' : 'Space', from }] : [])])
 }
 
 // ── what else a method asks for ──
@@ -1049,8 +1103,8 @@ export function addAsk(def: Def, { method, sort, kind, place }: { method: string
   const param = sort === 'number' ? { kind: 'number', min: 1, max: 10 }
     : sort === 'player' ? { from: ref('players') }
       : sort === 'choice' ? { from: wordList(['One', 'Two']) }
-        : sort === 'piece' ? { from: ofKind(inPlace(zone!), kind!) }
-          : { kind: 'pickMany', from: ofKind(inPlace(zone!), kind!), min: 0, max: 2 }
+        : sort === 'piece' ? { from: ofKind(placeOf(def, zone!.id), kind!) }
+          : { kind: 'pickMany', from: ofKind(placeOf(def, zone!.id), kind!), min: 0, max: 2 }
   return withParams(def, method, params => [...params, { name, label: `${label}${num && ` ${num}`}`, ...param } as (typeof params)[number]])
 }
 
@@ -1078,8 +1132,7 @@ export function setList(def: Def, { method, name, of }: { method: string; name: 
  * the chosen or remembered player it is taken from (else the one acting).
  */
 export function setFrom(def: Def, { method, name, place, whose }: { method: string; name: string; place: string; whose?: string }): Def {
-  const zone = places(def).find(z => z.id === place)!
-  const set = ofKind(zone.each && whose ? get(ref(whose), zone.id) : inPlace(zone), askOf(name)!.kind!)
+  const set = ofKind(placeOf(def, place, whose ? ref(whose) : undefined), askOf(name)!.kind!)
   return withParams(def, method, params => params.map(p => {
     if (p.name !== name) return p
     const { test } = whereOf(p.from as Expr, name)

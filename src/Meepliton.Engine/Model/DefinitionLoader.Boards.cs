@@ -130,7 +130,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error(gpath, "'generate' must be an object like { \"kind\": \"grid\", \"rows\": 3, \"cols\": 3 }.");
             return null;
         }
-        WarnUnknown(g, gpath, "kind", "rows", "cols", "diagonals", "count", "loop", "perRow", "corners", "sides");
+        WarnUnknown(g, gpath, "kind", "rows", "cols", "diagonals", "count", "loop", "perRow", "corners", "sides", "grows");
         var kind = Choice(g, "kind", gpath, GeneratorKinds, "grid");
         int rows = 0, cols = 0, count = 0, perRow = 0;
         var loop = false;
@@ -156,7 +156,10 @@ internal sealed partial class DefinitionLoader
             _bag.Error(Join(gpath, corners ? "corners" : "sides"), "Only grid and hex boards have corners and sides; a track has neither.");
         else if (sides && !corners)
             _bag.Error(Join(gpath, "sides"), "'sides' needs 'corners': a side is the link between two corners. Add \"corners\": true.");
-        var def = new GeneratorDef(kind, rows, cols, kind == "grid" && OptBool(g, "diagonals", gpath, false), count, loop, perRow, corners, sides);
+        var grows = OptBool(g, "grows", gpath, false);
+        if (grows && kind == "track") _bag.Error(Join(gpath, "grows"), "Only grid and hex boards grow; a track has a fixed number of spaces.");
+        else if (grows && corners) _bag.Error(Join(gpath, "grows"), "A board with corners does not grow: leave out 'grows' or 'corners'.");
+        var def = new GeneratorDef(kind, rows, cols, kind == "grid" && OptBool(g, "diagonals", gpath, false), count, loop, perRow, corners, sides, grows);
         if (BoardGenerators.SpaceCount(def) > _limits.MaxSpacesPerBoard)
         {
             _bag.Error(gpath, $"A board can have at most {_limits.MaxSpacesPerBoard} spaces.");

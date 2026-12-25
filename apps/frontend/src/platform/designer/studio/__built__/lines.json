@@ -1,0 +1,1080 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Lines",
+    "minPlayers": 2,
+    "maxPlayers": 3,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "rider",
+      "zone": "map@s1",
+      "props": {
+        "kind": "rider"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {},
+          "at": [
+            "map@s1",
+            "map@s5",
+            "map@s3"
+          ]
+        }
+      ],
+      "scope": "player"
+    }
+  ],
+  "zones": [],
+  "vars": [
+    {
+      "id": "coins",
+      "scope": "player",
+      "type": "number",
+      "initial": 3,
+      "label": "Coins",
+      "show": true
+    },
+    {
+      "id": "chain",
+      "scope": "player",
+      "type": "number",
+      "compute": {
+        "op": "call",
+        "fn": "longestTrail",
+        "args": [
+          {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "call",
+                "fn": "links",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "map"
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "owner2"
+                  },
+                  "right": {
+                    "op": "ref",
+                    "name": "player"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "op": "lambda",
+            "param": "l",
+            "body": 1
+          }
+        ]
+      },
+      "label": "Chain",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": "",
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "claim",
+        "ride",
+        "rest"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "claim",
+      "label": "Claim",
+      "params": [
+        {
+          "name": "target",
+          "label": "Link",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "call",
+                "fn": "links",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "map"
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "target",
+                "body": {
+                  "op": "binary",
+                  "operator": "&&",
+                  "left": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      "prop": "owner2"
+                    },
+                    "right": null
+                  },
+                  "right": {
+                    "op": "binary",
+                    "operator": "<=",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      "prop": "cost"
+                    },
+                    "right": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "me"
+                      },
+                      "prop": "coins"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coins"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "-",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coins"
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "target"
+              },
+              "prop": "cost"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "target"
+            },
+            "prop": "owner2"
+          },
+          "value": {
+            "op": "ref",
+            "name": "me"
+          }
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "links",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "map"
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "owner2"
+                    },
+                    "right": null
+                  }
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "chain"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "chain"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "op": "do",
+              "fn": "finishTurn",
+              "args": []
+            }
+          ]
+        }
+      ],
+      "input": {
+        "button": true
+      }
+    },
+    {
+      "id": "ride",
+      "label": "Ride",
+      "params": [
+        {
+          "name": "this",
+          "label": "Rider",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "ref",
+                "name": "map"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "&&",
+                  "left": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "kind"
+                    },
+                    "right": {
+                      "op": "lit",
+                      "value": "rider"
+                    }
+                  },
+                  "right": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "owner"
+                    },
+                    "right": {
+                      "op": "ref",
+                      "name": "me"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "target",
+          "label": "Space",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "call",
+                "fn": "spaces",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "map"
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "target",
+                "body": {
+                  "op": "call",
+                  "fn": "contains",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "reachable",
+                      "args": [
+                        {
+                          "op": "call",
+                          "fn": "spaceOf",
+                          "args": [
+                            {
+                              "op": "ref",
+                              "name": "this"
+                            }
+                          ]
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "owner2"
+                            },
+                            "right": {
+                              "op": "ref",
+                              "name": "me"
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "op": "ref",
+                      "name": "target"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "require": [
+        {
+          "when": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "target"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "rider"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": true
+                }
+              ]
+            }
+          },
+          "message": "Taken"
+        }
+      ],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "ref",
+              "name": "target"
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coins"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coins"
+            },
+            "right": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "target"
+              },
+              "prop": "prize"
+            }
+          }
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ],
+      "input": {
+        "drag": {
+          "piece": "this",
+          "to": "target"
+        }
+      }
+    },
+    {
+      "id": "rest",
+      "label": "Rest",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coins"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coins"
+            },
+            "right": 1
+          }
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "get",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "owner"
+          },
+          "prop": "name"
+        },
+        "right": {
+          "op": "lit",
+          "value": "'s Rider"
+        }
+      },
+      "detail": {
+        "op": "lit",
+        "value": ""
+      },
+      "color": {
+        "op": "call",
+        "fn": "seatColor",
+        "args": [
+          {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "owner"
+          }
+        ]
+      }
+    },
+    "link": {
+      "label": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "cond",
+          "if": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "link"
+              },
+              "prop": "cost"
+            },
+            "right": null
+          },
+          "then": {
+            "op": "lit",
+            "value": ""
+          },
+          "else": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "call",
+              "fn": "str",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "link"
+                  },
+                  "prop": "cost"
+                }
+              ]
+            },
+            "right": {
+              "op": "lit",
+              "value": " "
+            }
+          }
+        },
+        "right": {
+          "op": "cond",
+          "if": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "link"
+              },
+              "prop": "owner2"
+            },
+            "right": null
+          },
+          "then": {
+            "op": "lit",
+            "value": ""
+          },
+          "else": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "link"
+                },
+                "prop": "owner2"
+              },
+              "prop": "name"
+            },
+            "right": {
+              "op": "lit",
+              "value": " "
+            }
+          }
+        }
+      },
+      "color": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "!=",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "link"
+            },
+            "prop": "owner2"
+          },
+          "right": null
+        },
+        "then": {
+          "op": "call",
+          "fn": "seatColor",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "link"
+              },
+              "prop": "owner2"
+            }
+          ]
+        },
+        "else": null
+      }
+    }
+  },
+  "boards": [
+    {
+      "id": "map",
+      "label": "Map",
+      "drawLinks": true,
+      "links": [
+        {
+          "from": "s1",
+          "to": "s2",
+          "props": {
+            "cost": 1
+          },
+          "label": "1"
+        },
+        {
+          "from": "s2",
+          "to": "s3",
+          "props": {
+            "cost": 2
+          },
+          "label": "2"
+        },
+        {
+          "from": "s3",
+          "to": "s4",
+          "props": {
+            "cost": 1
+          },
+          "label": "1"
+        },
+        {
+          "from": "s4",
+          "to": "s5",
+          "props": {
+            "cost": 2
+          },
+          "label": "2"
+        },
+        {
+          "from": "s5",
+          "to": "s6",
+          "props": {
+            "cost": 1
+          },
+          "label": "1"
+        },
+        {
+          "from": "s6",
+          "to": "s7",
+          "props": {
+            "cost": 3
+          },
+          "label": "3"
+        },
+        {
+          "from": "s7",
+          "to": "s8",
+          "props": {
+            "cost": 1
+          },
+          "label": "1"
+        },
+        {
+          "from": "s8",
+          "to": "s1",
+          "props": {
+            "cost": 2
+          },
+          "label": "2"
+        },
+        {
+          "from": "s2",
+          "to": "s6",
+          "props": {
+            "cost": 2
+          },
+          "label": "2"
+        },
+        {
+          "from": "s4",
+          "to": "s8",
+          "props": {
+            "cost": 3
+          },
+          "label": "3"
+        },
+        {
+          "from": "s1",
+          "to": "s5",
+          "props": {
+            "cost": 3
+          },
+          "label": "3"
+        }
+      ],
+      "vars": [
+        {
+          "id": "owner2",
+          "type": "player",
+          "initial": null,
+          "label": "Owner",
+          "show": true,
+          "on": "link"
+        }
+      ],
+      "spaces": [
+        {
+          "id": "s1",
+          "label": "1",
+          "x": 50,
+          "y": 10,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 0
+          }
+        },
+        {
+          "id": "s2",
+          "label": "2",
+          "x": 78,
+          "y": 22,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 1
+          }
+        },
+        {
+          "id": "s3",
+          "label": "3",
+          "x": 90,
+          "y": 50,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 2
+          }
+        },
+        {
+          "id": "s4",
+          "label": "4",
+          "x": 78,
+          "y": 78,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 1
+          }
+        },
+        {
+          "id": "s5",
+          "label": "5",
+          "x": 50,
+          "y": 90,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 0
+          }
+        },
+        {
+          "id": "s6",
+          "label": "6",
+          "x": 22,
+          "y": 78,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 1
+          }
+        },
+        {
+          "id": "s7",
+          "label": "7",
+          "x": 10,
+          "y": 50,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 2
+          }
+        },
+        {
+          "id": "s8",
+          "label": "8",
+          "x": 22,
+          "y": 22,
+          "w": 18,
+          "h": 18,
+          "props": {
+            "prize": 1
+          }
+        }
+      ],
+      "view": {
+        "space": {
+          "label": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "binary",
+                  "operator": "+",
+                  "left": {
+                    "op": "lit",
+                    "value": "Prize "
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "space"
+                    },
+                    "prop": "prize"
+                  }
+                },
+                "right": {
+                  "op": "lit",
+                  "value": " "
+                }
+              },
+              "right": {
+                "op": "lit",
+                "value": ""
+              }
+            },
+            "then": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "space"
+              },
+              "prop": "label"
+            },
+            "else": {
+              "op": "binary",
+              "operator": "+",
+              "left": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "lit",
+                  "value": "Prize "
+                },
+                "right": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "space"
+                  },
+                  "prop": "prize"
+                }
+              },
+              "right": {
+                "op": "lit",
+                "value": " "
+              }
+            }
+          }
+        }
+      },
+      "linkPlaces": true
+    }
+  ],
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "map": {
+          "name": "Map",
+          "columns": [
+            {
+              "id": "prize",
+              "name": "Prize",
+              "type": "number"
+            }
+          ]
+        },
+        "rider": {
+          "name": "Rider",
+          "columns": []
+        }
+      },
+      "rulesets": {
+        "actions.claim": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.ride": {
+          "on": "piece:rider",
+          "as": "method"
+        },
+        "actions.rest": {
+          "on": "game",
+          "as": "method"
+        }
+      }
+    }
+  }
+}

@@ -32,14 +32,14 @@ internal static partial class StateJson
             {
                 list = ComponentLayout.Shared(model.ComponentSets, countOf);
                 byId = list.ToDictionary(c => c.Id);
-                owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1, countOf);
+                owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1, countOf, model.PlayerBoardIds);
             }
             catch (RuleException e)
             {
                 throw new ArgumentException(e.Message);
             }
         }
-        else owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1);
+        else owned = ComponentLayout.PerPlayer(model.ComponentSets, playersInSeatOrder, list.Count + 1, playerBoards: model.PlayerBoardIds);
         if (owned.Count > 0)
         {
             list = [.. list, .. owned];

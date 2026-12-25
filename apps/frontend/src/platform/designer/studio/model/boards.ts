@@ -1,7 +1,7 @@
 // A board is a place made of spaces: a grid of squares. Its spaces have properties like a kind of piece's rows do (`rowsOf`
 // and `setRows`), pieces start on them (`items[].at`), and a method may pick one of them as well as its piece.
 import type { ActionDef, ComponentSet, ItemDef } from '../../../../engine/types'
-import { bin, call, get, isNode, lit, pathOf, ref, type Expr } from './ast'
+import { bin, call, get, isNode, lit, ref, type Expr } from './ast'
 import type { Def, Prop, StudioBoard } from './objects'
 
 export const boards = (def: Def): StudioBoard[] => def.boards ?? []
@@ -12,8 +12,14 @@ export const isBoard = (def: Def, id: string): boolean => boardAt(def, id) !== u
 export interface Place { id: string; name: string; each: boolean; board: boolean }
 export const places = (def: Def): Place[] => [
   ...def.zones.map(z => ({ id: z.id, name: z.label ?? z.id, each: z.scope === 'player', board: false })),
-  ...boards(def).map(b => ({ id: b.id, name: b.label ?? b.id, each: false, board: true })),
+  ...boards(def).map(b => ({ id: b.id, name: b.label ?? b.id, each: b.scope === 'player', board: true })),
 ]
+/** A place as rules name it: by itself, or as one player's own (`me.mat`). */
+export const placeOf = (def: Def, id: string, whose: Expr = ref('me')): Expr => (places(def).find(p => p.id === id)?.each ? get(whose, id) : ref(id))
+/** The last word of a name: `mat` of `me.mat`. */
+const lastWord = (e: unknown): string | undefined => (!isNode(e) ? undefined : e.op === 'get' ? e.prop : e.op === 'ref' ? e.name : undefined)
+/** The board a value names as a whole (`map`, a player's `me.mat`); undefined for anything else. */
+export const boardNamed = (def: Def, e: unknown): string | undefined => { const id = lastWord(e); return id !== undefined && isBoard(def, id) ? id : undefined }
 export const placeName = (def: Def, id: string): string => places(def).find(p => p.id === id)?.name ?? id
 
 /** A board is spaces and links. Its shape says how they are laid out and which directions there are. */
@@ -54,6 +60,9 @@ export const SPACE_BUILTINS: Prop[] = [
   { id: 'col', name: 'column', type: 'number', fixed: true },
 ]
 
+/** What every link has: what it costs to go along it. */
+export const LINK_BUILTINS: Prop[] = [{ id: 'cost', name: 'cost', type: 'number', fixed: true, link: true }]
+
 /** The square each of a piece's players starts it on (one entry for a shared piece). */
 export const startsOf = (item: ItemDef): string[] => (item.at === undefined ? [] : [item.at].flat())
 
@@ -67,9 +76,11 @@ export function placed(def: Def): Def {
   const on = (set: ComponentSet) => boardAt(def, startPlace(set))
   const keysOf = (b: StudioBoard) => new Set(spaceIds(b).map(id => `${b.id}@${id}`))
   const seatsOf = (c: ComponentSet) => (c.scope === 'player' ? def.meta.maxPlayers : 1)
+  // On a board each player has, a square is taken on that player's own.
+  const mine = (b: StudioBoard, seat: number, key: string) => (b.scope === 'player' ? `${seat}:${key}` : key)
   for (const c of def.components) {
     const b = on(c)
-    if (b) c.items?.forEach(it => startsOf(it).slice(0, seatsOf(c)).forEach(k => { if (keysOf(b).has(k)) taken.add(k) }))
+    if (b) c.items?.forEach(it => startsOf(it).slice(0, seatsOf(c)).forEach((k, seat) => { if (keysOf(b).has(k)) taken.add(mine(b, seat, k)) }))
   }
   const components = def.components.map((c): ComponentSet => {
     const b = on(c)
@@ -82,9 +93,10 @@ export function placed(def: Def): Def {
     const corners = (g && 'rows' in g ? [`0,0`, `${g.rows - 1},${g.cols - 1}`, `0,${g.cols - 1}`, `${g.rows - 1},0`]
       : [0, 2, 1, 3].map(q => ids[Math.floor((q * ids.length) / 4)]!)).map(id => `${b.id}@${id}`)
     const free = (seat: number, row: number) => {
-      const key = each && row === 0 && corners[seat] && !taken.has(corners[seat]) ? corners[seat]
-        : [...valid].find(k => !taken.has(k)) ?? `${b.id}@${ids[0]}`
-      taken.add(key)
+      const corner = corners[b.scope === 'player' ? 0 : seat]
+      const key = each && row === 0 && corner && !taken.has(mine(b, seat, corner)) ? corner
+        : [...valid].find(k => !taken.has(mine(b, seat, k))) ?? `${b.id}@${ids[0]}`
+      taken.add(mine(b, seat, key))
       return key
     }
     const items = (c.items ?? []).map((it, row): ItemDef => {
@@ -111,23 +123,39 @@ export function asWords(p: Prop, value: Expr, end = ''): Expr {
 /** Squares with something painted on them are tinted and say what it is, so it is never told by colour alone. */
 const TINTS = ['#6b4e2e', '#2f5d8a', '#3f6b3a', '#7a3d6b', '#8a6d1f', '#5a5a66']
 
+const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
+
+/** How a space or a link is drawn from what it has: its words, a tint, and the seat colour of a player it remembers. */
+function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null): { label: Expr; color?: Expr } | undefined {
+  // A remembered piece or place is an id, not something to write on a square.
+  const props = all.filter(p => !!p.link === (of === 'link') && !['piece', 'place'].includes(p.type) && (p.worked === undefined || p.show) && (p.type !== 'player' || p.show))
+  if (!props.length) return undefined
+  const value = (prop: string) => get(ref(of), prop)
+  let tint = 0
+  const tints: [Expr, Expr][] = []
+  const words = props.map(p => {
+    if (p.type === 'player') { tints.unshift([bin('!=', value(p.id), null), call('seatColor', value(p.id))]); return pick(bin('==', value(p.id), null), lit(''), bin('+', get(value(p.id), 'name'), lit(' '))) }
+    if (p.type === 'yesno') tints.push([p.worked === undefined && of === 'space' ? value(p.id) : bin('==', value(p.id), true), lit(TINTS[tint++ % TINTS.length]!)])
+    if (p.type === 'list') p.values?.forEach(v => tints.push([bin('==', value(p.id), lit(v)), lit(TINTS[tint++ % TINTS.length]!)]))
+    // Every board's links are drawn by one look, so a link is asked only for what it has.
+    return of === 'link' && p.type !== 'yesno' ? pick(bin('==', value(p.id), null), lit(''), asWords(p, value(p.id), ' ')) : asWords({ ...p, ...(of === 'link' ? { worked: p.worked ?? true } : {}) }, value(p.id), ' ')
+  })
+  const text = words.reduce((all, w) => bin('+', all, w), had === null ? words.shift()! : had)
+  const color = tints.reduceRight<Expr>((rest, [test, c]) => pick(test, c, rest), null)
+  return { label: had === null ? pick(bin('==', text, lit('')), value('label'), text) : text, ...(tints.length ? { color } : {}) }
+}
+
+/** A board with its spaces drawn from what they have. */
 export function look(b: StudioBoard, all: Prop[]): StudioBoard {
   const { view: _view, ...board } = b
-  // A remembered player or piece is an id, not something to write on a square.
-  const props = all.filter(p => !['player', 'piece', 'place'].includes(p.type) && (p.worked === undefined || p.show))
-  if (!props.length) return board
-  const space = (prop: string) => get(ref('space'), prop)
-  const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
-  let tint = 0
-  const tints: [Expr, string][] = []
-  const words = props.map(p => {
-    if (p.type === 'yesno') tints.push([p.worked === undefined ? space(p.id) : bin('==', space(p.id), true), TINTS[tint++ % TINTS.length]!])
-    if (p.type === 'list') p.values?.forEach(v => tints.push([bin('==', space(p.id), lit(v)), TINTS[tint++ % TINTS.length]!]))
-    return asWords(p, space(p.id), ' ')
-  })
-  const text = words.reduce((all, w) => bin('+', all, w))
-  const color = tints.reduceRight<Expr>((rest, [test, c]) => pick(test, lit(c), rest), null)
-  return { ...board, view: { space: { label: pick(bin('==', text, lit('')), space('label'), text), ...(tints.length ? { color } : {}) } } }
+  const space = drawn('space', all, null)
+  return space ? { ...board, view: { space } } : board
+}
+
+/** How links are drawn, on whichever board: what one costs (once links differ in it), then what it has. */
+export function linkLook(all: Prop[], costs: boolean): { label: Expr; color?: Expr } | undefined {
+  const cost = get(ref('link'), 'cost')
+  return drawn('link', all, costs ? pick(bin('==', cost, null), lit(''), bin('+', call('str', cost), lit(' '))) : lit(''))
 }
 
 /** What a method picks: its piece (`this`, which makes it a method of a kind) and a space of a board (`target`). */
@@ -137,9 +165,20 @@ export const pickOf = (action: ActionDef | undefined, name: 'this' | 'target') =
 export function toOf(action: ActionDef | undefined): string {
   const from = pickOf(action, 'target')?.from
   if (from === undefined || !isNode(from) || from.op !== 'call') return ''
-  const set = (from.fn === 'filter' ? from.args[0] : from) as Expr
-  return isNode(set) && set.op === 'call' && set.fn === 'spaces' ? (pathOf(set.args[0]!)?.[0] ?? '') : ''
+  return boardSet(from.fn === 'filter' ? from.args[0] : from) ?? ''
 }
+
+/** What a method picks on a board: one of its spaces or of its links, and whose board when each player has one. */
+export function targetOf(action: ActionDef | undefined): { board: string; of: Expr; links: boolean } | undefined {
+  const from = pickOf(action, 'target')?.from
+  if (from === undefined || !isNode(from) || from.op !== 'call') return undefined
+  const set = from.fn === 'filter' ? from.args[0] : from
+  const of = boardOfSet(set)
+  return of === undefined ? undefined : { board: boardSet(set)!, of, links: isLinks(set) }
+}
+
+/** A board that gets a new space wherever a piece is put on its edge. */
+export const grows = (b: StudioBoard | undefined): boolean => !!b?.generate && 'grows' in b.generate && !!b.generate.grows
 
 /** A method that picks a space and then never uses it, so nothing goes there: almost always a missing Move. */
 export function movesNowhere(action: ActionDef): boolean {
@@ -147,9 +186,13 @@ export function movesNowhere(action: ActionDef): boolean {
   return !!toOf(action) && !used(action.effect)
 }
 
-export const spacesOf = (board: string): Expr => call('spaces', ref(board))
-/** The board whose spaces these are, when the set is every space of one. */
-export const boardSet = (set: unknown): string | undefined => {
+export const spacesOf = (board: Expr): Expr => call('spaces', board)
+/** The board, as it is named, whose spaces (or links) these all are. */
+export const boardOfSet = (set: unknown): Expr | undefined => {
   const e = set as { op?: string; fn?: string; args?: Expr[] } | undefined
-  return e?.op === 'call' && e.fn === 'spaces' && e.args?.length === 1 ? pathOf(e.args[0]!)?.[0] : undefined
+  return e?.op === 'call' && (e.fn === 'spaces' || e.fn === 'links') && e.args?.length === 1 && lastWord(e.args[0]) !== undefined ? e.args[0] : undefined
 }
+/** Its id. */
+export const boardSet = (set: unknown): string | undefined => lastWord(boardOfSet(set))
+/** The set is a board's links, not its spaces. */
+export const isLinks = (set: unknown): boolean => boardOfSet(set) !== undefined && (set as { fn: string }).fn === 'links'

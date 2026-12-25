@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  addBoard, addKind, addMethod, addProperty, addValue, blank, linesOf, pasteRows, setRows, updateProperty, remove, renameValue, resizeBoard, rowsOf, setPick, setPlayers, setStart, type Def,
+  addKind, addMethod, addPlace, addProperty, addValue, blank, linesOf, pasteRows, setRows, updateProperty, remove, renameValue, resizeBoard, rowsOf, setPick, setPlayers, setStart, type Def,
 } from './objects'
 import { atFor, lineWords, reach } from './reach'
 import { startsOf } from './boards'
@@ -52,7 +52,7 @@ describe('moving "to" to another board', () => {
     // With a property of the same name and type there, it moves.
     expect(setPick(addProperty(def, { kind: 'sea', name: 'Mud', type: 'yesno' }), { method: 'step', pick: 'target', place: 'sea' })).toHaveProperty('def')
   })
-  const addSea = () => addBoard(built('gem-dash'), { name: 'Sea', shape: 'square', count: 0, rows: 3, cols: 3 })
+  const addSea = () => addPlace(built('gem-dash'), { name: 'Sea', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 3, cols: 3 })
   const withTargetTest = (def: Def): Def => ({ ...def, actions: def.actions.map(a => (a.id !== 'step' ? a : { ...a, params: [a.params![0]!, { ...a.params![1]!,
     from: { op: 'call', fn: 'filter', args: [{ op: 'call', fn: 'spaces', args: [{ op: 'ref', name: 'field' }] }, { op: 'lambda', param: 'target', body: { op: 'binary', operator: '==', left: { op: 'get', target: { op: 'ref', name: 'target' }, prop: 'mud' }, right: false } }] } as never }] })) })
 })

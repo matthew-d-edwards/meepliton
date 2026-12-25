@@ -6,7 +6,7 @@ import { addEvent, addNamedEvent, eventChoices } from './model/events'
 import { unfinished, type Do, type Line } from './model/lines'
 import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
-  addBoard, paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk, addStage, setActs, allow, setFrom,
+  paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk, addStage, setActs, allow, setFrom,
 } from './model/objects'
 import { addEither, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
@@ -286,7 +286,7 @@ describe('Relay, built from Blank', () => {
 // Gem Dash: a made-up game on a board. Roll for steps, step or leap across the field, collect gems; mud ends the move.
 function gemDash() {
   let def = blank('Gem Dash')
-  def = addBoard(def, { name: 'Field', shape: 'square', count: 0, rows: 5, cols: 5 })
+  def = addPlace(def, { name: 'Field', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 5, cols: 5 })
   const field = def.boards![0]!.id
   def = addProperty(def, { kind: field, name: 'Mud', type: 'yesno' })
   def = paint(def, { board: field, prop: 'mud', value: true, on: ['1,2', '2,1', '2,3', '3,2'] })
@@ -535,7 +535,7 @@ describe('Tally, built from Blank', () => {
 // Harvest: a made-up game on a garden. Plant the top Crop of a hidden Sack on a square you choose; pick Crops for points.
 function harvest() {
   let def = blank('Harvest')
-  def = addBoard(def, { name: 'Garden', shape: 'square', count: 0, rows: 4, cols: 4 })
+  def = addPlace(def, { name: 'Garden', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 4, cols: 4 })
   const garden = def.boards![0]!.id
   def = addProperty(def, { kind: garden, name: 'Rich', type: 'yesno' })
   def = paint(def, { board: garden, prop: 'rich', value: true, on: ['0,1', '1,3', '3,0'] })
@@ -638,7 +638,7 @@ describe('Harvest, built from Blank', () => {
 // reaches the far edge is crowned and may go back.
 function hop() {
   let def = setPlayers(blank('Hop'), { min: 2, max: 2 })
-  def = addBoard(def, { name: 'Mat', shape: 'square', count: 0, rows: 6, cols: 6 })
+  def = addPlace(def, { name: 'Mat', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 6, cols: 6 })
   const mat = def.boards![0]!.id
   def = addKind(def, { name: 'Stone' })
   const stone = def.components[0]!.id
@@ -796,7 +796,7 @@ describe('Hop, built from Blank', () => {
 // (StudioSpacesTests).
 describe('spaces related to other spaces', () => {
   it('writes the recorded functions', () => {
-    const def = addBoard(blank('Spaces'), { name: 'Field', shape: 'square', count: 0, rows: 5, cols: 5 })
+    const def = addPlace(blank('Spaces'), { name: 'Field', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 5, cols: 5 })
     const field = def.boards![0]!.id
     const calls = [...HELPER_NAMES.map(name => call(name)), call(`ahead_${field}`), call(`behind_${field}`)]
     const { functions, boards } = withHelpers({ ...def, setup: calls as never })
@@ -1233,7 +1233,7 @@ describe('Offer, built from Blank', () => {
 
 // Ring: a made-up race round a loop. Each turn a Marker goes one to three spaces on and takes what the space gives.
 function ring(): { def: Def; say: (at: string) => string[] } {
-  let def = addBoard(blank('Ring'), { name: 'Loop', shape: 'ring', rows: 0, cols: 0, count: 10 })
+  let def = addPlace(blank('Ring'), { name: 'Loop', each: false, sees: 'everyone', layout: 'ring', rows: 0, cols: 0, count: 10 })
   def = addProperty(def, { kind: 'loop', name: 'Gain', type: 'number' })
   for (const [value, on] of [[1, ['1', '4', '7']], [2, ['3', '8']], [3, ['6']]] as const) def = paint(def, { board: 'loop', prop: 'gain', value, on: [...on] })
   def = addKind(def, { name: 'Marker' })

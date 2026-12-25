@@ -26,7 +26,8 @@ internal sealed record LinkDef(
 /// <summary>A generator request. Generators only write spaces and links; the engine never sees "a grid".</summary>
 /// <param name="Corners">grid and hex: also make a space at every corner of the cells, linked to its cells (format reference, 27).</param>
 /// <param name="Sides">grid and hex, with corners: also make a link along every side of the cells, between its two corners.</param>
-internal sealed record GeneratorDef(string Kind, int Rows, int Cols, bool Diagonals, int Count, bool Loop, int PerRow, bool Corners = false, bool Sides = false);
+/// <param name="Grows">grid and hex: a piece put on a cell makes the missing cells around it (format reference, 39.2).</param>
+internal sealed record GeneratorDef(string Kind, int Rows, int Cols, bool Diagonals, int Count, bool Loop, int PerRow, bool Corners = false, bool Sides = false, bool Grows = false);
 
 /// <summary>One way of leaving a space: the link used and the space it leads to.</summary>
 internal readonly record struct Step(LinkDef Link, string To);
@@ -138,8 +139,8 @@ internal sealed partial class BoardDef : PlaceContainer
     public static bool IsLinkKey(string key) => key.LastIndexOf('@') is var at && at >= 0 && at + 1 < key.Length && key[at + 1] == '~';
 
     /// <summary>The board with other spaces and links, or as another player's copy; everything it declares stays as it is.</summary>
-    private BoardDef With(IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, string? owner) =>
-        new(Id, Label, Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display, Vars,
+    private BoardDef With(IReadOnlyList<SpaceDef> spaces, IReadOnlyList<LinkDef> links, string? owner, double? aspect = null) =>
+        new(Id, Label, aspect ?? Aspect, DrawLinks, LinkPlaces, Generator, HandSpaces, HandLinks, spaces, links, Live, Look, Display, Vars,
             PerPlayer, Visibility, owner, CountVisibility) { OffSpaces = OffSpaces, OffLinks = OffLinks, Directions = Directions };
 
     /// <summary>One player's copy of a per-player board: the same spaces and links under that player's keys.</summary>
@@ -311,9 +312,59 @@ internal static class BoardGenerators
         return d;
     }
 
-    private static string CellId(long row, long col) => row + "," + col;
+    public static string CellId(long row, long col) => row + "," + col;
 
-    private static SpaceDef Cell(long row, long col, double x, double y, double w, double h, string outline) =>
+    /// <summary>The cells a generated cell is linked to, by the kind of the link that leads there, in the order the links are written.</summary>
+    public static IEnumerable<(string Kind, long Row, long Col)> Around(GeneratorDef g, long r, long c)
+    {
+        if (g.Kind == "grid")
+        {
+            foreach (var (kind, dr, dc) in GridKinds.Take(g.Diagonals ? 8 : 4)) yield return (kind, r + dr, c + dc);
+            yield break;
+        }
+        var shift = (r % 2 + 2) % 2; // columns of the rows above and below that touch this hex
+        foreach (var kind in HexKinds)
+            yield return kind switch
+            {
+                "e" => (kind, r, c + 1),
+                "w" => (kind, r, c - 1),
+                "ne" => (kind, r - 1, c + shift),
+                "nw" => (kind, r - 1, c + shift - 1),
+                "se" => (kind, r + 1, c + shift),
+                _ => (kind, r + 1, c + shift - 1),
+            };
+    }
+
+    public static LinkDef CellLink(long fromRow, long fromCol, long toRow, long toCol, string kind) => Link(CellId(fromRow, fromCol), CellId(toRow, toCol), kind);
+
+    /// <summary>
+    /// The cells of a board that grows, laid out afresh over the rows and columns it now covers, so the picture always fits
+    /// and stays centred; a cell is named by where it now is, counted from the top left.
+    /// </summary>
+    public static (List<SpaceDef> Spaces, double Aspect) Relaid(GeneratorDef g, IReadOnlyList<SpaceDef> spaces)
+    {
+        static (long Row, long Col)? At(SpaceDef s) =>
+            s.Props.TryGetValue("row", out var r) && r is long row && s.Props.TryGetValue("col", out var c) && c is long col ? (row, col) : null;
+        var cells = spaces.Select(At).OfType<(long Row, long Col)>().ToList();
+        long top = cells.Min(x => x.Row), left = cells.Min(x => x.Col);
+        long rows = cells.Max(x => x.Row) - top + 1, cols = cells.Max(x => x.Col) - left + 1;
+        const double hexHeight = 1.1547005383792515, rowStep = 0.75 * hexHeight;
+        var hex = g.Kind == "hex";
+        // A hex board keeps the half-cell shift of its odd rows whichever row is now the top one.
+        double totalW = hex ? cols + 0.5 : cols, totalH = hex ? rowStep * (rows - 1) + hexHeight : rows;
+        var laid = spaces.Select(s =>
+        {
+            if (At(s) is not var (row, col)) return s;
+            long r = row - top, c = col - left;
+            var (x, y, w, h) = hex
+                ? ((c + 0.5 + ((row % 2 + 2) % 2 == 1 ? 0.5 : 0)) / totalW * 100, (hexHeight / 2 + r * rowStep) / totalH * 100, 100 / totalW, hexHeight / totalH * 100)
+                : ((c + 0.5) / cols * 100, (r + 0.5) / rows * 100, 100.0 / cols, 100.0 / rows);
+            return s with { Label = $"row {r + 1}, column {c + 1}", X = Round(x), Y = Round(y), W = Round(w), H = Round(h) };
+        }).ToList();
+        return (laid, Round(totalW / totalH));
+    }
+
+    public static SpaceDef Cell(long row, long col, double x, double y, double w, double h, string outline) =>
         new(CellId(row, col), $"row {row + 1}, column {col + 1}", Round(x), Round(y), Round(w), Round(h), outline,
             Props(("row", row), ("col", col)));
 

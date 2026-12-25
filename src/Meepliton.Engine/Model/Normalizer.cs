@@ -396,6 +396,7 @@ internal static partial class Normalizer
                 if (g.Kind == "grid") w.WriteBoolean("diagonals", g.Diagonals);
                 if (g.Corners) w.WriteBoolean("corners", true);
                 if (g.Sides) w.WriteBoolean("sides", true);
+                if (g.Grows) w.WriteBoolean("grows", true);
             }
             w.WriteEndObject();
         }

@@ -1,6 +1,6 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
-import { boardAt, boards, boardSet, hasForward, isBoard, shapeOf, places as allPlaces, spacesOf, startPlace, WAYS, type Shape } from './boards'
+import { boardAt, boardNamed, boardSet, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, startPlace, WAYS, type Shape } from './boards'
 import { askOf, call, get, HOLE, holes, isHole, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { a, kindIn, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
@@ -8,7 +8,7 @@ import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { hasTeams, isRef, kindName, namedRulesets, properties, ruleset, rulesetName, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -46,7 +46,7 @@ export function reach(def: Def, at: At): Entry[] {
   /** A player's properties and places. */
   const playerValuesOf = (base: Expr, group: string, through = true) => {
     properties(def, { on: 'player' }).forEach(p => prop(base, p, group, through))
-    def.zones.filter(z => z.scope === 'player').forEach(z => place(get(base, z.id), z.id))
+    allPlaces(def).filter(z => z.each).forEach(z => place(get(base, z.id), z.id))
   }
   const player = (root: string, group: string) => {
     add(ref(root), 'player', group)
@@ -70,10 +70,11 @@ export function reach(def: Def, at: At): Entry[] {
       else if (def.zones.some(z => z.scope === 'player')) add(call('owner', ref(root)), 'player', group)
     }
   }
-  /** A space of a board and what it has. */
+  /** A space of a board, or a link of one, and what it has. */
   const space = (root: string, group: string) => {
-    add(ref(root), 'place', group)
-    spaceProps(def, spaceRoot(def, at, root)!).forEach(p => prop(ref(root), p, group))
+    const { board, link } = named(def, at, root)
+    add(ref(root), 'place', link ? group.replace(/space/i, m => (m === 'Space' ? 'Link' : 'link')) : group)
+    spaceProps(def, board!, link).forEach(p => prop(ref(root), p, link ? group.replace(/space/i, m => (m === 'Space' ? 'Link' : 'link')) : group))
   }
   const kindWord = (root: string) => kindName(def, kindOfRoot(def, at, root))
 
@@ -134,7 +135,7 @@ export function reach(def: Def, at: At): Entry[] {
   // Any method may also pick a space of a board.
   if (at.trigger === 'method' && spaceRoot(def, at, 'target')) {
     space('target', 'The chosen space')
-    if (fromBoard(def, at) === spaceRoot(def, at, 'target')) add(stepsFrom(shapeOf(boardAt(def, spaceRoot(def, at, 'target')!)), here(), ref('target')), 'number', 'The chosen space')
+    if (fromBoard(def, at) === spaceRoot(def, at, 'target') && !named(def, at, 'target').link) add(stepsFrom(shapeOf(boardAt(def, spaceRoot(def, at, 'target')!)), here(), ref('target')), 'number', 'The chosen space')
   }
   for (const x of asksIn(def, at)) {
     const sort = askOf(x.name)!.sort
@@ -206,8 +207,7 @@ function fromBoard(def: Def, at: At): string | undefined {
   const action = at.ref ? ruleset(def, at.ref).action : undefined
   const from = action?.params?.[0]?.from
   if (action?.params?.[0]?.name !== 'this' || from === undefined) return undefined
-  const has = (e: Expr): string | undefined => (pathOf(e)?.length === 1 && isBoard(def, pathOf(e)![0]!) ? pathOf(e)![0]
-    : isNode(e) && e.op === 'call' ? e.args.map(a => has(a as Expr)).find(Boolean) : undefined)
+  const has = (e: Expr): string | undefined => boardNamed(def, e) ?? (isNode(e) && e.op === 'call' ? e.args.map(a => has(a as Expr)).find(Boolean) : undefined)
   return has(from)
 }
 
@@ -344,14 +344,14 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
   const theirs = () => ({ player: was?.player ?? someone(def, at), board: board.id })
   // Of the edges, the one a piece is making for comes first: it is what crowns or scores.
   if (rel === 'edge') return { ...near, edge: 'far', ...theirs() }
-  return { ...near, of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(rel === 'ahead' ? theirs() : {}) }
+  return { ...near, ...(rel === 'joined' ? { through: was?.through ?? true } : {}), of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(rel === 'ahead' ? theirs() : {}) }
 }
 
 /** The relations, each with the shapes of board it says something on. */
 const POSITION: [rel: string, words: string, on: Shape[]][] = [
   ['next', 'next to', ['square', 'hex', 'ring', 'map']], ['line', 'in a line from', ['square', 'hex', 'ring']],
   ['steps', 'a number of steps from', ['square', 'hex', 'ring', 'map']], ['ahead', 'ahead of', ['square', 'hex']],
-  ['painted', 'a painted step from', ['square']], ['edge', 'on the edge', ['square', 'hex']],
+  ['painted', 'a painted step from', ['square']], ['edge', 'on the edge', ['square', 'hex']], ['joined', 'joined to', ['square', 'hex', 'ring', 'map']],
 ]
 
 /** Everything that can be said of a space, in three short groups. */
@@ -506,7 +506,7 @@ const unsaid = (parts: Part[]): Part[] => parts.map((p): Part => (typeof p === '
 /** What the members of a set have. */
 function membersHave(def: Def, set: Expr): Prop[] {
   const board = boardSet(set)
-  return board ? spaceProps(def, board) : isPlayers(set) ? properties(def, { on: 'player' }) : properties(def, { on: 'piece', id: kindOfSet(def, set) })
+  return board ? spaceProps(def, board, isLinks(set)) : isPlayers(set) ? properties(def, { on: 'player' }) : properties(def, { on: 'piece', id: kindOfSet(def, set) })
 }
 
 /** The filter each of a set is put to: "+ where" until there is one. */
@@ -552,7 +552,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
         words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }))), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
       case 'set': {
         const piece = form.gives === 'piece'
-        const has = (s: Expr) => (form.id === 'group' ? !!boardSet(s) : piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
+        const has = (s: Expr) => (form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
         return setSlot(c, v, into(name), spec.label, has, !piece, form.id === 'top' || form.id === 'bottom' ? 'of' : 'in')
       }
       case 'cond': return filterParts(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))
@@ -658,6 +658,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
     ...(near.edge ? [choose('Which edge', near.edge, edges, edge => ({ edge, ...(edge === 'far' ? { player: near.player ?? someone(def, at), board: board!.id } : { player: undefined, board: shape_ === 'hex' ? 'hex' : undefined }) }))] : []),
     ...(near.of === undefined ? [] : space(near.of, v => set({ of: v }), 'The other space', undefined, true)),
     ...ways, ...narrow,
+    ...(near.rel === 'joined' ? ['through links', ...filterParts(c, call('links', placeOf(def, board!.id)), near.through === true ? undefined : near.through, w => set({ through: w ?? true }))] : []),
     ...(near.player ? ['for', ...slot(c, want('player'), near.player, p => set({ player: p }), 'For which player')] : []),
     ...(near.rel === 'painted' ? [{ slot: 'grid', said: spelled ? `(${spelled})` : '(…)', rows: grid?.rows ?? 1, cols: grid?.cols ?? 1,
       chosen: near.offsets, tick: (o: string) => step(at, o), piece: kindName(def, kindOfRoot(def, at, 'this')) } as Part] : []),
@@ -665,7 +666,12 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
 }
 
 /** What "any", "how many", a calculation and For each can go through. */
-const sets = (def: Def, at: At) => [{ set: ref('players'), group: 'Players' }, ...pieceSets(def, at), ...boards(def).map(b => ({ set: spacesOf(b.id), group: 'Places' }))]
+function sets(def: Def, at: At): { set: Expr; group: string }[] {
+  // Every board in reach, as it is named there: its spaces and, where they are drawn by hand, its links.
+  const on = places(reach(def, at)).filter(p => boardNamed(def, p.path))
+  return [{ set: ref('players'), group: 'Players' }, ...pieceSets(def, at), ...on.map(p => ({ set: spacesOf(p.path), group: 'Places' })),
+    ...on.filter(p => shapeOf(boardAt(def, boardNamed(def, p.path)!)) === 'map').map(p => ({ set: call('links', p.path), group: 'Places' }))]
+}
 const setWords = (def: Def, at: At, set: Expr, group: string, many = false) => `${sayOne(def, set, at, many)}${group === 'Pieces' ? ' anywhere' : ''}`
 
 /** The one kind of piece a place holds, as a set. */
@@ -769,7 +775,7 @@ export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
 }
 
 /** Pieces go into piles, rows and spaces; a board as a whole is only asked about. */
-const movable = (def: Def, entries: Entry[]) => places(entries).filter(p => !(pathOf(p.path)?.length === 1 && isBoard(def, root(p)!)))
+const movable = (def: Def, entries: Entry[]) => places(entries).filter(p => !boardNamed(def, p.path))
 
 export function moveWhats(def: Def, at: At): Option<Do>[] {
   const entries = reach(def, at)
@@ -1140,7 +1146,7 @@ export function needs(def: Def, line: Line, at: At): string {
 /** What a method's filter picks among. */
 export function whereNoun(def: Def, at: At): string {
   const ask = askOf(at.ref?.split('.')[2] ?? '')
-  return !ask ? 'space' : ask.kind ? kindName(def, ask.kind) : 'player'
+  return !ask ? (named(def, at, 'target').link ? 'link' : 'space') : ask.kind ? kindName(def, ask.kind) : 'player'
 }
 
 /** `alone`: the only line of a worked-out value, which is then just what it is. */

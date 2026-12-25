@@ -36,6 +36,9 @@ internal static class GameRunner
             state.Location[c.Id] = c.StartZone;
             if (model.SetById[c.Set].FaceDown) state.EditPiece(c.Id).Hidden = true;
         }
+        // A board that grows starts with room round every piece that starts on it.
+        if (model.HasGrowingBoards)
+            foreach (var key in state.ComponentList.Select(c => c.StartZone).Distinct().ToList()) BoardGrowth.Around(state, model, limits, key);
         state.InitCurrent(ordered[0].Id);
         state.SeeTime(now);
 

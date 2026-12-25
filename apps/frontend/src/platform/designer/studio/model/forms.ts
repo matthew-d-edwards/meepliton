@@ -2,7 +2,7 @@
 // "the number of Gems on Field", "the next player after me". What a dropdown offers, the sentence, reading a stored rule and
 // whether it is finished all come from a form's row; its slots take any value of their kind, so forms nest.
 import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
-import { boardSet, spacesOf } from './boards'
+import { boardOfSet, isLinks } from './boards'
 import { kindIn, setParts } from './events'
 import { isNamed } from './point'
 
@@ -124,7 +124,10 @@ export const FORMS: Form[] = [
     read: e => { const p = setParts(e); return p?.place ? { kind: lit(p.kind), place: p.place, ...(p.others ? { others: true } : {}) } : null },
   }),
   row('every', 'set', 'Pieces', '', '', [], calls('pieces', 'kind')),
-  row('spaces', 'set', 'Places', '', '', [], { write: ({ board }) => spacesOf(String(litOf(board!))), read: e => { const b = boardSet(e); return b === undefined ? null : { board: lit(b) } } }),
+  row('spaces', 'set', 'Places', '', '', [], {
+    write: ({ board, links }) => call(links === true ? 'links' : 'spaces', board!),
+    read: e => { const board = boardOfSet(e); return board === undefined ? null : { board, ...(isLinks(e) ? { links: true } : {}) } },
+  }),
   row('where', 'set', '', '', '', [SET, S('where', 'cond', 'Filter')], {
     write: ({ set, where }) => withWhere(set!, where),
     read: e => { const { base, where } = filtered(e); return where === undefined || !isSet(base) ? null : { set: base, where } },
@@ -152,6 +155,11 @@ export const FORMS: Form[] = [
       const b = found && lambdaBody(found[1])
       return found && b !== undefined ? { set: b === true ? found[0]! : withWhere(found[0]!, b) } : null
     },
+  }),
+  // Links that pass the filter, end to end, none gone along twice: a road, a wall, a run of pipes.
+  row('chain', 'number', 'Places', 'the longest chain of', '[the longest chain of] {set}', [SET], {
+    write: ({ set }) => call('longestTrail', set!, lambda('l', 1)),
+    read: e => { const a = args(e, 'longestTrail', 2); return a ? { set: a[0]! } : null },
   }),
   row('random', 'number', 'Calculations', 'a random number…', '[a random number from] {a} to {b}', [A, B], calls('random', 'a', 'b')),
   row('steps', 'number', 'Places', 'the steps between…', '[the steps from] {a} to {b}', [S('a', 'place', 'From'), S('b', 'place', 'To')], {

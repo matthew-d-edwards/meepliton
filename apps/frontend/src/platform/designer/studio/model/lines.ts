@@ -19,7 +19,8 @@ export type Test =
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
-  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string }
+  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string;
+      /** `joined`: the test a link must pass to be gone along (`x` is the link); true for any link. */ through?: Expr | true }
   /** The player is shown the piece (by where it is, or because it was shown to them). */
   | { t: 'shown'; piece: Expr; player: Expr; not: boolean }
   /** The player could do nothing if it were their turn. */
@@ -57,7 +58,7 @@ export type Do =
   | { do: 'give'; value: Expr }
 
 /** Where a space is from another, the same on every shape of board; `painted` is a grid's own. */
-export type Rel = 'next' | 'line' | 'ahead' | 'painted' | 'edge'
+export type Rel = 'next' | 'line' | 'ahead' | 'painted' | 'edge' | 'joined'
 /** On a square grid: along the sides or across the corners; any way when not said. */
 export type Ways = 'straight' | 'diagonal'
 export type Edge = 'top' | 'bottom' | 'left' | 'right' | 'far'
@@ -178,6 +179,7 @@ function writeNear(t: Near): Expr {
   const [a, b] = [t.space, t.of!]
   switch (t.rel) {
     case 'edge': return call('onEdge', a, edgeWays(t))
+    case 'joined': return call('contains', call('reachable', b, lambda('x', t.through ?? true)), a)
     case 'ahead': return call('isAhead', a, b, ahead(t))
     case 'next': return t.ways ? call('isLine', a, b, WAY_LISTS[t.ways], 1, false) : call('isNext', a, b)
     case 'line': return call('isLine', a, b, t.ways ? WAY_LISTS[t.ways] : call('directions', get(b, 'board')), t.n ?? 0, !!t.clear)
@@ -214,6 +216,9 @@ function guessNear(e: Expr): Near[] {
   if (isNode(e) && e.op === 'call') {
     const [a, b, c, d, clear] = e.args as Expr[]
     if (e.fn === 'isNext') return [near('next', a!, { of: b })]
+    const from = e.fn === 'contains' && isNode(a!) && a!.op === 'call' && a!.fn === 'reachable' && a!.args.length === 2 ? a!.args : null
+    const through = from && lambdaBody(from[1])
+    if (from && through !== undefined) return [near('joined', b!, { of: from[0] as Expr, through: through as Expr | true })]
     if (e.fn === 'isLine') {
       const ways = waysOf(c!)
       const between = litOf(clear!) === true

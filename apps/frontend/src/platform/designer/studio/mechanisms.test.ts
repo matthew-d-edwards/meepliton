@@ -4,12 +4,12 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { addEvent, eventChoices } from './model/events'
 import {
-  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, drawBoard, linesOf, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
+  addAsk, addKind, addMethod, addPlace, addProperty, addRuleset, addSides, addStage, allow, blank, drawBoard, linesOf, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
   updateProperty, type Def, type ObjRef,
 } from './model/objects'
 import { addOption, setOption, setWhen } from './model/settings'
 import { writeWhen } from '../options'
-import { atFor, conditionLefts, endWinners, forEachSets, moveWhats, moveWheres, setTargets, stagePlayers, testParts, verbs, type Part } from './model/reach'
+import { atFor, conditionLefts, endWinners, forEachSets, lineWords, moveWhats, moveWheres, setTargets, stagePlayers, testParts, verbs, type Part } from './model/reach'
 import type { Line } from './model/lines'
 import { rules } from './writer'
 
@@ -17,6 +17,11 @@ const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.u
 function pinned(name: string, def: Def): void {
   if (process.env['UPDATE_BUILT'] === '1') writeFileSync(file(name), `${JSON.stringify(def, null, 2)}\n`)
   expect(def).toEqual(JSON.parse(readFileSync(file(name), 'utf8')))
+}
+/** A game built once, however many tests read it. */
+function once(build: () => Def): () => Def {
+  let made: Def | undefined
+  return () => (made ??= build())
 }
 /** "+ event" on an object: the choice with these words. */
 function event(def: Def, on: ObjRef, words: string): { def: Def; ref: string } {
@@ -31,7 +36,7 @@ function menu(def: Def, ref: string): void {
   const w = (xs: { words: string }[]) => xs.map(x => x.words).join(' | ')
   console.log(`MENU ${ref}\nVERBS: ${w(verbs(at, undefined, true))}\nLEFTS: ${w(conditionLefts(def, at))}\nSET: ${w(setTargets(def, at))}\nWHAT: ${w(moveWhats(def, at))}\nWHERE: ${w(moveWheres(def, at))}\nEACH: ${w(forEachSets(def, at))}\nWIN: ${w(endWinners(def, at))}\nSTAGE PLAYERS: ${w(stagePlayers(def))}`)
 }
-void [menu, writeWhen, addAsk, addStage, allow, setActs, setPick, setStart, updateProperty, addOption, setOption, setWhen, paint, addBoard, startIn, event]
+void [menu, writeWhen, addAsk, addStage, allow, setActs, setPick, setStart, updateProperty, addOption, setOption, setWhen, paint, startIn, event]
 
 // Mill: roll a die and every farm's plots with that number yield grain; buy plots from a row whose price rises as it empties.
 function mill(): Def {
@@ -83,7 +88,7 @@ function trail(): Def {
   let def = setPlayers(blank('Trail'), { min: 2, max: 4 })
   def = addOption(def, { name: 'Long cards', kind: 'toggle' })
   const long = def.options![0]!.id
-  def = addBoard(def, { name: 'Path', shape: 'ring', rows: 0, cols: 0, count: 12 })
+  def = addPlace(def, { name: 'Path', each: false, sees: 'everyone', layout: 'ring', rows: 0, cols: 0, count: 12 })
   def = addKind(def, { name: 'Marker' })
   def = startIn(def, { kind: 'marker', place: 'path', each: true })
   def = addKind(def, { name: 'Card' })
@@ -249,7 +254,7 @@ describe('Pairs: partners opposite and a score they share', () => {
 // Patch: the land is made by laying tiles next to those already there, edges matching; a worker settles on a shrine.
 function patch(): Def {
   let def = setPlayers(blank('Patch'), { min: 2, max: 4 })
-  def = addBoard(def, { name: 'Land', shape: 'square', count: 0, rows: 5, cols: 5 })
+  def = addPlace(def, { name: 'Land', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 5, cols: 5 })
   def = addProperty(def, { kind: 'land', name: 'First', type: 'yesno' })
   def = paint(def, { board: 'land', prop: 'first', value: true, on: ['2,2'] })
   def = addKind(def, { name: 'Tile' })
@@ -298,7 +303,7 @@ describe('Patch: a land laid tile by tile, edges matching, and a worker on a til
 // Reach: towns on a drawn map. Going along a link costs its number; the town reached is yours; the biggest joined group wins.
 function reach(): Def {
   let def = setPlayers(blank('Reach'), { min: 2, max: 3 })
-  def = addBoard(def, { name: 'Map', shape: 'map', count: 0, rows: 0, cols: 0 })
+  def = addPlace(def, { name: 'Map', each: false, sees: 'everyone', layout: 'map', count: 0, rows: 0, cols: 0 })
   const towns = Array.from({ length: 9 }, (_, i) => `s${i + 1}`)
   const link = (a: number, b: number, cost: number) => ({ from: `s${a}`, to: `s${b}`, props: { cost } })
   def = drawBoard(def, { id: 'map', spaces: towns, links: [link(1, 2, 1), link(2, 3, 2), link(3, 4, 1), link(4, 5, 3), link(5, 6, 1), link(6, 7, 2), link(7, 8, 1), link(8, 9, 2), link(9, 1, 1), link(2, 6, 2), link(4, 8, 2)] }).def
@@ -326,6 +331,137 @@ function reach(): Def {
 
 describe('Reach: a drawn map, links that cost, and the biggest joined group', () => {
   it('is the recorded definition', () => pinned('reach', reach()))
+})
+
+// Plots: each player has a plot of their own. A seed from the stall is planted on it; like seeds side by side score.
+const plots = once(() => {
+  let def = setPlayers(blank('Plots'), { min: 2, max: 4 })
+  def = addPlace(def, { name: 'Plot', each: true, sees: 'everyone', layout: 'square', rows: 3, cols: 3, count: 0 })
+  def = addProperty(def, { kind: 'plot', name: 'Rich', type: 'yesno' })
+  def = paint(def, { board: 'plot', prop: 'rich', value: true, on: ['1,1'] })
+  def = addKind(def, { name: 'Seed' })
+  def = addProperty(def, { kind: 'seed', name: 'Sort', type: 'list', values: ['Corn', 'Bean', 'Root'] })
+  def = setRows(def, { kind: 'seed', rows: Array.from({ length: 36 }, (_, i) => ({ sort: ['Corn', 'Bean', 'Root'][i % 3] })) })
+  def = addPlace(def, { name: 'Bag', each: false, sees: 'nobody', startsWith: 'seed' })
+  def = addPlace(def, { name: 'Stall', each: false, sees: 'everyone', layout: 'row' })
+  def = addKind(def, { name: 'Post' })
+  def = startIn(def, { kind: 'post', place: 'plot' })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'game', name: 'Room', type: 'yesno', start: true })
+  def = addMethod(def, { on: { on: 'piece', id: 'seed' }, name: 'Plant', from: 'stall' })
+  def = (setPick(def, { method: 'plant', pick: 'target', place: 'plot' }) as { def: Def }).def
+  menu(def, 'actions.plant')
+  def = rules(def, 'setup', 'Shuffle Bag', 'Move the top 3 of Bag to Stall')
+  def = rules(def, 'where.plant', 'A space where the number of pieces on the chosen space = 0')
+  def = rules(def, 'actions.plant',
+    ...['up', 'down', 'left', 'right'].map(w => `If there is a Seed on the space 1 ${w} from the chosen space where Sort is this Seed's Sort → Add 1 to my Score`),
+    "If the chosen space's Rich is yes → Add 2 to my Score",
+    'Move this Seed to the chosen space',
+    'Move the top of Bag to Stall',
+    "Set the game's Room to no",
+    ['For each player', "If the number of Seeds on each player's Plot < 8 → Set the game's Room to yes"],
+    "If the game's Room is no → End the game, whoever has the most Score (ties share) wins",
+    'Otherwise → End the turn')
+  return def
+})
+
+describe('Plots: a board for each player', () => {
+  it('is the recorded definition', () => pinned('plots', plots()))
+  it('one form makes a place of any layout for everyone or for each player', () => {
+    const def = plots()
+    expect(def.boards![0]).toMatchObject({ id: 'plot', scope: 'player' })
+    expect(def.components.find(c => c.id === 'post')).toMatchObject({ scope: 'player', zone: 'plot@0,0' })
+  })
+})
+
+// Lines: links on a drawn map are claimed by paying what they cost; a rider goes where its player's links lead; the longest chain wins.
+const lines = once(() => {
+  let def = setPlayers(blank('Lines'), { min: 2, max: 3 })
+  def = addPlace(def, { name: 'Map', each: false, sees: 'everyone', layout: 'map', count: 0, rows: 0, cols: 0 })
+  const link = (a: number, b: number, cost: number) => ({ from: `s${a}`, to: `s${b}`, props: { cost } })
+  def = drawBoard(def, { id: 'map', spaces: Array.from({ length: 8 }, (_, i) => `s${i + 1}`),
+    links: [link(1, 2, 1), link(2, 3, 2), link(3, 4, 1), link(4, 5, 2), link(5, 6, 1), link(6, 7, 3), link(7, 8, 1), link(8, 1, 2), link(2, 6, 2), link(4, 8, 3), link(1, 5, 3)] }).def
+  def = addProperty(def, { kind: 'map', name: 'Owner', type: 'player', link: true })
+  def = addProperty(def, { kind: 'map', name: 'Prize', type: 'number' })
+  def = paint(def, { board: 'map', prop: 'prize', value: 1, on: ['s2', 's4', 's6', 's8'] })
+  def = paint(def, { board: 'map', prop: 'prize', value: 2, on: ['s3', 's7'] })
+  def = addKind(def, { name: 'Rider' })
+  def = startIn(def, { kind: 'rider', place: 'map', each: true })
+  def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 3 })
+  def = addProperty(def, { on: 'player', name: 'Chain', type: 'number', worked: true })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Claim' })
+  def = (setPick(def, { method: 'claim', pick: 'target', place: 'map', links: true }) as { def: Def }).def
+  def = addMethod(def, { on: { on: 'piece', id: 'rider' }, name: 'Ride', from: 'map' })
+  def = (setPick(def, { method: 'ride', pick: 'target', place: 'map' }) as { def: Def }).def
+  def = addMethod(def, { on: { on: 'game' }, name: 'Rest' })
+  menu(def, 'actions.claim')
+  def = rules(def, 'worked.player.chain', 'the longest chain of links on Map where Owner is this player')
+  def = rules(def, 'where.claim', "A link where the chosen link's Owner is nobody and the chosen link's cost ≤ my Coins")
+  def = rules(def, 'actions.claim',
+    "Subtract the chosen link's cost from my Coins",
+    "Set the chosen link's Owner to the player who did this",
+    'If there is no link on Map where Owner is nobody → End the game, whoever has the most Chain (ties share) wins',
+    'Otherwise → End the turn')
+  def = rules(def, 'where.ride', 'A space where the chosen space is joined to this Rider through links where Owner is the player who did this')
+  def = rules(def, 'actions.ride', 'If there is a Rider on the chosen space → Refuse “Taken”', 'Move this Rider to the chosen space', "Add the chosen space's Prize to my Coins", 'End the turn')
+  def = rules(def, 'actions.rest', 'Add 1 to my Coins', 'End the turn')
+  return def
+})
+
+describe('Lines: links that are owned and counted', () => {
+  it('is the recorded definition', () => pinned('lines', lines()))
+  it('a link a method picks can be clicked on the table', () => expect(lines().boards![0]).toMatchObject({ linkPlaces: true }))
+})
+
+// Spread: the land has no size. A tile is turned, then laid next to the tiles already there with its sides matching theirs;
+// the space is then its player's, and the biggest joined group of one player's spaces wins.
+const spread = once(() => {
+  let def = setPlayers(blank('Spread'), { min: 2, max: 4 })
+  def = addPlace(def, { name: 'Land', each: false, sees: 'everyone', layout: 'square', rows: 1, cols: 1, count: 0, grows: true })
+  def = addKind(def, { name: 'Tile' })
+  for (const name of ['Up', 'Right', 'Down', 'Left']) def = addProperty(def, { kind: 'tile', name, type: 'list', values: ['Road', 'Field'] })
+  const edge = (n: number) => (n % 2 ? 'Road' : 'Field')
+  def = setRows(def, { kind: 'tile', rows: Array.from({ length: 25 }, (_, i) => ({ up: edge(i), right: edge(i >> 1), down: edge(i >> 2), left: edge(i >> 3) })) })
+  def = addSides(def, { kind: 'tile', sides: ['up', 'right', 'down', 'left'] })
+  def = addPlace(def, { name: 'Stack', each: false, sees: 'nobody', startsWith: 'tile' })
+  def = addPlace(def, { name: 'Row', each: false, sees: 'everyone', layout: 'row' })
+  def = addPlace(def, { name: 'Bin', each: false, sees: 'everyone' })
+  def = addProperty(def, { kind: 'land', name: 'Holder', type: 'player' })
+  def = addProperty(def, { on: 'player', name: 'Group', type: 'number', worked: true })
+  def = addRuleset(def, { name: 'Next' })
+  def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Turn', from: 'row' })
+  def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Lay', from: 'row' })
+  def = (setPick(def, { method: 'lay', pick: 'target', place: 'land' }) as { def: Def }).def
+  def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Toss', from: 'row' })
+  menu(def, 'actions.lay')
+  def = rules(def, 'worked.player.group', 'the biggest group of spaces on Land where Holder is this player')
+  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land', 'Move the top of Stack to each space'], 'Move the top of Stack to Row')
+  def = rules(def, 'procedures.next',
+    'If the number of Tiles in Stack > 0 → Move the top of Stack to Row',
+    'If there is no Tile in Row → End the game, whoever has the most Group (ties share) wins',
+    'End the turn')
+  def = rules(def, 'actions.turn', "If this Tile's Turned = 3 → Set this Tile's Turned to 0", "Otherwise → Add 1 to this Tile's Turned")
+  const facing: Record<string, string> = { up: 'down', down: 'up', left: 'right', right: 'left' }
+  const beside = Object.keys(facing).map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')
+  def = rules(def, 'where.lay', `A space where there is no Tile on the chosen space and (${beside})`)
+  def = rules(def, 'actions.lay',
+    ...Object.keys(facing).map(w => `If there is a Tile on the space 1 ${w} from the chosen space where Facing ${facing[w]} is not this Tile's Facing ${w} → Refuse “Sides differ”`),
+    'Move this Tile to the chosen space',
+    "Set the chosen space's Holder to the player who did this",
+    'Run “Next”')
+  def = rules(def, 'actions.toss', 'Move this Tile to Bin', 'Run “Next”')
+  return def
+})
+
+describe('Spread: a board that grows, and sides that turn', () => {
+  it('is the recorded definition', () => pinned('spread', spread()))
+  it('the side facing each way is a worked-out property that reads like any other', () => {
+    const def = spread()
+    const ref = 'worked.piece:tile.facingRight'
+    expect(linesOf(def, ref).map(l => lineWords(def, l, atFor(def, ref)))).toEqual([
+      "If this Tile's Turned = 0 → give back this Tile's Right", "If this Tile's Turned = 1 → give back this Tile's Up",
+      "If this Tile's Turned = 2 → give back this Tile's Left", "Otherwise → give back this Tile's Down"])
+  })
 })
 
 describe('a dropdown shows the choice that was made', () => {

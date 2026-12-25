@@ -6,7 +6,7 @@ import { useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode
 import type { ZoneLayout } from '../../../engine/types'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
-import { addBoard, addPlace, create, keyOf, objects, type Def, type NewThing, type Sees } from './model/objects'
+import { addPlace, create, isShape, keyOf, objects, type Def, type Made, type NewThing, type Sees } from './model/objects'
 
 /** `deep`: reached through something remembered; listed once "more…" is chosen. */
 export interface Choice { words: string; group?: string; deep?: boolean }
@@ -159,14 +159,12 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
   )
 }
 
-export type Made = ZoneLayout | 'board'
-const SHAPES: [Shape, string][] = [['square', 'square grid'], ['hex', 'hex grid'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
-
 export const LAYOUTS: [ZoneLayout, string][] = [['pile', 'stacked'], ['row', 'side by side'], ['fan', 'overlapping']]
-interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; board?: boolean }
+const SHAPES: [Shape, string][] = [['square', 'square grid'], ['hex', 'hex grid'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
+interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade?: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; shapes?: boolean }
 
-/** What a place is made of, whose it is and who sees it, every option in view. `board`: it may be made of squares. */
-export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, board }: ChoicesProps) {
+/** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. `shapes`: it may be a board. */
+export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, shapes }: ChoicesProps) {
   const id = useId()
   function radios<V extends string>(legend: string, value: V, options: [V, string, boolean?][], pick: (v: V) => void) {
     return (
@@ -180,16 +178,16 @@ export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, board }
   }
   return (
     <>
-      {radios<Made>('Laid out', made, [...LAYOUTS, ...(board ? [['board', 'a board'] as [Made, string]] : [])], onMade)}
-      {made !== 'board' && radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
-      {made !== 'board' && radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
+      {onMade && radios<Made>('Laid out', made, [...LAYOUTS, ...(shapes ? SHAPES : [])], onMade)}
+      {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
+      {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
   )
 }
 
 /**
- * The one form that makes a place or a board: its name, what it is made of, whose it is and who sees it. Where it stands in
- * the place of a dropdown (`onCancel`) it asks nothing of what starts there.
+ * The one form that makes a place: its name, how it is laid out, whose it is and who sees it. Where it stands in the place
+ * of a dropdown (`onCancel`) it asks nothing of what starts there.
  */
 export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: string; onAdd: (next: Def, id: string) => void; onCancel?: () => void }) {
   const [each, setEach] = useState(false)
@@ -199,31 +197,25 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
   // Until it is chosen: a player's own place shows all its pieces.
   const made = picked ?? (each ? 'fan' : 'pile')
   const [size, setSize] = useState({ rows: 5, cols: 5, count: 10 })
-  const [shape, setShape] = useState<Shape>('square')
+  const [grows, setGrows] = useState(false)
   const kinds = objects(def).filter(o => o.ref.on === 'piece')
+  const grid = made === 'square' || made === 'hex'
   const add = (name: string) => {
-    const next = made === 'board' ? addBoard(def, { name, shape, ...size }) : addPlace(def, { name, each, sees, layout: made, ...(kind ? { startsWith: kind } : {}) })
-    onAdd(next, (made === 'board' ? next.boards! : next.zones).at(-1)!.id)
+    const next = addPlace(def, { name, each, sees, layout: made, ...size, ...(grid && grows ? { grows } : {}), ...(kind && !isShape(made) ? { startsWith: kind } : {}) })
+    onAdd(next, (isShape(made) ? next.boards! : next.zones).at(-1)!.id)
   }
   return (
     <AddForm label={label} autoFocus onAdd={add} onCancel={onCancel}>
-      <PlaceChoices board made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
-      {made === 'board' ? (
+      <PlaceChoices shapes made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
+      {grid && (
         <>
-          <label>Shape
-            <select aria-label="Shape" value={shape} onChange={e => setShape(e.target.value as Shape)}>
-              {SHAPES.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
-            </select>
-          </label>
-          {(shape === 'square' || shape === 'hex') && (
-            <>
-              <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
-              <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
-            </>
-          )}
-          {shape === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
+          <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
+          <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
+          <label><input type="checkbox" checked={grows} onChange={e => setGrows(e.target.checked)} />grows where pieces are put</label>
         </>
-      ) : !onCancel && kinds.length > 0 && (
+      )}
+      {made === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
+      {!isShape(made) && !onCancel && kinds.length > 0 && (
         <label>Starts with
           <select value={kind} onChange={e => setKind(e.target.value)}>
             <option value="">nothing</option>

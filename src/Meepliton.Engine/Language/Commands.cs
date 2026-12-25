@@ -25,11 +25,12 @@ internal static partial class Commands
                         "top" or null => false,
                         _ => throw new RuleException("move(): the third value is \"top\" or \"bottom\"."),
                     };
-                    if (a[0] is string) { it.State.Move(Component(it, a[0], "move"), to, toBottom); return; }
+                    if (a[0] is string) { it.State.Move(Component(it, a[0], "move"), to, toBottom); BoardGrowth.Around(it.State, it.Model, it.Limits, to); return; }
                     if (a[0] is ZoneRef or LinkRef && Zone(it, a[0], "move").Key == to) return;
                     var moving = it.AsList(a[0]).ToArray();
                     it.Charge(moving.Length);
                     foreach (var piece in moving) it.State.Move(Component(it, piece, "move"), to, toBottom);
+                    if (moving.Length > 0) BoardGrowth.Around(it.State, it.Model, it.Limits, to);
                 }),
             new("reveal", components, "Let the given players see a piece (or each piece of a list or place) wherever it is, until it moves to a different place. reveal(piece, \"nobody\") hides it from everyone, even in a public place; reveal(piece, \"place\") lets its place decide who sees it again.",
                 [E("piece"), E("players")],
@@ -73,6 +74,7 @@ internal static partial class Commands
                         throw new RuleException($"Rule limit exceeded: a game can hold at most {it.Limits.MaxComponents:N0} pieces.");
                     it.Charge((int)n);
                     it.State.Create(type, item, place, (int)n);
+                    if (n > 0) BoardGrowth.Around(it.State, it.Model, it.Limits, place);
                 }),
             new("destroy", components, "Remove a piece, and everything stacked on it, from the game. No moved event is fired.", [E("piece")],
                 (it, a) => it.State.Destroy(Component(it, a[0], "destroy"))),

@@ -521,7 +521,7 @@ Added so that board and tile games use the same building blocks as card games.
 - **Spaces are places.** Every space is a stacked place with the key
   `"<boardId>@<row>,<col>"`; whose it is and who sees into it are the board's settings (32.2).
   All zone functions and commands work on spaces (`move(piece, s)`, `last(s)`, `count(s)`).
-- **Starting on a space.** A shared board's space key (`"<boardId>@<row>,<col>"`) may stand where a component set names its
+- **Starting on a space.** (For a board each player has, see 39.1.) A shared board's space key (`"<boardId>@<row>,<col>"`) may stand where a component set names its
   `zone`, and an item may say `at`: that key, or a list of keys in seat order for a set each player has (a seat with no entry
   starts in the set's `zone`). Pieces that start on a space do not "arrive" there: no `moved` rule fires.
 - **Player pieces.** A component set with `"scope": "player"` is created once for each player; its `zone` must be a player zone, and every instance has the read-only property
@@ -3197,3 +3197,38 @@ off the board. Using such a value does not stop the game:
 | `nothing.prop = value` | nothing is set |
 
 `==` and `!=` are unchanged (nothing equals only nothing). Arithmetic with nothing is still a rule error.
+
+## 39. Starting on a player's own board; boards that grow
+
+### 39.1 Per-player pieces start on their owner's copy of a board
+
+A space key of a board with `"scope": "player"` is written without an owner (`"plot@0,0"`), as on a shared board, where a
+**per-player** component set names its starting place (`zone`, or an item's `at`). Each player's pieces then start on that
+space of the player's own copy (`plot|<player>@0,0`). A shared set may not start on such a board
+("… is a space of a board each player has, so only per-player pieces can start there").
+
+Uses: a marker that starts on the first square of each player's own track; a home piece in the corner of each player's mat.
+
+### 39.2 `generate.grows`
+
+```json
+{ "id": "land", "generate": { "kind": "grid", "rows": 1, "cols": 1, "diagonals": true, "grows": true } }
+```
+
+A `grid` or `hex` board with `"grows": true` has no fixed size. Whenever a piece is put on one of its cells (`move`,
+`create`, or a piece that starts there), every cell around that cell that is not there yet is made: a space with the id
+`"<row>,<col>"` and the props `row` and `col`, linked both ways to each neighbour that exists, by the same kinds of link
+the generator writes (`n`, `e`, …, the diagonals when the grid has them). Rows and columns left of or above the first
+cell are negative. So the empty cells of the board are exactly the positions next to an occupied or already-made cell,
+and a rule needs nothing new to offer them: `filter(spaces(land), s => isEmpty(s))`.
+
+- Growth is recorded like `addSpace` and `addLink` (15.4) and undone with the move that caused it. It stops silently at the
+  limits of 12.1: no more than 400 spaces on a board.
+- The board is laid out afresh whenever it has grown: `x`, `y`, `w`, `h` and `aspect` cover the rows and columns it now
+  has, so the picture always fits and stays centred, and a cell's `label` counts from the top left as it now is
+  ("row 2, column 2"). Ids, `row` and `col` never change.
+- Position functions (`go`, `ray`, `linked`, `distance`, `groups`, `directions`, `turn`) read the grown board like any other.
+- `grows` with `track` or with `corners` is an error.
+
+Uses: a land laid tile by tile; a word grid that spreads from its first word; a hive of hex pieces with no board under
+it; a tableau each player builds outward on a board of their own (`"scope": "player"`).

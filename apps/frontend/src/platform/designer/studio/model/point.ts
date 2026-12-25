@@ -81,9 +81,10 @@ export function forwards(def: Def, board: string): string[] {
 function aheadFn(board: string, shape: Shape, names: string[]): Fn {
   return { id: `ahead_${board}`, params: ['p'], body: either(bin('==', p, null), null, at(list(...names.map(w => lit(WAYS[shape][w]!))), bin('%', get(p, 'seat'), names.length))) }
 }
-const behindFn = (board: string): Fn => ({
+/** `of`: the board as it is named for the player asked about (their own, where each has one). */
+const behindFn = (board: string, of: Expr): Fn => ({
   id: `behind_${board}`, params: ['p'],
-  body: either(bin('==', p, null), null, call('turn', ref(board), call(`ahead_${board}`, p), bin('/', call('count', call('directions', ref(board))), 2))),
+  body: either(bin('==', p, null), null, call('turn', of, call(`ahead_${board}`, p), bin('/', call('count', call('directions', of)), 2))),
 })
 
 export function setForward(def: Def, board: string, seat: number, to: string): Def {
@@ -109,7 +110,7 @@ export function withHelpers(def: Def): Def {
   for (const board of boards(def).filter(x => hasForward(shapeOf(x)))) {
     const back = used.has(`behind_${board.id}`)
     if (back || used.has(`ahead_${board.id}`) || functions.some(f => f.id === `ahead_${board.id}`)) made.push(aheadFn(board.id, shapeOf(board), forwards(def, board.id)))
-    if (back) made.push(behindFn(board.id))
+    if (back) made.push(behindFn(board.id, board.scope === 'player' ? get(p, board.id) : ref(board.id)))
   }
   for (const [id, f] of Object.entries(HELPERS)) if (used.has(id)) made.push({ id, ...f })
   return same(made, functions) ? def : { ...def, functions: made }

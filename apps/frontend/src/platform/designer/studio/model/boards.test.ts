@@ -3,7 +3,7 @@ import type { ActionDef } from '../../../../engine/types'
 import { call, get, lambda, ref } from './ast'
 import { boardAt, startsOf } from './boards'
 import { readWhere, tested, writeCond, writeWhere, written, type Cond, type Line, type Test } from './lines'
-import { addBoard, addKind, addMethod, addProperty, blank, paint, properties, remove, resizeBoard, rowsOf, setPick, startIn, type Def } from './objects'
+import { addKind, addMethod, addPlace, addProperty, blank, paint, properties, remove, resizeBoard, rowsOf, setPick, startIn, type Def } from './objects'
 
 const spaces = call('spaces', ref('b'))
 const action: ActionDef = { id: 'go', label: 'Go', params: [{ name: 'this', from: ref('b') }, { name: 'target', from: spaces }], effect: [] }
@@ -50,7 +50,7 @@ it('a test inside "any" with nothing ticked is not finished', () => {
 
 describe('a board', () => {
   const base = (): Def => {
-    let def = addBoard(blank('B'), { name: 'Yard', shape: 'square', count: 0, rows: 3, cols: 3 })
+    let def = addPlace(blank('B'), { name: 'Yard', each: false, sees: 'everyone', layout: 'square', count: 0, rows: 3, cols: 3 })
     def = addProperty(def, { kind: 'yard', name: 'Wet', type: 'yesno' })
     def = addKind(def, { name: 'Man' })
     return startIn(def, { kind: 'man', place: 'yard', each: true })

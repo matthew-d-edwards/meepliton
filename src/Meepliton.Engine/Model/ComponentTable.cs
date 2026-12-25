@@ -46,17 +46,27 @@ internal static class ComponentLayout
         return list;
     }
 
-    /// <summary>Instances of the per-player sets: after all shared ones, player by player in seat order.</summary>
+    /// <summary>
+    /// Instances of the per-player sets: after all shared ones, player by player in seat order. A space of a board each
+    /// player has (<paramref name="playerBoards"/>) is that space on the owner's own copy (format reference, 39.1).
+    /// </summary>
     public static List<ComponentDef> PerPlayer(
         IReadOnlyList<ComponentSetDef> sets, IReadOnlyList<EnginePlayer> playersInSeatOrder, int firstNumber,
-        Func<ComponentSetDef, ItemDef?, int>? countOf = null)
+        Func<ComponentSetDef, ItemDef?, int>? countOf = null, IReadOnlySet<string>? playerBoards = null)
     {
         var list = new List<ComponentDef>();
         if (!sets.Any(s => s.PerPlayer)) return list;
         foreach (var p in playersInSeatOrder)
             foreach (var set in sets.Where(s => s.PerPlayer))
-                Expand(set, p.Id, list, IsSpace(set.Zone) ? set.Zone : PlaceContainer.KeyOf(set.Zone, p.Id), firstNumber, countOf, p.Seat);
+                Expand(set, p.Id, list, IsSpace(set.Zone) ? OwnSpace(set.Zone, p.Id, playerBoards) : PlaceContainer.KeyOf(set.Zone, p.Id), firstNumber, countOf, p.Seat, playerBoards);
         return list;
+    }
+
+    /// <summary>The key of a space as one player has it: unchanged on a shared board, <c>mat|player@space</c> on a board of their own.</summary>
+    private static string OwnSpace(string key, string? owner, IReadOnlySet<string>? playerBoards)
+    {
+        var at = key.IndexOf('@');
+        return owner is not null && at > 0 && playerBoards is not null && playerBoards.Contains(key[..at]) ? PlaceContainer.KeyOf(key[..at], owner) + key[at..] : key;
     }
 
     /// <summary>
@@ -71,7 +81,8 @@ internal static class ComponentLayout
     public static bool IsSpace(string key) => key.Contains('@');
 
     private static void Expand(
-        ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null, int seat = 0)
+        ComponentSetDef set, string? owner, List<ComponentDef> into, string startZone, int firstNumber = 1, Func<ComponentSetDef, ItemDef?, int>? countOf = null, int seat = 0,
+        IReadOnlySet<string>? playerBoards = null)
     {
         var state = new Dictionary<string, object?>();
         foreach (var v in set.Vars.Where(v => v.Compute is null)) state[v.Id] = v.Initial;
@@ -80,7 +91,7 @@ internal static class ComponentLayout
         if (set.ItemList.Count == 0) ExpandKind(set, null, countOf(set, null), owner, into, startZone, firstNumber, state, ref index);
         else
             foreach (var item in set.ItemList)
-                ExpandKind(set, item, countOf(set, item), owner, into, item.At is { } at && seat < at.Count ? at[seat] : startZone, firstNumber, state, ref index);
+                ExpandKind(set, item, countOf(set, item), owner, into, item.At is { } at && seat < at.Count ? OwnSpace(at[seat], owner, playerBoards) : startZone, firstNumber, state, ref index);
     }
 
     private static void ExpandKind(

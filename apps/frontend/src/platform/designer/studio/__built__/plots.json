@@ -1,0 +1,1498 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Plots",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "seed",
+      "zone": "bag",
+      "props": {
+        "kind": "seed"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r13",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r14",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r15",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r16",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r17",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r18",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r19",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r20",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r21",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r22",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r23",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r24",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r25",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r26",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r27",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r28",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r29",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r30",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r31",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r32",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r33",
+          "props": {
+            "sort": "Root"
+          }
+        },
+        {
+          "id": "r34",
+          "props": {
+            "sort": "Corn"
+          }
+        },
+        {
+          "id": "r35",
+          "props": {
+            "sort": "Bean"
+          }
+        },
+        {
+          "id": "r36",
+          "props": {
+            "sort": "Root"
+          }
+        }
+      ]
+    },
+    {
+      "id": "post",
+      "zone": "plot@0,0",
+      "props": {
+        "kind": "post"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {},
+          "at": [
+            "plot@0,0",
+            "plot@0,0",
+            "plot@0,0",
+            "plot@0,0"
+          ]
+        }
+      ],
+      "scope": "player"
+    }
+  ],
+  "zones": [
+    {
+      "id": "bag",
+      "label": "Bag",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "stall",
+      "label": "Stall",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "score",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    },
+    {
+      "id": "room",
+      "scope": "shared",
+      "type": "toggle",
+      "initial": true,
+      "label": "Room",
+      "show": true
+    }
+  ],
+  "functions": [
+    {
+      "id": "spaceStep",
+      "params": [
+        "s",
+        "to",
+        "n"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "s"
+          },
+          "right": null
+        },
+        "then": null,
+        "else": {
+          "op": "cond",
+          "if": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "ref",
+              "name": "n"
+            },
+            "right": 0
+          },
+          "then": {
+            "op": "ref",
+            "name": "s"
+          },
+          "else": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "&&",
+              "left": {
+                "op": "binary",
+                "operator": ">",
+                "left": {
+                  "op": "ref",
+                  "name": "n"
+                },
+                "right": 0
+              },
+              "right": {
+                "op": "binary",
+                "operator": ">=",
+                "left": {
+                  "op": "call",
+                  "fn": "count",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "ray",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "s"
+                        },
+                        {
+                          "op": "ref",
+                          "name": "to"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "right": {
+                  "op": "ref",
+                  "name": "n"
+                }
+              }
+            },
+            "then": {
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "ray",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "s"
+                    },
+                    {
+                      "op": "ref",
+                      "name": "to"
+                    }
+                  ]
+                },
+                {
+                  "op": "binary",
+                  "operator": "-",
+                  "left": {
+                    "op": "ref",
+                    "name": "n"
+                  },
+                  "right": 1
+                }
+              ]
+            },
+            "else": null
+          }
+        }
+      }
+    }
+  ],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "bag"
+        }
+      ]
+    },
+    {
+      "op": "do",
+      "fn": "move",
+      "args": [
+        {
+          "op": "call",
+          "fn": "take",
+          "args": [
+            {
+              "op": "call",
+              "fn": "reverse",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "bag"
+                }
+              ]
+            },
+            3
+          ]
+        },
+        {
+          "op": "ref",
+          "name": "stall"
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "plant"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "plant",
+      "label": "Plant",
+      "params": [
+        {
+          "name": "this",
+          "label": "Seed",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "ref",
+                "name": "stall"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "kind"
+                  },
+                  "right": {
+                    "op": "lit",
+                    "value": "seed"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "target",
+          "label": "Space",
+          "from": {
+            "op": "call",
+            "fn": "filter",
+            "args": [
+              {
+                "op": "call",
+                "fn": "spaces",
+                "args": [
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "me"
+                    },
+                    "prop": "plot"
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "target",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "call",
+                    "fn": "count",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "target"
+                      }
+                    ]
+                  },
+                  "right": 0
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "call",
+                "fn": "filter",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "spaceStep",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "n"
+                      },
+                      1
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "seed"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "sort"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "this"
+                    },
+                    "prop": "sort"
+                  }
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "score"
+                },
+                "right": 1
+              }
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "call",
+                "fn": "filter",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "spaceStep",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "s"
+                      },
+                      1
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "seed"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "sort"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "this"
+                    },
+                    "prop": "sort"
+                  }
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "score"
+                },
+                "right": 1
+              }
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "call",
+                "fn": "filter",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "spaceStep",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "w"
+                      },
+                      1
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "seed"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "sort"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "this"
+                    },
+                    "prop": "sort"
+                  }
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "score"
+                },
+                "right": 1
+              }
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "call",
+            "fn": "any",
+            "args": [
+              {
+                "op": "call",
+                "fn": "filter",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "spaceStep",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "target"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "e"
+                      },
+                      1
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "binary",
+                      "operator": "==",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "x"
+                        },
+                        "prop": "kind"
+                      },
+                      "right": {
+                        "op": "lit",
+                        "value": "seed"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "sort"
+                  },
+                  "right": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "this"
+                    },
+                    "prop": "sort"
+                  }
+                }
+              }
+            ]
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "score"
+                },
+                "right": 1
+              }
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "target"
+              },
+              "prop": "rich"
+            },
+            "right": true
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "score"
+                },
+                "right": 2
+              }
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "ref",
+              "name": "target"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "bag"
+                    }
+                  ]
+                },
+                1
+              ]
+            },
+            {
+              "op": "ref",
+              "name": "stall"
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "room"
+          },
+          "value": false
+        },
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "if",
+              "cond": {
+                "op": "binary",
+                "operator": "<",
+                "left": {
+                  "op": "call",
+                  "fn": "count",
+                  "args": [
+                    {
+                      "op": "call",
+                      "fn": "filter",
+                      "args": [
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "each"
+                          },
+                          "prop": "plot"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "kind"
+                            },
+                            "right": {
+                              "op": "lit",
+                              "value": "seed"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "right": 8
+              },
+              "then": [
+                {
+                  "op": "assign",
+                  "target": {
+                    "op": "ref",
+                    "name": "room"
+                  },
+                  "value": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
+              "op": "ref",
+              "name": "room"
+            },
+            "right": false
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "score"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "score"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "op": "do",
+              "fn": "finishTurn",
+              "args": []
+            }
+          ]
+        }
+      ],
+      "input": {
+        "drag": {
+          "piece": "this",
+          "to": "target"
+        }
+      }
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "seed"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": "Seed"
+        },
+        "else": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "owner"
+            },
+            "prop": "name"
+          },
+          "right": {
+            "op": "lit",
+            "value": "'s Post"
+          }
+        }
+      },
+      "detail": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "seed"
+          }
+        },
+        "then": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "sort"
+          },
+          "right": {
+            "op": "lit",
+            "value": "\n"
+          }
+        },
+        "else": {
+          "op": "lit",
+          "value": ""
+        }
+      },
+      "color": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "seed"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": "plain"
+        },
+        "else": {
+          "op": "call",
+          "fn": "seatColor",
+          "args": [
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "owner"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "boards": [
+    {
+      "id": "plot",
+      "label": "Plot",
+      "scope": "player",
+      "generate": {
+        "kind": "grid",
+        "rows": 3,
+        "cols": 3,
+        "diagonals": true
+      },
+      "spaces": [
+        {
+          "id": "0,0",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "0,1",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "0,2",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "1,0",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "1,1",
+          "props": {
+            "rich": true
+          }
+        },
+        {
+          "id": "1,2",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "2,0",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "2,1",
+          "props": {
+            "rich": false
+          }
+        },
+        {
+          "id": "2,2",
+          "props": {
+            "rich": false
+          }
+        }
+      ],
+      "view": {
+        "space": {
+          "label": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "cond",
+                "if": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "space"
+                  },
+                  "prop": "rich"
+                },
+                "then": {
+                  "op": "lit",
+                  "value": "Rich "
+                },
+                "else": {
+                  "op": "lit",
+                  "value": ""
+                }
+              },
+              "right": {
+                "op": "lit",
+                "value": ""
+              }
+            },
+            "then": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "space"
+              },
+              "prop": "label"
+            },
+            "else": {
+              "op": "cond",
+              "if": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "space"
+                },
+                "prop": "rich"
+              },
+              "then": {
+                "op": "lit",
+                "value": "Rich "
+              },
+              "else": {
+                "op": "lit",
+                "value": ""
+              }
+            }
+          },
+          "color": {
+            "op": "cond",
+            "if": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "space"
+              },
+              "prop": "rich"
+            },
+            "then": {
+              "op": "lit",
+              "value": "#6b4e2e"
+            },
+            "else": null
+          }
+        }
+      }
+    }
+  ],
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "plot": {
+          "name": "Plot",
+          "columns": [
+            {
+              "id": "rich",
+              "name": "Rich",
+              "type": "yesno"
+            }
+          ]
+        },
+        "seed": {
+          "name": "Seed",
+          "columns": [
+            {
+              "id": "sort",
+              "name": "Sort",
+              "type": "list",
+              "values": [
+                "Corn",
+                "Bean",
+                "Root"
+              ]
+            }
+          ]
+        },
+        "post": {
+          "name": "Post",
+          "columns": []
+        }
+      },
+      "rulesets": {
+        "actions.plant": {
+          "on": "piece:seed",
+          "as": "method"
+        }
+      }
+    }
+  }
+}

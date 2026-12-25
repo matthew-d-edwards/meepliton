@@ -1,6 +1,6 @@
 // Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
-import { isBoard, places, spacesOf } from './boards'
+import { boardAt, isBoard, places, spacesOf } from './boards'
 import { isValue } from './lines'
 import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
@@ -52,8 +52,8 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
 
 /** True of the place this event is on, on the side (`to` or `from`) the piece moved. */
 function here(def: Def, zone: string, side: 'to' | 'from'): Expr {
-  if (isBoard(def, zone)) return call('contains', spacesOf(zone), ref(side))
-  const each = def.zones.find(z => z.id === zone)?.scope === 'player'
+  const each = (boardAt(def, zone) ?? def.zones.find(z => z.id === zone))?.scope === 'player'
+  if (isBoard(def, zone)) return each ? call('any', ref('players'), lambda('x', call('contains', spacesOf(path('x', zone)), ref(side)))) : call('contains', spacesOf(ref(zone)), ref(side))
   return each ? call('any', ref('players'), lambda('x', bin('==', path('x', zone), ref(side)))) : bin('==', ref(side), ref(zone))
 }
 

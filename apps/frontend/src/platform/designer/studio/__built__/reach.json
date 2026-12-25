@@ -799,7 +799,141 @@
           "label": "Holder",
           "show": true
         }
-      ]
+      ],
+      "view": {
+        "space": {
+          "label": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "cond",
+                "if": {
+                  "op": "binary",
+                  "operator": "==",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "space"
+                    },
+                    "prop": "holder"
+                  },
+                  "right": null
+                },
+                "then": {
+                  "op": "lit",
+                  "value": ""
+                },
+                "else": {
+                  "op": "binary",
+                  "operator": "+",
+                  "left": {
+                    "op": "get",
+                    "target": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "space"
+                      },
+                      "prop": "holder"
+                    },
+                    "prop": "name"
+                  },
+                  "right": {
+                    "op": "lit",
+                    "value": " "
+                  }
+                }
+              },
+              "right": {
+                "op": "lit",
+                "value": ""
+              }
+            },
+            "then": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "space"
+              },
+              "prop": "label"
+            },
+            "else": {
+              "op": "cond",
+              "if": {
+                "op": "binary",
+                "operator": "==",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "space"
+                  },
+                  "prop": "holder"
+                },
+                "right": null
+              },
+              "then": {
+                "op": "lit",
+                "value": ""
+              },
+              "else": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "space"
+                    },
+                    "prop": "holder"
+                  },
+                  "prop": "name"
+                },
+                "right": {
+                  "op": "lit",
+                  "value": " "
+                }
+              }
+            }
+          },
+          "color": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "!=",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "space"
+                },
+                "prop": "holder"
+              },
+              "right": null
+            },
+            "then": {
+              "op": "call",
+              "fn": "seatColor",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "space"
+                  },
+                  "prop": "holder"
+                }
+              ]
+            },
+            "else": null
+          }
+        }
+      }
     }
   ],
   "builder": {
