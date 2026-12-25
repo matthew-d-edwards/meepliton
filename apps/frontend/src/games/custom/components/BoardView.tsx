@@ -520,7 +520,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
           {showNames && (
             <ul className={styles.tags} aria-hidden="true">
               {board.spaces.filter(sp => sp.label && !isPoint(sp)).map(sp => (
-                <li key={sp.key} className={styles.tag} style={{ '--x': sp.x, '--y': sp.y, '--h': sp.h, '--n': Math.min(spoken(sp.label).length, 40) } as CSSProperties}><RichText text={sp.label} /></li>
+                <li key={sp.key} className={styles.tag} data-above={sp.y + sp.h / 2 > 86 ? 'true' : undefined} style={{ '--x': sp.x, '--y': sp.y, '--h': sp.h, '--n': Math.min(spoken(sp.label).length, 40) } as CSSProperties}><RichText text={sp.label} /></li>
               ))}
             </ul>
           )}

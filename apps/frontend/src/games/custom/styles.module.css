@@ -349,6 +349,8 @@ g[data-color='plain'] { --lc: var(--g-text); }
   padding: 1px var(--space-1); border-radius: var(--radius-md); border: 1px solid var(--g-edge-strong);
   font-family: var(--g-f-mono); font-size: clamp(.65rem, 1.8cqw, 1rem); line-height: 1.2; color: var(--g-bright); background: var(--g-overlay);
 }
+/* A name under a space on the bottom edge would cover it: it goes above. */
+.tag[data-above='true'] { top: calc(var(--y) * 1% - var(--h) * .5% - 2px); transform: translate(-50%, -100%); }
 .placeLabel {
   position: absolute; z-index: 2; pointer-events: none; white-space: nowrap;
   padding: 0 var(--space-1); border-radius: var(--radius-sm);

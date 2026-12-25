@@ -148,6 +148,8 @@
 
 /* try it */
 .st-try { display: flex; flex-direction: column; gap: var(--space-2); }
+.st-try-options .dz-option-controls { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: flex-end; gap: var(--space-2) var(--space-4); }
+.st-try-options .dz-field { margin: 0; }
 .st-problems { list-style: none; margin: 0; padding: var(--space-2); border: 1px solid var(--status-error); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: var(--space-1); overflow-wrap: anywhere; }
 .st-problems li[data-severity=error] strong { color: var(--status-error); }
 .st-problems li[data-severity=warning] strong { color: var(--status-warning); }

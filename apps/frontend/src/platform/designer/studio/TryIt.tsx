@@ -57,7 +57,6 @@ export function TryIt({ def, onShow }: Props) {
             {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        {options.length > 0 && <OptionControls options={options} values={values} onChange={(id, v) => { setChosen({ ...values, [id]: v }); t.startAgain() }} />}
         <label className="st-row st-word">Seat
           <select value={Math.min(t.seat, players - 1)} onChange={e => t.setSeat(Number(e.target.value))}>
             {Array.from({ length: players }, (_, i) => <option key={i} value={i}>{view?.players[i]?.name ?? `Player ${i + 1}`}</option>)}
@@ -68,6 +67,7 @@ export function TryIt({ def, onShow }: Props) {
         <button type="button" className="st-quiet" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
         {t.loading && <span className="st-type">Working…</span>}
       </div>
+      {options.length > 0 && <div className="st-try-options"><OptionControls options={options} values={values} onChange={(id, v) => { setChosen({ ...values, [id]: v }); t.startAgain() }} /></div>}
       {listed.length > 0 && (
         <ul className="st-problems" aria-label="Problems">
           {listed.map((p, i) => (
