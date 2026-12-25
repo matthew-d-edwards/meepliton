@@ -38,12 +38,14 @@ export const DRESS: Record<string, Dress> = {
     theme: theme('#4a221b', '#63302a', '#fbeee0', '#ffc15e', '#fff4e3', '#1e3d59', 'poster', 'wood'),
     pictures: names('back', 'Acorn', 'Bell', 'Candle', 'Drum', 'Ember', 'Flask', 'Gear', 'Harp', 'Ink', 'Jar', 'Kite', 'Lamp'), back: 'back',
     kinds: { item: { size: 'xl', shows: [{ at: 'top', as: 'text', of: 'name' }, { at: 'center', as: 'image', of: 'name' }, { at: 'center', as: 'text', of: 'power' }, ...badge('bottom-left', 'cost', 'Cost'), ...badge('bottom-right', 'coins', 'Coins')] } },
+    values: { points: TRACK },
   },
   relay: {
     says: 'Pass on a token that follows the last colour to keep your streak.',
     theme: theme('#16425b', '#0f3247', '#eaf4f8', '#ffb454', '#f7fbfd', '#d9513c', 'rounded', 'linen', 'dots'),
     pictures: ['back', 'red', 'blue', 'green'], back: 'back',
     kinds: { token: { shape: 'token', size: 'l', shows: [{ at: 'face', as: 'color', of: 'colour' }, { at: 'center', as: 'image', of: 'colour' }, ...badge('bottom-right', 'value')] } },
+    values: { score: TRACK },
   },
   'gem-dash': {
     says: 'Race across the cave floor and pocket the gems.',
@@ -51,6 +53,7 @@ export const DRESS: Record<string, Dress> = {
     pictures: ['gem', 'field'],
     kinds: { pawn: { shape: 'pawn', size: 'l' }, gem: { shape: 'token', shows: [{ at: 'face', as: 'image', of: FIXED, picture: 'gem' }, ...badge('bottom-right', 'value')] } },
     boards: { field: { image: 'field', showGrid: false } },
+    values: { score: { as: 'tokens', icon: 'gem' } },
   },
   tally: {
     says: 'Draw towards the best total you dare, and watch the reds.',
@@ -65,6 +68,7 @@ export const DRESS: Record<string, Dress> = {
     pictures: names('back', 'garden', 'Wheat', 'Barley', 'Corn', 'Bean', 'Squash', 'Pea', 'Oat', 'Rye', 'Leek', 'Carrot'), back: 'back',
     kinds: { crop: { shape: 'tile', size: 'l', shows: [{ at: 'center', as: 'image', of: 'name' }, { at: 'bottom', as: 'text', of: 'name' }, ...badge('top-right', 'worth')] } },
     boards: { garden: { image: 'garden', showGrid: false } },
+    values: { score: TRACK },
   },
   hop: {
     says: 'Jump your stones over theirs until one side is gone.',
@@ -78,6 +82,7 @@ export const DRESS: Record<string, Dress> = {
     theme: theme('#1f5a41', '#17442f', '#f4efe0', '#f0c75e', '#fbf7ec', '#8c2f39', 'classic', 'felt'),
     pictures: ['back', 'red', 'blue', 'green'], back: 'back',
     kinds: { card2: { size: 'l', shows: [...badge('top-left', 'rank'), { at: 'center', as: 'image', of: 'colour' }, { at: 'bottom', as: 'text', of: 'colour' }, ...badge('bottom-right', 'rank')] } },
+    values: { score: TRACK },
   },
   keeper: {
     says: 'Carry off what you can while the keeper guards one.',
@@ -89,8 +94,9 @@ export const DRESS: Record<string, Dress> = {
   offer: {
     says: 'Bid for curios at the stand; the dearest shelf wins.',
     theme: theme('#e9dcc0', '#f6eddb', '#3a2a18', '#8a3b1c', '#fffaf0', '#5b3a29', 'classic', 'paper', 'weave'),
-    pictures: names('back', 'Lamp', 'Vase', 'Clock', 'Chair', 'Globe', 'Chest', 'Mirror', 'Harp'), back: 'back',
+    pictures: names('back', 'coin', 'Lamp', 'Vase', 'Clock', 'Chair', 'Globe', 'Chest', 'Mirror', 'Harp'), back: 'back',
     kinds: { item: { size: 'l', shows: [{ at: 'top', as: 'text', of: 'name' }, { at: 'center', as: 'image', of: 'name' }, ...badge('bottom-right', 'worth', 'Worth')] } },
+    places: TRAYS('stand', 'shelf'), values: { coins: COINS },
   },
   ring: {
     says: 'Go round the ring and collect what each stop pays.',
@@ -146,6 +152,7 @@ export const DRESS: Record<string, Dress> = {
     pictures: ['back', 'land', ...numbered('tile', 21)], back: 'back',
     kinds: { tile: { shape: 'tile', size: 'l', shows: [{ at: 'face', as: 'image', of: ROW }] }, worker: { shape: 'pawn' } },
     boards: { land: { image: 'land', showGrid: false } },
+    values: { score: TRACK },
   },
   pairs: {
     says: 'Partners gather matching cards before the other pair does.',
@@ -174,6 +181,7 @@ export const DRESS: Record<string, Dress> = {
     pictures: ['back', 'corn', 'bean', 'root', 'plot'], back: 'back',
     kinds: { seed: { shape: 'token', size: 'l', shows: [{ at: 'center', as: 'image', of: 'sort' }] }, post: { shape: 'pawn' } },
     boards: { plot: { image: 'plot', showGrid: false } },
+    values: { score: TRACK },
   },
   lines: {
     says: 'Ride the lines between ports and chain your deliveries.',
@@ -189,6 +197,7 @@ export const DRESS: Record<string, Dress> = {
     theme: theme('#2f5c44', '#274d39', '#fffdf6', '#ffd98a', '#fffdf6', '#7a5230', 'hand', 'felt'),
     pictures: ['back', ...numbered('tile', 25)], back: 'back',
     kinds: { tile: { shape: 'tile', size: 'l', shows: [{ at: 'face', as: 'image', of: ROW }] } },
+    boards: { land: { shape: 'outline' } },
   },
 }
 

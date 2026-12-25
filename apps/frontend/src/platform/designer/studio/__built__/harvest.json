@@ -162,7 +162,8 @@
         ]
       },
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     },
     {
       "id": "bonus",

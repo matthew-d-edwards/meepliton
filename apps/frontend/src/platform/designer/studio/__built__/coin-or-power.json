@@ -156,7 +156,8 @@
       "type": "number",
       "initial": 0,
       "label": "Points",
-      "show": true
+      "show": true,
+      "display": "track"
     },
     {
       "id": "coinsThisTurn",

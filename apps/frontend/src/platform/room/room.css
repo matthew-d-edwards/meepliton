@@ -517,4 +517,4 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
 .room-themed .room-subnav__back:focus-visible { outline: 2px solid var(--t-text); outline-offset: 2px; }
 .room-themed .room-subnav__code { color: var(--t-text); }
 /* The players' initials stay readable on a pale game. */
-.room-themed .room-subnav__player-slot > :first-child { color: var(--t-text); background: color-mix(in srgb, var(--t-text) 14%, var(--t-surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-text) 45%, transparent); }
+.room-themed .room-subnav__player-slot > :first-child { color: var(--t-text) !important; background: color-mix(in srgb, var(--t-text) 14%, var(--t-surface)) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-text) 45%, transparent); }

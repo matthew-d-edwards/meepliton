@@ -3289,3 +3289,47 @@ its thickness or silhouette. `outline` and `aspect` still override the preset.
 `style.cover` is an asset name (checked like `backgroundImage`): the picture shown for the game where games are listed.
 It is in the normalized definition and not in a player's view. The designer list (`GET /api/designer/definitions`) gives
 each game's `cover` as an asset id, or null.
+
+## 41. Board and place looks; a space's written name; values drawn as things; a line in the log for every move
+
+### 41.1 `style.boards.<id>` and `style.zones.<id>`
+
+A board's style takes five more keys. Each is written to the normalized definition and to a player's view only when it is
+not the default.
+
+| Key | Values | Default | Meaning |
+|---|---|---|---|
+| `shape` | `filled`, `outline`, `round` | `filled` | How an empty space is drawn. `showGrid: false` (section 19.4) still means "not at all". |
+| `labelAt` | `below`, `above`, `center` | `below` | Where a space's words go: along its bottom edge, its top edge, or in its middle. On a map of named places, the plate under, over or on the space. |
+| `area` | `[x, y, w, h]` | `[0, 0, 100, 100]` | Where the spaces lie on the board's picture, in percent of the picture: a space at `sx, sy` is drawn at `x + sx * w / 100`, `y + sy * h / 100`, and its size is scaled by `w` and `h`. `x`, `y` are -100 to 100; `w`, `h` are 5 to 300. Anything else is an error at `.area`. |
+| `frame` | boolean | `true` | Whether the board is drawn in a frame. |
+| `title` | boolean | `true` | Whether the board's name is written above it. When false the name is still the board's accessible name. |
+
+A zone's style takes `frame` (default `false`: a tray drawn round the place) and `title` (default `true`), with the same rules.
+
+### 41.2 `view.space.name`
+
+`boards[].view.space.name` is an expression like `label`, with `space` in scope. `label` is what a space is called aloud;
+`name` is what is written on the board when that should be less (a place's name without what it pays). A space's view has
+`name` only when it differs from `label`. A table writes `name` when it is there, and `label` otherwise.
+
+### 41.3 `display` on a number
+
+A variable's `display` is one of `value` (the default), `none`, `die`, `track`, `tokens`. The last three apply to whole
+numbers of zero or more; anything else is drawn as `value`.
+
+- `die`: a die face with the pips of 1 to 6, or the figure for other numbers.
+- `track`: steps from 0 with a marker on the value. The view carries `max` when the variable has one; with no `max` a table
+  ends the track at the next ten.
+- `tokens`: that many tokens, drawn with the variable's `icon` when it has one, with the figure beside them.
+
+The value's label and words are unchanged and remain its text alternative.
+
+### 41.4 The log
+
+When a game's definition has no `log` command anywhere, the engine writes one line for every accepted move:
+`<player's name>: <the action's label>`, followed by `, ` and the pieces and places chosen (only parameters that pick a
+piece, several pieces, or an order; at most six). A piece is named as someone who sees only public things would see it
+after the move; one that is hidden then is left out. A typed number or word is not written. In a phase where everyone
+chooses at once only the name and the label are written. A game that writes its own log lines gets none of these.
+

@@ -371,7 +371,8 @@
         ]
       },
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     }
   ],
   "functions": [],

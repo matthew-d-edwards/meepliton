@@ -277,7 +277,8 @@
       "type": "number",
       "initial": 0,
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     },
     {
       "id": "room",

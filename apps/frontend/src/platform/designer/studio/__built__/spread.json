@@ -2717,6 +2717,11 @@
       "backPattern": "diamonds"
     },
     "cover": "cover",
-    "cardBackImage": "back"
+    "cardBackImage": "back",
+    "boards": {
+      "land": {
+        "shape": "outline"
+      }
+    }
   }
 }
