@@ -27,13 +27,16 @@ export type Shape = 'square' | 'hex' | 'ring' | 'map'
 export const shapeOf = (b: StudioBoard | undefined): Shape =>
   (b?.generate?.kind === 'grid' ? 'square' : b?.generate?.kind === 'hex' ? 'hex' : b?.generate?.kind === 'track' ? 'ring' : 'map')
 
-/** Each direction of a shape: the words for it, and the kind of the links that lead that way. A drawn map has none. */
+/** Each direction of a shape: the words for it, and the kind of the links that lead that way. A drawn map's links have no
+ *  kind: onwards is along a link from its first space to its second (`spaceAlong`, `model/point.ts`). */
 export const WAYS: Record<Shape, Record<string, string>> = {
   square: { up: 'n', down: 's', left: 'w', right: 'e', 'up and left': 'nw', 'up and right': 'ne', 'down and left': 'sw', 'down and right': 'se' },
   hex: { left: 'w', right: 'e', 'up and left': 'nw', 'up and right': 'ne', 'down and left': 'sw', 'down and right': 'se' },
   ring: { onwards: 'next', backwards: 'prev' },
-  map: {},
+  map: { onwards: 'out', backwards: 'in' },
 }
+/** A way along a drawn board's links, not a kind of link. */
+export const isAlong = (way: unknown): boolean => way === 'out' || way === 'in'
 /** True of a link (`x`) that goes to a square beside, not to one that only touches at a corner. */
 export const straightLink = (x: string): Expr => call('contains', list(...['n', 'e', 's', 'w'].map(lit)), get(ref(x), 'kind'))
 /** The shapes where each player has their own forward. */
@@ -73,46 +76,26 @@ export const startsOf = (item: ItemDef): string[] => (item.at === undefined ? []
 
 /**
  * Every piece that starts on a board has a square: one for each seat when each player has their own. A square that is
- * missing or off the board becomes a free one, a player's first piece going to a corner.
+ * missing or off the board is the first one; where each starts is the designer's to choose.
  */
 export function placed(def: Def): Def {
   if (!boards(def).length) return def
-  const taken = new Set<string>()
-  const on = (set: ComponentSet) => boardAt(def, startPlace(set))
-  const keysOf = (b: StudioBoard) => new Set(spaceIds(b).map(id => `${b.id}@${id}`))
-  const seatsOf = (c: ComponentSet) => (c.scope === 'player' ? def.meta.maxPlayers : 1)
-  // On a board each player has, a square is taken on that player's own.
-  const mine = (b: StudioBoard, seat: number, key: string) => (b.scope === 'player' ? `${seat}:${key}` : key)
-  for (const c of def.components) {
-    const b = on(c)
-    if (b) c.items?.forEach(it => startsOf(it).slice(0, seatsOf(c)).forEach((k, seat) => { if (keysOf(b).has(k)) taken.add(mine(b, seat, k)) }))
-  }
   const components = def.components.map((c): ComponentSet => {
-    const b = on(c)
+    const b = boardAt(def, startPlace(c))
     if (!b) return c.items?.some(it => it.at !== undefined) ? { ...c, items: c.items.map(({ at: _at, ...it }) => it) } : c
     const each = c.scope === 'player'
-    const valid = keysOf(b)
     const ids = spaceIds(b)
-    const g = b.generate
-    // Players begin far apart: the corners of a grid, else spaces spread along the list.
-    const corners = (g && 'rows' in g ? [`0,0`, `${g.rows - 1},${g.cols - 1}`, `0,${g.cols - 1}`, `${g.rows - 1},0`]
-      : [0, 2, 1, 3].map(q => ids[Math.floor((q * ids.length) / 4)]!)).map(id => `${b.id}@${id}`)
-    const free = (seat: number, row: number) => {
-      const corner = corners[b.scope === 'player' ? 0 : seat]
-      const key = each && row === 0 && corner && !taken.has(mine(b, seat, corner)) ? corner
-        : [...valid].find(k => !taken.has(mine(b, seat, k))) ?? `${b.id}@${ids[0]}`
-      taken.add(mine(b, seat, key))
-      return key
-    }
-    const items = (c.items ?? []).map((it, row): ItemDef => {
+    const valid = new Set(ids.map(id => `${b.id}@${id}`))
+    const first = `${b.id}@${ids[0]}`
+    const items = (c.items ?? []).map((it): ItemDef => {
       const old = startsOf(it)
-      const at = Array.from({ length: seatsOf(c) }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free(seat, row)))
+      const at = Array.from({ length: each ? def.meta.maxPlayers : 1 }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : first))
       // Squares of seats there are no longer are kept, so they are back when the seats are; the engine passes over them.
       const spare = old.slice(at.length)
       const end = spare.findIndex(k => !valid.has(k))
       return { ...it, at: each ? [...at, ...spare.slice(0, end < 0 ? spare.length : end)] : at[0]! }
     })
-    return { ...c, zone: `${b.id}@${ids[0]}`, items }
+    return { ...c, zone: first, items }
   })
   return { ...def, components }
 }

@@ -30,6 +30,10 @@ const ray = (dir: Expr) => call('ray', b, dir)
 const turned = (by: number) => call('turn', get(b, 'board'), to, by < 0 ? bin('-', 0, -by) : by)
 const before = call('indexOf', ray(d), a)
 
+/** The spaces passed going along the links from `s`, onwards (`to` is 'out') or back. */
+const end = (first: boolean) => at(call('ends', ref('l')), either(bin('==', to, lit('out')), first ? 0 : 1, first ? 1 : 0))
+const along = call('ray', s, lambda('x', call('first', call('map', call('filter', call('linksAt', x), lambda('l', bin('==', end(true), x))), lambda('l', end(false))))))
+
 const HELPERS: Record<string, { params: string[]; body: Expr }> = {
   isNext: { params: ['a', 'b'], body: either(both, has(call('linked', b), a), false) },
   // In a line from b: one of these ways, exactly n along (0: any distance), with nothing on the way when `clear`.
@@ -55,6 +59,12 @@ const HELPERS: Record<string, { params: string[]; body: Expr }> = {
     params: ['s', 'to', 'n'],
     body: either(bin('==', s, null), null, either(bin('==', n, 0), s,
       either(bin('&&', bin('>', n, 0), bin('>=', call('count', call('ray', s, to)), n)), at(call('ray', s, to), bin('-', n, 1)), null))),
+  },
+  // Along the links as they were drawn, first space to second, stopping where the path does.
+  spaceAlong: {
+    params: ['s', 'to', 'n'],
+    body: either(bin('==', s, null), null, either(bin('||', bin('<', n, 1), bin('==', call('count', along), 0)), s,
+      at(along, either(bin('<', n, call('count', along)), bin('-', n, 1), bin('-', call('count', along), 1))))),
   },
   // A link with no cost is closed, so only the sides are walked.
   gridSteps: {

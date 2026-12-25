@@ -794,10 +794,11 @@ public class StudioHopTests
 /// </summary>
 public class StudioSpacesTests
 {
-    private static string At(string expr)
+    private static string At(string expr, string? board = null, string on = "2,2")
     {
         var d = TestKit.WithSections(File.ReadAllText(Path.Combine(StudioGamesTests.Dir(), "spaces.json")).Trim()[1..^1]);
-        d["components"] = JsonNode.Parse("""[{ "id": "mark", "zone": "field@2,2", "count": 1 }]""");
+        if (board is not null) d["boards"] = JsonNode.Parse(board);
+        d["components"] = JsonNode.Parse($$"""[{ "id": "mark", "zone": "field@{{on}}", "count": 1 }]""");
         d["setup"] = $"r = {expr};";
         using var state = TestKit.Start(TestKit.Compile(d), 2);
         return state.RootElement.GetProperty("vars").GetProperty("g").GetProperty("r").GetRawText().Replace("\"", "");
@@ -829,6 +830,22 @@ public class StudioSpacesTests
         Assert.Equal("false", At($"isAhead({S(1, 0)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
         Assert.Equal("false", At($"isAhead({S(3, 2)}, {S(2, 2)}, ahead_field(at(players, 0)))"));
     }
+
+    /// <summary>A board drawn by hand: a, b, c, linked in that order.</summary>
+    private const string Path3 = """
+        [{ "id": "field", "spaces": [{ "id": "a" }, { "id": "b" }, { "id": "c" }],
+           "links": [{ "from": "a", "to": "b" }, { "from": "b", "to": "c" }] }]
+        """;
+
+    [Theory]
+    [InlineData("a", "out", 1, "b")]
+    [InlineData("a", "out", 2, "c")]
+    [InlineData("a", "out", 3, "c")] // a path's end stops it
+    [InlineData("c", "out", 1, "c")]
+    [InlineData("c", "in", 2, "a")]
+    [InlineData("b", "out", 0, "b")]
+    public void Along_drawn_links_goes_from_first_space_to_second(string from, string way, int steps, string to) =>
+        Assert.Equal(to, At($"spaceAlong(space(field, \"{from}\"), \"{way}\", {steps}).id", Path3, "a"));
 
     private static string Clear(int r, int c, int r2, int c2) => $"isLine({S(r, c)}, {S(r2, c2)}, directions(field), 0, true)";
 

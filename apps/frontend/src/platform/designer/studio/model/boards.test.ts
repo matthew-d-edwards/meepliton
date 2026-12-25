@@ -57,8 +57,8 @@ describe('a board', () => {
   }
   const starts = (def: Def) => startsOf(def.components[0]!.items![0]!)
 
-  it('gives each seat its own corner', () => {
-    expect(starts(base())).toEqual(['yard@0,0', 'yard@2,2', 'yard@0,2', 'yard@2,0'])
+  it('starts every seat on the first square until another is chosen', () => {
+    expect(starts(base())).toEqual(['yard@0,0', 'yard@0,0', 'yard@0,0', 'yard@0,0'])
   })
 
   it('keeps what is painted when it grows, and moves a piece off a square that is gone', () => {
@@ -67,7 +67,6 @@ describe('a board', () => {
     expect(rowsOf(grown, 'yard').filter(r => r['wet'] === true)).toHaveLength(1)
     expect(boardAt(grown, 'yard')!.spaces!.find(s => s.id === '1,1')!.props!['wet']).toBe(true)
     const shrunk = resizeBoard(base(), { id: 'yard', rows: 2, cols: 2 }).def
-    expect(new Set(starts(shrunk)).size).toBe(4)
     expect(starts(shrunk).every(k => /@[01],[01]$/.test(k!))).toBe(true)
   })
 

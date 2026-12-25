@@ -2,7 +2,7 @@
 // "the number of Gems on Field", "the next player after me". What a dropdown offers, the sentence, reading a stored rule and
 // whether it is finished all come from a form's row; its slots take any value of their kind, so forms nest.
 import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
-import { boardOfSet, isLinks, straightLink } from './boards'
+import { boardOfSet, isAlong, isLinks, straightLink } from './boards'
 import { kindIn, setParts } from './events'
 import { isNamed } from './point'
 
@@ -110,6 +110,14 @@ const facing = (word: 'ahead' | 'behind'): Pick<Form, 'read' | 'write'> => ({
   },
 })
 
+/** So many spaces from one, a way: along a drawn board's links that is a function of its own. */
+const stepping: Pick<Form, 'read' | 'write'> = {
+  write: ({ from, way, n }) => call(isAlong(litOf(way!)) ? 'spaceAlong' : 'spaceStep', from!, way!, n!),
+  read: e => {
+    const got = args(e, 'spaceStep', 3) ?? args(e, 'spaceAlong', 3)
+    return got && { from: got[0]!, way: got[1]!, n: got[2]! }
+  },
+}
 const HIGH = ['highest', 'lowest'] as const
 const row = (id: string, gives: Form['gives'], group: string, menu: string, words: string, slots: SlotSpec[], io: Pick<Form, 'read' | 'write'>): Form => ({ id, gives, group, menu, words, slots, ...io })
 const A = S('a', 'number', 'First number')
@@ -187,7 +195,7 @@ export const FORMS: Form[] = [
   row('spaceOf', 'place', 'Places', 'a piece’s space…', "{piece}['s space]", [PIECE], calls('spaceOf', 'piece')),
   row('placeOf', 'place', 'Places', 'a piece’s place…', "{piece}['s place]", [PIECE], calls('placeOf', 'piece')),
   row('between', 'place', 'Places', 'the space between…', '[the space between] {a} and {b}', [S('a', 'place', 'Between'), S('b', 'place', 'And')], calls('spaceBetween', 'a', 'b')),
-  row('step', 'place', 'Places', 'the space … steps from…', '[the space] {n} {way} from {from}', [S('n', 'number', 'How far'), S('way', 'way', 'Which way'), S('from', 'place', 'From')], calls('spaceStep', 'from', 'way', 'n')),
+  row('step', 'place', 'Places', 'the space … steps from…', '[the space] {n} {way} from {from}', [S('n', 'number', 'How far'), S('way', 'way', 'Which way'), S('from', 'place', 'From')], stepping),
   row('forward', 'way', '', 'forward', '[forward] for {player}', [S('player', 'player', 'For which player')], facing('ahead')),
   row('back', 'way', '', 'back', '[back] for {player}', [S('player', 'player', 'For which player')], facing('behind')),
   // ── a property of something that has no name of its own ──

@@ -19,7 +19,11 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
   const out: Choice[] = []
   const staged = def.phases.length > 1
   const tryIt = (by: string, make: () => Line | null) => { try { const l = make(); if (l) out.push({ line: l, by }) } catch { /* not a choice here */ } }
-  const all = (options: Option[], i: number) => options.forEach(o => tryIt(o.words, () => o.apply(line, i)))
+  const all = (options: Option[], i: number) => options.forEach(o => {
+    // "number…", the way back out of a form, is only taken with a number of the sentence typed in.
+    if (o.typed) (o.words === 'text…' ? texts : numbers).forEach(v => tryIt(String(v), () => o.typed!(v)(line, i)))
+    else tryIt(o.words, () => o.apply(line, i))
+  })
   if (!line) {
     // A line starts with its verb: "If", "Refuse" for one that refuses, or the first words of what it does.
     const refuses = target.includes('→ Refuse “')

@@ -4,7 +4,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addKind, addPlace, blank, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, blank, type Def } from './model/objects'
 import StudioPage from './StudioPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -24,7 +24,7 @@ vi.mock('../useDefinitionEditor', () => ({
 
 let host: HTMLDivElement
 let root: Root
-beforeEach(() => { sessionStorage.clear(); writes = 0; unsaved = false; saves = 0; host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
+beforeEach(() => { localStorage.clear(); writes = 0; unsaved = false; saves = 0; host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 const open = (def: Def) => { game = def; act(() => root.render(<MemoryRouter><StudioPage /></MemoryRouter>)) }
 
@@ -60,6 +60,50 @@ describe('the Studio page', () => {
     act(() => root.render(<MemoryRouter><p /></MemoryRouter>))
     expect(saves).toBe(2)
     vi.useRealTimers()
+  })
+
+  const piece = () => addKind(addPlace(blank('g'), { name: 'Pot', each: false, sees: 'everyone' }), { name: 'Coin' })
+  const method = () => {
+    type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Go')
+    act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+  }
+
+  it('keeps what was open on each object, also for the next visit', () => {
+    const def = addMethod(piece(), { on: { on: 'game' }, name: 'Go' })
+    open(def)
+    click('▸ Go')
+    click('Coin')
+    click('Game')
+    expect(button('▾ Go').getAttribute('aria-expanded')).toBe('true')
+    act(() => root.unmount())
+    root = createRoot(host)
+    open(def)
+    expect(button('▾ Go').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('shows a ruleset with a line to finish as its form, the empty slot marked', () => {
+    open(blank('g'))
+    method()
+    const verbs = field<HTMLSelectElement>('+ new line')
+    type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
+    click('▾ Go')
+    expect(field<HTMLSelectElement>('What changes').hasAttribute('data-missing')).toBe(true)
+  })
+
+  it('says what was deleted, and takes it back', () => {
+    open(blank('g'))
+    method()
+    click('Delete Go')
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Deleted Go')
+    click('Undo')
+    expect(host.textContent).toContain('▾ Go')
+  })
+
+  it('goes from a stage to the form that makes a method', () => {
+    open(piece())
+    click('Play')
+    click('+ method on Coin')
+    expect(field<HTMLInputElement>('Name').value).toBe('Coin')
   })
 
   it('opens a stage from the object list', () => {

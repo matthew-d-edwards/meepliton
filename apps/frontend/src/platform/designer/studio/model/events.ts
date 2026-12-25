@@ -1,10 +1,10 @@
 // Events: a ruleset an object runs when something happens. Each is one engine rule (`moved`, `changed`), or a
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
-import { boardAt, isBoard, places, spacesOf } from './boards'
+import { boardAt, isBoard, places, spaceIds, spaceName, spacesOf } from './boards'
 import { isValue } from './lines'
 import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
-  addRuleset, keyOf, kindName, newId, objOf, placeName, properties, studioOf, unused, withStudio,
+  addRuleset, keyOf, kindName, newId, objOf, placeName, properties, rowsOf, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
@@ -17,6 +17,8 @@ export interface EventInfo {
   /** The kind of the piece the event gives; an event of a place is only for that kind. */
   kind?: string
   zone?: string
+  /** Of a move onto or off a board: only one space (`id`), or the spaces where a property has this value. */
+  space?: { prop: string; value: number | string | boolean }
   prop?: Prop
   /** The named event listened for. */
   named?: string
@@ -64,6 +66,15 @@ function guardKind(e: unknown): string | undefined {
   return pathOf(e.left)?.join('.') === 'piece.kind' && typeof k === 'string' ? k : undefined
 }
 
+/** The space a move's guard is narrowed to: a test of `to` (or `from`) itself among its conditions. */
+function guardSpace(e: unknown, side: string): EventInfo['space'] {
+  if (!isNode(e) || e.op !== 'binary') return undefined
+  if (e.operator === '&&') return guardSpace(e.left, side) ?? guardSpace(e.right, side)
+  const [root, prop, ...more] = pathOf(e.left) ?? []
+  const value = litOf(e.right)
+  return e.operator === '==' && root === side && prop && !more.length && value !== undefined && value !== null ? { prop, value } : undefined
+}
+
 // ── reading ────────────────────────────────────────────────────────────────
 
 export const namedEvents = (def: Def): { id: string; name: string; listeners: RulesetRef[] }[] =>
@@ -87,6 +98,8 @@ export function eventInfo(def: Def, at: RulesetRef): EventInfo | undefined {
     if (kind) info.kind = kind
   }
   if (on.on === 'piece') info.kind = on.id
+  const space = info.zone && isBoard(def, info.zone) ? guardSpace(rule?.if, info.name === 'arrive' ? 'to' : 'from') : undefined
+  if (space) info.space = space
   if (info.name === 'changes' && rule?.of !== undefined) {
     const id = pathOf(rule.of)?.slice(-1)[0]
     const prop = properties(def, on).find(p => p.id === id)
@@ -103,13 +116,13 @@ export const a = (word: string) => (word.startsWith('other ') ? `an${word}` : `$
 export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on): string {
   const board = info.zone !== undefined && isBoard(def, info.zone)
   if (viewer.on === 'piece' && (info.name === 'arrive' || info.name === 'leave')) {
-    return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? (board ? 'arrives on' : 'arrives at') : 'leaves'} ${placeName(def, info.zone!)}`
+    return `this ${kindName(def, viewer.id)} ${info.name === 'arrive' ? (board ? 'arrives on' : 'arrives at') : 'leaves'} ${info.space ? spaceWords(def, info.zone!, info.space) : placeName(def, info.zone!)}`
   }
   const kind = info.kind ? kindName(def, info.kind) : 'piece'
   const piece = def.components.length > 1 && info.kind ? a(kind) : 'a piece'
   switch (info.name) {
-    case 'arrive': return board ? `${piece} arrives on a space` : `${piece} arrives here`
-    case 'leave': return board ? `${piece} leaves a space` : `${piece} leaves here`
+    case 'arrive': return board ? `${piece} arrives on ${info.space ? spaceWords(def, info.zone!, info.space) : 'a space'}` : `${piece} arrives here`
+    case 'leave': return board ? `${piece} leaves ${info.space ? spaceWords(def, info.zone!, info.space) : 'a space'}` : `${piece} leaves here`
     case 'moves': return `this ${kind} moves (anywhere)`
     case 'changes': return info.on.on === 'piece' ? `${info.prop?.name ?? '…'} of this ${kind} changes` : `${info.prop?.name ?? '…'} changes`
     case 'turn': return info.on.on === 'player' ? "this player's turn starts" : 'a turn starts'
@@ -120,14 +133,22 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
   }
 }
 
+/** "space 4 of Path", "a Path space where Colour is Red". */
+function spaceWords(def: Def, zone: string, { prop, value }: NonNullable<EventInfo['space']>): string {
+  const board = boardAt(def, zone)!
+  if (prop === 'id') return `${spaceIds(board).includes(String(value)) ? spaceName(board, String(value)) : 'a space that is gone'} of ${placeName(def, zone)}`
+  const name = properties(def, { on: 'place', id: zone }).find(p => p.id === prop)?.name ?? prop
+  return `a ${placeName(def, zone)} space where ${name} is ${typeof value === 'boolean' ? (value ? 'yes' : 'no') : value}`
+}
+
 const storedOn = (def: Def, on: ObjRef): RulesetRef[] =>
   Object.entries(studioOf(def).rulesets).filter(([, e]) => e.as === 'event' && e.on === keyOf(on)).map(([at]) => at)
 
 /** The event a place already has for this move: one event, whichever object it is asked from. */
-const moveEvent = (def: Def, { name, zone, kind }: EventInfo): RulesetRef | undefined =>
+const moveEvent = (def: Def, { name, zone, kind, space }: EventInfo): RulesetRef | undefined =>
   storedOn(def, { on: 'place', id: zone! }).find(at => {
     const has = eventInfo(def, at)!
-    return has.name === name && has.kind === kind
+    return has.name === name && has.kind === kind && same(has.space, space)
   })
 
 /** The arrivals and departures of a kind of piece, which sit on the places. */
@@ -162,9 +183,25 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
     .filter(c => (c.info.name === 'arrive' || c.info.name === 'leave' ? !moveEvent(def, c.info) : !has.has(c.words)))
 }
 
-/** "This Token arrives at…": the places it can be said of. `addEvent` opens the event when the place has it already. */
-export const moveChoices = (def: Def, kind: string, name: 'arrive' | 'leave'): EventChoice[] =>
-  places(def).map(z => ({ words: z.name, info: { name, on: { on: 'place', id: z.id }, zone: z.id, kind } }))
+/**
+ * "This Token arrives at…": the places it can be said of, then each board's spaces and those with some property value.
+ * `addEvent` opens the event when the place has it already.
+ */
+export function moveChoices(def: Def, kind: string, name: 'arrive' | 'leave'): (EventChoice & { group?: string })[] {
+  const of = (zone: string, space?: EventInfo['space']): EventInfo => ({ name, on: { on: 'place', id: zone }, zone, kind, ...(space ? { space } : {}) })
+  const all = places(def)
+  return [...all.map(z => ({ words: z.name, info: of(z.id) })), ...all.filter(z => z.board).flatMap(z => {
+    const board = boardAt(def, z.id)!
+    const rows = rowsOf(def, z.id)
+    const narrowed = properties(def, { on: 'place', id: z.id }).filter(p => !p.link && !p.worked).flatMap(p => {
+      const values = p.type === 'yesno' ? [true] : p.type === 'list' ? (p.values ?? []).filter(Boolean)
+        : p.type === 'number' && p.fixed ? [...new Set(rows.map(r => r[p.id] as number).filter(Boolean))] : []
+      return values.map(value => ({ prop: p.id, value }))
+    })
+    return [...spaceIds(board).map(id => ({ words: `${spaceName(board, id)} of ${z.name}`, info: of(z.id, { prop: 'id', value: id }) })),
+      ...narrowed.map(space => ({ words: spaceWords(def, z.id, space), info: of(z.id, space) }))].map(c => ({ ...c, group: `${z.name} spaces` }))
+  })]
+}
 
 // ── commands ───────────────────────────────────────────────────────────────
 
@@ -205,7 +242,9 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
     rule = { id, on: 'changed', of, do: [] }
   } else {
     const kind = isKind('piece', info.kind!)
-    rule = { id, on: 'moved', if: name === 'moves' ? kind : bin('&&', here(def, info.zone!, name === 'arrive' ? 'to' : 'from'), kind), do: [] }
+    const side = name === 'arrive' ? 'to' : 'from'
+    const narrowed = info.space ? bin('&&', bin('==', path(side, info.space.prop), lit(info.space.value)), kind) : kind
+    rule = { id, on: 'moved', if: name === 'moves' ? kind : bin('&&', here(def, info.zone!, side), narrowed), do: [] }
   }
   return done({ ...def, rules: [...rules, rule] }, `rules.${id}`)
 }

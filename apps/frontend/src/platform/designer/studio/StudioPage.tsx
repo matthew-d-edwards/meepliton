@@ -8,7 +8,7 @@ import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { atFor, needs } from './model/reach'
 import { opened } from './model/adopt'
-import { allRefs, keyOf, remove, ruleset, rulesetName, studioOf, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { allRefs, keyOf, objects, remove, ruleset, rulesetName, studioOf, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
@@ -27,12 +27,15 @@ function Studio({ id }: { id: string }) {
   const editor = useDefinitionEditor(id)
   const history = useHistory(editor.definition, `studio:${id}`)
   // What is in view and which ruleset is open come back after a reload.
-  const [at] = useState(() => JSON.parse(sessionStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; open?: RulesetRef | null })
+  // Each object keeps what was open on it, also for the next visit.
+  const [at] = useState(() => JSON.parse(localStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; opened?: Record<string, RulesetRef | null> })
   const [selected, setSelected] = useState<ObjRef>(at.selected ?? { on: 'game' })
-  const [open, setOpen] = useState<RulesetRef | null>(at.open ?? null)
-  useEffect(() => sessionStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, open })), [id, selected, open])
+  const [openOn, setOpenOn] = useState(at.opened ?? {})
+  const open = openOn[keyOf(selected)] ?? null
+  useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, opened: openOn })), [id, selected, openOn])
   const [tab, setTab] = useState<Tab>('edit')
-  const [note, setNote] = useState<string | null>(null)
+  // `undo`: the note says what was just deleted, and takes it back.
+  const [note, setNote] = useState<{ words: string; undo?: boolean } | string | null>(null)
   // What is being written now. Lines still to finish are also saved in the game's notes, and come from there on opening.
   const [drafts, setDrafts] = useState<Drafts>({})
   const [tryShut, setTryShut] = useState(false)
@@ -134,8 +137,10 @@ function Studio({ id }: { id: string }) {
   if (!read)
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to="/designer" className="st-link">← Games</Link></p>
 
+  const setOpen = (at: RulesetRef | null, on = object) => setOpenOn(o => ({ ...o, [keyOf(on)]: at }))
   const show = (object: ObjRef, at?: RulesetRef, move = true) => {
-    setSelected(object); setOpen(at ?? null); setTab('edit'); setNote(null)
+    setSelected(object); setTab('edit'); setNote(null)
+    if (at) setOpen(at, object)
     if (move) focusSoon(() => (at ? document.querySelector(`[data-ref="${at}"]`)?.querySelector(FIELD) : document.querySelector('.st-head .st-title')))
   }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : selected.on === 'stage' ? def.phases : places(def)).some(x => x.id === selected.id)
@@ -161,8 +166,10 @@ function Studio({ id }: { id: string }) {
   const onRemove = (target: Target) => {
     const drafted = remove(withDrafts(def, allDrafts), { target })
     const result = 'uses' in drafted ? drafted : remove(def, { target })
-    if ('uses' in result) onUsed(result.uses)
-    else commit('Delete', result.def)
+    if ('uses' in result) return onUsed(result.uses)
+    const name = target.on === 'ruleset' ? rulesetName(def, target.ref) : objects(def).find(o => keyOf(o.ref) === keyOf(target as ObjRef))?.name
+    commit('Delete', result.def)
+    setNote({ words: `Deleted ${name ?? ''}`.trim(), undo: true })
   }
 
   return (
@@ -187,7 +194,9 @@ function Studio({ id }: { id: string }) {
       </div>
       {note && (
         <p className="st-msg" role="alert">
-          <strong>{note}</strong> <button type="button" className="st-quiet" onClick={() => setNote(null)}>OK</button>
+          <strong>{typeof note === 'string' ? note : note.words}</strong>{' '}
+          {typeof note !== 'string' && note.undo && <button type="button" className="st-quiet" onClick={() => { step(true); setNote(null) }}>Undo</button>}
+          <button type="button" className="st-quiet" onClick={() => setNote(null)}>OK</button>
         </p>
       )}
       <div className="st-areas">

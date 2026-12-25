@@ -7,14 +7,14 @@ import { same } from './model/ast'
 import { boardAt, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  actsOf, addMethod, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, studioOf, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
 import { Options, WhenPick } from './Settings'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, NumberInput, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, newPlace, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -34,7 +34,7 @@ interface Props {
   drafts: Drafts
   setDraft: (at: RulesetRef, lines: Line[]) => void
   onUsed: (uses: string[]) => void
-  onShow: (object: ObjRef, ruleset: RulesetRef) => void
+  onShow: (object: ObjRef, ruleset?: RulesetRef, move?: boolean) => void
   onNote: (words: string) => void
 }
 
@@ -90,7 +90,9 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
   function row(named: Ruleset, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
-    const isOpen = open === named.ref
+    // A ruleset with a line to finish shows as its form, the empty slot marked.
+    const lines = shownLines(def, named.ref, drafts[named.ref])
+    const isOpen = open === named.ref || lines.some(unfinished) || (!!named.action && shownLines(def, `where.${named.action.id}`, drafts[`where.${named.action.id}`]).some(unfinished))
     const label = named.name
     return (
       <li key={named.ref} className="st-behaviour" data-ref={named.ref} data-open={isOpen || undefined}>
@@ -104,7 +106,8 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
           )}
-          {deletable && <button type="button" data-del="rule" className="st-icon st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>×</button>}
+          {/* Words, not the × of its lines: this takes the whole of it. */}
+          {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>
         {named.action && <Asks def={def} object={object} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
           commit={commit} onUsed={onUsed} onShow={onShow} setOpen={setOpen} />}
@@ -183,7 +186,17 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
         {object.on === 'place' && <PlaceLook def={def} gameId={gameId} id={object.id} commit={commit} onNote={onNote} />}
       </Section>
 
-      {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage"><Allowed def={def} stage={object.id} commit={commit} /></Section> : (
+      {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage"><Allowed def={def} stage={object.id} commit={commit} />
+        {/* A method is made on what it is done with; this goes to that form. */}
+        <div className="st-adds">
+          {objects(def).filter(o => o.ref.on === 'game' || o.ref.on === 'piece').map(o => (
+            <button type="button" key={keyOf(o.ref)} data-add="" className="st-quiet st-add" onClick={() => {
+              onShow(o.ref, undefined, false)
+              focusSoon(() => document.querySelector('form[aria-label="New method"] input'))
+            }}>+ method on {o.name}</button>
+          ))}
+        </div>
+      </Section> : (
       <Section title="Methods" hint="Players can">
         {obj.methods.length > 0 ? (
           <ul className="st-behaviours">
@@ -206,8 +219,9 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
         <div className="st-adds" role="group" aria-label="Add an event">
           {object.on === 'piece' && (['arrive', 'leave'] as const).map(name => {
             const words = `+ this ${obj.name} ${name === 'arrive' ? 'arrives at' : 'leaves'}…`
-            return <PlacePick key={name} def={def} label={words} shown={words} value=""
-              onPick={(place, next) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next)} />
+            const moves = moveChoices(def, object.id, name)
+            return <Pick key={name} label={words} shown={words} add def={def} choices={moves} onPick={i => add(moves[i]!)}
+              news={[newPlace((next, place) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next))]} />
           })}
           {/* A property offers its event on its row. */}
           {choices.filter(c => !c.info.prop).map(c => <button type="button" key={c.words} data-add="" className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
@@ -251,16 +265,15 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = boardAt(def, id) ?? def.zones.find(x => x.id === id)!
   const starts = def.components.filter(c => startPlace(c) === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
-  const change = (to: { each?: boolean; sees?: Sees; layout?: ZoneLayout }) => {
+  const change = (to: { each?: boolean; sees?: Sees; layout?: Made }) => {
     const result = setPlace(def, { id, ...to })
     if ('uses' in result) onUsed(result.uses)
     else commit('Place', result.def)
   }
   return (
     <div className="st-facts">
-      {/* A board keeps the shape it was made with. */}
-      <PlaceChoices made={'layout' in z ? z.layout ?? 'pile' : 'pile'} {...('generate' in z || isBoard(def, id) ? {} : { onMade: (v: Made) => change({ layout: v as ZoneLayout }) })} each={z.scope === 'player'} sees={seesOf(z)}
-        onEach={each => change({ each })} onSees={sees => change({ sees })} />
+      <PlaceChoices made={isBoard(def, id) ? shapeOf(boardAt(def, id)) : (z as { layout?: ZoneLayout }).layout ?? 'pile'} onMade={layout => change({ layout })}
+        each={z.scope === 'player'} sees={seesOf(z)} onEach={each => change({ each })} onSees={sees => change({ sees })} />
       {!isBoard(def, id) && <span>Starts with: {starts.join(', ') || 'nothing'}</span>}
     </div>
   )

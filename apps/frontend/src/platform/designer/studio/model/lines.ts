@@ -532,7 +532,7 @@ const START = 'thisStart'
 const STOOD = call('spaceOf', ref('this'))
 const startOf: Stmt = { op: 'var', name: START, value: STOOD }
 /** Where a relation is taken from stays where the piece stood; what is read off its space is read off where it is now. */
-const FROM_START = ['spaceBetween', 'spaceStep', 'isNext', 'isLine', 'isAhead', 'onEdge', 'distance', 'gridSteps', 'travel']
+const FROM_START = ['spaceBetween', 'spaceStep', 'spaceAlong', 'isNext', 'isLine', 'isAhead', 'onEdge', 'distance', 'gridSteps', 'travel']
 function fromStart(v: unknown, related = false): unknown {
   if (related && same(v, STOOD)) return ref(START)
   if (Array.isArray(v)) return v.map(x => fromStart(x, related))

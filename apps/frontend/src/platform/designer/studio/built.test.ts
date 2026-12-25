@@ -115,13 +115,13 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   let at = atFor(b.def, 'actions.spend')
   save('actions.spend',
     line(set(at, 'my Coins this turn', 'Add', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Coins"))),
-    line(move(at, 'this Item', 'Discard')))
+    line(move(at, 'the Item you chose', 'Discard')))
 
   at = atFor(b.def, 'actions.play')
   save('actions.play',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
     line(set(at, 'my Coins this turn', 'Subtract', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Cost"))),
-    line(move(at, 'this Item', 'Discard')),
+    line(move(at, 'the Item you chose', 'Discard')),
     line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'Add', a => literal(a, 2, 'set'))),
     line(when(at, "this Item's Power", 'is', DRAW), move(at, 'the top of Draw pile', 'my Hand')))
 
@@ -213,7 +213,7 @@ function relay() {
   let at = atFor(b.def, 'actions.place')
   save('actions.place',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "Row's count", '≥', 6), refuseWith('Row is full').apply),
-    line(move(at, 'this Token', 'Row')))
+    line(move(at, 'the Token you chose', 'Row')))
   at = atFor(b.def, 'actions.clearRow')
   save('actions.clearRow', line(move(at, 'everything in Row', 'my Scored')))
 
@@ -295,6 +295,7 @@ function gemDash() {
   def = addKind(def, { name: 'Pawn' })
   const pawn = def.components[0]!.id
   def = startIn(def, { kind: pawn, place: field, each: true })
+  for (const [seat, key] of [`${field}@0,0`, `${field}@4,4`, `${field}@0,4`, `${field}@4,0`].entries()) def = setStart(def, { kind: pawn, row: 0, seat, key })
   def = addKind(def, { name: 'Gem' })
   const gem = def.components[1]!.id
   def = addProperty(def, { kind: gem, name: 'Value', type: 'number' })
@@ -352,7 +353,7 @@ function gemDash() {
     at = atFor(b.def, `actions.${name}`)
     save(`actions.${name}`,
       line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
-      line(move(at, 'this Pawn', 'the chosen space')),
+      line(move(at, 'the Pawn you chose', 'the space you chose')),
       line(set(at, "the game's Steps", 'Subtract', a => literal(a, needs, 'set'))))
   }
 
@@ -476,7 +477,7 @@ function tally() {
   let at = atFor(b.def, 'actions.lay')
   save('actions.lay',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "this Card's Beats pile", 'is', 'no'), refuseWith('Too low').apply),
-    line(move(at, 'this Card', 'Pile')),
+    line(move(at, 'the Card you chose', 'Pile')),
     line(set(at, 'my Score', 'Add', a => literal(a, 1, 'set'))),
     line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'the player who did this').apply(l)),
     line(when(at, "Deck's count", '>', 0), move(at, 'the top of Deck', 'my Hand')),
@@ -593,14 +594,14 @@ function harvest() {
   at = atFor(b.def, 'actions.plant')
   save('actions.plant',
     line(refuse(at), sack(at, '='), refuseWith('Sack is empty').apply),
-    line(move(at, 'the top of Sack', 'the chosen space')),
+    line(move(at, 'the top of Sack', 'the space you chose')),
     line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.pick')
   save('actions.pick',
     line(refuse(at), when(at, "the game's Growing", '<', 3), l => (isConditional(l) ? addTest(l, 'and') : l!),
       sack(at, '>', 1), refuseWith('Let it grow').apply),
-    line(move(at, 'this Crop', 'my Basket')),
+    line(move(at, 'the Crop you chose', 'my Basket')),
     line(pick(verbs(at), 'End the turn').apply))
 
   const leaves = event({ on: 'place', id: garden }, 'a piece leaves a space')
@@ -709,7 +710,7 @@ function hop() {
     theirs(at, 2), ...onward(at, 3)))
 
   at = atFor(b.def, 'actions.slide')
-  save('actions.slide', line(move(at, 'this Stone', 'the chosen space')), line(pick(verbs(at), 'End the turn').apply))
+  save('actions.slide', line(move(at, 'the Stone you chose', 'the space you chose')), line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.jump')
   const moved = (label: string, words: string) => (l?: Line): Line => {
@@ -720,7 +721,7 @@ function hop() {
   }
   save('actions.jump',
     line(pick(moveWhats(b.def, at), 'the top one in…').apply, moved('Which', "Stone on the space between this Stone's space and the chosen space"), moved('Where it goes', 'Box')),
-    line(move(at, 'this Stone', 'the chosen space')),
+    line(move(at, 'the Stone you chose', 'the space you chose')),
     line(pick(verbs(at), 'End the turn').apply))
 
   const left = 'worked.player.stonesLeft'
@@ -898,11 +899,11 @@ function lead() {
   save('actions.play',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, ifThe("the game's Played", '>', 0),
       also(1, "this Card's Colour", 'is not', "the game's Led colour"), also(2, 'my Can follow', 'is', 'yes'), refuseWith('Follow the colour').apply),
-    line(move(at, 'this Card', 'Middle')),
+    line(move(at, 'the Card you chose', 'Middle')),
     line(ifThe("the game's Played", '=', 0), setting("the game's Led colour", "this Card's Colour"),
-      setting("the game's Best card", 'this Card'), setting("the game's Best player", 'the player who did this')),
+      setting("the game's Best card", 'the Card you chose'), setting("the game's Best player", 'the player who did this')),
     line(ifThe("this Card's Colour", 'is', "the game's Led colour"), also(1, "this Card's Rank", '>', "the game's Best card's Rank"),
-      setting("the game's Best card", 'this Card'), setting("the game's Best player", 'the player who did this')),
+      setting("the game's Best card", 'the Card you chose'), setting("the game's Best player", 'the player who did this')),
     line(set(at, "the game's Played", 'Add', a => literal(a, 1, 'set'))),
     line(ifThe("the game's Played", '=', 'the number of'),
       l => pick(part(testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!), 'pick', 'Which').options(b.def), 'players').apply(l),
@@ -989,7 +990,7 @@ function keeper() {
   more = heavier.apply(more, 0)
   more = pick(operatorsFor('number', at), '>').apply(more, 0)
   more = pick(rightsFor(b.def, at, entryFor(b.def, at, (heavier.ast as { left: Parameters<typeof entryFor>[2] }).left), 'test'), "the game's Keeper's Load").apply(more, 0)
-  save('actions.take', line(move(at, 'this Token', 'my Shelf')), nobody, line(() => more, ...kept(at)), line(pick(verbs(at), 'End the turn').apply))
+  save('actions.take', line(move(at, 'the Token you chose', 'my Shelf')), nobody, line(() => more, ...kept(at)), line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.raid')
   const refuse = (left: string, right: string, why: string) =>
@@ -1160,7 +1161,7 @@ function offer() {
   at = atFor(b.def, 'actions.raise')
   save('actions.raise',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Out', 'is', 'yes'), refuseWith('You are out').apply),
-    line(set(at, "the game's High", 'Set', from('the chosen number'))),
+    line(set(at, "the game's High", 'Set', from('the number you chose'))),
     line(set(at, "the game's Leader", 'Set', from('the player who did this'))),
     run(at, 'Carry on'))
 
@@ -1240,6 +1241,7 @@ function ring(): { def: Def; say: (at: string) => string[] } {
   for (const [value, on] of [[1, ['1', '4', '7']], [2, ['3', '8']], [3, ['6']]] as const) def = paint(def, { board: 'loop', prop: 'gain', value, on: [...on] })
   def = addKind(def, { name: 'Marker' })
   def = startIn(def, { kind: 'marker', place: 'loop', each: true })
+  for (const [seat, key] of ['loop@0', 'loop@5', 'loop@2', 'loop@7'].entries()) def = setStart(def, { kind: 'marker', row: 0, seat, key })
   def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 0 })
   def = addMethod(def, { on: { on: 'piece', id: 'marker' }, name: 'Go', from: 'loop' })
   def = addAsk(def, { method: 'go', sort: 'number' })
@@ -1252,8 +1254,8 @@ function ring(): { def: Def; say: (at: string) => string[] } {
   b.save(most, valueSlot(atFor(b.def, most), linesOf(b.def, most)[0]!, 'Value').type(3).apply(linesOf(b.def, most)[0]!))
 
   const at = atFor(b.def, 'actions.go')
-  const ahead = b.move(at, 'this Marker', 'the space … steps from…')()
-  const go = pick(valueSlot(at, ahead, 'How far').options(), 'the chosen number').apply(ahead)
+  const ahead = b.move(at, 'the Marker you chose', 'the number you chose steps onwards from where it is')()
+  const go = pick(valueSlot(at, ahead, 'How far').options(), 'the number you chose').apply(ahead)
   const rich = line(b.when(at, 'my Coins', '≥', 10), l => pick(endWinners(b.def, at, l), 'the player who did this').apply(l))
   const otherwise = addElse([rich], 0, false)[1]!
   b.save('actions.go',
@@ -1350,7 +1352,7 @@ function reveal() {
   })())
 
   let at = atFor(b.def, 'actions.commit')
-  save('actions.commit', line(move(at, 'this Chip', 'my Slot')))
+  save('actions.commit', line(move(at, 'the Chip you chose', 'my Slot')))
 
   at = atFor(b.def, 'setup')
   const inSetup: At = { ...at, loops: [ref('players')] }
@@ -1467,9 +1469,9 @@ function swap() {
   let s = slots(b, at)
   save('actions.propose',
     line(set(at, "the game's Asker", 'Set', from('the player who did this'))),
-    line(set(at, "the game's Asked", 'Set', from('the chosen player'))),
-    line(set(at, "the game's Offered", 'Set', from('the chosen Good'))),
-    line(set(at, "the game's Wanted", 'Set', from('the second chosen Good'))),
+    line(set(at, "the game's Asked", 'Set', from('the player you chose'))),
+    line(set(at, "the game's Offered", 'Set', from('the Good you chose'))),
+    line(set(at, "the game's Wanted", 'Set', from('the second Good you chose'))),
     line(s.act('Go to stage', ['Stage', 'Answer'])))
 
   at = atFor(b.def, 'actions.pass')

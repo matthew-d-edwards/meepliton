@@ -2,9 +2,7 @@
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 // The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
 import { HeldSelect } from '../HeldSelect'
-import type { Shape } from './model/boards'
 import { useContext, useId, useRef, useState, type ReactNode } from 'react'
-import type { ZoneLayout } from '../../../engine/types'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
 import { addPlace, create, isShape, keyOf, objects, type Def, type Made, type NewThing, type Sees } from './model/objects'
@@ -14,7 +12,7 @@ export interface Choice { words: string; group?: string; deep?: boolean }
 
 /** The headings every list of values has, in this order; a heading of another kind comes before them. */
 const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calculations', 'New']
-const rank = (g?: string) => (g === undefined ? -2 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
+const rank = (g?: string) => (g === undefined ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
@@ -71,7 +69,7 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     else if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i)
   }
   return (
-    <HeldSelect ref={select} data-add={add ? '' : undefined} className={add || (at < 0 && !shown) ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={String(at < 0 ? -1 : at)}
+    <HeldSelect ref={select} data-add={add ? '' : undefined} data-missing={!add && at < 0 && (!shown || shown === 'choose…') ? '' : undefined} className={add || (at < 0 && !shown) ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={String(at < 0 ? -1 : at)}
       onPick={v => take(Number(v))} keeps={v => Number(v) >= 0 && Number(v) < choices.length}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
       {groups.map((g, n) => {
@@ -148,12 +146,12 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
   )
 }
 
-export const LAYOUTS: [ZoneLayout, string][] = [['pile', 'stacked'], ['row', 'side by side'], ['fan', 'overlapping']]
-const SHAPES: [Shape, string][] = [['square', 'square grid'], ['hex', 'hex grid'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
-interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade?: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void; shapes?: boolean }
+const LAYOUTS: [Made, string][] = [['pile', 'stacked, no spaces'], ['row', 'side by side, no spaces'], ['fan', 'overlapping, no spaces'],
+  ['square', 'square grid of spaces'], ['hex', 'hex grid of spaces'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
+interface ChoicesProps { made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
 
-/** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. `shapes`: it may be a board. */
-export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, shapes }: ChoicesProps) {
+/** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. */
+export function PlaceChoices({ made, each, sees, onMade, onEach, onSees }: ChoicesProps) {
   const id = useId()
   function radios<V extends string>(legend: string, value: V, options: [V, string, boolean?][], pick: (v: V) => void) {
     return (
@@ -169,7 +167,7 @@ export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, shapes 
     <>
       {/* Asked first: a new player's place starts out overlapping, so this is settled before how it is laid out is read. */}
       {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
-      {onMade && radios<Made>('Laid out', made, [...LAYOUTS, ...(shapes ? SHAPES : [])], onMade)}
+      {radios<Made>('Laid out', made, LAYOUTS, onMade)}
       {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
   )
@@ -196,7 +194,7 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
   }
   return (
     <AddForm label={label} autoFocus onAdd={add} onCancel={onCancel}>
-      <PlaceChoices shapes made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
+      <PlaceChoices made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
       {grid && (
         <>
           <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>

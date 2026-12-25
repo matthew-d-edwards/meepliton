@@ -22,7 +22,7 @@ vi.mock('../useDefinitionEditor', () => ({
 
 let host: HTMLDivElement
 let root: Root
-beforeEach(() => { sessionStorage.clear(); host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
+beforeEach(() => { localStorage.clear(); host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 const later = () => act(() => new Promise<void>(r => setTimeout(r, 80)))

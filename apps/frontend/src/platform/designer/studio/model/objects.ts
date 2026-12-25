@@ -492,9 +492,8 @@ export interface Size { rows: number; cols: number; count: number }
  * A new place. Its layout, whose it is and who sees its pieces are chosen apart: a pile, a row or a board, shared or one for
  * each player. A board's spaces can then be painted, and pieces start on them.
  */
-export function addPlace(def: Def, { name, each, sees, startsWith, layout = each ? 'fan' : 'pile', rows = 5, cols = 5, count = 10, grows }:
-  { name: string; each: boolean; sees: Sees; startsWith?: string; layout?: Made; grows?: boolean } & Partial<Size>): Def {
-  const id = newId(def, name)
+export function addPlace(def: Def, { name, each, sees, startsWith, layout = each ? 'fan' : 'pile', rows = 5, cols = 5, count = 10, grows, id = newId(def, name) }:
+  { name: string; each: boolean; sees: Sees; startsWith?: string; layout?: Made; grows?: boolean; id?: string } & Partial<Size>): Def {
   const visibility = visibilityOf(sees, each)
   let next: Def
   if (isShape(layout)) {
@@ -943,26 +942,38 @@ export function setType(def: Def, { target, type, of, values: given }: { target:
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */
 export const seesOf = (z: { visibility?: string; scope?: string }): Sees => (!z.visibility || z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
 
-export function setPlace(def: Def, { id, each, sees, layout }: { id: string; each?: boolean; sees?: Sees; layout?: ZoneLayout }): { def: Def } | { uses: string[] } {
+export function setPlace(def: Def, { id, each, sees, layout }: { id: string; each?: boolean; sees?: Sees; layout?: Made }): { def: Def } | { uses: string[] } {
   const board = boardAt(def, id)
   const z = board ?? def.zones.find(x => x.id === id)!
   const wasEach = z.scope === 'player'
   const isEach = each ?? wasEach
   const starting = def.components.filter(c => startPlace(c) === id)
-  if (isEach !== wasEach) {
+  // Its spaces are another matter when it gets or loses them, or they are laid out another way.
+  const reshaped = layout !== undefined && (board ? layout !== shapeOf(board) : isShape(layout))
+  if (isEach !== wasEach || reshaped) {
     const used = uses({ ...def, components: def.components.map(c => (startPlace(c) === id ? { ...c, zone: '' } : c)) }, { on: 'place', id })
     if (used.length) return { uses: used }
   }
   // Who sees it stays as it is while it still fits.
   const seen: Sees = sees ?? (seesOf(z) === 'owner' && !isEach ? 'everyone' : seesOf(z))
   const visibility = visibilityOf(seen, isEach)
-  const next: Def = board
-    ? { ...def, boards: boards(def).map(b => {
-      if (b.id !== id) return b
-      const { scope: _scope, visibility: _visibility, ...rest } = b
-      return { ...rest, ...(isEach ? { scope: 'player' as const } : {}), ...(visibility === 'public' ? {} : { visibility }) }
-    }) }
-    : { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility, layout: layout ?? (isEach === wasEach ? (x as { layout?: ZoneLayout }).layout : isEach ? 'fan' : 'pile') } : x)) }
+  let next: Def
+  if (reshaped) {
+    // The same place, made again: its id and name stay, its spaces and their values are new.
+    const name = z.label ?? z.id
+    const without: Def = { ...def, zones: def.zones.filter(x => x.id !== id), boards: boards(def).filter(b => b.id !== id),
+      components: def.components.map(c => (startPlace(c) === id ? { ...c, zone: '', items: c.items?.map(({ at: _at, ...it }) => it) } : c)) }
+    const made = addPlace(unshown(without, id), { name, each: isEach, sees: seen, layout, id })
+    next = board && !isShape(layout) ? withStudio(made, { kinds: Object.fromEntries(Object.entries(studioOf(made).kinds).filter(([k]) => k !== id)) }) : made
+  } else {
+    next = board
+      ? { ...def, boards: boards(def).map(b => {
+        if (b.id !== id) return b
+        const { scope: _scope, visibility: _visibility, ...rest } = b
+        return { ...rest, ...(isEach ? { scope: 'player' as const } : {}), ...(visibility === 'public' ? {} : { visibility }) }
+      }) }
+      : { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility, layout: (layout as ZoneLayout | undefined) ?? (isEach === wasEach ? (x as { layout?: ZoneLayout }).layout : isEach ? 'fan' : 'pile') } : x)) }
+  }
   return { def: sync(starting.reduce((d, c) => startIn(d, { kind: c.id, place: id }), next)) }
 }
 

@@ -93,6 +93,7 @@ function trail(): Def {
   def = addPlace(def, { name: 'Path', each: false, sees: 'everyone', layout: 'ring', rows: 0, cols: 0, count: 12 })
   def = addKind(def, { name: 'Marker' })
   def = startIn(def, { kind: 'marker', place: 'path', each: true })
+  for (const [seat, key] of ['path@0', 'path@6', 'path@3', 'path@9'].entries()) def = setStart(def, { kind: 'marker', row: 0, seat, key })
   def = addKind(def, { name: 'Card' })
   const card = def.components.at(-1)!.id
   def = addProperty(def, { kind: card, name: 'Steps', type: 'number' })
@@ -312,6 +313,7 @@ function reach(): Def {
   def = addProperty(def, { kind: 'map', name: 'Holder', type: 'player' })
   def = addKind(def, { name: 'Cart' })
   def = startIn(def, { kind: 'cart', place: 'map', each: true })
+  for (const [seat, key] of ['map@s1', 'map@s5', 'map@s3'].entries()) def = setStart(def, { kind: 'cart', row: 0, seat, key })
   def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 4 })
   def = addProperty(def, { on: 'player', name: 'Land', type: 'number', worked: true })
   def = addMethod(def, { on: { on: 'piece', id: 'cart' }, name: 'Go', from: 'map' })
@@ -389,6 +391,7 @@ const lines = once(() => {
   def = paint(def, { board: 'map', prop: 'prize', value: 2, on: ['s3', 's7'] })
   def = addKind(def, { name: 'Rider' })
   def = startIn(def, { kind: 'rider', place: 'map', each: true })
+  for (const [seat, key] of ['map@s1', 'map@s5', 'map@s3'].entries()) def = setStart(def, { kind: 'rider', row: 0, seat, key })
   def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 3 })
   def = addProperty(def, { on: 'player', name: 'Chain', type: 'number', worked: true })
   def = addMethod(def, { on: { on: 'game' }, name: 'Claim' })

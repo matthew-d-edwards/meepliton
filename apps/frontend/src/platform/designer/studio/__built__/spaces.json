@@ -892,6 +892,597 @@
       }
     },
     {
+      "id": "spaceAlong",
+      "params": [
+        "s",
+        "to",
+        "n"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "s"
+          },
+          "right": null
+        },
+        "then": null,
+        "else": {
+          "op": "cond",
+          "if": {
+            "op": "binary",
+            "operator": "||",
+            "left": {
+              "op": "binary",
+              "operator": "<",
+              "left": {
+                "op": "ref",
+                "name": "n"
+              },
+              "right": 1
+            },
+            "right": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "call",
+                "fn": "count",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "ray",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "s"
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "x",
+                        "body": {
+                          "op": "call",
+                          "fn": "first",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "call",
+                                  "fn": "filter",
+                                  "args": [
+                                    {
+                                      "op": "call",
+                                      "fn": "linksAt",
+                                      "args": [
+                                        {
+                                          "op": "ref",
+                                          "name": "x"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "lambda",
+                                      "param": "l",
+                                      "body": {
+                                        "op": "binary",
+                                        "operator": "==",
+                                        "left": {
+                                          "op": "call",
+                                          "fn": "at",
+                                          "args": [
+                                            {
+                                              "op": "call",
+                                              "fn": "ends",
+                                              "args": [
+                                                {
+                                                  "op": "ref",
+                                                  "name": "l"
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "op": "cond",
+                                              "if": {
+                                                "op": "binary",
+                                                "operator": "==",
+                                                "left": {
+                                                  "op": "ref",
+                                                  "name": "to"
+                                                },
+                                                "right": {
+                                                  "op": "lit",
+                                                  "value": "out"
+                                                }
+                                              },
+                                              "then": 0,
+                                              "else": 1
+                                            }
+                                          ]
+                                        },
+                                        "right": {
+                                          "op": "ref",
+                                          "name": "x"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "l",
+                                  "body": {
+                                    "op": "call",
+                                    "fn": "at",
+                                    "args": [
+                                      {
+                                        "op": "call",
+                                        "fn": "ends",
+                                        "args": [
+                                          {
+                                            "op": "ref",
+                                            "name": "l"
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "op": "cond",
+                                        "if": {
+                                          "op": "binary",
+                                          "operator": "==",
+                                          "left": {
+                                            "op": "ref",
+                                            "name": "to"
+                                          },
+                                          "right": {
+                                            "op": "lit",
+                                            "value": "out"
+                                          }
+                                        },
+                                        "then": 1,
+                                        "else": 0
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "right": 0
+            }
+          },
+          "then": {
+            "op": "ref",
+            "name": "s"
+          },
+          "else": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "call",
+                "fn": "ray",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "s"
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "call",
+                      "fn": "first",
+                      "args": [
+                        {
+                          "op": "call",
+                          "fn": "map",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "filter",
+                              "args": [
+                                {
+                                  "op": "call",
+                                  "fn": "linksAt",
+                                  "args": [
+                                    {
+                                      "op": "ref",
+                                      "name": "x"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "l",
+                                  "body": {
+                                    "op": "binary",
+                                    "operator": "==",
+                                    "left": {
+                                      "op": "call",
+                                      "fn": "at",
+                                      "args": [
+                                        {
+                                          "op": "call",
+                                          "fn": "ends",
+                                          "args": [
+                                            {
+                                              "op": "ref",
+                                              "name": "l"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "cond",
+                                          "if": {
+                                            "op": "binary",
+                                            "operator": "==",
+                                            "left": {
+                                              "op": "ref",
+                                              "name": "to"
+                                            },
+                                            "right": {
+                                              "op": "lit",
+                                              "value": "out"
+                                            }
+                                          },
+                                          "then": 0,
+                                          "else": 1
+                                        }
+                                      ]
+                                    },
+                                    "right": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "op": "lambda",
+                              "param": "l",
+                              "body": {
+                                "op": "call",
+                                "fn": "at",
+                                "args": [
+                                  {
+                                    "op": "call",
+                                    "fn": "ends",
+                                    "args": [
+                                      {
+                                        "op": "ref",
+                                        "name": "l"
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "op": "cond",
+                                    "if": {
+                                      "op": "binary",
+                                      "operator": "==",
+                                      "left": {
+                                        "op": "ref",
+                                        "name": "to"
+                                      },
+                                      "right": {
+                                        "op": "lit",
+                                        "value": "out"
+                                      }
+                                    },
+                                    "then": 1,
+                                    "else": 0
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                ]
+              },
+              {
+                "op": "cond",
+                "if": {
+                  "op": "binary",
+                  "operator": "<",
+                  "left": {
+                    "op": "ref",
+                    "name": "n"
+                  },
+                  "right": {
+                    "op": "call",
+                    "fn": "count",
+                    "args": [
+                      {
+                        "op": "call",
+                        "fn": "ray",
+                        "args": [
+                          {
+                            "op": "ref",
+                            "name": "s"
+                          },
+                          {
+                            "op": "lambda",
+                            "param": "x",
+                            "body": {
+                              "op": "call",
+                              "fn": "first",
+                              "args": [
+                                {
+                                  "op": "call",
+                                  "fn": "map",
+                                  "args": [
+                                    {
+                                      "op": "call",
+                                      "fn": "filter",
+                                      "args": [
+                                        {
+                                          "op": "call",
+                                          "fn": "linksAt",
+                                          "args": [
+                                            {
+                                              "op": "ref",
+                                              "name": "x"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "lambda",
+                                          "param": "l",
+                                          "body": {
+                                            "op": "binary",
+                                            "operator": "==",
+                                            "left": {
+                                              "op": "call",
+                                              "fn": "at",
+                                              "args": [
+                                                {
+                                                  "op": "call",
+                                                  "fn": "ends",
+                                                  "args": [
+                                                    {
+                                                      "op": "ref",
+                                                      "name": "l"
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "op": "cond",
+                                                  "if": {
+                                                    "op": "binary",
+                                                    "operator": "==",
+                                                    "left": {
+                                                      "op": "ref",
+                                                      "name": "to"
+                                                    },
+                                                    "right": {
+                                                      "op": "lit",
+                                                      "value": "out"
+                                                    }
+                                                  },
+                                                  "then": 0,
+                                                  "else": 1
+                                                }
+                                              ]
+                                            },
+                                            "right": {
+                                              "op": "ref",
+                                              "name": "x"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "lambda",
+                                      "param": "l",
+                                      "body": {
+                                        "op": "call",
+                                        "fn": "at",
+                                        "args": [
+                                          {
+                                            "op": "call",
+                                            "fn": "ends",
+                                            "args": [
+                                              {
+                                                "op": "ref",
+                                                "name": "l"
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "cond",
+                                            "if": {
+                                              "op": "binary",
+                                              "operator": "==",
+                                              "left": {
+                                                "op": "ref",
+                                                "name": "to"
+                                              },
+                                              "right": {
+                                                "op": "lit",
+                                                "value": "out"
+                                              }
+                                            },
+                                            "then": 1,
+                                            "else": 0
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "then": {
+                  "op": "binary",
+                  "operator": "-",
+                  "left": {
+                    "op": "ref",
+                    "name": "n"
+                  },
+                  "right": 1
+                },
+                "else": {
+                  "op": "binary",
+                  "operator": "-",
+                  "left": {
+                    "op": "call",
+                    "fn": "count",
+                    "args": [
+                      {
+                        "op": "call",
+                        "fn": "ray",
+                        "args": [
+                          {
+                            "op": "ref",
+                            "name": "s"
+                          },
+                          {
+                            "op": "lambda",
+                            "param": "x",
+                            "body": {
+                              "op": "call",
+                              "fn": "first",
+                              "args": [
+                                {
+                                  "op": "call",
+                                  "fn": "map",
+                                  "args": [
+                                    {
+                                      "op": "call",
+                                      "fn": "filter",
+                                      "args": [
+                                        {
+                                          "op": "call",
+                                          "fn": "linksAt",
+                                          "args": [
+                                            {
+                                              "op": "ref",
+                                              "name": "x"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "op": "lambda",
+                                          "param": "l",
+                                          "body": {
+                                            "op": "binary",
+                                            "operator": "==",
+                                            "left": {
+                                              "op": "call",
+                                              "fn": "at",
+                                              "args": [
+                                                {
+                                                  "op": "call",
+                                                  "fn": "ends",
+                                                  "args": [
+                                                    {
+                                                      "op": "ref",
+                                                      "name": "l"
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "op": "cond",
+                                                  "if": {
+                                                    "op": "binary",
+                                                    "operator": "==",
+                                                    "left": {
+                                                      "op": "ref",
+                                                      "name": "to"
+                                                    },
+                                                    "right": {
+                                                      "op": "lit",
+                                                      "value": "out"
+                                                    }
+                                                  },
+                                                  "then": 0,
+                                                  "else": 1
+                                                }
+                                              ]
+                                            },
+                                            "right": {
+                                              "op": "ref",
+                                              "name": "x"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "op": "lambda",
+                                      "param": "l",
+                                      "body": {
+                                        "op": "call",
+                                        "fn": "at",
+                                        "args": [
+                                          {
+                                            "op": "call",
+                                            "fn": "ends",
+                                            "args": [
+                                              {
+                                                "op": "ref",
+                                                "name": "l"
+                                              }
+                                            ]
+                                          },
+                                          {
+                                            "op": "cond",
+                                            "if": {
+                                              "op": "binary",
+                                              "operator": "==",
+                                              "left": {
+                                                "op": "ref",
+                                                "name": "to"
+                                              },
+                                              "right": {
+                                                "op": "lit",
+                                                "value": "out"
+                                              }
+                                            },
+                                            "then": 1,
+                                            "else": 0
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "right": 1
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
       "id": "gridSteps",
       "params": [
         "a",

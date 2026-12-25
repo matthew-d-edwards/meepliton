@@ -208,7 +208,9 @@ const chosenSets = (def: Def, at: At) => asksIn(def, at).filter(x => askOf(x.nam
 // ── slot options ───────────────────────────────────────────────────────────
 
 /** A choice in a dropdown. `apply` puts it into test or outcome `i` of a line (none: a new line). */
-export interface Option<A = unknown> { words: string; group?: string; deep?: boolean; ast: A; work?: boolean; apply(line?: Line, i?: number): Line }
+export interface Option<A = unknown> { words: string; group?: string; deep?: boolean; ast: A; work?: boolean; apply(line?: Line, i?: number): Line;
+  /** Of "number…" and "text…": the same choice with the value typed. */
+  typed?: (v: number | string) => Option['apply'] }
 
 const places = (entries: Entry[]) => entries.filter(e => e.type === 'place')
 const root = (e: Entry) => pathOf(e.path)?.[0]
@@ -416,14 +418,33 @@ type Put = (v: Expr) => Option['apply']
 /** What a slot wants, as the entry a value put there is compared with. */
 const want = (type: T, more: Partial<Entry> = {}): Entry => ({ path: HOLE, words: '', type, group: '', writable: false, ...more })
 
-/** A form with nothing chosen but what is nearly always meant: from the moving piece to the chosen space. */
+/** What a method asked the player for, as its dropdowns name it: "the Pawn you chose", "the number you chose". */
+function youChose(def: Def, at: At, e: Expr): string | null {
+  const [root = '', ...more] = pathOf(e) ?? []
+  const ask = askOf(root)
+  if (at.trigger !== 'method' || more.length || !(ask || root === 'target' || (root === 'this' && at.owner.on === 'piece'))) return null
+  const nth = ['', 'second ', 'third ', 'fourth ', 'fifth ', 'sixth '][(ask?.n ?? 1) - 1]
+  const what = root === 'target' ? (named(def, at, root).link ? 'link' : 'space') : root === 'this' ? kindName(def, kindOfRoot(def, at, root))
+    : ask!.kind ? `${kindName(def, ask!.kind)}${ask!.sort === 'several' ? 's' : ''}` : ask!.sort === 'choice' ? 'one' : ask!.sort
+  return `the ${nth}${what} you chose`
+}
+export const CHOSE = 'You chose'
+/** What was asked for is offered first, under its own heading. */
+function askedFirst<O extends { words: string; group?: string; ast: unknown }>(options: O[], asked: (ast: unknown) => string | null): O[] {
+  const mine = options.map(o => { const words = asked(o.ast); return words === null ? o : { ...o, words, group: CHOSE, deep: false } })
+  return [...mine.filter(o => o.group === CHOSE), ...mine.filter(o => o.group !== CHOSE)]
+}
+
+/** A form with nothing chosen but what is nearly always meant: from the moving piece, or the space arrived on, as far as was chosen. */
 function fresh(def: Def, at: At, f: Form): Expr {
-  const from = fromBoard(def, at) ? here() : HOLE
+  const arrived = at.event?.name === 'arrive' && isBoard(def, at.event.zone!)
+  const from = fromBoard(def, at) ? here() : arrived ? ref('to') : HOLE
+  const asked = asksIn(def, at).find(x => askOf(x.name)!.sort === 'number')
   const to = from !== HOLE && spaceRoot(def, at, 'target') ? ref('target') : HOLE
-  const shape = shapeOf(boardAt(def, fromBoard(def, at) ?? spaceRoot(def, at, 'target') ?? def.boards?.[0]?.id ?? ''))
+  const shape = shapeOf(boardAt(def, fromBoard(def, at) ?? spaceRoot(def, at, 'target') ?? (arrived ? at.event!.zone! : def.boards?.[0]?.id ?? '')))
   const given: Record<string, Record<string, Expr>> = {
     random: { a: 1, b: 6 }, next: { player: ref('current'), where: true }, prev: { player: ref('current'), where: true },
-    between: { a: from, b: to }, step: { from, way: lit(Object.values(WAYS[shape])[0]!), n: 1 }, steps: { fn: lit(stepsFn(shape)), a: from, b: to },
+    between: { a: from, b: to }, step: { from, way: lit(Object.values(WAYS[shape])[0]!), n: asked ? ref(asked.name) : 1 }, steps: { fn: lit(stepsFn(shape)), a: from, b: to },
   }
   return f.write({ ...Object.fromEntries(f.slots.map(s => [s.name, HOLE])), ...given[f.id] })
 }
@@ -432,7 +453,7 @@ function fresh(def: Def, at: At, f: Form): Expr {
 function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean = () => false): Option<Expr>[] {
   // Offered if any board has it; which board's way of counting is settled by the first place chosen.
   const shapes = (def.boards ?? []).map(shapeOf)
-  const off = (f: Form) => (f.group === 'Places' && !shapes.length) || (shapes.every(s => s === 'map') && (f.id === 'between' || f.id === 'step')) || (f.id === 'partner' && !hasTeams(def))
+  const off = (f: Form) => (f.group === 'Places' && !shapes.length) || (shapes.every(s => s === 'map') && f.id === 'between') || (f.id === 'partner' && !hasTeams(def))
     || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || but(f)
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
@@ -470,7 +491,7 @@ function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', p
     const all = entry.type === 'player' ? playerValues(def, at)
       : entry.type === 'place' ? [...movable(def, reach(def, at)).map(p => choice(p.words, p.group, p.path)), ...spaceValues(def, at), ...formChoices(def, at, 'place', f => f.id !== 'placeOf')]
         : [...namedPieces(def, at).filter(e => !entry.kind || e.kind === entry.kind).map(e => choice(e.words, e.group, e.path)), ...formChoices(def, at, 'piece')]
-    return [choice(entry.type === 'player' ? 'nobody' : 'nothing', '', null), ...all.filter(o => !same(o.ast, entry.path))]
+    return [choice(entry.type === 'player' ? 'nobody' : 'nothing', '', null), ...askedFirst(all.filter(o => !same(o.ast, entry.path)), ast => youChose(def, at, ast as Expr))]
   }
   const fixed = entry.type === 'list' ? [...(entry.empty ? [choice('—', '', lit(''))] : []), ...(entry.values ?? []).map(v => choice(v, '', lit(v)))]
     : entry.type === 'yesno' ? [choice('yes', '', true), choice('no', '', false)] : []
@@ -483,7 +504,7 @@ function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', p
   const work = entry.type === 'number' && !at.within ? formChoices(def, at, 'number', f => (plain && infix(f)) || (asked && f.id === 'random')) : []
   // The same object's properties come first.
   const near = (e: Entry) => Number(same(pathOf(e.path)?.slice(0, -1), pathOf(entry.path)?.slice(0, -1)))
-  return [...fixed, ...peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ...work]
+  return [...fixed, ...askedFirst(peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ast => youChose(def, at, ast as Expr)), ...work]
 }
 
 /** How many a place holds, when only one kind can be in it, is counted as the place itself: that is shown to those who cannot see into it. */
@@ -621,7 +642,9 @@ function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   const to: Put = v => put(sole(def, at, v))
   const all = (): Option[] => {
     const mine = choices(def, at, entry, into, plain).map(o => ({ ...o, apply: to(keep(shown, o.ast)) }))
-    return [...(made && typed ? [{ ...choice('a value', '', HOLE), apply: put(HOLE) }] : []), ...mine, ...others().filter(o => !mine.some(m => m.words === o.words))]
+    // A value of a form always has the way back to a plain one.
+    const plainly = typed === 'number' ? choice('number…', '', lit(1)) : choice('text…', '', lit(''))
+    return [...(made && typed ? [{ ...plainly, apply: put(plainly.ast), typed: (n: number | string) => put(lit(n)) }] : []), ...mine, ...others().filter(o => !mine.some(m => m.words === o.words))]
   }
   const own = head ?? ((text: string, form: boolean): Part => (form ? pick(label, text, all, ast => same(shape(ast), shape(shown)))
     : { slot: 'value', label, said: text, value: shown, typed, options: all as () => Option<Expr>[], type: n => ({ words: String(n), ast: lit(n), apply: put(lit(n)) }) }))
@@ -803,13 +826,13 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
     const { top: had, ...rest }: Extract<Do, { do: 'move' | 'show' }> = old?.do === 'move' || old?.do === 'show' ? old : { do: 'move', what: HOLE, to: HOLE }
     return { ...rest, what: keep(rest.what, what), ...(top === undefined ? {} : { top: had ?? top }) }
   }, group)
-  return [
+  return askedFirst([
     ...entries.filter(e => e.type === 'piece' && (/^(this|each\d?|piece|thing|askPiece.*)$/.test(root(e)!) || e.writable)).map(e => move(e.words, e.group, e.path)),
     ...chosenSets(def, at).map(x => move(say(def, x.set, at), x.group, x.set)),
     ...formChoices(def, at, 'piece').map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),
     ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
-  ]
+  ], ast => youChose(def, at, (ast as Extract<Do, { do: 'move' }>).what))
 }
 
 /** The players who can be the one to act in a stage: those the game can name with nothing else chosen. */
@@ -833,12 +856,20 @@ export function moveWheres(def: Def, at: At): Option<Expr>[] {
   const theirs = movable(def, reach(def, at)).filter(p => !(at.loops?.some(isPlayers) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1))
   const to = (words: string, group: string, path: Expr, bottom?: boolean): Option<Expr> =>
     ({ words, group, ast: path, apply: (line, i = 0) => editDo(line, i, d => ({ ...d, to: keep((d as { to?: Expr } | undefined)?.to, path), bottom }) as Do) })
-  return [
+  /** So many steps on, when a number was chosen: said in full, as it is the usual race move. */
+  const onward = (ast: unknown): string | null => {
+    const f = formOf(ast as Expr)
+    const n = f?.form.id === 'step' ? youChose(def, at, f.args['n']!) : null
+    if (!n || !same(f!.args['from'], here())) return youChose(def, at, ast as Expr)
+    const way = wayName(f!.args['way']!, shapeOf(boardAt(def, fromBoard(def, at)!)))
+    return `${n} steps ${way === 'onwards' ? 'onwards ' : ''}from where it is`
+  }
+  return askedFirst([
     ...[false, true].flatMap(bottom => theirs.filter(p => !bottom || !isSpace(def, at, p.path))
       .map(p => to(bottom ? `the bottom of ${p.words}` : p.words, bottom ? 'The bottom of' : 'Places', p.path, bottom || undefined))),
     // The places found from another.
     ...choices(def, at, want('place')).filter(o => o.ast !== null && !pathOf(o.ast)).map(o => to(o.words, 'Places', o.ast)),
-  ]
+  ], onward)
 }
 
 export function shufflePlaces(def: Def, at: At): Option<Do>[] {
