@@ -97,6 +97,14 @@ A game starts with one stage. Add more with **+ Stage** when a round has parts (
 
 On Game, choose **partners sit opposite**. Rules can then say "my partner" and "my partner's Pile".
 
+## How it looks
+
+A look is set on the thing it belongs to, under **Look** in its Properties. Try it shows every change as you make it.
+
+- **Game**: pick a theme or set its colours (table, panels, text, accent, pieces, backs), a typeface, the table's surface and the pattern on backs. Give it a table picture, a back for every piece, a cover and one line for the lobby. **Pictures** holds the game's pictures: add several at once (choose, drop or paste PNG, JPEG, WebP or GIF), rename, replace or delete them. A picture something shows cannot be deleted until that is changed.
+- **Piece kind**: its shape (card, wide card, tile, token, block, pawn, die), its size and its own back. **Its face shows** lists what is on the face: a property, its owner, its own picture or something the same on every piece, shown as words, a badge, that many symbols, a colour or a picture, in a band, a corner, the middle or the whole face. A property shown as a picture or a colour has one for each of its values; a picture named after a value ("lamp" for Lamp) is found by itself.
+- **Place or board**: the picture under it. A board's spaces can be left undrawn, so pieces sit on the picture.
+
 ## Try it
 
 The table on the right plays the game as you build it. Choose the number of players and the settings, switch **Seat** to play each player, **Step back** to undo a move, **New shuffle** for a new deal.
