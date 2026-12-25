@@ -117,7 +117,8 @@ public class LooksAndLogTests
         var name = GameEngine.Project(game, state.RootElement, "p1").RootElement.GetProperty("zones").EnumerateArray()
             .Single(z => z.GetProperty("id").GetString() == "box").GetProperty("cards")[0].GetProperty("label").GetString();
         Assert.Null(Do(game, ref state, "p1", "take", new { c = card }).Rejection);
-        Assert.Equal(["Player 1: Take"], Log(state)); // now in a hand only its owner sees
+        Assert.Equal(["Player 1: Take (chose something)"], Log(state)); // now in a hand only its owner sees
+        Assert.Equal($"Player 1: Take {name}", LastLine(game, state, "p1"));
         Assert.Null(Do(game, ref state, "p1", "show", new { c = card }).Rejection);
         Assert.Equal($"Player 1: Show {name}", Log(state)[^1]);
         Assert.Null(Do(game, ref state, "p1", "bid", new { n = 4 }).Rejection);
@@ -133,5 +134,127 @@ public class LooksAndLogTests
         Assert.Empty(Log(state));
         Assert.Null(Do(game, ref state, "p1", "pass").Rejection);
         Assert.Equal(["passed"], Log(state));
+    }
+
+    // ---- the automatic line never says more than the seat reading it can see ----
+
+    private const string Secrets = """
+        "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "table", "scope": "shared", "visibility": "public" },
+                   { "id": "pile", "scope": "shared", "visibility": "hidden" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
+        "boards": [ { "id": "map", "spaces": [ { "id": "a", "label": "Harbour", "x": 20, "y": 50 }, { "id": "b", "label": "Mill", "x": 80, "y": 50 } ] } ],
+        "phases": [ { "id": "main", "actions": ["choose", "mark", "like", "hide", "rock", "paper", "call", "down", "take", "both"] },
+                    { "id": "all", "mode": "simultaneous", "active": "all", "actions": ["stay", "leave"] } ],
+        "vars": [
+          { "id": "secret", "scope": "player", "type": "text", "initial": "", "visibility": "owner", "show": true },
+          { "id": "target", "scope": "player", "type": "player", "initial": null, "visibility": "owner", "show": true },
+          { "id": "liked", "scope": "player", "type": "piece", "initial": null, "visibility": "owner", "show": true },
+          { "id": "den", "scope": "player", "type": "place", "initial": null, "visibility": "owner", "show": true },
+          { "id": "trump", "scope": "shared", "type": "text", "initial": "", "show": true },
+          { "id": "turns", "scope": "shared", "type": "number", "initial": 0, "show": true } ],
+        "setup": "move(take(box, 1), table);",
+        "actions": [
+          { "id": "choose", "label": "Choose", "params": [ { "name": "w", "kind": "pick", "from": "[\"walrus\", \"teapot\"]" } ], "effect": "me.secret = w;" },
+          { "id": "mark", "label": "Mark", "params": [ { "name": "p", "kind": "pick", "from": "opponents(me)" } ], "effect": "me.target = p; turns = turns + 1;" },
+          { "id": "like", "label": "Like", "params": [ { "name": "c", "kind": "pick", "from": "table" } ], "effect": "me.liked = c;" },
+          { "id": "hide", "label": "Hide", "params": [ { "name": "s", "kind": "pick", "from": "spaces(map)" } ], "effect": "me.den = s;" },
+          { "id": "rock", "label": "Rock", "effect": "me.secret = \"rock\";" },
+          { "id": "paper", "label": "Paper", "effect": "me.secret = \"paper\";" },
+          { "id": "call", "label": "Call", "params": [ { "name": "w", "kind": "pick", "from": "[\"walrus\", \"teapot\"]" } ], "effect": "trump = w;" },
+          { "id": "down", "label": "Set down", "params": [ { "name": "c", "kind": "pick", "from": "me.hand" } ], "effect": "move(c, pile);" },
+          { "id": "take", "label": "Take", "params": [ { "name": "c", "kind": "pick", "from": "box" } ], "effect": "move(c, me.hand);" },
+          { "id": "both", "label": "Meet", "effect": "goto(\"all\");" },
+          { "id": "stay", "label": "Stay", "effect": "me.secret = \"stay\";" },
+          { "id": "leave", "label": "Leave", "effect": "me.secret = \"leave\";" } ]
+        """;
+
+    private static readonly string[] Seats = ["p1", "p2", "onlooker"];
+
+    private static string LastLine(CompiledGame game, JsonDocument state, string viewer)
+    {
+        using var view = GameEngine.Project(game, state.RootElement, viewer);
+        return view.RootElement.GetProperty("log").EnumerateArray().Last().GetString()!;
+    }
+
+    private static string Card(CompiledGame game, JsonDocument state, string viewer, string zone, string id)
+    {
+        using var view = GameEngine.Project(game, state.RootElement, viewer);
+        return view.RootElement.GetProperty("zones").EnumerateArray().Single(z => z.GetProperty("key").GetString() == zone)
+            .GetProperty("cards").EnumerateArray().Single(c => c.GetProperty("id").GetString() == id).GetProperty("label").GetString()!;
+    }
+
+    [Theory]
+    [InlineData("choose", "w", "walrus", "Player 1: Choose walrus")]
+    [InlineData("mark", "p", "p2", "Player 1: Mark Player 2")]
+    [InlineData("hide", "s", "map@a", "Player 1: Hide Harbour")]
+    [InlineData("rock", null, null, "Player 1: Rock")]
+    public void A_choice_kept_secret_is_written_only_for_the_one_who_made_it(string action, string? name, string? value, string mine)
+    {
+        var game = Compile(WithSections(Secrets));
+        var state = Start(game);
+        var args = name is null ? null : new Dictionary<string, string> { [name] = value! };
+        Assert.Null(Do(game, ref state, "p1", action, args).Rejection);
+        Assert.Equal(mine, LastLine(game, state, "p1"));
+        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: chose something", LastLine(game, state, other));
+    }
+
+    [Fact]
+    public void A_secret_chosen_again_is_still_a_secret()
+    {
+        var game = Compile(WithSections(Secrets));
+        var state = Start(game);
+        foreach (var _ in new[] { 1, 2 })
+        {
+            Assert.Null(Do(game, ref state, "p1", "rock").Rejection);
+            Assert.Equal("Player 1: chose something", LastLine(game, state, "p2"));
+        }
+    }
+
+    [Fact]
+    public void A_public_piece_remembered_in_secret_is_not_named_to_others()
+    {
+        var game = Compile(WithSections(Secrets));
+        var state = Start(game);
+        var card = Zone(state, "table")[0];
+        var label = Card(game, state, "p1", "table", card);
+        Assert.Null(Do(game, ref state, "p1", "like", new { c = card }).Rejection);
+        Assert.Equal($"Player 1: Like {label}", LastLine(game, state, "p1"));
+        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: chose something", LastLine(game, state, other));
+    }
+
+    [Fact]
+    public void A_piece_moved_out_of_sight_is_named_only_to_those_who_see_it()
+    {
+        var game = Compile(WithSections(Secrets));
+        var state = Start(game);
+        var card = Zone(state, "box")[^1];
+        var label = Card(game, state, "p1", "box", card);
+        Assert.Null(Do(game, ref state, "p1", "take", new { c = card }).Rejection);
+        Assert.Equal($"Player 1: Take {label}", LastLine(game, state, "p1"));
+        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: Take (chose something)", LastLine(game, state, other));
+        Assert.Null(Do(game, ref state, "p1", "down", new { c = card }).Rejection); // face down: nobody sees it
+        foreach (var seat in Seats) Assert.Equal("Player 1: Set down (chose something)", LastLine(game, state, seat));
+    }
+
+    [Fact]
+    public void A_choice_everyone_sees_is_written_for_everyone()
+    {
+        var game = Compile(WithSections(Secrets));
+        var state = Start(game);
+        Assert.Null(Do(game, ref state, "p1", "call", new { w = "teapot" }).Rejection);
+        foreach (var seat in Seats) Assert.Equal("Player 1: Call teapot", LastLine(game, state, seat));
+    }
+
+    [Fact]
+    public void Where_everyone_chooses_at_once_nobody_else_reads_which_was_chosen()
+    {
+        var game = Compile(WithSections(Secrets));
+        var state = Start(game);
+        Assert.Null(Do(game, ref state, "p1", "both").Rejection);
+        Assert.Null(Do(game, ref state, "p1", "leave").Rejection);
+        Assert.Equal("Player 1: Leave", LastLine(game, state, "p1"));
+        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: chose something", LastLine(game, state, other));
+        Assert.Null(Do(game, ref state, "p2", "stay").Rejection);
+        Assert.Equal("Player 2: Stay", LastLine(game, state, "p2"));
+        Assert.Equal("Player 2: chose something", LastLine(game, state, "p1"));
     }
 }

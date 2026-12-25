@@ -208,7 +208,12 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 : "they are no longer taking part";
             if (reason is not null)
             {
-                state.AddLog($"{state.PlayerById[playerId].Name}'s '{action.Label}' was skipped: {reason}");
+                // The choice was never carried out, so only the one who made it reads what it was.
+                var name = state.PlayerById[playerId].Name;
+                var said = $"{name}'s '{action.Label}' was skipped: {reason}";
+                state.AddLog(phase.Actions.Count > 1
+                    ? new LogLine($"{name}'s choice was skipped", new Dictionary<string, string> { [playerId] = said })
+                    : new LogLine(said));
                 trace?.Add("do", "skipped", $"{NameOf(playerId)}'s '{action.Label}' was skipped: {reason}", path: ActionPath(action));
                 continue;
             }

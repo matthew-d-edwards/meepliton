@@ -104,7 +104,7 @@ internal static class Projection
             mine.Params.ToDictionary(kv => kv.Key, kv => LabelOfSubmitted(kv.Value))));
 
         w.WriteStartArray("log");
-        foreach (var line in state.Log) w.WriteStringValue(line);
+        foreach (var line in state.Log) w.WriteStringValue(line.For(viewer));
         w.WriteEndArray();
 
         w.WritePropertyName("result");

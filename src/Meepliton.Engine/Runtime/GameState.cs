@@ -1,5 +1,14 @@
 namespace Meepliton.Engine;
 
+/// <summary>
+/// A line of the game log: what an onlooker reads, and the words of the players who are told more. A view only ever carries the
+/// reader's own words.
+/// </summary>
+internal sealed record LogLine(string Text, IReadOnlyDictionary<string, string>? Seats = null)
+{
+    public string For(string viewer) => Seats is not null && Seats.TryGetValue(viewer, out var own) ? own : Text;
+}
+
 /// <summary>Per-piece data that differs from the defaults: changeable values and who may see the piece.</summary>
 internal sealed class PieceInfo
 {
@@ -180,7 +189,7 @@ internal sealed class GameState
 
     public ulong Seed { get; init; }
     public long Counter { get; set; }
-    public List<string> Log { get; init; } = [];
+    public List<LogLine> Log { get; init; } = [];
     public long Turn { get; set; }
 
     /// <summary>Non-null once the game is over; empty means a draw.</summary>
@@ -433,11 +442,18 @@ internal sealed class GameState
         : owner.Kind is Owner.Piece or Owner.Place ? Start(model, owner, name) : null;
 
     /// <summary>
+    /// Every value written since this copy was made, whether or not it now differs: putting a secret back as it was is still a
+    /// secret choice (<see cref="AutoLog"/>). Not stored.
+    /// </summary>
+    public HashSet<(Owner Owner, string Name)> Written { get; } = [];
+
+    /// <summary>
     /// The one write of a stored value. A change is reported when some rule watches that value (and not during setup). A piece's
     /// or place's value that is back at its start is dropped again, so state stays canonical.
     /// </summary>
     public void SetValue(GameModel model, Owner owner, string name, object? value)
     {
+        Written.Add((owner, name));
         if (!Quiet && model.Changes.Heard.Contains((owner.Kind, model.DeclaredOn(this, owner), name)))
         {
             var old = Value(model, owner, name);
@@ -485,7 +501,9 @@ internal sealed class GameState
     /// <summary>What was running when the game ended, for example <c>rule 'win'</c>. Not stored; for the simulator.</summary>
     public string? EndedBy { get; set; }
 
-    public void AddLog(string line)
+    public void AddLog(string line) => AddLog(new LogLine(line));
+
+    public void AddLog(LogLine line)
     {
         LogTotal++;
         Log.Add(line);
@@ -525,7 +543,7 @@ internal sealed class GameState
             PhaseActive = [.. PhaseActive],
             Seed = Seed,
             Counter = Counter,
-            Log = new List<string>(Log),
+            Log = [.. Log],
             Turn = Turn,
             LogTotal = LogTotal,
             EndedBy = EndedBy,

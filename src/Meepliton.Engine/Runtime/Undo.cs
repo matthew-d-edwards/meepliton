@@ -115,45 +115,17 @@ internal static class Undo
             return;
         }
         var marks = before.Undo is { } log && log.Player == player ? [.. log.Marks] : new List<Checkpoint>();
-        marks.Add(Mark(game, before, player, request, action));
+        marks.Add(Mark(game, before, after, player, request, action));
         if (model.Meta.Undo == "step") marks.RemoveRange(0, marks.Count - 1);
         if (marks.Count > MaxMarks) marks.RemoveRange(0, marks.Count - MaxMarks);
         after.Undo = new UndoLog(player, marks);
     }
 
-    /// <summary>
-    /// A move that wrote nothing in the log gets one line: who did it, the action's name and what was chosen for it, as a short
-    /// sentence ("Bob: Plant Carrot → row 2, column 3", "Bob: Claim Harbour – Mill"). A place chosen after something else is where
-    /// that went, so it follows an arrow; a link is named by its two ends; the player's own name is not repeated on their pieces.
-    /// It is written for someone who sees only what everyone sees: a piece that is hidden after the move is not named, numbers and
-    /// typed text are left out, and a phase where everyone chooses at once says only that the player chose.
-    /// </summary>
+    /// <summary>A move that wrote nothing in the log gets one line (<see cref="AutoLog"/>).</summary>
     public static void Say(GameModel model, GameState before, GameState after, string player, ActionRequest request)
     {
-        if (after.LogTotal != before.LogTotal || IsDeclined(before, request) || !after.PlayerById.TryGetValue(player, out var who)) return;
-        if (ActionOf(model, before, request) is not { } action) return;
-        var held = request.Type == EvaluationCycle.AnswerAction ? before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string)?.Held : null;
-        var parameters = held?.Params ?? request.Params;
-        var line = new System.Text.StringBuilder($"{who.Name}: {action.Label}");
-        if (!(model.PhaseById.TryGetValue(before.Phase, out var phase) && phase.Simultaneous))
-        {
-            var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), "");
-            var hidden = new HiddenIds(model, after, "");
-            var said = 0;
-            foreach (var p in action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name)))
-            {
-                var chosen = parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]];
-                foreach (var c in chosen.OfType<string>().Where(c => !hidden.IsHiddenPiece(c)))
-                {
-                    var words = Words(model, after, hidden, look, c);
-                    if (words.StartsWith(who.Name + "'s ", StringComparison.Ordinal)) words = words[(who.Name.Length + 3)..];
-                    if (words.Length == 0 || said == 6) continue;
-                    line.Append(said == 0 ? " " : IsPlace(model, after, c) ? " \u2192 " : ", ").Append(words);
-                    said++;
-                }
-            }
-        }
-        after.AddLog(line.ToString());
+        if (after.LogTotal != before.LogTotal || IsDeclined(before, request)) return;
+        if (ActionOf(model, before, request) is { } action) AutoLog.Say(model, before, after, player, request, action);
     }
 
     /// <summary>"No" to a confirmation changes nothing.</summary>
@@ -219,7 +191,7 @@ internal static class Undo
     /// A move's parameter in the words the player knows it by: a piece by its view label, a place or space by its label, a player by name.
     /// A piece the player cannot see is only "a card", never where it is or what it is.
     /// </summary>
-    private static string Words(GameModel model, GameState state, HiddenIds hidden, CardAppearance look, object? value) => value switch
+    internal static string Words(GameModel model, GameState state, HiddenIds hidden, CardAppearance look, object? value) => value switch
     {
         List<object?> list => string.Join(", ", list.Select(x => Words(model, state, hidden, look, x))),
         string s when hidden.IsHiddenPiece(s) => "a card",
@@ -229,11 +201,11 @@ internal static class Undo
     };
 
     /// <summary>True for the key of a zone, a space or a link (not a player or a piece).</summary>
-    private static bool IsPlace(GameModel model, GameState state, string key) =>
+    internal static bool IsPlace(GameModel model, GameState state, string key) =>
         !state.PlayerById.ContainsKey(key) && !state.Components.ContainsKey(key)
         && (key.Contains("@~", StringComparison.Ordinal) || model.Where(key).Container is ZoneDef || state.PlaceOf(model, key) is not null);
 
-    private static Checkpoint Mark(CompiledGame game, GameState before, string player, ActionRequest request, ActionDef? action)
+    private static Checkpoint Mark(CompiledGame game, GameState before, GameState after, string player, ActionRequest request, ActionDef? action)
     {
         var model = game.Model;
         var source = before;
@@ -249,6 +221,8 @@ internal static class Undo
         var hidden = new HiddenIds(model, before, player);
         var words = action is null ? [] : action.Params.Where(p => parameters.ContainsKey(p.Name)).Select(p => Words(model, before, hidden, look, parameters[p.Name])).ToList();
         var label = action is null ? "answer" : words.Count == 0 ? action.Label : $"{action.Label} ({string.Join(", ", words)})";
-        return new Checkpoint(label, action?.Label ?? "an answer", StateJson.Write(game, source, snapshot: true));
+        // Everyone reads the take-back, so it names the move only where everyone may know which it was.
+        var told = action is null ? "an answer" : AutoLog.NameIsSecret(model, before, after, player) ? "a move" : action.Label;
+        return new Checkpoint(label, told, StateJson.Write(game, source, snapshot: true));
     }
 }

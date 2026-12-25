@@ -3332,9 +3332,23 @@ sentence: `<player's name>: <the action's label>`, then a space and the first th
 that pick a piece, several pieces, or an order; at most six). A place that follows something else is where that went, so it
 follows ` → `; anything else follows `, `. A link is named by its two ends (`Harbour – Mill`), a space by its label, a zone by
 its label. The mover's own name is not repeated on their pieces (`Bob: Slide Stone → row 3, column 2`, not `Bob's Stone`).
-A piece is named as someone who sees only public things would see it after the move; one that is hidden then is left out. A
-typed number or word is not written. In a phase where everyone chooses at once only the name and the label are written. A
-game that writes its own log lines gets none of these.
+A typed number or word is never written.
+
+**Each seat reads its own line.** A line never says more than that seat's own view shows at that moment:
+
+- A piece the reader cannot see after the move is not named.
+- For anyone but the mover, a chosen thing (piece, place, player or word) is named only when something the reader sees about it
+  changed in the move (it moved, its count or contents or values changed, or a value they are shown now holds it), and no value
+  they are not shown now holds it.
+- When the phase offers more than one action and the move changed a value the reader is not shown (or only moved things where
+  they cannot see), which action it was is secret too: the line is `<name>: chose something`.
+- When nothing chosen may be named, the line ends ` (chose something)`.
+- In a phase where everyone chooses at once the mover reads the action's name, and everyone else reads `<name>: chose
+  something` (the name of the action where the phase offers only one). A choice that turns out not to be possible is
+  `<name>'s choice was skipped` to the others.
+- "Took back" names the move only when every reader may know which it was, and `a move` otherwise.
+
+A game that writes its own log lines gets none of these: what its `log` commands write is the designer's, and everyone reads it.
 
 ### 41.5 What the table does by itself (renderer, no format keys)
 

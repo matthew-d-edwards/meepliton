@@ -245,8 +245,21 @@ internal static partial class StateJson
             w.WriteEndObject();
 
             w.WriteStartArray("log");
-            foreach (var line in s.Log) w.WriteStringValue(line);
+            foreach (var line in s.Log) w.WriteStringValue(line.Text);
             w.WriteEndArray();
+            // The words of the players told more than an onlooker, by the line's place in the log above.
+            if (s.Log.Any(l => l.Seats is not null))
+            {
+                w.WriteStartObject("logSeats");
+                for (var i = 0; i < s.Log.Count; i++)
+                    if (s.Log[i].Seats is { } seats)
+                    {
+                        w.WriteStartObject(i.ToString(CultureInfo.InvariantCulture));
+                        foreach (var p in s.Players) if (seats.TryGetValue(p.Id, out var own)) w.WriteString(p.Id, own);
+                        w.WriteEndObject();
+                    }
+                w.WriteEndObject();
+            }
             w.WriteNumber("turn", s.Turn);
 
             w.WritePropertyName("result");
@@ -298,7 +311,11 @@ internal static partial class StateJson
             if (state.Current is not null && !state.PlayerById.ContainsKey(state.Current))
                 throw new ArgumentException("Unknown current player.");
             state.Turn = Prop(root, "turn").GetInt64();
-            foreach (var line in Prop(root, "log").EnumerateArray()) state.Log.Add(line.GetString()!);
+            var seatLines = root.TryGetProperty("logSeats", out var logSeats) && logSeats.ValueKind == JsonValueKind.Object ? logSeats : default;
+            foreach (var line in Prop(root, "log").EnumerateArray())
+                state.Log.Add(new LogLine(line.GetString()!,
+                    seatLines.ValueKind == JsonValueKind.Object && seatLines.TryGetProperty(state.Log.Count.ToString(CultureInfo.InvariantCulture), out var seats)
+                        ? seats.EnumerateObject().ToDictionary(s => s.Name, s => s.Value.GetString()!) : null));
 
             if (root.TryGetProperty("supply", out var supply)) ReadSupply(model, state, supply);
             if (root.TryGetProperty("boardEdits", out var boardEdits) && boardEdits.ValueKind == JsonValueKind.Object)
