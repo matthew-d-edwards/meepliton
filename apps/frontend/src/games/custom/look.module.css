@@ -1,0 +1,66 @@
+/* What a face shows (format reference, 40.1): bands, corners and the middle of a piece, sized from the piece itself.
+   `cqw` / `cqh` here are the piece's own width and height (.piece is the container). The --p* variables come from .face. */
+
+.shows {
+  --bd: clamp(15px, 25cqw, 30px);
+  --pp: clamp(5px, 13cqw, 18px);
+  position: absolute; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  border-radius: inherit; overflow: hidden; color: var(--pt); font-family: var(--g-f-display); pointer-events: none;
+}
+.band { display: flex; align-items: center; justify-content: center; gap: 3cqw; min-width: 0; min-height: 0; text-align: center; }
+.band[data-at='top'], .band[data-at='bottom'] { padding: 4cqw 6cqw; font-weight: 700; font-size: clamp(8px, 11cqw, 15px); line-height: 1.1; }
+.band[data-at='top'] { grid-row: 1; }
+.band[data-at='center'] { grid-row: 2; flex-direction: column; padding: 2cqw 6cqw; font-size: clamp(8px, 9.5cqw, 13px); line-height: 1.15; }
+.band[data-at='bottom'] { grid-row: 3; }
+/* A band with a colour is painted with it; on a picture a band is a strip of the face's own colour so its words read. */
+.band[data-fill] { background: var(--sc); color: var(--st); }
+:global([data-art]) .band:not([data-at='center']):not([data-fill]):not(:empty) { background: var(--pf); }
+/* A band's words keep clear of a badge in the corner beside it. */
+.shows:has(.corner[data-at^='top-']) .band[data-at='top'], .shows:has(.corner[data-at^='bottom-']) .band[data-at='bottom'] { padding-inline: calc(var(--bd) + 6cqw); min-height: calc(var(--bd) + 8cqw); }
+.words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; max-width: 100%; }
+.band:not([data-at='center']) .words { -webkit-line-clamp: 2; }
+
+.corner { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 700; font-size: clamp(7px, 9cqw, 12px); line-height: 1; }
+.corner[data-at='top-left'] { left: 4cqw; top: 4cqw; }
+.corner[data-at='top-right'] { right: 4cqw; top: 4cqw; }
+.corner[data-at='bottom-left'] { left: 4cqw; bottom: 4cqw; flex-direction: column-reverse; }
+.corner[data-at='bottom-right'] { right: 4cqw; bottom: 4cqw; flex-direction: column-reverse; }
+
+/* The face's two colours swapped: a badge reads on whatever the face is. */
+.badge {
+  box-sizing: border-box; display: grid; place-items: center; min-width: var(--bd); height: var(--bd); padding: 0 .28em;
+  border-radius: 999px; background: var(--pt); color: var(--pf); font-weight: 800; font-size: calc(var(--bd) * .58); line-height: 1;
+  box-shadow: 0 0 0 1.5px var(--pf), 0 1px 2px rgba(0, 0, 0, .35); font-variant-numeric: tabular-nums;
+}
+.band[data-fill] .badge { background: var(--st); color: var(--sc); box-shadow: none; }
+
+.pip { display: block; width: var(--pp); aspect-ratio: 1; border-radius: 50%; background: currentColor; box-shadow: inset 0 -1px 1px rgba(255, 255, 255, .25); }
+.marks { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2cqw; max-width: 100%; }
+.pips { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; height: 100%; max-height: 70cqw; max-width: 100%; aspect-ratio: 1; --pp: clamp(5px, 15cqw, 22px); }
+.band:not([data-at='center']) .pips { display: flex; height: auto; aspect-ratio: auto; gap: 2cqw; --pp: clamp(5px, 10cqw, 12px); }
+.band:not([data-at='center']) .pips > span:empty:not(.pip) { display: none; }
+.markImg { width: clamp(10px, 20cqw, 28px); aspect-ratio: 1; flex: 0 0 auto; }
+.pips .markImg { width: 86%; }
+.more { font-weight: 800; }
+
+.shownImg { flex: 1 1 0; min-height: 0; width: 100%; }
+.band:not([data-at='center']) .shownImg { flex: 0 0 auto; width: clamp(12px, 18cqw, 26px); aspect-ratio: 1; }
+.corner .shownImg { flex: 0 0 auto; width: var(--bd); height: var(--bd); }
+
+.swatch { display: block; background: var(--sc, currentColor); box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .28), inset 0 2px 2px rgba(255, 255, 255, .3); }
+.band[data-at='center'] .swatch { width: min(46cqw, 46cqh); aspect-ratio: 1; border-radius: 24%; }
+.corner .swatch { width: calc(var(--bd) * .72); aspect-ratio: 1; border-radius: 50%; }
+.swatch[data-color='red'], .band[data-color='red'] { --sc: var(--pal-red); --st: #fff; }
+.swatch[data-color='blue'], .band[data-color='blue'] { --sc: var(--pal-blue); --st: #fff; }
+.swatch[data-color='green'], .band[data-color='green'] { --sc: var(--pal-green); --st: #fff; }
+.swatch[data-color='gold'], .band[data-color='gold'] { --sc: var(--pal-gold); --st: #000; }
+.swatch[data-color='gray'], .band[data-color='gray'] { --sc: var(--pal-gray); --st: #000; }
+.swatch[data-color='dark'], .band[data-color='dark'] { --sc: var(--pal-dark); --st: #fff; }
+.swatch[data-color='plain'], .band[data-color='plain'] { --sc: var(--g-card-face); --st: var(--g-card-text); }
+
+/* A face too small to lay out: one thing, in the middle. */
+.shows[data-compact] { grid-template-rows: minmax(0, 1fr); --bd: min(64cqw, 64cqh); --pp: clamp(3px, 16cqw, 9px); }
+.shows[data-compact] .band { grid-row: 1; padding: 0; font-weight: 800; font-size: clamp(8px, 30cqw, 15px); }
+.shows[data-compact] .words { -webkit-line-clamp: 1; }
+.shows[data-compact] .pips { max-height: 80cqw; }
+.shows[data-compact] .shownImg { width: 86%; height: 86%; flex: none; }

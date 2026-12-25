@@ -4,7 +4,8 @@
     "name": "Pairs",
     "minPlayers": 4,
     "maxPlayers": 4,
-    "teams": "seatParity"
+    "teams": "seatParity",
+    "description": "Partners gather matching cards before the other pair does."
   },
   "components": [
     {
@@ -563,7 +564,53 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "top-left",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "value"
+          }
+        },
+        {
+          "at": "center",
+          "as": "symbols",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "value"
+          },
+          "image": {
+            "op": "lit",
+            "value": "star"
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "value"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -578,7 +625,28 @@
               "name": "Value",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "size": "l",
+            "shows": [
+              {
+                "at": "top-left",
+                "as": "badge",
+                "of": "value"
+              },
+              {
+                "at": "center",
+                "as": "symbols",
+                "of": "value",
+                "symbol": "star"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "value"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -588,5 +656,34 @@
         }
       }
     }
+  },
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "star",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#2a2140",
+      "surface": "#3a2f57",
+      "text": "#f1ecfb",
+      "accent": "#f6a5c0",
+      "cardFace": "#f8f5ff",
+      "cardBack": "#e0683f",
+      "font": "classic",
+      "pattern": "plain",
+      "backPattern": "stripes"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
   }
 }

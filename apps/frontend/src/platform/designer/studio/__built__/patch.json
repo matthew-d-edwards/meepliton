@@ -4,7 +4,8 @@
     "name": "Patch",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Lay roads and fields, and post workers where they score."
   },
   "components": [
     {
@@ -1666,7 +1667,7 @@
           "value": ""
         }
       },
-      "color": {
+      "shape": {
         "op": "cond",
         "if": {
           "op": "binary",
@@ -1686,27 +1687,244 @@
         },
         "then": {
           "op": "lit",
-          "value": "plain"
+          "value": "square"
         },
         "else": {
-          "op": "call",
-          "fn": "seatColor",
-          "args": [
-            {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "owner"
-            }
-          ]
+          "op": "lit",
+          "value": "pawn"
         }
       },
       "size": {
-        "op": "lit",
-        "value": "l"
-      }
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "tile"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": "l"
+        },
+        "else": {
+          "op": "lit",
+          "value": "m"
+        }
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "image",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "tile"
+              }
+            },
+            "then": {
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "lit",
+                      "value": "tile-1"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-2"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-3"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-4"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-5"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-6"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-7"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-8"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-9"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-10"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-11"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-12"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-13"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-14"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-15"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-16"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-17"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-18"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-19"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-20"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "tile-21"
+                    }
+                  ]
+                },
+                {
+                  "op": "call",
+                  "fn": "indexOf",
+                  "args": [
+                    {
+                      "op": "list",
+                      "items": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5,
+                        6,
+                        7,
+                        8,
+                        9,
+                        10,
+                        11,
+                        12,
+                        13,
+                        14,
+                        15,
+                        16,
+                        17,
+                        18,
+                        19,
+                        20,
+                        21
+                      ]
+                    },
+                    {
+                      "op": "binary",
+                      "operator": "+",
+                      "left": {
+                        "op": "get",
+                        "target": {
+                          "op": "ref",
+                          "name": "card"
+                        },
+                        "prop": "index"
+                      },
+                      "right": 1
+                    }
+                  ]
+                }
+              ]
+            },
+            "else": null
+          }
+        },
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "tile"
+              }
+            },
+            "then": null,
+            "else": {
+              "op": "call",
+              "fn": "seatColor",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "card"
+                  },
+                  "prop": "owner"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   },
   "boards": [
@@ -2008,11 +2226,25 @@
               "name": "Shrine",
               "type": "yesno"
             }
-          ]
+          ],
+          "look": {
+            "shape": "tile",
+            "size": "l",
+            "shows": [
+              {
+                "at": "face",
+                "as": "image",
+                "of": "#"
+              }
+            ]
+          }
         },
         "worker": {
           "name": "Worker",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "pawn"
+          }
         }
       },
       "rulesets": {
@@ -2231,5 +2463,124 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "land",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-3",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-4",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-5",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-6",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-7",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-8",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-9",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-10",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-11",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-12",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-13",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-14",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-15",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-16",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-17",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-18",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-19",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-20",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "tile-21",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#3c6e34",
+      "surface": "#325c2c",
+      "text": "#fffdf6",
+      "accent": "#ffe08a",
+      "cardFace": "#fffdf6",
+      "cardBack": "#4f7a3a",
+      "font": "hand",
+      "pattern": "felt",
+      "backPattern": "weave"
+    },
+    "cover": "cover",
+    "cardBackImage": "back",
+    "boards": {
+      "land": {
+        "image": "land",
+        "showGrid": false
+      }
+    }
+  }
 }

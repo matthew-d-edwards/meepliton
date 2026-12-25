@@ -7,7 +7,10 @@ namespace Meepliton.Engine;
 internal sealed partial class DefinitionLoader
 {
     private static readonly string[] ThemeKeys = ["background", "surface", "text", "accent", "cardFace", "cardText", "cardBack"];
-    private static readonly string[] Fonts = ["sans", "serif", "mono", "display"];
+    private static readonly string[] Fonts = ["sans", "serif", "mono", "display", "rounded", "slab", "hand", "poster", "classic"];
+    /// <summary>Surfaces drawn by the table itself, for the table (<c>pattern</c>) and for piece backs (<c>backPattern</c>).</summary>
+    private static readonly string[] Patterns = ["plain", "felt", "linen", "wood", "paper", "slate", "dots", "stripes", "diamonds", "weave"];
+    private static readonly string[] ThemeWords = ["font", "pattern", "backPattern"];
     private static readonly string[] Fits = ["contain", "cover"];
     private static readonly string[] SpaceVisibility = ["always", "hover", "never"];
 
@@ -137,7 +140,7 @@ internal sealed partial class DefinitionLoader
             _bag.Error("style", "'style' must be an object.");
             return empty;
         }
-        WarnUnknown(st, "style", "theme", "backgroundImage", "cardBackImage", "boards", "zones", "icons");
+        WarnUnknown(st, "style", "theme", "backgroundImage", "cardBackImage", "boards", "zones", "icons", "cover");
 
         var theme = new List<(string, string)>();
         if (st.TryGetProperty("theme", out var th) && th.ValueKind != JsonValueKind.Null)
@@ -145,7 +148,7 @@ internal sealed partial class DefinitionLoader
             if (th.ValueKind != JsonValueKind.Object) _bag.Error("style.theme", "'theme' must be an object.");
             else
             {
-                WarnUnknown(th, "style.theme", [.. ThemeKeys, "font"]);
+                WarnUnknown(th, "style.theme", [.. ThemeKeys, .. ThemeWords]);
                 foreach (var key in ThemeKeys)
                 {
                     if (!th.TryGetProperty(key, out var cv) || cv.ValueKind == JsonValueKind.Null) continue;
@@ -159,13 +162,20 @@ internal sealed partial class DefinitionLoader
                     if (Fonts.Contains(font)) theme.Add(("font", font));
                     else _bag.Error("style.theme.font", $"'font' must be one of: {string.Join(", ", Fonts)}.");
                 }
+                foreach (var key in new[] { "pattern", "backPattern" })
+                {
+                    if (!th.TryGetProperty(key, out var pv) || pv.ValueKind == JsonValueKind.Null) continue;
+                    var word = pv.ValueKind == JsonValueKind.String ? pv.GetString()! : "";
+                    if (Patterns.Contains(word)) theme.Add((key, word));
+                    else _bag.Error("style.theme." + key, $"'{key}' must be one of: {string.Join(", ", Patterns)}.");
+                }
             }
         }
         Contrast.Check(theme, _bag);
 
         return new StyleDef(
             theme, ImageLiteral(st, "backgroundImage", "style"), ImageLiteral(st, "cardBackImage", "style"),
-            LoadBoardStyles(st, boards), LoadIcons(st), LoadZoneStyles(st, zones));
+            LoadBoardStyles(st, boards), LoadIcons(st), LoadZoneStyles(st, zones), ImageLiteral(st, "cover", "style"));
     }
 
     private List<(string, BoardStyle)> LoadBoardStyles(JsonElement style, List<BoardDef> boards)

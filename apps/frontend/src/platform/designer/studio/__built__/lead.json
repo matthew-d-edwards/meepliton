@@ -4,7 +4,8 @@
     "name": "Lead",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Follow the colour that was led; the best card takes the trick."
   },
   "components": [
     {
@@ -927,7 +928,103 @@
       "size": {
         "op": "lit",
         "value": "l"
-      }
+      },
+      "shows": [
+        {
+          "at": "top-left",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "rank"
+          }
+        },
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "red"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "blue"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "green"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Green"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "colour"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "bottom",
+          "as": "text",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "colour"
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "rank"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -957,7 +1054,32 @@
               "name": "Rank",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "size": "l",
+            "shows": [
+              {
+                "at": "top-left",
+                "as": "badge",
+                "of": "rank"
+              },
+              {
+                "at": "center",
+                "as": "image",
+                "of": "colour"
+              },
+              {
+                "at": "bottom",
+                "as": "text",
+                "of": "colour"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "rank"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -967,5 +1089,42 @@
         }
       }
     }
+  },
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "red",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "blue",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "green",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#1f5a41",
+      "surface": "#17442f",
+      "text": "#f4efe0",
+      "accent": "#f0c75e",
+      "cardFace": "#fbf7ec",
+      "cardBack": "#8c2f39",
+      "font": "classic",
+      "pattern": "felt",
+      "backPattern": "diamonds"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
   }
 }

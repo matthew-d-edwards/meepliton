@@ -4,7 +4,8 @@
     "name": "Lines",
     "minPlayers": 2,
     "maxPlayers": 3,
-    "teams": "none"
+    "teams": "none",
+    "description": "Ride the lines between ports and chain your deliveries."
   },
   "components": [
     {
@@ -638,20 +639,34 @@
         "op": "lit",
         "value": ""
       },
-      "color": {
-        "op": "call",
-        "fn": "seatColor",
-        "args": [
-          {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "owner"
+      "shape": {
+        "op": "lit",
+        "value": "pawn"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "seatColor",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "owner"
+              }
+            ]
           }
-        ]
-      }
+        }
+      ]
     },
     "link": {
       "label": {
@@ -1035,7 +1050,11 @@
         },
         "rider": {
           "name": "Rider",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "pawn",
+            "size": "l"
+          }
         }
       },
       "rulesets": {
@@ -1051,6 +1070,35 @@
           "on": "game",
           "as": "method"
         }
+      }
+    }
+  },
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "map",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#123347",
+      "surface": "#1b4660",
+      "text": "#eaf4f8",
+      "accent": "#ffb454",
+      "cardFace": "#f7fbfd",
+      "cardBack": "#16425b",
+      "font": "poster",
+      "pattern": "plain",
+      "backPattern": "diamonds"
+    },
+    "cover": "cover",
+    "boards": {
+      "map": {
+        "image": "map"
       }
     }
   }

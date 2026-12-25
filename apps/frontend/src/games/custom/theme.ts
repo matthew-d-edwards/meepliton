@@ -5,11 +5,17 @@ import { assetUrl, toImageRef } from './images'
 type StyleView = CustomView['style']
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
-const FONTS: Record<string, string> = {
+/** The typefaces a game may pick (section 40.3). The files of the last five are bundled (`fonts.css`) and fetched only when used. */
+export const FONTS: Record<string, string> = {
   sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   serif: 'Georgia, "Times New Roman", Times, serif',
   mono: 'var(--font-mono)',
   display: 'var(--font-display)',
+  rounded: '"Nunito", ui-rounded, system-ui, sans-serif',
+  slab: '"Zilla Slab", Rockwell, Georgia, serif',
+  hand: '"Patrick Hand", "Comic Sans MS", cursive',
+  poster: '"Oswald", "Arial Narrow", Impact, sans-serif',
+  classic: '"Cormorant Garamond", Garamond, Georgia, serif',
 }
 
 /** A `#rgb` / `#rrggbb` colour, else null. Only values passing this may reach a CSS custom property. */
@@ -51,6 +57,9 @@ export function readableOrFix(wanted: string, bg: string): string {
 }
 
 export interface StageTheme {
+  /** Section 40.3: how the table and the backs of pieces are drawn; absent = plain. */
+  pattern?: string
+  backPattern?: string
   has: string
   vars: CSSProperties
   /** A table background that is one cell of a sheet: drawn as a picture layer, not a CSS url(). */
@@ -101,5 +110,6 @@ export function stageTheme(style: StyleView): StageTheme {
   const bgRef = toImageRef(style.backgroundImage)
   if (bgRef && !bgRef.cell) set('bgImage', '--t-bg-image', `url("${assetUrl(bgRef.id)}")`)
   else if (bgRef) has.push('bgCell')
-  return { has: has.join(' '), vars: out as CSSProperties, bgCell: bgRef?.cell ? bgRef : null }
+  return { has: has.join(' '), vars: out as CSSProperties, bgCell: bgRef?.cell ? bgRef : null,
+    ...(t.pattern && t.pattern !== 'plain' ? { pattern: t.pattern } : {}), ...(t.backPattern && t.backPattern !== 'plain' ? { backPattern: t.backPattern } : {}) }
 }

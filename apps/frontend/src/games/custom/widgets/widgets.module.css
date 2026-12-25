@@ -57,7 +57,7 @@
 .widget[data-flow='true'][data-size='chip'] { flex: 0 1 auto; }
 .widget[data-flow='true'][data-size='caption'] { padding-bottom: 0; }
 .widget[data-flow='true'][data-size='caption'] h2 { font-size: .8rem; letter-spacing: 2px; text-transform: uppercase; color: var(--g-text); }
-.widget[data-flow='true'] .fit { container-type: normal; overflow: visible; --fit-h: 75vh; }
+.widget[data-flow='true'] .fit { container-type: normal; overflow: visible; --fit-h: max(18rem, 100vh - 21rem); }
 .widget[data-flow='true'] .scroll { overflow: auto; max-height: min(36rem, 70vh); }
 .widget[data-flow='true'] .cardsBox { container-type: normal; --piece-art: calc(var(--space-12) * 2.2); }
 .widget[data-flow='true'] .cardsBox[data-cards='solo'] { --piece-art: calc(var(--space-12) * 2.5); }

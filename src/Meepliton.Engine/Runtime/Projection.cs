@@ -331,6 +331,23 @@ internal static class Projection
             if (look.Face != "plain") writer.WriteString("face", look.Face);
             if (look.Size != "m") writer.WriteString("size", look.Size);
             if (look.Back is not null) look.Back.Write(writer, "back");
+            if (look.Shape is not null) writer.WriteString("shape", look.Shape);
+            if (look.Shows is not null)
+            {
+                writer.WriteStartArray("shows");
+                foreach (var shown in look.Shows)
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("at", shown.At);
+                    writer.WriteString("as", shown.As);
+                    if (shown.Text is not null) writer.WriteString("text", shown.Text);
+                    if (shown.Count > 0) writer.WriteNumber("count", shown.Count);
+                    if (shown.Color is not null) writer.WriteString("color", shown.Color);
+                    if (shown.Image is not null) shown.Image.Write(writer, "image");
+                    writer.WriteEndObject();
+                }
+                writer.WriteEndArray();
+            }
             writer.WriteString("outline", look.Outline);
             writer.WriteNumber("aspect", look.Aspect);
             writer.WriteNumber("rotation", look.Rotation);

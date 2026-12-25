@@ -3234,3 +3234,58 @@ and a rule needs nothing new to offer them: `filter(spaces(land), s => isEmpty(s
 
 Uses: a land laid tile by tile; a word grid that spreads from its first word; a hive of hex pieces with no board under
 it; a tableau each player builds outward on a board of their own (`"scope": "player"`).
+
+## 40. Faces that show a piece's own properties; shapes; surfaces; the cover
+
+Presentation only, like sections 8, 12.3 and 19: nothing here is read by a rule.
+
+### 40.1 `view.card.shows`
+
+A face can be laid out from the piece's own values instead of one label or one picture. `shows` is a list (at most 12);
+each entry says where on the face, how it is drawn, and the value:
+
+```jsonc
+"view": { "card": { "shows": [
+  { "at": "top-left", "as": "badge",   "value": "card.cost" },
+  { "at": "top",      "as": "text",    "value": "card.name" },
+  { "at": "center",   "as": "image",   "value": "card.picture" },
+  { "at": "bottom",   "as": "symbols", "value": "card.coins", "image": "\"coin\"" },
+  { "at": "face",     "as": "color",   "value": "seatColor(card.owner)" }
+] } }
+```
+
+| `at` | `face` (the whole face), `top`, `center`, `bottom` (bands), `top-left`, `top-right`, `bottom-left`, `bottom-right` (corners). Default `center`. |
+|---|---|
+| `as` | `text`, `badge` (short text in a disc), `symbols` (a whole number: that many marks, each drawn as `image` when it names a picture), `color` (a palette name or `#rgb` / `#rrggbb`), `image` (an asset name or `sheet#cell`). Default `text`. |
+| `value` | An expression with `card` bound, like every other look. |
+
+- An entry whose value is nothing, empty text, 0 symbols, not a colour, or names no picture is left out for that piece. So
+  one `shows` list serves several kinds of piece: an entry asks only the kinds that have the value.
+- Several entries may share a place; they are drawn in list order.
+- Projection: `CardView.shows?: { at, as, text?, count?, color?, image? }[]`, written only when the definition has
+  `shows`, and only for a face the viewer sees. `symbols` carries `count` (at most 20) and `text` (the whole number);
+  `image` is an `ImageRef`.
+- `label` stays the accessible name and the fallback; `detail` stays the longer text. When a piece has `shows`, the
+  renderer draws them in place of the label. `image` with `face: "art"` (19.2) is the same as one `image` entry at `face`.
+
+Uses: a card with its cost in a corner and its name on a band; a tile coloured by its terrain; a die showing its value as
+pips; a pawn in its owner's colour; a token with a picture chosen by one of its properties.
+
+### 40.2 More shapes
+
+`view.card.shape` (12.3) also takes `wide` (rect, 140), `token` (round, 100), `block` (rect, 100), `pawn` (rect, 75) and
+`die` (rect, 100). The projection writes `CardView.shape` whenever the look names a known shape, so the renderer can draw
+its thickness or silhouette. `outline` and `aspect` still override the preset.
+
+### 40.3 Surfaces and typefaces in the theme
+
+- `style.theme.pattern` is how the table's surface is drawn, and `style.theme.backPattern` how the back of a piece is
+  drawn when it has no picture: one of `plain`, `felt`, `linen`, `wood`, `paper`, `slate`, `dots`, `stripes`, `diamonds`,
+  `weave`. Each is drawn by the renderer from the theme's own colours (`background`, `cardBack`); another word is an error.
+- `style.theme.font` also takes `rounded`, `slab`, `hand`, `poster` and `classic`.
+
+### 40.4 The cover
+
+`style.cover` is an asset name (checked like `backgroundImage`): the picture shown for the game where games are listed.
+It is in the normalized definition and not in a player's view. The designer list (`GET /api/designer/definitions`) gives
+each game's `cover` as an asset id, or null.

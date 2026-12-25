@@ -529,7 +529,7 @@ internal sealed partial class DefinitionLoader
                 : null;
 
         if (v.TryGetProperty("card", out var c) && c.ValueKind == JsonValueKind.Object)
-            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail", "face", "back", "backLabel", "size", "mark");
+            WarnUnknown(c, "view.card", "label", "color", "image", "outline", "aspect", "rotation", "shape", "parts", "partLabel", "partImage", "detail", "face", "back", "backLabel", "size", "mark", "shows");
         if (v.TryGetProperty("link", out var l) && l.ValueKind == JsonValueKind.Object)
             WarnUnknown(l, "view.link", "color", "label");
         var face = Look("card", "face");
@@ -542,7 +542,49 @@ internal sealed partial class DefinitionLoader
             Look("card", "parts"), Look("card", "partLabel", lambda: true), Look("card", "partImage", lambda: true),
             Look("link", "color"), Look("link", "label"),
             LoadExprProp(v, "status", "view", required: false), Look("card", "detail"),
-            face, Look("card", "back"), size, Look("card", "mark"), Look("card", "backLabel"));
+            face, Look("card", "back"), size, Look("card", "mark"), Look("card", "backLabel"),
+            v.TryGetProperty("card", out var cs) && cs.ValueKind == JsonValueKind.Object ? LoadShows(cs) : null);
+    }
+
+    /// <summary>Where on a face something may be shown, and how (format reference, 35.1).</summary>
+    internal static readonly string[] ShowPlaces = ["face", "top", "center", "bottom", "top-left", "top-right", "bottom-left", "bottom-right"];
+    internal static readonly string[] ShowKinds = ["text", "badge", "symbols", "color", "image"];
+
+    /// <summary>Most slots on one face.</summary>
+    public const int MaxShows = 12;
+
+    /// <summary><c>view.card.shows</c>: what a face shows, each with where, how and the value.</summary>
+    private List<ShowDef>? LoadShows(JsonElement card)
+    {
+        if (!card.TryGetProperty("shows", out var arr) || arr.ValueKind == JsonValueKind.Null) return null;
+        if (arr.ValueKind != JsonValueKind.Array)
+        {
+            _bag.Error("view.card.shows", "'shows' must be a list.");
+            return null;
+        }
+        if (arr.GetArrayLength() > MaxShows)
+        {
+            _bag.Error("view.card.shows", $"A face has at most {MaxShows} entries in shows.");
+            return null;
+        }
+        var shows = new List<ShowDef>();
+        var i = 0;
+        foreach (var el in arr.EnumerateArray())
+        {
+            var path = $"view.card.shows[{i++}]";
+            if (el.ValueKind != JsonValueKind.Object)
+            {
+                _bag.Error(path, "Each entry must be an object.");
+                continue;
+            }
+            WarnUnknown(el, path, "at", "as", "value", "image");
+            var at = Choice(el, "at", path, ShowPlaces, "center");
+            var kind = Choice(el, "as", path, ShowKinds, "text");
+            var value = LoadExprProp(el, "value", path, required: true);
+            var image = LoadExprProp(el, "image", path, required: false);
+            if (value is not null) shows.Add(new ShowDef(at, kind, value, image));
+        }
+        return shows;
     }
 
     /// <summary>A literal word in a <c>view.card</c> slot that takes one of a few words must be one of them.</summary>

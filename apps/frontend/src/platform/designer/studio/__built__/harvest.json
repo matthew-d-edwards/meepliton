@@ -4,7 +4,8 @@
     "name": "Harvest",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Plant the garden, then gather what grew."
   },
   "components": [
     {
@@ -487,7 +488,155 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "square"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "wheat"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "barley"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "corn"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "bean"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "squash"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "pea"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "oat"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "rye"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "leek"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "carrot"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Wheat"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Barley"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Corn"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Bean"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Squash"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Pea"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Oat"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Rye"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Leek"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Carrot"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "name"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "bottom",
+          "as": "text",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "name"
+          }
+        },
+        {
+          "at": "top-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "worth"
+          }
+        }
+      ]
     }
   },
   "boards": [
@@ -706,7 +855,28 @@
               "min": 1,
               "max": 4
             }
-          ]
+          ],
+          "look": {
+            "shape": "tile",
+            "size": "l",
+            "shows": [
+              {
+                "at": "center",
+                "as": "image",
+                "of": "name"
+              },
+              {
+                "at": "bottom",
+                "as": "text",
+                "of": "name"
+              },
+              {
+                "at": "top-right",
+                "as": "badge",
+                "of": "worth"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -979,5 +1149,80 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "garden",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "wheat",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "barley",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "corn",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "bean",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "squash",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "pea",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "oat",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "rye",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "leek",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "carrot",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#3f6b3a",
+      "surface": "#345a30",
+      "text": "#fff7df",
+      "accent": "#f5d463",
+      "cardFace": "#fff9e8",
+      "cardBack": "#8a5a2b",
+      "font": "slab",
+      "pattern": "felt",
+      "backPattern": "weave"
+    },
+    "cover": "cover",
+    "cardBackImage": "back",
+    "boards": {
+      "garden": {
+        "image": "garden",
+        "showGrid": false
+      }
+    }
+  }
 }

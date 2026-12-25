@@ -4,7 +4,8 @@
     "name": "Ring",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Go round the ring and collect what each stop pays."
   },
   "components": [
     {
@@ -381,20 +382,34 @@
         "op": "lit",
         "value": ""
       },
-      "color": {
-        "op": "call",
-        "fn": "seatColor",
-        "args": [
-          {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "owner"
+      "shape": {
+        "op": "lit",
+        "value": "pawn"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "seatColor",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "owner"
+              }
+            ]
           }
-        ]
-      }
+        }
+      ]
     }
   },
   "boards": [
@@ -557,7 +572,11 @@
         },
         "marker": {
           "name": "Marker",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "pawn",
+            "size": "l"
+          }
         }
       },
       "rulesets": {
@@ -567,5 +586,25 @@
         }
       }
     }
+  },
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#a5522f",
+      "surface": "#8f4426",
+      "text": "#fff5ea",
+      "accent": "#ffe08a",
+      "cardFace": "#fff7ee",
+      "cardBack": "#2f4858",
+      "font": "rounded",
+      "pattern": "linen",
+      "backPattern": "diamonds"
+    },
+    "cover": "cover"
   }
 }

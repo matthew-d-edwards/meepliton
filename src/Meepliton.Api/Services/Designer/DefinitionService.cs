@@ -38,8 +38,11 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
 
         // Studio is offered for the games it made (and empty ones), among those the caller could edit.
         var editable = rows.Where(r => r.OwnerId == caller.UserId || memberIds.Contains(r.Id)).Select(r => r.Id).ToList();
-        var studio = (await db.GameDefinitions.AsNoTracking().Where(d => editable.Contains(d.Id)).Select(d => new { d.Id, d.Content }).ToListAsync(ct))
-            .Where(d => MadeInStudio(d.Content.RootElement)).Select(d => d.Id).ToHashSet();
+        var listed = rows.Select(r => r.Id).ToList();
+        var contents = await db.GameDefinitions.AsNoTracking().Where(d => listed.Contains(d.Id)).Select(d => new { d.Id, d.Content }).ToListAsync(ct);
+        var studio = contents.Where(d => editable.Contains(d.Id) && MadeInStudio(d.Content.RootElement)).Select(d => d.Id).ToHashSet();
+        // The picture a game is listed with (format reference, 40.4): the asset its style names as the cover.
+        var covers = contents.ToDictionary(d => d.Id, d => CoverOf(d.Content.RootElement));
 
         return Results.Ok(rows.Select(r => new
         {
@@ -53,6 +56,7 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             isValid     = r.IsValid,
             extends     = r.ExtendsId,
             studio      = studio.Contains(r.Id),
+            cover       = covers.GetValueOrDefault(r.Id),
             updatedAt   = r.UpdatedAt,
             revision    = r.Revision,
             visibility  = r.IsExample ? "public" : r.Visibility,
@@ -60,6 +64,18 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
             ownerName   = r.OwnerId is null ? "Meepliton" : names.GetValueOrDefault(r.OwnerId),
             myRole      = r.OwnerId == caller.UserId ? "owner" : memberRoles.GetValueOrDefault(r.Id) ?? "viewer",
         }));
+    }
+
+    /// <summary>The asset id of a game's cover: <c>style.cover</c> looked up in the definition's own <c>assets</c>; null when there is none.</summary>
+    internal static string? CoverOf(JsonElement game)
+    {
+        if (game.ValueKind != JsonValueKind.Object || !game.TryGetProperty("style", out var style) || style.ValueKind != JsonValueKind.Object
+            || !style.TryGetProperty("cover", out var cover) || cover.ValueKind != JsonValueKind.String
+            || !game.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) return null;
+        foreach (var a in assets.EnumerateArray())
+            if (a.ValueKind == JsonValueKind.Object && a.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && n.GetString() == cover.GetString()
+                && a.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.String) return id.GetString();
+        return null;
     }
 
     private static bool MadeInStudio(JsonElement game) =>

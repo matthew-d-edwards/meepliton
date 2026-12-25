@@ -4,7 +4,8 @@
     "name": "Offer",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Bid for curios at the stand; the dearest shelf wins."
   },
   "components": [
     {
@@ -407,7 +408,143 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "top",
+          "as": "text",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "name"
+          }
+        },
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "lamp"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "vase"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "clock"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "chair"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "globe"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "chest"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "mirror"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "harp"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Lamp"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Vase"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Clock"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Chair"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Globe"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Chest"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Mirror"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Harp"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "name"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "worth"
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "text",
+          "value": {
+            "op": "lit",
+            "value": "Worth"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -427,7 +564,33 @@
               "name": "Worth",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "size": "l",
+            "shows": [
+              {
+                "at": "top",
+                "as": "text",
+                "of": "name"
+              },
+              {
+                "at": "center",
+                "as": "image",
+                "of": "name"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "worth"
+              },
+              {
+                "at": "bottom-right",
+                "as": "text",
+                "of": "=",
+                "text": "Worth"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -837,5 +1000,62 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "lamp",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "vase",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "clock",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chair",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "globe",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chest",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "mirror",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "harp",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#e9dcc0",
+      "surface": "#f6eddb",
+      "text": "#3a2a18",
+      "accent": "#8a3b1c",
+      "cardFace": "#fffaf0",
+      "cardBack": "#5b3a29",
+      "font": "classic",
+      "pattern": "paper",
+      "backPattern": "weave"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

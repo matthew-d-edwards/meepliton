@@ -14,10 +14,14 @@
   --g-accent: var(--accent);
   --g-accent-dim: var(--accent-dim);
   --g-accent-glow: var(--accent-glow);
-  --g-card-face: var(--g-float);
-  --g-card-text: var(--g-text);
-  --g-card-back: var(--g-raised);
-  --g-back-text: var(--g-bright);
+  /* A piece is paper on any table: a game's theme may repaint it. */
+  --g-card-face: #f7f2e6;
+  --g-card-text: #1f1c17;
+  --g-card-back: #31506e;
+  --g-back-text: #fff;
+  /* The piece palette (the engine's colour names): each reads at 4.5:1 with its text colour. */
+  --pal-red: #c23b33; --pal-blue: #2f6fc2; --pal-green: #2f7d41; --pal-gold: #e0ac2b; --pal-gray: #9a9ea8; --pal-dark: #2b2e38;
+  --shadow-piece: 0 1px 2px rgba(0, 0, 0, .4), 0 3px 7px rgba(0, 0, 0, .28);
   --g-f-display: var(--font-display);
   --g-f-mono: var(--font-mono);
   --g-f-body: var(--font-body);
@@ -126,7 +130,7 @@
 .card:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
 /* Not playable right now: greyed whatever the card's colour, with a dashed edge. Text keeps full strength, so labels stay readable; playable pieces also carry an outline, so this never works alone. */
 .dimmed { filter: grayscale(.85) brightness(.85); }
-.dimmed .face { border: 2px dashed rgba(255, 255, 255, .8); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 1px rgba(0, 0, 0, .6); }
+.dimmed .face { outline: 2px dashed rgba(255, 255, 255, .85); outline-offset: -3px; --ring: inset 0 0 0 1px rgba(0, 0, 0, .6), 0 0 0 1px rgba(0, 0, 0, .6); }
 
 .back { background: var(--g-card-back); border-style: dashed; color: var(--g-back-text); }
 .backCount { font-family: var(--g-f-mono); font-size: 1.4rem; color: var(--g-back-text); }
@@ -261,8 +265,10 @@ button.pieceWrap { cursor: pointer; appearance: none; }
   position: absolute; left: 50%; top: 50%; box-sizing: border-box;
   width: 100cqw; height: 100cqh;
   display: flex; align-items: center; justify-content: center; text-align: center; overflow: hidden;
-  background: var(--pf); color: var(--pt);
-  border: 2px solid var(--pe); border-radius: var(--radius-sm);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--pf) 90%, #fff), var(--pf) 42%, color-mix(in srgb, var(--pf) 93%, #000));
+  color: var(--pt);
+  border: 1px solid color-mix(in srgb, var(--pf) 62%, #000); border-radius: clamp(3px, 7cqw, 10px);
+  box-shadow: var(--ring, 0 0 0 0 transparent), var(--halo, 0 0 0 0 transparent), var(--depth, var(--shadow-piece));
   font-family: var(--g-f-display); line-height: 1;
   transform: translate(-50%, -50%) rotate(0deg);
 }
@@ -272,30 +278,30 @@ button.pieceWrap { cursor: pointer; appearance: none; }
 .face[data-rot='3'] { transform: translate(-50%, -50%) rotate(270deg); }
 .face[data-outline='round'] { border-radius: 50%; }
 /* Pure black text on the light palette faces: every one reads at 4.5:1 or better (checked in both themes). */
-.face[data-color='red'] { --pf: var(--status-error); --pt: #000; }
-.face[data-color='blue'] { --pf: var(--neon-cyan); --pt: #000; }
-.face[data-color='green'] { --pf: var(--status-success); --pt: #000; }
-.face[data-color='gold'] { --pf: var(--accent); --pt: #000; }
-.face[data-color='gray'] { --pf: color-mix(in srgb, var(--text-primary) 62%, var(--surface-base)); --pt: #000; }
-.face[data-color='dark'] { --pf: var(--surface-overlay); --pt: var(--text-bright); --pe: var(--text-bright); }
-.faceArt { background: none; border: 0; border-radius: 0; overflow: visible; }
+.face[data-color='red'] { --pf: var(--pal-red); --pt: #fff; }
+.face[data-color='blue'] { --pf: var(--pal-blue); --pt: #fff; }
+.face[data-color='green'] { --pf: var(--pal-green); --pt: #fff; }
+.face[data-color='gold'] { --pf: var(--pal-gold); --pt: #000; }
+.face[data-color='gray'] { --pf: var(--pal-gray); --pt: #000; }
+.face[data-color='dark'] { --pf: var(--pal-dark); --pt: #fff; }
+.faceArt { background: none; border: 0; border-radius: 0; overflow: visible; --depth: 0 0 0 0 transparent; }
 .faceArt[data-outline='round'] { border-radius: 50%; }
 .pieceLabel { display: flex; flex-direction: column; align-items: center; font-size: var(--fs, .8rem); line-height: 1.12; font-weight: 700; padding: 0 var(--space-1); max-width: 100%; }
 .pieceLine { display: block; white-space: nowrap; max-width: 100%; }
 .pieceFact { display: block; font-size: 10px; font-weight: 400; line-height: 1.12; white-space: nowrap; }
 .glyph { font-size: var(--gs, 1rem); }
 
-.selectable .face { box-shadow: var(--glow-sm) var(--g-cue), 0 0 0 2px var(--g-cue); }
+.selectable .face { --ring: 0 0 0 2px var(--g-ring-b), 0 0 0 4px var(--g-cue), 0 0 10px 4px var(--g-cue); }
 button.selectable:hover { transform: translateY(-2px); }
-.selected .face { box-shadow: var(--glow-sm) var(--g-accent-glow), 0 0 0 3px var(--g-accent); }
+.selected .face { --ring: 0 0 0 2px var(--g-ring-b), 0 0 0 5px var(--g-accent), 0 0 12px 5px var(--g-accent-glow); }
 .selected { transform: translateY(calc(var(--space-2) * -1)); }
 button.pieceWrap:focus-visible { outline: none; }
-button.pieceWrap:focus-visible .face { box-shadow: 0 0 0 2px var(--g-ring-a), 0 0 0 5px var(--g-ring-b); }
+button.pieceWrap:focus-visible .face { --ring: 0 0 0 2px var(--g-ring-a), 0 0 0 5px var(--g-ring-b); }
 
 /* ── Boards: spaces and links on a box of the given aspect ── */
 .boardZone { align-items: center; }
 .boardZone > .zoneHeading { align-self: flex-start; }
-.boardBox { width: 100%; max-width: min(100%, var(--board-max, 44rem), calc(var(--fit-h, 80vh) * var(--aspect))); margin: 0 auto; }
+.boardBox { width: 100%; max-width: min(100%, var(--board-max, 44rem), calc(var(--fit-h, max(18rem, 100vh - 21rem)) * var(--aspect))); margin: 0 auto; }
 .plane {
   position: relative; width: calc(max(100%, var(--minw, 0px)) * var(--z, 1)); aspect-ratio: var(--aspect); container-type: size;
   background: var(--g-raised); border: 2px solid var(--g-edge-strong); border-radius: var(--radius-md);
@@ -309,12 +315,12 @@ button.pieceWrap:focus-visible .face { box-shadow: 0 0 0 2px var(--g-ring-a), 0 
 
 .line { stroke: var(--lc, var(--g-text)); stroke-width: 1.6; stroke-linecap: round; fill: none; }
 .lineCase { stroke: var(--g-ring-b); stroke-opacity: .55; stroke-width: 3; stroke-linecap: round; }
-g[data-color='red'] { --lc: var(--status-error); }
-g[data-color='blue'] { --lc: var(--neon-cyan); }
-g[data-color='green'] { --lc: var(--status-success); }
-g[data-color='gold'] { --lc: var(--accent); }
-g[data-color='gray'] { --lc: var(--text-primary); }
-g[data-color='dark'] { --lc: var(--text-bright); }
+g[data-color='red'] { --lc: var(--pal-red); }
+g[data-color='blue'] { --lc: var(--pal-blue); }
+g[data-color='green'] { --lc: var(--pal-green); }
+g[data-color='gold'] { --lc: var(--pal-gold); }
+g[data-color='gray'] { --lc: var(--pal-gray); }
+g[data-color='dark'] { --lc: var(--pal-dark); }
 g[data-color='plain'] { --lc: var(--g-text); }
 .lineTarget { stroke-width: 2.4; stroke-dasharray: 6 3; }
 .lineSelected { stroke: var(--g-accent); stroke-width: 3; stroke-dasharray: none; }
@@ -374,15 +380,15 @@ g:has(.lineSelected) .lineCase { stroke: var(--g-bright); stroke-opacity: 1; str
 .planeImage .space { --fill: transparent; --ring: var(--g-edge-strong); }
 .planeBare .space { --fill: transparent; --ring: transparent; }
 .space.spaceFill { --fill: var(--sfill, var(--g-float)); --ring: var(--sring, var(--g-edge-strong)); --stext: var(--sring, var(--g-bright)); }
-.spaceFill[data-sc='red'] { --sfill: var(--status-error); --sring: #000; }
-.spaceFill[data-sc='blue'] { --sfill: var(--neon-cyan); --sring: #000; }
-.spaceFill[data-sc='green'] { --sfill: var(--status-success); --sring: #000; }
-.spaceFill[data-sc='gold'] { --sfill: var(--accent); --sring: #000; }
-.spaceFill[data-sc='gray'] { --sfill: color-mix(in srgb, var(--text-primary) 62%, var(--surface-base)); --sring: #000; }
-.spaceFill[data-sc='dark'] { --sfill: var(--surface-overlay); --sring: #fff; }
+.spaceFill[data-sc='red'] { --sfill: var(--pal-red); --sring: #fff; }
+.spaceFill[data-sc='blue'] { --sfill: var(--pal-blue); --sring: #fff; }
+.spaceFill[data-sc='green'] { --sfill: var(--pal-green); --sring: #fff; }
+.spaceFill[data-sc='gold'] { --sfill: var(--pal-gold); --sring: #000; }
+.spaceFill[data-sc='gray'] { --sfill: var(--pal-gray); --sring: #000; }
+.spaceFill[data-sc='dark'] { --sfill: var(--pal-dark); --sring: #fff; }
 .spaceFill[data-sc='plain'] { --sfill: var(--g-float); --sring: var(--g-bright); }
 /* Pieces on a coloured space get a two-tone halo so they read on any fill. */
-.spaceFill .face { box-shadow: 0 0 0 1px #fff, 0 0 0 2px #000; }
+.spaceFill .face { --halo: 0 0 0 1px #fff, 0 0 0 2px #000; }
 .spaceArt { position: absolute; inset: var(--bw, 1px); width: calc(100% - 2 * var(--bw, 1px)); height: calc(100% - 2 * var(--bw, 1px)); object-fit: cover; border-radius: var(--radius-sm); pointer-events: none; }
 .space[data-outline='round'] .spaceArt { border-radius: 50%; }
 .spaceLabel { position: absolute; left: 2px; top: 2px; z-index: 3; max-width: calc(100% - 4px); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; pointer-events: none; padding: 0 3px; border-radius: var(--radius-sm); font-family: var(--g-f-mono); font-size: .6rem; line-height: 1.25; color: var(--g-bright); background: var(--g-overlay); }
@@ -893,7 +899,7 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .dragSource { opacity: .55; }
 /* A place that can take the piece: a thick dashed edge and a word or arrow, never colour alone. */
 [data-drop-ok='true'] { outline: 3px dashed var(--g-cue); outline-offset: 2px; border-radius: var(--radius-md); }
-.dropOk .face { box-shadow: var(--glow-sm) var(--g-cue), 0 0 0 3px var(--g-cue); }
+.dropOk .face { --ring: 0 0 0 3px var(--g-cue), 0 0 10px 4px var(--g-cue); }
 .dropWord { color: var(--g-bright); font-weight: 700; }
 .dropCue {
   position: absolute; right: 0; top: 0; min-width: var(--space-4); text-align: center; font-size: .75rem; line-height: 1.3;
@@ -921,3 +927,186 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 /* A refused choice keeps its words whole: a long reason goes under the name. */
 .actionBtn[aria-disabled='true'] { flex-wrap: wrap; }
 .actionBtn[aria-disabled='true'] > span { overflow-wrap: break-word; }
+
+
+/* ═══ The produced table: what every game gets with no art at all ═══
+   Depth, paper, thickness and surfaces are drawn here from the game's own colours. A game's pictures replace them. */
+
+/* Shapes (format reference 40.2). Each sets --depth; a state adds its ring in front of it (see .face). */
+.face[data-shape='wide'] { border-radius: clamp(3px, 5cqw, 10px); }
+.face[data-shape='square'] {
+  border-radius: clamp(2px, 6cqw, 8px);
+  --depth: 0 max(1px, 3cqw) 0 color-mix(in srgb, var(--pf) 66%, #000), 0 max(2px, 5cqw) 5px rgba(0, 0, 0, .4);
+}
+.face[data-shape='token'], .face[data-shape='disc'], .face[data-outline='round']:not([data-shape]) {
+  border: 0;
+  background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--pf) 72%, #fff), var(--pf) 46%, color-mix(in srgb, var(--pf) 82%, #000));
+  --depth: inset 0 0 0 max(1.5px, 5cqw) color-mix(in srgb, var(--pf) 78%, #000), inset 0 0 0 max(2px, 6.5cqw) color-mix(in srgb, var(--pf) 80%, #fff),
+    0 max(1px, 4cqw) 0 color-mix(in srgb, var(--pf) 58%, #000), 0 max(2px, 7cqw) 5px rgba(0, 0, 0, .45);
+}
+.face[data-shape='block'] {
+  border: 0; border-radius: 14cqw;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--pf) 76%, #fff), var(--pf) 46%, color-mix(in srgb, var(--pf) 78%, #000));
+  --depth: inset 0 0 0 1px rgba(0, 0, 0, .22), inset 4cqw 4cqw 5cqw rgba(255, 255, 255, .28), inset -4cqw -5cqw 6cqw rgba(0, 0, 0, .22),
+    0 max(2px, 6cqw) 0 color-mix(in srgb, var(--pf) 52%, #000), 0 max(3px, 9cqw) 6px rgba(0, 0, 0, .45);
+}
+.face[data-shape='die'] {
+  border: 0; border-radius: 20cqw;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--pf) 88%, #fff), var(--pf) 50%, color-mix(in srgb, var(--pf) 88%, #000));
+  --depth: inset 0 0 0 1px rgba(0, 0, 0, .18), inset 3cqw 3cqw 4cqw rgba(255, 255, 255, .5), inset -3cqw -4cqw 5cqw rgba(0, 0, 0, .16),
+    0 max(1px, 4cqw) 0 color-mix(in srgb, var(--pf) 70%, #000), 0 max(2px, 7cqw) 6px rgba(0, 0, 0, .4);
+}
+/* A pawn is a silhouette: a head on a body, cut from the face's own colour. Its ring is a glow that follows the cut. */
+.face[data-shape='pawn'] {
+  border: 0; border-radius: 0; --depth: 0 0 0 0 transparent;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--pf) 70%, #fff), var(--pf) 44%, color-mix(in srgb, var(--pf) 66%, #000));
+  -webkit-mask: var(--pawn) center / contain no-repeat; mask: var(--pawn) center / contain no-repeat;
+}
+.stage { --pawn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 75 100'%3E%3Cpath d='M37.5 3a19 19 0 0 1 12.6 33.2C58 41 62 49 63.500 60l7 26a8 8 0 0 1-7.700 10H12.200a8 8 0 0 1-7.700-10l7-26C13 49 17 41 24.900 36.200A19 19 0 0 1 37.500 3z'/%3E%3C/svg%3E"); }
+.piece[data-shape='pawn'] { filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .55)) drop-shadow(0 2px 2px rgba(0, 0, 0, .4)); }
+.selectable .piece[data-shape='pawn'] { filter: drop-shadow(0 0 1px var(--g-ring-b)) drop-shadow(0 0 3px var(--g-cue)) drop-shadow(0 0 3px var(--g-cue)); }
+.selected .piece[data-shape='pawn'] { filter: drop-shadow(0 0 1px var(--g-ring-b)) drop-shadow(0 0 4px var(--g-accent)) drop-shadow(0 0 4px var(--g-accent)); }
+.face[data-shape='pawn'] > span { padding-top: 38cqh; }
+
+/* Piles have thickness: the edges of the pieces under the top one. */
+.pile.stacked > .pieceWrap .face, .card.back.stacked {
+  --depth: 0 1px 0 color-mix(in srgb, var(--pf, var(--g-card-back)) 80%, #000), 0 2px 0 color-mix(in srgb, var(--pf, var(--g-card-back)) 94%, #fff),
+    0 3px 0 color-mix(in srgb, var(--pf, var(--g-card-back)) 80%, #000), 0 4px 0 color-mix(in srgb, var(--pf, var(--g-card-back)) 94%, #fff),
+    0 5px 0 color-mix(in srgb, var(--pf, var(--g-card-back)) 76%, #000), 0 8px 9px rgba(0, 0, 0, .42);
+}
+
+/* The back of a piece with no picture: the game's back colour, a pattern and a printed border. */
+.card.back:not(.withArt), .faceDown {
+  --bp: none;
+  border: 0; border-radius: 9px; aspect-ratio: 5 / 7; min-height: 0; padding: 0; position: relative; overflow: hidden;
+  background: var(--bp), linear-gradient(160deg, color-mix(in srgb, var(--g-card-back) 86%, #fff), var(--g-card-back) 50%, color-mix(in srgb, var(--g-card-back) 86%, #000));
+  box-shadow: inset 0 0 0 4px var(--g-card-back), inset 0 0 0 5px color-mix(in srgb, var(--g-back-text) 55%, transparent), var(--depth, var(--shadow-piece));
+}
+.card.back:not(.withArt) { width: calc(var(--space-12) * 1.25); }
+.faceDown { border-radius: 12cqw; }
+.stage:not([data-back]) :is(.card.back, .faceDown), .stage[data-back='diamonds'] :is(.card.back, .faceDown) {
+  --bp: repeating-linear-gradient(45deg, rgba(255, 255, 255, .13) 0 2px, transparent 2px 9px), repeating-linear-gradient(-45deg, rgba(255, 255, 255, .13) 0 2px, transparent 2px 9px);
+}
+.stage[data-back='stripes'] :is(.card.back, .faceDown) { --bp: repeating-linear-gradient(135deg, rgba(255, 255, 255, .16) 0 5px, transparent 5px 11px); }
+.stage[data-back='dots'] :is(.card.back, .faceDown) { --bp: radial-gradient(circle, rgba(255, 255, 255, .26) 1.6px, transparent 2px) 0 0 / 9px 9px; }
+.stage[data-back='weave'] :is(.card.back, .faceDown) {
+  --bp: repeating-linear-gradient(0deg, rgba(255, 255, 255, .12) 0 3px, transparent 3px 8px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .14) 0 3px, transparent 3px 8px);
+}
+.stage[data-back='linen'] :is(.card.back, .faceDown) { --bp: repeating-linear-gradient(0deg, rgba(255, 255, 255, .08) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .1) 0 1px, transparent 1px 3px); }
+.stage[data-back='felt'] :is(.card.back, .faceDown), .stage[data-back='paper'] :is(.card.back, .faceDown), .stage[data-back='slate'] :is(.card.back, .faceDown) { --bp: var(--noise-fine); }
+.stage[data-back='wood'] :is(.card.back, .faceDown) { --bp: var(--noise-grain); }
+/* How many, and what is written on a back, sit in a plate so they read on any pattern. */
+.backCount, .backText {
+  position: relative; z-index: 1; padding: .1em .5em; border-radius: 999px; line-height: 1.3;
+  font-family: var(--g-f-display); font-weight: 700; color: var(--g-card-back); background: var(--g-back-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+}
+.backCount { font-size: 1.05rem; min-width: 1.6em; text-align: center; font-variant-numeric: tabular-nums; }
+.card.back:not(.withArt) { flex-direction: column; gap: 4px; }
+.empty { border-radius: 9px; border: 2px dashed var(--g-edge-strong); background: color-mix(in srgb, var(--g-text) 5%, transparent); aspect-ratio: 5 / 7; min-height: 0; width: calc(var(--space-12) * 1.25); box-sizing: border-box; opacity: .8; }
+.zoneEmptyLine[data-drop] { border-radius: 9px; border-width: 2px; background: color-mix(in srgb, var(--g-text) 5%, transparent); }
+
+/* The table's surface (format reference 40.3), drawn from the table colour: light and shade over it, never a colour of its own. */
+.stage {
+  --noise-fine: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --noise-soft: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .55 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --noise-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .22' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .8 -.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --light: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, .1), transparent 60%), radial-gradient(140% 120% at 50% 45%, transparent 55%, rgba(0, 0, 0, .28));
+}
+.stage[data-has~='bg'] { background: var(--light), var(--g-bg); }
+.stage[data-pattern='felt'][data-has~='bg']:not([data-has~='bgImage']) { background: var(--light), var(--noise-fine), var(--g-bg); }
+.stage[data-pattern='slate'][data-has~='bg']:not([data-has~='bgImage']) { background: var(--light), var(--noise-fine), repeating-linear-gradient(115deg, transparent 0 46px, rgba(255, 255, 255, .025) 46px 47px, transparent 47px 120px), var(--g-bg); }
+.stage[data-pattern='paper'][data-has~='bg']:not([data-has~='bgImage']) { background: var(--light), var(--noise-fine), linear-gradient(175deg, rgba(255, 255, 255, .12), transparent 40%, rgba(0, 0, 0, .06)), var(--g-bg); }
+.stage[data-pattern='wood'][data-has~='bg']:not([data-has~='bgImage']) {
+  background: var(--light), var(--noise-grain), repeating-linear-gradient(90deg, transparent 0 238px, rgba(0, 0, 0, .22) 238px 240px), var(--g-bg);
+}
+.stage[data-pattern='linen'][data-has~='bg']:not([data-has~='bgImage']) {
+  background: var(--light), repeating-linear-gradient(0deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 4px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .06) 0 1px, transparent 1px 4px), var(--g-bg);
+}
+.stage[data-pattern='dots'][data-has~='bg']:not([data-has~='bgImage']) { background: var(--light), radial-gradient(circle, color-mix(in srgb, var(--g-text) 14%, transparent) 1.5px, transparent 2px) 0 0 / 22px 22px, var(--g-bg); }
+.stage[data-pattern='stripes'][data-has~='bg']:not([data-has~='bgImage']) { background: var(--light), repeating-linear-gradient(135deg, color-mix(in srgb, var(--g-text) 6%, transparent) 0 14px, transparent 14px 28px), var(--g-bg); }
+.stage[data-pattern='diamonds'][data-has~='bg']:not([data-has~='bgImage']) {
+  background: var(--light), repeating-linear-gradient(45deg, color-mix(in srgb, var(--g-text) 7%, transparent) 0 1.5px, transparent 1.5px 26px), repeating-linear-gradient(-45deg, color-mix(in srgb, var(--g-text) 7%, transparent) 0 1.5px, transparent 1.5px 26px), var(--g-bg);
+}
+.stage[data-pattern='weave'][data-has~='bg']:not([data-has~='bgImage']) {
+  background: var(--light), repeating-linear-gradient(0deg, color-mix(in srgb, var(--g-text) 5%, transparent) 0 6px, transparent 6px 12px), repeating-linear-gradient(90deg, rgba(0, 0, 0, .07) 0 6px, transparent 6px 12px), var(--g-bg);
+}
+/* A themed table fills what it is given, so its surface is the whole table and not a strip. */
+.stage[data-has~='bg'] { min-height: 100%; border-radius: var(--radius-lg); }
+
+/* Panels sit on the table as mats: a soft edge and a shadow, the table showing a little through. */
+.stage[data-has~='bg'] .panel {
+  background: color-mix(in srgb, var(--g-raised) 88%, transparent); border-color: color-mix(in srgb, var(--g-text) 16%, transparent);
+  border-radius: 14px; box-shadow: 0 1px 0 rgba(255, 255, 255, .07) inset, 0 6px 16px rgba(0, 0, 0, .2);
+}
+.stage[data-has~='bg'] .panelActive { border-color: var(--g-accent); box-shadow: 0 0 0 1px var(--g-accent), 0 6px 16px rgba(0, 0, 0, .2); }
+.playerName { display: flex; align-items: center; gap: var(--space-2); font-size: .95rem; letter-spacing: .01em; }
+/* A player's seat colour beside their name: the same colour their pieces are painted. The name says who; the dot only matches. */
+.seatDot { flex: 0 0 auto; width: .8em; height: .8em; border-radius: 50%; background: var(--sd, var(--g-text)); box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, .3), 0 0 0 1.5px color-mix(in srgb, var(--g-text) 60%, transparent); }
+.seatDot[data-seat='0'] { --sd: var(--pal-red); } .seatDot[data-seat='1'] { --sd: var(--pal-blue); } .seatDot[data-seat='2'] { --sd: var(--pal-green); }
+.seatDot[data-seat='3'] { --sd: var(--pal-gold); } .seatDot[data-seat='4'] { --sd: var(--pal-dark); } .seatDot[data-seat='5'] { --sd: var(--g-card-face); }
+.stage[data-has~='font'] :is(.chip, .stat) { border-radius: 999px; padding: 2px var(--space-3); font-size: .8rem; background: color-mix(in srgb, var(--g-text) 9%, transparent); border-color: color-mix(in srgb, var(--g-text) 22%, transparent); }
+.stage[data-has~='font'] .stat { flex-direction: row; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.stage[data-has~='font'] .statValue { font-size: 1.05rem; font-weight: 700; }
+.stage[data-has~='font'] .statLabel { font-size: .8rem; letter-spacing: 0; }
+.stage[data-has~='font'] :is(.zoneHeading, .groupHeading) { font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; opacity: .9; }
+.stage[data-has~='font'] .title { font-size: 1.35rem; letter-spacing: .02em; line-height: 1.1; }
+
+/* Whose turn it is, and what is asked: one bar that reads first. */
+.stage[data-has~='font'] .turnLine { font-size: 1rem; }
+.stage[data-has~='font'] .myTurn { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-3); border-radius: 999px; color: var(--g-on-accent); background: var(--g-accent); }
+.stage[data-has~='font'] .phasePill { font-size: .8rem; }
+.stage[data-has~='font'] .actionBar, .stage[data-has~='font'] .promptPanel { border: 1px solid color-mix(in srgb, var(--g-text) 18%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--g-raised) 92%, transparent); box-shadow: 0 6px 16px rgba(0, 0, 0, .2); }
+.stage[data-has~='font'] .promptPanel { border-left: 5px solid var(--g-accent); }
+.stage[data-has~='font'] .hint { font-size: .9rem; }
+.stage[data-has~='text'] :global(.btn) { border-radius: 10px; letter-spacing: .02em; text-transform: none; font-family: var(--g-f-body); font-size: .95rem; }
+.stage[data-has~='text'] :global(.btn-primary) { color: var(--g-on-accent); background: var(--g-accent); border-color: color-mix(in srgb, var(--g-accent) 70%, #000); box-shadow: 0 2px 0 color-mix(in srgb, var(--g-accent) 60%, #000); }
+.stage[data-has~='text'] :global(.btn-primary):hover { color: var(--g-on-accent); background: color-mix(in srgb, var(--g-accent) 88%, #fff); box-shadow: 0 2px 0 color-mix(in srgb, var(--g-accent) 60%, #000); }
+.stage[data-has~='font'] .gameOver { align-items: center; text-align: center; gap: var(--space-4); padding: var(--space-6); border: 2px solid var(--g-accent); border-radius: 18px; background: color-mix(in srgb, var(--g-raised) 94%, transparent); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.stage[data-has~='font'] .gameOverHeading { font-size: 1.6rem; letter-spacing: .02em; }
+.stage[data-has~='font'] .winners { font-size: 1.15rem; font-weight: 700; }
+.stage[data-has~='font'] .scores { max-width: 22rem; }
+.stage[data-has~='font'] .scoreRow { padding: var(--space-1) var(--space-3); border-radius: 10px; background: color-mix(in srgb, var(--g-text) 7%, transparent); }
+
+/* Hands and rows: pieces sit a little apart on a row and overlap in a fan; the one under the pointer or focus rises. */
+.cards { gap: var(--space-3); padding: var(--space-3) var(--space-2) var(--space-3); }
+.fan { gap: 0; padding-left: calc(var(--space-2) + var(--space-2)); }
+.fan > * { margin-left: calc(var(--space-2) * -1); }
+.fan > *:hover, .fan > *:focus-visible { z-index: 2; }
+/* Pieces are big enough to read across a table: a hand's cards grow with the screen. */
+.stage { --piece-base: clamp(104px, 10vw, 148px); }
+@media (prefers-reduced-motion: no-preference) {
+  .pieceWrap { transition: transform 160ms ease; }
+  button.selectable:hover, .fan > *:hover, .fan > *:focus-visible { transform: translateY(calc(var(--space-2) * -1)); }
+  /* A piece that has just come to a place settles into it; a face that has just turned up flips. */
+  .pieceWrap { animation: settle 220ms ease-out; }
+  @keyframes settle { from { opacity: 0; transform: translateY(-10px) scale(.94); } to { opacity: 1; transform: none; } }
+}
+
+/* Boards: a playing surface with an inked edge; a square of a grid is a cell of it, not a box on it. */
+.plane { border: 0; border-radius: 12px; background: color-mix(in srgb, var(--g-raised) 86%, var(--g-card-face)); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--g-text) 45%, transparent), inset 0 0 0 6px color-mix(in srgb, var(--g-raised) 70%, transparent), 0 8px 22px rgba(0, 0, 0, .3); }
+.planeImage, .planeBare { box-shadow: 0 8px 22px rgba(0, 0, 0, .3); }
+.planeBare { box-shadow: none; }
+.space { --fill: color-mix(in srgb, var(--g-card-face) 16%, var(--g-raised)); --ring: color-mix(in srgb, var(--g-text) 38%, transparent); }
+.shape, .shape::after { border-radius: 6px; }
+
+/* A space's edge is a line round it, so a space with nothing painted on it shows what is under it. */
+.shape { background: var(--fill); box-shadow: inset 0 0 0 var(--bw) var(--ring); }
+.shape::after { display: none; }
+.space[data-outline='hex'] .shape { background: var(--ring); box-shadow: none; }
+.space[data-outline='hex'] .shape::after { display: block; }
+.planeImage .space.spaceTarget, .planeBare .space.spaceTarget { --fill: color-mix(in srgb, var(--g-cue) 26%, transparent); }
+.planeImage .space.spaceFill .shape { opacity: .78; }
+/* With no picture a space is a tile of the board: lighter than the board, with an edge. */
+.plane:not(.planeImage):not(.planeBare) .space:not(.spaceFill):not(.spaceSelected) { --fill: color-mix(in srgb, var(--g-card-face) 26%, var(--g-raised)); --ring: color-mix(in srgb, var(--g-text) 45%, transparent); }
+.plane:not(.planeImage):not(.planeBare) .shape { box-shadow: inset 0 0 0 var(--bw) var(--ring), 0 2px 3px rgba(0, 0, 0, .25); }
+/* What a space or a line says: a small plate in the game's own typeface. */
+.stage[data-has~='font'] :is(.spaceLabel, .linkLabel) { font-family: var(--g-f-body); font-weight: 700; font-size: .72rem; line-height: 1.2; padding: 1px 5px; border-radius: 999px; color: var(--g-card-text); background: var(--g-card-face); box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.stage[data-has~='font'] .space[data-token] > .spaceLabel { font-size: .66rem; padding: 0 4px; }
+/* Round and cut pieces keep what is in their corners inside their edge. */
+.face[data-shape='token'] [data-at='top-left'] { left: 12cqw; top: 12cqw; }
+.face[data-shape='token'] [data-at='top-right'] { right: 12cqw; top: 12cqw; left: auto; }
+.face[data-shape='token'] [data-at='bottom-left'] { left: 12cqw; bottom: 12cqw; top: auto; }
+.face[data-shape='token'] [data-at='bottom-right'] { right: 12cqw; bottom: 12cqw; left: auto; top: auto; }
+.face[data-shape='token'] { overflow: hidden; }
+.piece[data-shape='pawn'] { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 2px 2px rgba(0, 0, 0, .55)); }

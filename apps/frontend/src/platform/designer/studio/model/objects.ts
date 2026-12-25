@@ -7,6 +7,7 @@ import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, 
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
 import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
+import { writtenLooks, type KindLook } from './looks'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
@@ -22,7 +23,8 @@ export interface Column { id: string; name: string; type: T; values?: string[]; 
 export type RulesetRef = string
 export interface Studio {
   v: 1
-  kinds: Record<string, { name: string; columns: Column[] }>
+  /** `look`: the shape, size, back and face of a kind of piece, where its designer chose them. */
+  kinds: Record<string, { name: string; columns: Column[]; look?: KindLook }>
   rulesets: Record<RulesetRef, { on: string; as: 'method' | 'ruleset' | 'event' | 'named'; name?: string; event?: EventName }>
   /** The asks (`<action>.<ask>`) that offer the values of a list property, and which. */
   lists?: Record<string, { id: string; kind?: string }>
@@ -346,14 +348,14 @@ export function sync(def0: Def): Def {
   const off = studioOf(def).off ?? {}
   const phases = (def.phases.length ? def.phases : blank('').phases).map(p => ({ ...p, actions: def.actions.map(a => a.id).filter(id => !off[p.id]?.includes(id)) }))
   const owned = (kind: string) => def.components.find(c => c.id === kind)?.scope === 'player'
+  // The label and the detail are the face in words (its name, and what a screen reader or the "i" tells); what is drawn is the look.
   const card = def.components.length === 0 ? undefined : {
     label: byKind(def, k => face(def, k).label),
     detail: byKind(def, k => face(def, k).detail),
     ...(def.components.some(c => face(def, c.id).mark) ? { mark: byKind(def, k => face(def, k).mark ?? lit('')) } : {}),
-    ...(boards(def).length && def.components.some(c => owned(c.id)) ? { color: byKind(def, k => (owned(k) ? call('seatColor', get(ref('card'), 'owner')) : lit('plain'))) } : {}),
-    ...(def.components.some(c => properties(def, { on: 'piece', id: c.id }).length > 2) ? { size: lit('l') } : {}),
     // A face-down piece's back says what it is.
     ...(def.components.some(c => c.faceDown) ? { backLabel: byKind(def, k => lit(kindName(def, k))) } : {}),
+    ...writtenLooks(def),
   }
   const actions = def.actions.map(a => {
     const kind = kindOf(def, a)

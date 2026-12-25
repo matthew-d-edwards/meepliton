@@ -4,7 +4,8 @@
     "name": "Keeper",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Carry off what you can while the keeper guards one."
   },
   "components": [
     {
@@ -499,7 +500,29 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "die"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "center",
+          "as": "symbols",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "weight"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -519,7 +542,18 @@
               "name": "Weight",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "shape": "die",
+            "size": "l",
+            "shows": [
+              {
+                "at": "center",
+                "as": "symbols",
+                "of": "weight"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -680,5 +714,25 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#2b3340",
+      "surface": "#39424f",
+      "text": "#eef1f5",
+      "accent": "#7fd1c7",
+      "cardFace": "#f3f5f7",
+      "cardBack": "#39424f",
+      "font": "poster",
+      "pattern": "slate",
+      "backPattern": "diamonds"
+    },
+    "cover": "cover"
+  }
 }

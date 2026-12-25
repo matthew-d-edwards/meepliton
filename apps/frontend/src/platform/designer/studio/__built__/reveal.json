@@ -4,7 +4,8 @@
     "name": "Reveal",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Everyone picks a chip in secret; the highest shown scores."
   },
   "components": [
     {
@@ -337,7 +338,47 @@
       "backLabel": {
         "op": "lit",
         "value": "Chip"
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "token"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "seatColor",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "at": "center",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "power"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -352,7 +393,23 @@
               "name": "Power",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "shape": "token",
+            "size": "l",
+            "shows": [
+              {
+                "at": "face",
+                "as": "color",
+                "of": "@owner"
+              },
+              {
+                "at": "center",
+                "as": "badge",
+                "of": "power"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -774,5 +831,30 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#3b1f1a",
+      "surface": "#532a22",
+      "text": "#fbeee0",
+      "accent": "#ffb347",
+      "cardFace": "#fff4e3",
+      "cardBack": "#1e3d59",
+      "font": "poster",
+      "pattern": "felt",
+      "backPattern": "dots"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

@@ -4,7 +4,8 @@
     "name": "Plots",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Sow your own plot from the stall; rich soil pays double."
   },
   "components": [
     {
@@ -1268,7 +1269,7 @@
           "value": ""
         }
       },
-      "color": {
+      "shape": {
         "op": "cond",
         "if": {
           "op": "binary",
@@ -1288,23 +1289,158 @@
         },
         "then": {
           "op": "lit",
-          "value": "plain"
+          "value": "token"
         },
         "else": {
-          "op": "call",
-          "fn": "seatColor",
-          "args": [
-            {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "owner"
-            }
-          ]
+          "op": "lit",
+          "value": "pawn"
         }
-      }
+      },
+      "size": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "seed"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": "l"
+        },
+        "else": {
+          "op": "lit",
+          "value": "m"
+        }
+      },
+      "shows": [
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "seed"
+              }
+            },
+            "then": {
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "lit",
+                      "value": "corn"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "bean"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "root"
+                    }
+                  ]
+                },
+                {
+                  "op": "call",
+                  "fn": "indexOf",
+                  "args": [
+                    {
+                      "op": "list",
+                      "items": [
+                        {
+                          "op": "lit",
+                          "value": "Corn"
+                        },
+                        {
+                          "op": "lit",
+                          "value": "Bean"
+                        },
+                        {
+                          "op": "lit",
+                          "value": "Root"
+                        }
+                      ]
+                    },
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "card"
+                      },
+                      "prop": "sort"
+                    }
+                  ]
+                }
+              ]
+            },
+            "else": null
+          }
+        },
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "seed"
+              }
+            },
+            "then": null,
+            "else": {
+              "op": "call",
+              "fn": "seatColor",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "card"
+                  },
+                  "prop": "owner"
+                }
+              ]
+            }
+          }
+        }
+      ]
     }
   },
   "boards": [
@@ -1480,11 +1616,25 @@
                 "Root"
               ]
             }
-          ]
+          ],
+          "look": {
+            "shape": "token",
+            "size": "l",
+            "shows": [
+              {
+                "at": "center",
+                "as": "image",
+                "of": "sort"
+              }
+            ]
+          }
         },
         "post": {
           "name": "Post",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "pawn"
+          }
         }
       },
       "rulesets": {
@@ -1492,6 +1642,53 @@
           "on": "piece:seed",
           "as": "method"
         }
+      }
+    }
+  },
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "corn",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "bean",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "root",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#6b4a2b",
+      "surface": "#7d5936",
+      "text": "#fff7e6",
+      "accent": "#b8f08a",
+      "cardFace": "#fffaf0",
+      "cardBack": "#4f7a3a",
+      "font": "slab",
+      "pattern": "linen",
+      "backPattern": "weave"
+    },
+    "cover": "cover",
+    "cardBackImage": "back",
+    "boards": {
+      "plot": {
+        "image": "plot",
+        "showGrid": false
       }
     }
   }

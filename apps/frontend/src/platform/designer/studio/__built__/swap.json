@@ -4,7 +4,8 @@
     "name": "Swap",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Trade goods across the table to build the best set."
   },
   "components": [
     {
@@ -746,7 +747,133 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "block"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "#c23b33"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "#2f7d41"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "#2f6fc2"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Green"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "kind2"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "red"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "green"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "blue"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Green"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "kind2"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -771,7 +898,23 @@
                 "Blue"
               ]
             }
-          ]
+          ],
+          "look": {
+            "shape": "block",
+            "size": "l",
+            "shows": [
+              {
+                "at": "face",
+                "as": "color",
+                "of": "kind2"
+              },
+              {
+                "at": "center",
+                "as": "image",
+                "of": "kind2"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -1155,5 +1298,42 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "red",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "green",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "blue",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#cfe3c3",
+      "surface": "#eef6e8",
+      "text": "#243320",
+      "accent": "#7a2e52",
+      "cardFace": "#ffffff",
+      "cardBack": "#7a2e52",
+      "font": "rounded",
+      "pattern": "plain",
+      "backPattern": "weave"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

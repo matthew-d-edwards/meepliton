@@ -1,6 +1,7 @@
 import type { GameContext } from '@meepliton/contracts'
 import type { CustomView } from '../../../engine/types'
 import styles from '../styles.module.css'
+import '../fonts.css'
 import free from './free.module.css'
 import { FreeTable } from './FreeTable'
 import { TableContext } from '../TableContext'
@@ -50,7 +51,7 @@ function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut
     <StyleContext.Provider value={artCtx}>
       <TableContext.Provider value={table}>
         <AboutProvider value={about.api}>
-          <div className={styles.stage} ref={stageRef} tabIndex={-1} onClickCapture={m.notePressed} onClick={m.clickPlace} data-has={theme.has || undefined} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
+          <div className={styles.stage} ref={stageRef} tabIndex={-1} onClickCapture={m.notePressed} onClick={m.clickPlace} data-has={theme.has || undefined} data-pattern={theme.pattern} data-back={theme.backPattern} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
             {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
             <div className={free.root}>
               {drag.ghost}

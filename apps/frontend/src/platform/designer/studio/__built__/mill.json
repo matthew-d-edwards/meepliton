@@ -4,7 +4,8 @@
     "name": "Mill",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Roll for the price of grain and buy the best plots."
   },
   "components": [
     {
@@ -546,7 +547,37 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "square"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "image",
+          "value": {
+            "op": "lit",
+            "value": "plot"
+          }
+        },
+        {
+          "at": "center",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "number"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -561,7 +592,24 @@
               "name": "Number",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "shape": "tile",
+            "size": "l",
+            "shows": [
+              {
+                "at": "face",
+                "as": "image",
+                "of": "=",
+                "picture": "plot"
+              },
+              {
+                "at": "center",
+                "as": "badge",
+                "of": "number"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -762,5 +810,34 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#f3ead7",
+      "surface": "#fffaf0",
+      "text": "#33401f",
+      "accent": "#b3401f",
+      "cardFace": "#fffdf6",
+      "cardBack": "#4f7a3a",
+      "font": "slab",
+      "pattern": "paper",
+      "backPattern": "weave"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

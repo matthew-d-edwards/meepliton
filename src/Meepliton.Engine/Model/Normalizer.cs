@@ -211,7 +211,7 @@ internal static partial class Normalizer
             WriteLooks(w, "card", [("label", m.View.CardLabel), ("color", m.View.CardColor), ("image", m.View.CardImage),
                 ("outline", m.View.CardOutline), ("aspect", m.View.CardAspect), ("rotation", m.View.CardRotation), ("shape", m.View.CardShape),
                 ("parts", m.View.CardParts), ("partLabel", m.View.CardPartLabel), ("partImage", m.View.CardPartImage), ("detail", m.View.CardDetail),
-                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize), ("mark", m.View.CardMark), ("backLabel", m.View.CardBackLabel)]);
+                ("face", m.View.CardFace), ("back", m.View.CardBack), ("size", m.View.CardSize), ("mark", m.View.CardMark), ("backLabel", m.View.CardBackLabel)], m.View.Shows);
             WriteLooks(w, "link", [("color", m.View.LinkColor), ("label", m.View.LinkLabel)]);
             if (m.View.Status is not null) { w.WritePropertyName("status"); AstWriter.WriteExpr(w, m.View.Status.Node); }
             w.WriteEndObject();
@@ -269,15 +269,30 @@ internal static partial class Normalizer
         AstWriter.WriteScript(w, script.Statements);
     }
 
-    private static void WriteLooks(Utf8JsonWriter w, string group, (string Key, CompiledExpr? Expr)[] looks)
+    private static void WriteLooks(Utf8JsonWriter w, string group, (string Key, CompiledExpr? Expr)[] looks, IReadOnlyList<ShowDef>? shows = null)
     {
-        if (looks.All(l => l.Expr is null)) return;
+        if (looks.All(l => l.Expr is null) && shows is not { Count: > 0 }) return;
         w.WriteStartObject(group);
         foreach (var (key, expr) in looks)
         {
             if (expr is null) continue;
             w.WritePropertyName(key);
             AstWriter.WriteExpr(w, expr.Node);
+        }
+        if (shows is { Count: > 0 })
+        {
+            w.WriteStartArray("shows");
+            foreach (var s in shows)
+            {
+                w.WriteStartObject();
+                w.WriteString("at", s.At);
+                w.WriteString("as", s.As);
+                w.WritePropertyName("value");
+                AstWriter.WriteExpr(w, s.Value.Node);
+                if (s.Image is not null) { w.WritePropertyName("image"); AstWriter.WriteExpr(w, s.Image.Node); }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
         }
         w.WriteEndObject();
     }
@@ -301,7 +316,7 @@ internal static partial class Normalizer
     private static void WriteStyle(Utf8JsonWriter w, StyleDef style)
     {
         if (style.Theme.Count == 0 && style.BackgroundImage is null && style.CardBackImage is null && style.Boards.Count == 0
-            && style.IconList.Count == 0 && style.ZoneList.Count == 0) return;
+            && style.IconList.Count == 0 && style.ZoneList.Count == 0 && style.Cover is null) return;
         w.WriteStartObject("style");
         if (style.Theme.Count > 0)
         {
@@ -311,6 +326,7 @@ internal static partial class Normalizer
         }
         if (style.BackgroundImage is not null) w.WriteString("backgroundImage", style.BackgroundImage);
         if (style.CardBackImage is not null) w.WriteString("cardBackImage", style.CardBackImage);
+        if (style.Cover is not null) w.WriteString("cover", style.Cover);
         if (style.IconList.Count > 0)
         {
             w.WriteStartObject("icons");

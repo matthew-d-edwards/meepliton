@@ -4,7 +4,8 @@
     "name": "Relay",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Pass on a token that follows the last colour to keep your streak."
   },
   "components": [
     {
@@ -405,10 +406,144 @@
           }
         }
       },
+      "shape": {
+        "op": "lit",
+        "value": "token"
+      },
       "size": {
         "op": "lit",
         "value": "l"
-      }
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "#c23b33"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "#2f6fc2"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "#2f7d41"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Green"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "colour"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "red"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "blue"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "green"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Green"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "colour"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "value"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -438,7 +573,28 @@
                 "Green"
               ]
             }
-          ]
+          ],
+          "look": {
+            "shape": "token",
+            "size": "l",
+            "shows": [
+              {
+                "at": "face",
+                "as": "color",
+                "of": "colour"
+              },
+              {
+                "at": "center",
+                "as": "image",
+                "of": "colour"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "value"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -897,5 +1053,42 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "red",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "blue",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "green",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#16425b",
+      "surface": "#0f3247",
+      "text": "#eaf4f8",
+      "accent": "#ffb454",
+      "cardFace": "#f7fbfd",
+      "cardBack": "#d9513c",
+      "font": "rounded",
+      "pattern": "linen",
+      "backPattern": "dots"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

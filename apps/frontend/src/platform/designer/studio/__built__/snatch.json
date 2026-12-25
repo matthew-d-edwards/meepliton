@@ -4,7 +4,8 @@
     "name": "Snatch",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Be first to grab the tile that matches."
   },
   "components": [
     {
@@ -450,7 +451,87 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "square"
+      },
+      "size": {
+        "op": "lit",
+        "value": "xl"
+      },
+      "shows": [
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "sun"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "moon"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "star"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Sun"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Moon"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Star"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "shape"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "bottom",
+          "as": "text",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "shape"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -470,7 +551,23 @@
                 "Star"
               ]
             }
-          ]
+          ],
+          "look": {
+            "shape": "tile",
+            "size": "xl",
+            "shows": [
+              {
+                "at": "center",
+                "as": "image",
+                "of": "shape"
+              },
+              {
+                "at": "bottom",
+                "as": "text",
+                "of": "shape"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -484,5 +581,42 @@
         }
       }
     }
+  },
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "sun",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "moon",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "star",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#1f2d5a",
+      "surface": "#2a3a70",
+      "text": "#eef1ff",
+      "accent": "#f5c542",
+      "cardFace": "#f7f8ff",
+      "cardBack": "#1f2d5a",
+      "font": "rounded",
+      "pattern": "dots",
+      "backPattern": "dots"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
   }
 }

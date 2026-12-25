@@ -12,6 +12,7 @@ import { partKey } from '../targets'
 import { fitLabel, LINE_HEIGHT } from '../labelFit'
 import type { Measure } from '../labelFit'
 import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
+import { Shows, faceColor, faceImage } from './Shows'
 
 /** How much bigger or smaller than the zone's base size a piece is drawn (`CardView.size`). */
 const SIZE_SCALE: Record<PieceSize, number> = { s: 0.75, m: 1, l: 1.3, xl: 1.7 }
@@ -27,6 +28,8 @@ const MAX_FONT = 24
 const MAX_LINES = 4
 /** A face narrower or shorter than this (px) cannot hold even a cut label, so it shows its colour cue instead. */
 const MIN_FACE = 22
+/** A face smaller than this (px) shows the one thing that matters most of what it shows, not its whole layout. */
+const COMPACT_FACE = 54
 /** Labels longer than this make a hand/row piece a little wider, so they wrap over fewer lines. */
 const LONG_LABEL = 20
 
@@ -183,10 +186,13 @@ function PartCell({ part, interactive, where }: PartProps) {
  * Decorative unless it holds tappable parts: whichever element wraps it supplies the accessible name.
  */
 export function Piece({ card, size, where, interactiveParts = false, owner }: PieceProps) {
-  const imageRef = toImageRef(card.image)
+  // What the face shows (section 40.1) stands in place of its label; a picture over the whole face is the piece's picture.
+  const shows = card.shows && card.shows.length > 0 && !(card.parts?.length) ? card.shows : null
+  const cover = shows ? faceImage(shows) : null
+  const imageRef = toImageRef(cover ?? card.image)
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const imageOk = imageRef !== null && failedImage !== refKey(imageRef)
-  const faceKind: PieceFace = card.face === 'art' || card.face === 'framed' ? card.face : 'plain'
+  const faceKind: PieceFace = cover ? 'art' : card.face === 'art' || card.face === 'framed' ? card.face : 'plain'
   const faceFull = imageOk && faceKind === 'art'
   const faceFramed = imageOk && faceKind === 'framed'
   const scale = SIZE_SCALE[card.size ?? 'm'] ?? 1
@@ -215,8 +221,9 @@ export function Piece({ card, size, where, interactiveParts = false, owner }: Pi
     return () => { live = false }
   }, [])
 
-  const hex = validHex(card.color)
-  const palette = hex ? undefined : PALETTE.has(card.color) ? card.color : 'plain'
+  const tint = (shows && faceColor(shows)) || card.color
+  const hex = validHex(tint)
+  const palette = hex ? undefined : PALETTE.has(tint) ? tint : 'plain'
   const rot = turns(card.rotation)
   const round = card.outline === 'round'
   const parts = card.parts ?? []
@@ -230,13 +237,14 @@ export function Piece({ card, size, where, interactiveParts = false, owner }: Pi
   const grid = parts.length > 0 ? partsGrid(parts.length, Math.max(fw * inset - 8, 0), Math.max(fh * inset - 8, 0)) : null
   const showParts = grid !== null && grid.cell >= MIN_PART
   const { fit, facts } = useMemo(() => {
-    if (showParts || faceFull || faceFramed || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return { fit: null, facts: [] }
+    if (shows || showParts || faceFull || faceFramed || card.label.trim() === '' || Math.min(box.w, box.h) < MIN_FACE) return { fit: null, facts: [] }
     const a = labelArea(box.w, box.h, round)
     return fitFace(card.label, card.detail, a, makeMeasure(fontFamily))
-  }, [showParts, faceFull, faceFramed, card.label, card.detail, box.w, box.h, round, fontFamily, fontTick])
+  }, [shows, showParts, faceFull, faceFramed, card.label, card.detail, box.w, box.h, round, fontFamily, fontTick])
   const font = fit?.font ?? null
   const showLabel = fit !== null
-  const showGlyph = !imageOk && !showLabel && !showParts && palette !== undefined
+  const showGlyph = !imageOk && !showLabel && !showParts && !shows && palette !== undefined
+  const compact = Math.min(box.w, box.h) < COMPACT_FACE
   const outerVars: Record<string, string | number> = { '--ea': ea }
   if (scale !== 1) outerVars['--sz'] = scale
   if (parts.length > 0 && size !== 'fit') outerVars['--pw'] = `${partsMinWidth(parts.length, ea, round)}px`
@@ -253,13 +261,14 @@ export function Piece({ card, size, where, interactiveParts = false, owner }: Pi
   // A face that does not show its owner's name is marked with their seat number, so whose it is is not told by colour alone.
   const { players } = useTable()
   const seat = ownerSeat(owner ?? card.label, players)
-  const named = seat >= 0 && fit !== null && !faceFull && !faceFramed && !imageOk && fit.lines.join('').replace(/\s/g, '').startsWith(players[seat]!.name.replace(/\s/g, ''))
+  const named = seat >= 0 && fit !== null && !shows && !faceFull && !faceFramed && !imageOk && fit.lines.join('').replace(/\s/g, '').startsWith(players[seat]!.name.replace(/\s/g, ''))
   const whereText = where ?? describeCard(card)
 
   return (
     <span
       className={styles.piece}
       data-size={size}
+      data-shape={card.shape}
       data-parts={parts.length > 0 && size !== 'fit' ? 'true' : undefined}
       data-wide={wide ? 'true' : undefined}
       data-art={faceFull || faceFramed ? faceKind : undefined}
@@ -271,14 +280,23 @@ export function Piece({ card, size, where, interactiveParts = false, owner }: Pi
     >
       <span
         ref={faceRef}
-        className={`${styles.face} ${imageOk && !showParts ? (faceFull ? styles.faceFull : faceFramed ? styles.faceFramed : styles.faceArt) : ''}`}
+        className={`${styles.face} ${imageOk && !showParts && !shows ? (faceFull ? styles.faceFull : faceFramed ? styles.faceFramed : styles.faceArt) : ''}`}
         data-outline={round ? 'round' : 'rect'}
         data-rot={rot}
         data-odd={rot % 2 === 1 ? 'true' : undefined}
         data-color={palette}
+        data-shape={card.shape}
+        data-shows={shows ? '' : undefined}
         style={faceVars as CSSProperties}
       >
-        {showParts
+        {shows && box.w > 0
+          ? (
+            <>
+              {imageOk && <GameImage className={styles.fillBox} image={imageRef} alt={spoken(card.label)} decorative fit="cover" onFail={() => setFailedImage(refKey(imageRef))} />}
+              <Shows shows={shows} compact={compact} />
+            </>
+          )
+          : shows ? null : showParts
           ? (
             <span className={styles.parts} data-round={round ? 'true' : undefined}>
               {parts.map((p, i) => <PartCell key={`${i}|${JSON.stringify(p.value)}`} part={p} interactive={live} where={whereText} />)}

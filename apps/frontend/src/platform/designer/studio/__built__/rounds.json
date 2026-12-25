@@ -4,7 +4,8 @@
     "name": "Rounds",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Three rounds of bidding for goods at the market."
   },
   "components": [
     {
@@ -719,7 +720,53 @@
           "op": "lit",
           "value": "\n"
         }
-      }
+      },
+      "shape": {
+        "op": "lit",
+        "value": "wide"
+      },
+      "size": {
+        "op": "lit",
+        "value": "l"
+      },
+      "shows": [
+        {
+          "at": "top",
+          "as": "text",
+          "value": {
+            "op": "lit",
+            "value": "Worth"
+          }
+        },
+        {
+          "at": "center",
+          "as": "symbols",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "worth"
+          },
+          "image": {
+            "op": "lit",
+            "value": "coin"
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "worth"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -734,7 +781,30 @@
               "name": "Worth",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "shape": "wide",
+            "size": "l",
+            "shows": [
+              {
+                "at": "top",
+                "as": "text",
+                "of": "=",
+                "text": "Worth"
+              },
+              {
+                "at": "center",
+                "as": "symbols",
+                "of": "worth",
+                "symbol": "coin"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "worth"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -1079,5 +1149,34 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "coin",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#23262e",
+      "surface": "#30343f",
+      "text": "#f3f5f7",
+      "accent": "#f5d463",
+      "cardFace": "#f7f3e8",
+      "cardBack": "#7a2e52",
+      "font": "poster",
+      "pattern": "diamonds",
+      "backPattern": "stripes"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

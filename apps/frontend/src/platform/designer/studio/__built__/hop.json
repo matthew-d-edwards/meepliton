@@ -4,7 +4,8 @@
     "name": "Hop",
     "minPlayers": 2,
     "maxPlayers": 2,
-    "teams": "none"
+    "teams": "none",
+    "description": "Jump your stones over theirs until one side is gone."
   },
   "components": [
     {
@@ -1537,20 +1538,53 @@
           "value": ""
         }
       },
-      "color": {
-        "op": "call",
-        "fn": "seatColor",
-        "args": [
-          {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "owner"
+      "shape": {
+        "op": "lit",
+        "value": "token"
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "seatColor",
+            "args": [
+              {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "owner"
+              }
+            ]
           }
-        ]
-      }
+        },
+        {
+          "at": "center",
+          "as": "text",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "crowned"
+            },
+            "then": {
+              "op": "lit",
+              "value": "Crowned"
+            },
+            "else": {
+              "op": "lit",
+              "value": ""
+            }
+          }
+        }
+      ]
     }
   },
   "boards": [
@@ -1575,7 +1609,10 @@
         },
         "stone": {
           "name": "Stone",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "token"
+          }
         }
       },
       "rulesets": {
@@ -1880,5 +1917,35 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "mat",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#5c3a1e",
+      "surface": "#734a28",
+      "text": "#fff1d6",
+      "accent": "#ffd166",
+      "cardFace": "#fff7ea",
+      "cardBack": "#7a4a24",
+      "font": "rounded",
+      "pattern": "wood",
+      "backPattern": "diamonds"
+    },
+    "cover": "cover",
+    "boards": {
+      "mat": {
+        "image": "mat",
+        "showGrid": false
+      }
+    }
+  }
 }

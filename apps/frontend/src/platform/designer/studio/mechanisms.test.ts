@@ -1,6 +1,7 @@
 // Made-up games that each prove a mechanism through the general parts. Every object is made by the commands the screens
 // call, and every rule line is written by `writer.ts`: only what the editor offers, until the line reads as the sentence.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { dressed } from './dressed'
 import { describe, expect, it } from 'vitest'
 import { addEvent, eventChoices } from './model/events'
 import {
@@ -15,6 +16,7 @@ import { rules } from './writer'
 
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {
+  def = dressed(name, def)
   if (process.env['UPDATE_BUILT'] === '1') writeFileSync(file(name), `${JSON.stringify(def, null, 2)}\n`)
   expect(def).toEqual(JSON.parse(readFileSync(file(name), 'utf8')))
 }

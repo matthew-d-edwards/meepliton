@@ -4,7 +4,8 @@
     "name": "Trail",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Play step cards from your own deck to lap the path."
   },
   "components": [
     {
@@ -765,7 +766,7 @@
           }
         }
       },
-      "color": {
+      "shape": {
         "op": "cond",
         "if": {
           "op": "binary",
@@ -784,34 +785,197 @@
           }
         },
         "then": {
-          "op": "call",
-          "fn": "seatColor",
-          "args": [
-            {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "owner"
-            }
-          ]
+          "op": "lit",
+          "value": "pawn"
         },
         "else": {
-          "op": "call",
-          "fn": "seatColor",
-          "args": [
-            {
+          "op": "lit",
+          "value": "card"
+        }
+      },
+      "size": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "marker"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": "l"
+        },
+        "else": {
+          "op": "lit",
+          "value": "l"
+        }
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "marker"
+              }
+            },
+            "then": {
+              "op": "call",
+              "fn": "seatColor",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "card"
+                  },
+                  "prop": "owner"
+                }
+              ]
+            },
+            "else": null
+          }
+        },
+        {
+          "at": "top",
+          "as": "text",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "marker"
+              }
+            },
+            "then": null,
+            "else": {
+              "op": "lit",
+              "value": "Steps"
+            }
+          }
+        },
+        {
+          "at": "center",
+          "as": "symbols",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "marker"
+              }
+            },
+            "then": null,
+            "else": {
               "op": "get",
               "target": {
                 "op": "ref",
                 "name": "card"
               },
-              "prop": "owner"
+              "prop": "steps"
             }
-          ]
+          },
+          "image": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "marker"
+              }
+            },
+            "then": null,
+            "else": {
+              "op": "lit",
+              "value": "foot"
+            }
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "marker"
+              }
+            },
+            "then": null,
+            "else": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "card"
+              },
+              "prop": "steps"
+            }
+          }
         }
-      }
+      ]
     }
   },
   "options": [
@@ -843,7 +1007,11 @@
         },
         "marker": {
           "name": "Marker",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "pawn",
+            "size": "l"
+          }
         },
         "card2": {
           "name": "Card",
@@ -853,7 +1021,30 @@
               "name": "Steps",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "shape": "card",
+            "size": "l",
+            "shows": [
+              {
+                "at": "top",
+                "as": "text",
+                "of": "=",
+                "text": "Steps"
+              },
+              {
+                "at": "center",
+                "as": "symbols",
+                "of": "steps",
+                "symbol": "foot"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "steps"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -1001,5 +1192,34 @@
         "prop": "longCards"
       }
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "foot",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#4d6a2c",
+      "surface": "#405a24",
+      "text": "#fffdf0",
+      "accent": "#ffd166",
+      "cardFace": "#fffdf0",
+      "cardBack": "#7a5230",
+      "font": "hand",
+      "pattern": "linen",
+      "backPattern": "dots"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

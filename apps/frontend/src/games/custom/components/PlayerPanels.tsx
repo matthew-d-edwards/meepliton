@@ -29,7 +29,13 @@ interface OpponentProps extends ZoneProps {
 /** The number on this player's pieces, when their pieces carry one. */
 export function SeatMark({ id }: { id: string }) {
   const { marked, players } = useTable()
-  return marked?.has(id) ? <span className={styles.seatMark} aria-hidden="true">{players.findIndex(p => p.id === id) + 1}</span> : null
+  const seat = players.findIndex(p => p.id === id)
+  return (
+    <>
+      <span className={styles.seatDot} data-seat={seat % 6} aria-hidden="true" />
+      {marked?.has(id) && <span className={styles.seatMark} aria-hidden="true">{seat + 1}</span>}
+    </>
+  )
 }
 
 /** True on a phone-width screen. */

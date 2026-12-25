@@ -4,7 +4,8 @@
     "name": "Tally",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Draw towards the best total you dare, and watch the reds."
   },
   "components": [
     {
@@ -939,7 +940,133 @@
       "size": {
         "op": "lit",
         "value": "l"
-      }
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "#c23b33"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "#2f6fc2"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "colour"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "top-left",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "points"
+          }
+        },
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "red"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "blue"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Red"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Blue"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "colour"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "points"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -968,7 +1095,32 @@
                 "Blue"
               ]
             }
-          ]
+          ],
+          "look": {
+            "size": "l",
+            "shows": [
+              {
+                "at": "face",
+                "as": "color",
+                "of": "colour"
+              },
+              {
+                "at": "top-left",
+                "as": "badge",
+                "of": "points"
+              },
+              {
+                "at": "center",
+                "as": "image",
+                "of": "colour"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "points"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -1103,5 +1255,38 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "red",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "blue",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#2b3340",
+      "surface": "#39424f",
+      "text": "#eef1f5",
+      "accent": "#7fd1c7",
+      "cardFace": "#f3f5f7",
+      "cardBack": "#c2553f",
+      "font": "slab",
+      "pattern": "slate",
+      "backPattern": "stripes"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

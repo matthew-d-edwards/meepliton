@@ -71,7 +71,8 @@ internal sealed record ZoneStyle(string? Image, string Fit = "contain");
 internal sealed record StyleDef(
     IReadOnlyList<(string Key, string Value)> Theme, string? BackgroundImage, string? CardBackImage,
     IReadOnlyList<(string Board, BoardStyle Style)> Boards,
-    IReadOnlyList<(string Word, string Image)>? Icons = null, IReadOnlyList<(string Zone, ZoneStyle Style)>? Zones = null)
+    IReadOnlyList<(string Word, string Image)>? Icons = null, IReadOnlyList<(string Zone, ZoneStyle Style)>? Zones = null,
+    string? Cover = null)
 {
     public IReadOnlyList<(string Word, string Image)> IconList => Icons ?? [];
     public IReadOnlyList<(string Zone, ZoneStyle Style)> ZoneList => Zones ?? [];
@@ -219,6 +220,12 @@ internal sealed record ActionDef(
     public bool StartsWithHold => Effect.Statements.Count > 0 && Effect.Statements[0] is DoStmt { Fn: "hold" };
 }
 
+/// <summary>
+/// One thing drawn on a piece's face (format reference, 35.1): where (<c>At</c>), how (<c>As</c>) and the value it shows.
+/// <c>Image</c> is the picture each symbol of a <c>symbols</c> entry is drawn as.
+/// </summary>
+internal sealed record ShowDef(string At, string As, CompiledExpr Value, CompiledExpr? Image);
+
 /// <summary>The look expressions: <c>card</c> ones have <c>card</c> bound, <c>link</c> ones have <c>link</c> bound.</summary>
 internal sealed record ViewDef(
     CompiledExpr? CardLabel, CompiledExpr? CardColor, CompiledExpr? CardImage, CompiledExpr? CardOutline,
@@ -226,12 +233,15 @@ internal sealed record ViewDef(
     CompiledExpr? CardParts, CompiledExpr? CardPartLabel, CompiledExpr? CardPartImage,
     CompiledExpr? LinkColor, CompiledExpr? LinkLabel, CompiledExpr? Status, CompiledExpr? CardDetail = null,
     CompiledExpr? CardFace = null, CompiledExpr? CardBack = null, CompiledExpr? CardSize = null, CompiledExpr? CardMark = null,
-    CompiledExpr? CardBackLabel = null)
+    CompiledExpr? CardBackLabel = null, IReadOnlyList<ShowDef>? CardShows = null)
 {
+    public IReadOnlyList<ShowDef> Shows => CardShows ?? [];
+
     public static ViewDef Empty { get; } = new(null, null, null, null, null, null, null, null, null, null, null, null, null);
 
     public IEnumerable<CompiledExpr> CardExprs =>
         new[] { CardLabel, CardColor, CardImage, CardOutline, CardAspect, CardRotation, CardShape, CardParts, CardDetail, CardFace, CardBack, CardSize, CardMark, CardBackLabel }
+            .Concat(Shows.SelectMany(s => new[] { s.Value, s.Image }))
             .OfType<CompiledExpr>();
 
     /// <summary>The <c>partLabel</c> and <c>partImage</c> lambdas (<c>s =&gt; ...</c>), which see <c>card</c> and their own parameter.</summary>

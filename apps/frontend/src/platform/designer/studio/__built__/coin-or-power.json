@@ -4,7 +4,8 @@
     "name": "Coin or Power",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Spend coins on what the market shows, or use its power."
   },
   "components": [
     {
@@ -652,8 +653,204 @@
       },
       "size": {
         "op": "lit",
-        "value": "l"
-      }
+        "value": "xl"
+      },
+      "shows": [
+        {
+          "at": "top",
+          "as": "text",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "name"
+          }
+        },
+        {
+          "at": "center",
+          "as": "image",
+          "value": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "acorn"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "bell"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "candle"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "drum"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "ember"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "flask"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "gear"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "harp"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "ink"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "jar"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "kite"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "lamp"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      {
+                        "op": "lit",
+                        "value": "Acorn"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Bell"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Candle"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Drum"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Ember"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Flask"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Gear"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Harp"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Ink"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Jar"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Kite"
+                      },
+                      {
+                        "op": "lit",
+                        "value": "Lamp"
+                      }
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "name"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "at": "center",
+          "as": "text",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "power"
+          }
+        },
+        {
+          "at": "bottom-left",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "cost"
+          }
+        },
+        {
+          "at": "bottom-left",
+          "as": "text",
+          "value": {
+            "op": "lit",
+            "value": "Cost"
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "coins"
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "text",
+          "value": {
+            "op": "lit",
+            "value": "Coins"
+          }
+        }
+      ]
     }
   },
   "builder": {
@@ -688,7 +885,49 @@
                 "None"
               ]
             }
-          ]
+          ],
+          "look": {
+            "size": "xl",
+            "shows": [
+              {
+                "at": "top",
+                "as": "text",
+                "of": "name"
+              },
+              {
+                "at": "center",
+                "as": "image",
+                "of": "name"
+              },
+              {
+                "at": "center",
+                "as": "text",
+                "of": "power"
+              },
+              {
+                "at": "bottom-left",
+                "as": "badge",
+                "of": "cost"
+              },
+              {
+                "at": "bottom-left",
+                "as": "text",
+                "of": "=",
+                "text": "Cost"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "coins"
+              },
+              {
+                "at": "bottom-right",
+                "as": "text",
+                "of": "=",
+                "text": "Coins"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -869,5 +1108,78 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "back",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "acorn",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "bell",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "candle",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "drum",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "ember",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "flask",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "gear",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "harp",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "ink",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "jar",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "kite",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "lamp",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#4a221b",
+      "surface": "#63302a",
+      "text": "#fbeee0",
+      "accent": "#ffc15e",
+      "cardFace": "#fff4e3",
+      "cardBack": "#1e3d59",
+      "font": "poster",
+      "pattern": "wood",
+      "backPattern": "diamonds"
+    },
+    "cover": "cover",
+    "cardBackImage": "back"
+  }
 }

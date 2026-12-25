@@ -101,6 +101,9 @@ export interface GameDefinition {
       partImage?: Expr
       /** Section 14.4: a lambda text giving the label of one part. */
       partLabel?: Expr
+      /** Section 40.1: what the face shows, each with where, how and the value. */
+      shows?: { at?: ShowAt; as?: ShowAs; value: Expr; image?: Expr }[]
+      detail?: Expr; mark?: Expr
     }
     link?: { color?: Expr; label?: Expr }
     status?: Expr
@@ -262,7 +265,7 @@ export interface SheetDef { cols: number; rows: number; gap?: number; margin?: n
 /** Section 19.6: `width` and `height` are the pixel size of the image, copied by the designer from the upload answer. */
 export interface AssetRef { name: string; id: string; width?: number; height?: number; sheet?: SheetDef }
 
-export type ThemeFont = 'sans' | 'serif' | 'mono' | 'display'
+export type ThemeFont = 'sans' | 'serif' | 'mono' | 'display' | 'rounded' | 'slab' | 'hand' | 'poster' | 'classic'
 
 export interface ThemeDef {
   background?: string
@@ -273,6 +276,9 @@ export interface ThemeDef {
   cardText?: string
   cardBack?: string
   font?: ThemeFont
+  /** Section 40.3: how the table's surface, and the back of a piece without a picture, is drawn. */
+  pattern?: ThemePattern
+  backPattern?: ThemePattern
 }
 
 export interface StyleDef {
@@ -285,6 +291,8 @@ export interface StyleDef {
   icons?: Record<string, string>
   /** Section 19.4: a mat picture behind a place. */
   zones?: Record<string, { image?: string; fit?: PictureFit }>
+  /** Section 40.4: the picture the game is listed with (an asset name). */
+  cover?: string
 }
 
 export interface BoardStyleDef {
@@ -617,6 +625,13 @@ export interface ImageRef { id: string; cell?: ImageCell }
 
 export type PieceFace = 'art' | 'framed' | 'plain'
 export type PieceSize = 's' | 'm' | 'l' | 'xl'
+/** Section 40.1: where on a face something is shown, and how. */
+export type ShowAt = 'face' | 'top' | 'center' | 'bottom' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+export type ShowAs = 'text' | 'badge' | 'symbols' | 'color' | 'image'
+export interface ShownView { at: ShowAt; as: ShowAs; text?: string; count?: number; color?: string; image?: ImageRef }
+/** Section 12.3 and 40.2. */
+export type PieceShape = 'card' | 'wide' | 'square' | 'tile' | 'disc' | 'token' | 'block' | 'pawn' | 'die'
+export type ThemePattern = 'plain' | 'felt' | 'linen' | 'wood' | 'paper' | 'slate' | 'dots' | 'stripes' | 'diamonds' | 'weave'
 export type PictureFit = 'contain' | 'cover'
 
 export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none'; /** Section 19.3: drawn beside the number. */ icon?: ImageRef; /** Section 21.1: the words for the current value of a declared choice. */ valueLabel?: string }
@@ -736,6 +751,10 @@ export interface CardView {
   aspect: number
   /** Quarter turns clockwise, 0–3 (drawing only). */
   rotation: number
+  /** Section 40.2: the shape the look names, when it names one. */
+  shape?: PieceShape
+  /** Section 40.1: what the face shows in place of its label. */
+  shows?: ShownView[]
   props: Record<string, Json>
   /** Longer text about this piece (what it does), shown apart from the label. Absent when there is none. */
   detail?: string
@@ -758,7 +777,8 @@ export interface StyleView {
   theme: {
     background?: string; surface?: string; text?: string; accent?: string
     cardFace?: string; cardText?: string; cardBack?: string
-    font?: 'sans' | 'serif' | 'mono' | 'display'
+    font?: ThemeFont
+    pattern?: ThemePattern; backPattern?: ThemePattern
   }
   backgroundImage: ImageRef | null
   cardBackImage: ImageRef | null
@@ -892,6 +912,8 @@ export interface DefinitionSummary {
   extends?: string | null
   /** Made in Studio, or empty: Studio is offered for it. */
   studio?: boolean
+  /** Section 40.4: the asset id of the game's cover picture. */
+  cover?: string | null
 }
 
 export type DefinitionVisibility = 'private' | 'public'

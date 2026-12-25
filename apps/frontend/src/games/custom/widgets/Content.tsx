@@ -68,6 +68,8 @@ export function ButtonWidget(p: WidgetProps) {
 /** The game log. */
 export function LogWidget(p: WidgetProps) {
   const { view } = useModel()
+  // A game that writes nothing in its log has none: an empty box says nothing.
+  if (view.log.length === 0) return null
   return (
     <WidgetFrame {...p} name="Game log" hug>
       <div className={`${css.content} ${css.logBox}`}><LogPanel log={view.log} fill /></div>

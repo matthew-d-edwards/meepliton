@@ -12,7 +12,11 @@ namespace Meepliton.Engine;
 /// <param name="Parts">What the face is made of (14.4), or null for a face that is one picture or label.</param>
 internal sealed record Look(
     string Label, string Color, ImageRef? Image, string Outline, int Aspect, int Rotation, IReadOnlyList<Part>? Parts, string? Detail = null,
-    string Face = "plain", string Size = "m", ImageRef? Back = null, string? Mark = null, string? BackLabel = null);
+    string Face = "plain", string Size = "m", ImageRef? Back = null, string? Mark = null, string? BackLabel = null,
+    string? Shape = null, IReadOnlyList<Shown>? Shows = null);
+
+/// <summary>One thing a face shows, as it is drawn for a viewer (format reference, 35.1): only what its kind uses is set.</summary>
+internal sealed record Shown(string At, string As, string? Text = null, int Count = 0, string? Color = null, ImageRef? Image = null);
 
 /// <summary>One part of a piece face: the value a player picks, and how it is shown.</summary>
 internal sealed record Part(object? Value, string Label, ImageRef? Image);
@@ -28,6 +32,11 @@ internal sealed partial class CardAppearance
         ["disc"] = ("round", 100),
         ["tile"] = ("rect", 200),
         ["square"] = ("rect", 100),
+        ["wide"] = ("rect", 140),
+        ["token"] = ("round", 100),
+        ["block"] = ("rect", 100),
+        ["pawn"] = ("rect", 75),
+        ["die"] = ("rect", 100),
     };
 
     private static readonly string[] Faces = ["plain", "framed", "art"];
@@ -64,7 +73,8 @@ internal sealed partial class CardAppearance
     {
         if (_cache.TryGetValue(componentId, out var known)) return known;
         var view = _model.View;
-        var shape = Evaluate(view.CardShape, "card", componentId) is string s && Shapes.TryGetValue(s, out var preset) ? preset : Shapes["card"];
+        var shapeWord = Evaluate(view.CardShape, "card", componentId) is string s && Shapes.ContainsKey(s) ? s : null;
+        var shape = Shapes[shapeWord ?? "card"];
         var outlineValue = Evaluate(view.CardOutline, "card", componentId);
         var outline = outlineValue is "round" or "rect" ? (string)outlineValue : shape.Outline;
         var aspect = Evaluate(view.CardAspect, "card", componentId) is long a && a is >= 10 and <= 1000 ? (int)a : shape.Aspect;
@@ -79,8 +89,42 @@ internal sealed partial class CardAppearance
             Evaluate(view.CardSize, "card", componentId) is string size && Sizes.Contains(size) ? size : "m",
             Image(Evaluate(view.CardBack, "card", componentId, _back)),
             Evaluate(view.CardMark, "card", componentId) is { } mark && Values.Str(mark) is { Length: > 0 } marked ? marked : null,
-            Evaluate(view.CardBackLabel, "card", componentId, _back) is { } written && Values.Str(written) is { Length: > 0 } onBack ? onBack : null);
+            Evaluate(view.CardBackLabel, "card", componentId, _back) is { } written && Values.Str(written) is { Length: > 0 } onBack ? onBack : null,
+            shapeWord, ShowsOf(componentId));
         return _cache[componentId] = look;
+    }
+
+    /// <summary>Most symbols one entry repeats.</summary>
+    public const int MaxSymbols = 20;
+
+    /// <summary>What a face shows: an entry whose value is nothing, or not of its kind, is left out.</summary>
+    private List<Shown>? ShowsOf(string componentId)
+    {
+        if (_model.View.Shows.Count == 0) return null;
+        var shows = new List<Shown>();
+        foreach (var def in _model.View.Shows)
+        {
+            var value = Evaluate(def.Value, "card", componentId);
+            if (value is null) continue;
+            switch (def.As)
+            {
+                case "symbols":
+                    if (value is long n && n > 0)
+                        shows.Add(new Shown(def.At, def.As, Count: (int)Math.Min(n, MaxSymbols), Text: n.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            Image: Image(Evaluate(def.Image, "card", componentId))));
+                    break;
+                case "color":
+                    if (ColorOf(value) is { } color) shows.Add(new Shown(def.At, def.As, Color: color));
+                    break;
+                case "image":
+                    if (Image(value) is { } image) shows.Add(new Shown(def.At, def.As, Image: image));
+                    break;
+                default:
+                    if (Values.Str(value) is { Length: > 0 } text) shows.Add(new Shown(def.At, def.As, Text: text));
+                    break;
+            }
+        }
+        return shows;
     }
 
     /// <summary>The parts of a face: the <c>parts</c> list, each with its <c>partLabel</c> and <c>partImage</c> (at most <see cref="MaxParts"/>).</summary>

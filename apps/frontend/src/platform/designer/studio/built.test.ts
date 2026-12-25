@@ -1,5 +1,6 @@
 // The spec's worked examples 1 and 2 (object-model.md), built from Blank with only the commands and slot options the UI calls.
 import { readFileSync, writeFileSync } from 'node:fs'
+import { dressed } from './dressed'
 import { describe, expect, it } from 'vitest'
 import { call, ref, type Expr } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'
@@ -19,6 +20,7 @@ import { addOption, setFaceDown, setOption } from './model/settings'
 
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {
+  def = dressed(name, def)
   if (process.env['UPDATE_BUILT'] === '1') writeFileSync(file(name), `${JSON.stringify(def, null, 2)}\n`)
   expect(def).toEqual(JSON.parse(readFileSync(file(name), 'utf8')))
 }

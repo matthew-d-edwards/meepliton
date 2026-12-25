@@ -13,6 +13,11 @@
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/nunito": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
+    "@fontsource/patrick-hand": "^5.3.1",
+    "@fontsource/zilla-slab": "^5.3.1",
     "@meepliton/contracts": "*",
     "@meepliton/ui": "*",
     "@microsoft/signalr": "^8.0.0",

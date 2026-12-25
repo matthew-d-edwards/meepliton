@@ -4,7 +4,8 @@
     "name": "Gem Dash",
     "minPlayers": 2,
     "maxPlayers": 4,
-    "teams": "none"
+    "teams": "none",
+    "description": "Race across the cave floor and pocket the gems."
   },
   "components": [
     {
@@ -1027,7 +1028,7 @@
           }
         }
       },
-      "color": {
+      "shape": {
         "op": "cond",
         "if": {
           "op": "binary",
@@ -1046,24 +1047,141 @@
           }
         },
         "then": {
-          "op": "call",
-          "fn": "seatColor",
-          "args": [
-            {
+          "op": "lit",
+          "value": "pawn"
+        },
+        "else": {
+          "op": "lit",
+          "value": "token"
+        }
+      },
+      "size": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "kind"
+          },
+          "right": {
+            "op": "lit",
+            "value": "pawn"
+          }
+        },
+        "then": {
+          "op": "lit",
+          "value": "l"
+        },
+        "else": {
+          "op": "lit",
+          "value": "m"
+        }
+      },
+      "shows": [
+        {
+          "at": "face",
+          "as": "color",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "pawn"
+              }
+            },
+            "then": {
+              "op": "call",
+              "fn": "seatColor",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "card"
+                  },
+                  "prop": "owner"
+                }
+              ]
+            },
+            "else": null
+          }
+        },
+        {
+          "at": "face",
+          "as": "image",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "pawn"
+              }
+            },
+            "then": null,
+            "else": {
+              "op": "lit",
+              "value": "gem"
+            }
+          }
+        },
+        {
+          "at": "bottom-right",
+          "as": "badge",
+          "value": {
+            "op": "cond",
+            "if": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "kind"
+              },
+              "right": {
+                "op": "lit",
+                "value": "pawn"
+              }
+            },
+            "then": null,
+            "else": {
               "op": "get",
               "target": {
                 "op": "ref",
                 "name": "card"
               },
-              "prop": "owner"
+              "prop": "value"
             }
-          ]
-        },
-        "else": {
-          "op": "lit",
-          "value": "plain"
+          }
         }
-      }
+      ]
     }
   },
   "boards": [
@@ -1323,7 +1441,11 @@
         },
         "pawn": {
           "name": "Pawn",
-          "columns": []
+          "columns": [],
+          "look": {
+            "shape": "pawn",
+            "size": "l"
+          }
         },
         "gem": {
           "name": "Gem",
@@ -1333,7 +1455,23 @@
               "name": "Value",
               "type": "number"
             }
-          ]
+          ],
+          "look": {
+            "shape": "token",
+            "shows": [
+              {
+                "at": "face",
+                "as": "image",
+                "of": "=",
+                "picture": "gem"
+              },
+              {
+                "at": "bottom-right",
+                "as": "badge",
+                "of": "value"
+              }
+            ]
+          }
         }
       },
       "rulesets": {
@@ -1676,5 +1814,39 @@
         }
       ]
     }
-  ]
+  ],
+  "assets": [
+    {
+      "name": "cover",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "gem",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "field",
+      "id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "style": {
+    "theme": {
+      "background": "#2a2140",
+      "surface": "#3a2f57",
+      "text": "#f1ecfb",
+      "accent": "#7fe0cf",
+      "cardFace": "#f8f5ff",
+      "cardBack": "#3a2f57",
+      "font": "poster",
+      "pattern": "slate",
+      "backPattern": "stripes"
+    },
+    "cover": "cover",
+    "boards": {
+      "field": {
+        "image": "field",
+        "showGrid": false
+      }
+    }
+  }
 }
