@@ -8,7 +8,7 @@ import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { atFor, needs } from './model/reach'
 import { opened } from './model/adopt'
-import { allRefs, keyOf, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { allRefs, keyOf, remove, ruleset, rulesetName, studioOf, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
@@ -30,9 +30,8 @@ function Studio({ id }: { id: string }) {
   const [open, setOpen] = useState<RulesetRef | null>(null)
   const [tab, setTab] = useState<Tab>('edit')
   const [note, setNote] = useState<string | null>(null)
-  // Unfinished lines are not in the game, so they are kept here across a reload or a trip to the games list.
-  const [drafts, setDrafts] = useState<Drafts>(() => JSON.parse(sessionStorage.getItem(`studio:${id}`) ?? '{}') as Drafts)
-  useEffect(() => sessionStorage.setItem(`studio:${id}`, JSON.stringify(drafts)), [id, drafts])
+  // What is being written now. Lines still to finish are also saved in the game's notes, and come from there on opening.
+  const [drafts, setDrafts] = useState<Drafts>({})
   const [tryShut, setTryShut] = useState(false)
   // The Table view: the table fills the page and is arranged, not played.
   const [arranging, setArranging] = useState(false)
@@ -65,14 +64,8 @@ function Studio({ id }: { id: string }) {
   const read = useMemo(() => (stored ? opened(stored) : null), [stored])
   const def = read ?? stored
   const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
+  const allDrafts = useMemo<Drafts>(() => ({ ...(def ? studioOf(def).drafts : {}), ...drafts }), [def, drafts])
   const { push, undo, redo } = history
-  // A ruleset that is gone takes its unfinished lines with it: a new one may get its id.
-  useEffect(() => {
-    if (!def) return
-    const live = new Set(allRefs(def))
-    setDrafts(d => (Object.keys(d).every(at => live.has(at)) ? d : Object.fromEntries(Object.entries(d).filter(([at]) => live.has(at)))))
-  }, [def])
-
   // The game as it is this moment, for a change that was waiting on something (an upload, a question to the server).
   const latest = useRef(def)
   latest.current = def
@@ -80,7 +73,12 @@ function Studio({ id }: { id: string }) {
   was.current = editor.definition
   const commit = useCallback((label: string, next: Def | ((latest: Def) => Def), coalesce?: boolean) => {
     if (readOnly || !was.current) return
-    const changed = typeof next === 'function' ? next(latest.current!) : next
+    let changed = typeof next === 'function' ? next(latest.current!) : next
+    // A ruleset that is gone takes its unfinished lines with it: a new one may get its id.
+    const live = new Set<string>(allRefs(changed))
+    const gone = Object.keys(studioOf(changed).drafts ?? {}).filter(at => !live.has(at))
+    if (gone.length) changed = withStudio(changed, { drafts: Object.fromEntries(Object.entries(studioOf(changed).drafts!).filter(([at]) => live.has(at))) as Drafts })
+    setDrafts(d => (Object.keys(d).every(at => live.has(at)) ? d : Object.fromEntries(Object.entries(d).filter(([at]) => live.has(at)))))
     // Stamped, so it opens again however little it holds.
     const after = withStudio(changed, {}) as unknown as GameDefinition
     push(label, after, coalesce ? editKey(label, was.current, after) : undefined)
@@ -92,7 +90,8 @@ function Studio({ id }: { id: string }) {
 
   const step = useCallback((back: boolean) => {
     const entry = back ? undo() : redo()
-    if (entry) replaceDefinition(entry.def)
+    // Back to what was saved with that moment of the game, unfinished lines and all.
+    if (entry) { replaceDefinition(entry.def); setDrafts({}) }
   }, [undo, redo, replaceDefinition])
 
   useEffect(() => {
@@ -140,7 +139,7 @@ function Studio({ id }: { id: string }) {
   const object: ObjRef = exists ? selected : { on: 'game' }
   // The first line still to finish: where it is, its number there and what it needs.
   const half = allRefs(def).flatMap(at => {
-    const lines = drafts[at] ? shownLines(def, at, drafts[at]) : []
+    const lines = allDrafts[at] ? shownLines(def, at, allDrafts[at]) : []
     const i = lines.findIndex(unfinished)
     return i < 0 ? [] : [{ at, i, words: `${rulesetName(def, at)}, line ${i + 1}: needs ${needs(def, lines[i]!, atFor(def, at))}` }]
   })[0]
@@ -157,7 +156,7 @@ function Studio({ id }: { id: string }) {
   }
   const onUsed = (uses: string[]) => setNote(`Still used by: ${uses.join(', ')}`)
   const onRemove = (target: Target) => {
-    const drafted = remove(withDrafts(def, drafts), { target })
+    const drafted = remove(withDrafts(def, allDrafts), { target })
     const result = 'uses' in drafted ? drafted : remove(def, { target })
     if ('uses' in result) onUsed(result.uses)
     else commit('Delete', result.def)
@@ -195,7 +194,7 @@ function Studio({ id }: { id: string }) {
         <main ref={panel} className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
             <ObjectPanel key={keyOf(object)} def={def} gameId={id} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
-              drafts={drafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} />
+              drafts={allDrafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} />
           </fieldset>
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">

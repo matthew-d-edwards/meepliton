@@ -70,6 +70,7 @@ public static class EditorReader
         var kinds = (notes["kinds"] as JsonObject)?.Select(k => k.Value).OfType<JsonObject>().ToList() ?? [];
         if (Changed(d => d["view"]?["card"])) kinds.ForEach(k => k.Remove("look"));
         if (Changed(d => d["boards"])) kinds.ForEach(k => k.Remove("spaces"));
+        if (Changed(d => d["actions"]) || Changed(d => d["rules"]) || Changed(d => d["procedures"]) || Changed(d => d["setup"])) notes.Remove("drafts");
         if (Changed(d => d["phases"])) notes.Remove("off");
     }
 }

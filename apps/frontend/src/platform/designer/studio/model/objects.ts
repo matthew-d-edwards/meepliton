@@ -30,6 +30,8 @@ export interface Studio {
   lists?: Record<string, { id: string; kind?: string }>
   /** The methods a stage does not allow; every other method of the game is allowed in it. */
   off?: Record<string, string[]>
+  /** Rulesets with a line still to finish, as they are being written. The engine never reads them. */
+  drafts?: Partial<Record<RulesetRef, Line[]>>
 }
 /** A rule as Studio writes it: trees only, and a `check` rule has nothing to do. */
 export type Rule = Omit<RuleDef, 'do' | 'of'> & { do?: Stmt[]; of?: Expr }

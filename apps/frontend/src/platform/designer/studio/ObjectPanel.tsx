@@ -2,13 +2,13 @@
 import { HeldSelect } from '../HeldSelect'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
-import { writables, written, type Line } from './model/lines'
+import { unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { boardAt, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   actsOf, addMethod, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
-  setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setPlayers, setRuleset, startIn, studioOf, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
@@ -76,7 +76,11 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
   if (!obj) return null
   const change = (next: Def, at: RulesetRef) => (lines: Line[], from: Def = next) => {
     setDraft(at, lines)
-    const after = setRuleset(from, { ref: at, lines: written(lines) })
+    const ruled = setRuleset(from, { ref: at, lines: written(lines) })
+    // Lines still to finish are saved beside the rules, so closing the page loses nothing.
+    const { [at]: was, ...others } = studioOf(ruled).drafts ?? {}
+    const half = lines.some(unfinished) ? lines : undefined
+    const after = half || was ? withStudio(ruled, { drafts: half ? { ...others, [at]: half } : others }) : ruled
     if (!same(after, def)) commit(rulesetName(after, at), after, true)
   }
   /** A ruleset's lines: in the editor when open, else as its sentence. */
