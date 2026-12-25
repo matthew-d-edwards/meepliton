@@ -1198,7 +1198,7 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .seats > section, .seats > [data-team] > section { flex: 0 1 auto; }
 .seats > [data-team] { display: contents; }
 .seats > [data-team] > h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@container (min-aspect-ratio: 3 / 1) {
+@container (min-width: 40rem) and (min-aspect-ratio: 3 / 1) {
   .seats { flex-direction: row; justify-content: safe center; align-items: stretch; height: 100%; }
   .seats > section, .seats > [data-team] > section { flex: 0 1 auto; min-width: min(18rem, 30%); flex-direction: row; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--space-1) var(--space-4); }
 }

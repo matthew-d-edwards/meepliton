@@ -109,6 +109,36 @@ A look is set on the thing it belongs to, under **Look** in its Properties. Try 
 
 Pieces slide to where they are moved and turn over as they are dealt; not for anyone who has asked their device for less motion. Every move is written in the game log: who, what, and the pieces or places chosen.
 
+## The table
+
+Every game's table is one grid: 24 columns on a desktop, 8 on a phone. Each thing on it is a rectangle: the strip of moves,
+each board, each shared place, your own places, your seat, the other players' seats, shared values, the log.
+
+You do not have to arrange anything. A new game arranges itself: the strip across the top, boards big on the left with the
+seats and log beside them (or, with no board, the other players across the top and the shared places centred), and your
+own hand along the bottom edge. Pieces are drawn as large as their rectangle allows.
+
+To change it, press **Table** in the top bar. The table fills the page with a dashed handle over each thing.
+
+- **Move**: drag a handle, or focus it and press the arrow keys.
+- **Resize**: drag the yellow corner, or focus it and press the arrow keys.
+- **Hide**: the Hide button on a handle. A hidden thing gets a **Show** button in the bar.
+- **Desktop / Phone**: two arrangements. The phone one follows the desktop one until you move something on Phone.
+- **Automatic**: gives up your arrangement for that screen and lets the table arrange itself again.
+- **Add others'…**: puts the other players' copies of a place (their hands, their tableaux) on the table as one rectangle
+  of its own, instead of inside their seats.
+
+Dropping a thing on a neighbour swaps the two when there is room; otherwise what it lands on moves down. Nothing can
+overlap. Each place you have per player appears as "(mine)"; the others' are in "Other players" unless you add them.
+Press **Table** again to go back to playing in Try it. Undo works on every move.
+
+Three things the table does by itself:
+
+- A value that holds a player, a piece or a place (the dealer, the guarded shelf, the last card played) marks that seat,
+  piece or place on the table with its name.
+- A board with no picture sits on a textured mat that grows with the board.
+- A move writes a sentence in the log: "Bob: Claim Harbour – Mill", "Jan: Slide Stone → row 3, column 2".
+
 ## Try it
 
 The table on the right plays the game as you build it. Choose the number of players and the settings, switch **Seat** to play each player, **Step back** to undo a move, **New shuffle** for a new deal.

@@ -2031,8 +2031,8 @@ A game may arrange its table as a list of **widgets**: rectangles on a square-ce
 view already contains (a board, a zone, a value, the turn line, the log, the action bar, a note, a picture). It is the
 designer's choice per game: a definition without `table.widgets` loads, normalizes, hashes, starts and projects exactly as
 before. Like all of `table`, widgets are **presentation only**: never read by rules, setup, state, legal actions or what a
-view contains. The renderer, the derivation of a layout for games with no widgets, and the builder's canvas were described in
-`docs/ui-plans/workshop-free-table.md`.
+view contains. The automatic arrangement for games with no widgets, the phone derivation and how a designer arranges the table by hand are
+in 41.5.
 
 ### 23.1 Shape
 
@@ -3327,9 +3327,43 @@ The value's label and words are unchanged and remain its text alternative.
 
 ### 41.4 The log
 
-When a game's definition has no `log` command anywhere, the engine writes one line for every accepted move:
-`<player's name>: <the action's label>`, followed by `, ` and the pieces and places chosen (only parameters that pick a
-piece, several pieces, or an order; at most six). A piece is named as someone who sees only public things would see it
-after the move; one that is hidden then is left out. A typed number or word is not written. In a phase where everyone
-chooses at once only the name and the label are written. A game that writes its own log lines gets none of these.
+When a game's definition has no `log` command anywhere, the engine writes one line for every accepted move, as a short
+sentence: `<player's name>: <the action's label>`, then a space and the first thing chosen, then the rest (only parameters
+that pick a piece, several pieces, or an order; at most six). A place that follows something else is where that went, so it
+follows ` → `; anything else follows `, `. A link is named by its two ends (`Harbour – Mill`), a space by its label, a zone by
+its label. The mover's own name is not repeated on their pieces (`Bob: Slide Stone → row 3, column 2`, not `Bob's Stone`).
+A piece is named as someone who sees only public things would see it after the move; one that is hidden then is left out. A
+typed number or word is not written. In a phase where everyone chooses at once only the name and the label are written. A
+game that writes its own log lines gets none of these.
 
+### 41.5 What the table does by itself (renderer, no format keys)
+
+These are rules of the table that draws a view. They add nothing to a definition.
+
+- **One grid.** Every table is drawn on the grid of section 23, whether `table.widgets` was written or not. The wide grid
+  fits fourteen rows into the window; a table with more rows scrolls. A game with no `table.widgets` (and no section 18
+  `areas`) gets the **automatic arrangement**, as ordinary widget rectangles: one `actions` strip on row 1 (it says whose
+  turn it is and carries the settings cog; there is no separate `title` or `turn` widget); with boards, the boards on the
+  left at full height, sized by their shape, with a column beside them for `me`, `players`, other players' boards, heaps,
+  shared values and the log, shared rows under the boards and the viewer's own places (`zone`, `seat: "me"`) along the
+  bottom edge; without boards, `players` across the top, the shared places centred in the middle, and `me`, the viewer's own
+  places and the log along the bottom. It depends on how many players are seated.
+- **Phone.** A layout with no `phone` keys is derived from the wide one, in this order: `actions`, the compact header
+  (`title`, `clock`, `turn`, `values`), zones of the others, `players`, shared boards/zones/tabs, the viewer's own zones,
+  `me`, `log`, the rest. `actions` is 8x2 and wraps onto two lines; `me` and `players` are always 8 wide.
+- **The strip.** An `actions` widget one row high on row 1 grows downwards when it has more to show (many choices, the
+  result), moving the table down; it never covers it.
+- **Pieces fit their place.** A `zone` widget draws its pieces as large as its rectangle allows (a row wraps to at most
+  three lines; a fan overlaps before it shrinks). Nothing scrolls sideways inside a place.
+- **Seats.** `players` and `me` draw each player as a plate: an initial in the seat's colour with the seat number, the
+  name, the shown values, and for a place whose pieces the viewer may not see, up to five backs and the count.
+- **Marks.** A shown value whose declared type is `player`, `piece` or `place` and that holds one marks that player's
+  seat, that piece, or that zone, space or link with the value's label (a text badge and an outline, never colour alone).
+  The value itself is still drawn where the layout puts it.
+- **Surface.** A board with no picture is drawn on a textured mat in the table's colours; because it is drawn per plane it
+  extends as a growing board grows. Spaces of `shape: "outline"` are drawn as wells pressed into the mat.
+- **Arranging.** A host may pass the table an `arrange` callback (Studio's Table view does). The table then draws a handle
+  over every widget; moving or resizing one keeps it in the grid, swaps it with a neighbour it is dropped on when the place
+  it left is free, and otherwise pushes what it lands on straight down. Nothing overlaps. The callback receives the whole
+  list with every widget's place on the screen being arranged (`wide` or `phone`); written into `table.widgets` it is the
+  arrangement. Until a `phone` place is written the phone layout stays derived.
