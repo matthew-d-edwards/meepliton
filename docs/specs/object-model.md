@@ -1,6 +1,8 @@
 # The object model: objects, properties, rulesets, events
 
-**Status:** Draft for the owner. Nothing here is built. It replaces the "questions and mechanic blocks" direction.
+**Status:** Built as the Studio (`apps/frontend/src/platform/designer/studio/`), which replaced the Workshop and its "questions and mechanic blocks". The made-up games that prove each mechanism are `studio/mechanisms.test.ts` and `studio/built.test.ts`, pinned in `studio/__built__/` and played by `src/Meepliton.Tests/Engine/StudioMechanismsTests.cs` and `StudioGamesTests.cs`. How to use it: `docs/designer-guide.md`.
+
+**Added since this draft (all general, each used by two unrelated games):** teams (`partners sit opposite`, "my partner"), a filter on "the player with the most…", "the biggest group of" spaces that match, a cost written on a link of a drawn map, a stage where anyone acts in any order.
 **Date:** 2026-12-23
 **Background:** `docs/specs/object-model-review.md` (what the 29 existing games use), `docs/ui-plans/designer-journey-coin-or-power-run-1.md` (where today's editor stops without questions).
 

@@ -2030,7 +2030,7 @@ A game may arrange its table as a list of **widgets**: rectangles on a square-ce
 view already contains (a board, a zone, a value, the turn line, the log, the action bar, a note, a picture). It is the
 designer's choice per game: a definition without `table.widgets` loads, normalizes, hashes, starts and projects exactly as
 before. Like all of `table`, widgets are **presentation only**: never read by rules, setup, state, legal actions or what a
-view contains. The renderer, the derivation of a layout for games with no widgets, and the Workshop canvas are described in
+view contains. The renderer, the derivation of a layout for games with no widgets, and the builder's canvas were described in
 `docs/ui-plans/workshop-free-table.md`.
 
 ### 23.1 Shape
@@ -2069,7 +2069,7 @@ Grids: **wide** is 24 columns (`x` 1-24, `w` 1-24, `x + w - 1 <= 24`, `y` 1-400,
 - **Warning, widget dropped:** not an object; `id` missing, malformed or already used by an earlier widget; `type` missing.
 - **Warning, widget kept:** an unknown `type` (a newer client may draw it; this one draws nothing; only `of` and the common keys
   are kept); `of` naming something that does not exist, or missing where the type needs one (the renderer draws nothing and
-  the Workshop shows a "Missing" ghost to delete); `seat` or other keys that do not belong to the type, and bad values for
+  the builder shows a "Missing" ghost to delete); `seat` or other keys that do not belong to the type, and bad values for
   `seat`, `label`, `frame`, `fit`, `layer`, `status`, `text`, `image`, `alt` or `show` (the key is dropped, the widget stays);
   unknown names in `show` (dropped); an `image` that names no asset; text over 1,000 characters (cut).
 - **Warning, rectangle fixed:** a number that is not whole is rounded; a rectangle outside its grid is clamped into it (`w`
@@ -3079,9 +3079,9 @@ out (`{ "on": "changed", "of": "player.done", "if": "new == true", "do": "order 
 and when the last one is out the turn passes to nobody (13.5), which the game hears:
 `{ "on": "turn", "if": "current == null and phase == \"play\"", "do": "goto(\"dealer\");" }`.
 
-### 36.6 Shapes the Workshop writes
+### 36.6 Shapes the builder writes
 
-The Workshop writes these with the format above. They add nothing to it.
+The builder writes these with the format above. They add nothing to it.
 
 **A shared place that keeps drawing, with no phase of its own.** When the last player is finished for this round,
 `current` is `null`. A `turn` rule with `current == null` turns the place's pieces face up. A standing rule draws one

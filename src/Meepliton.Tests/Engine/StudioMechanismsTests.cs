@@ -44,6 +44,40 @@ public class StudioMechanismsTests
         }
     }
 
+    /// <summary>A place nobody may see: no seat's view names a piece in it, at the start or after random play.</summary>
+    [Theory]
+    [InlineData("rounds", "stack")]
+    [InlineData("patch", "stack")]
+    [InlineData("snatch", null)]
+    public void A_piece_in_a_place_nobody_sees_is_in_no_seats_view(string name, string? zone)
+    {
+        var state = Begin(name, out var game, players: 3);
+        var rng = new Random(7);
+        for (var step = 0; step < 30; step++)
+        {
+            var hidden = GameEngine.Project(game, state.RootElement, "p1").RootElement.GetProperty("zones").EnumerateArray()
+                .Where(z => z.GetProperty("visibility").GetString() == "hidden" && z.GetProperty("owner").ValueKind == JsonValueKind.Null)
+                .Select(z => z.GetProperty("id").GetString()!).Where(z => zone is null || z == zone).ToList();
+            Assert.NotEmpty(hidden);
+            var ids = hidden.SelectMany(z => state.RootElement.GetProperty("zones").GetProperty(z).EnumerateArray())
+                .Select(c => c.ValueKind == JsonValueKind.String ? c.GetString()! : c.GetProperty("id").GetString()!).ToList();
+            foreach (var seat in new[] { "p1", "p2", "p3" })
+            {
+                var view = GameEngine.Project(game, state.RootElement, seat).RootElement;
+                foreach (var z in view.GetProperty("zones").EnumerateArray().Where(z => hidden.Contains(z.GetProperty("id").GetString()!)))
+                    Assert.Equal(JsonValueKind.Null, z.GetProperty("cards").ValueKind);
+                var text = view.GetRawText();
+                Assert.All(ids, id => Assert.DoesNotContain($"\"{id}\"", text));
+            }
+            if (state.RootElement.TryGetProperty("result", out var over) && over.ValueKind == JsonValueKind.Object) break;
+            var moves = new[] { "p1", "p2", "p3" }.SelectMany(p => GameEngine.GetLegalActions(game, state.RootElement, p).Select(a => (p, a))).ToList();
+            if (moves.Count == 0) break;
+            var (who, move) = moves[rng.Next(moves.Count)];
+            // A move that still wants a number typed is refused and changes nothing: the next step picks again.
+            TestKit.Do(game, ref state, who, move.Type, move.Params.ToDictionary(k => k.Key, k => (object)k.Value));
+        }
+    }
+
     private static JsonDocument Begin(string name, out CompiledGame game, string? options = null, int players = 2)
     {
         game = With(name, options);
