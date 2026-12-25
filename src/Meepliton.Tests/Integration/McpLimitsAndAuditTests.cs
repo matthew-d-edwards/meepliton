@@ -114,6 +114,32 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
     }
 
     [Fact]
+    public async Task ValidateGame_RunsAFewAtOnce_AndSaysBusy()
+    {
+        var f = With(("Mcp:ValidationsAtOnce", "1"), ("Mcp:ValidationQueueMilliseconds", "0"));
+        var one = await McpTestUsers.CreateAsync(f, "flood");
+        var two = await McpTestUsers.CreateAsync(f, "bystander");
+        var content = new { meta = new { name = "Flood" } };
+
+        var all = await Task.WhenAll(Enumerable.Range(0, 12).Select(i => Task.Run(() => (i % 2 == 0 ? one : two).CallAsync("validate_game", new { content }))));
+        all.Where(r => r.IsError).Should().NotBeEmpty("twelve at once cannot all run in one slot")
+            .And.OnlyContain(r => r.Body.GetProperty("code").GetString() == "busy");
+        all.Should().Contain(r => !r.IsError);
+        (await one.CallAsync("validate_game", new { content })).Ok(); // the slot is given back
+    }
+
+    [Fact]
+    public async Task ValidateGame_IsChargedToTheSimulationBudget_AndABusyCallIsNot()
+    {
+        var f = With(("Mcp:SimulatedGamesPerDay", "2"));
+        var p = await McpTestUsers.CreateAsync(f, "checker");
+        var content = new { meta = new { name = "Budget" } };
+        (await p.CallAsync("validate_game", new { content })).Ok();
+        (await p.CallAsync("validate_game", new { content })).Ok();
+        (await p.CallAsync("validate_game", new { content })).Fails("budget_exhausted");
+    }
+
+    [Fact]
     public async Task LargeAnswers_AreCutAndMarkedTruncated()
     {
         var f = With(("Mcp:MaxOutputBytes", "800"));

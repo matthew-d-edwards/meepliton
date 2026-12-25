@@ -16,18 +16,26 @@ public static class EditorReader
         return Jint.Engine.PrepareScript(new StreamReader(source).ReadToEnd());
     });
 
-    public static JsonNode Report(JsonElement content)
+    public static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(2);
+
+    public static JsonNode Report(JsonElement content, CancellationToken ct = default)
     {
         try
         {
-            var js = new Jint.Engine(o => o.TimeoutInterval(TimeSpan.FromSeconds(5)).LimitMemory(128_000_000).LimitRecursion(2000));
+            // Runs on this thread and the limits are checked between statements (and inside a regular expression), so a stopped
+            // script leaves nothing running behind it.
+            var js = new Jint.Engine(o =>
+            {
+                o.TimeoutInterval(TimeLimit).LimitMemory(128_000_000).LimitRecursion(2000).CancellationToken(ct);
+                o.Constraints.RegexTimeout = TimeSpan.FromSeconds(1);
+            });
             js.Execute(Code.Value);
             js.SetValue("game", content.GetRawText());
             var report = JsonNode.Parse(js.Evaluate("editorReader.report(game)").AsString())!;
             foreach (var line in report["advanced"]!.AsArray()) line!["code"] = AsText(line["code"]);
             return report;
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
+        catch (Exception e) when (e is not OutOfMemoryException && !ct.IsCancellationRequested)
         {
             return new JsonObject { ["opens"] = null, ["why"] = "Could not check what the editor would show." };
         }

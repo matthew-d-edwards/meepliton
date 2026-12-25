@@ -28,11 +28,13 @@ public sealed partial class McpTools(
     AssetService assets,
     TableSetup setup,
     McpBudgets budgets,
+    CheckGate checks,
     PlatformDbContext db,
     IOptions<McpOptions> options,
     IConfiguration config,
     ILogger<McpTools> log)
 {
+    private readonly McpOptions limits = options.Value;
     private const int MaxDefinitionBytes = 256 * 1024;
     private const int MaxPatchBytes = 64 * 1024;
     private const int MaxPatchOps = 200;
@@ -306,29 +308,37 @@ public sealed partial class McpTools(
         CancellationToken ct = default) =>
         RunAsync(async (caller, info) =>
         {
-            var c = await ResolveContentAsync(caller, info, game_id, content, ct);
-            var body = Ok(await tryOut.ValidateAsync(caller, c, ct))!;
-            var problems = McpProblems.Shape(body["diagnostics"], Node(c));
+            // The slot comes first and a call that gets none costs nothing: everything after it is processor time.
+            var (refused, answer) = await checks.RunAsync<object>(caller.UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds), async () =>
+            {
+                var c = await ResolveContentAsync(caller, info, game_id, content, ct);
+                await budgets.ReserveAsync(caller.UserId, "validate_game", McpBudgets.Kind.Simulation, 1, info, ct);
+                var body = Ok(await tryOut.ValidateAsync(caller, c, ct))!;
+                var problems = McpProblems.Shape(body["diagnostics"], Node(c));
 
-            if ((options is { ValueKind: JsonValueKind.Object } || expansions is { Length: > 0 }) && !McpProblems.HasErrors(problems))
-            {
-                var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, c, ct);
-                if (baseError is not null) Ok(baseError);
-                var (_, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansions, options ?? default, last, ct);
-                if (error is not null)
+                if ((options is { ValueKind: JsonValueKind.Object } || expansions is { Length: > 0 }) && !McpProblems.HasErrors(problems))
                 {
-                    var (status, errBody) = McpResultMapper.Read(error);
-                    if (status != 400 || errBody?["diagnostics"] is not { } diag) throw McpResultMapper.Error(status, errBody);
-                    foreach (var p in McpProblems.Shape(diag, Node(c)))
-                        if (p is not null) problems.Add(p.DeepClone());
+                    var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, c, ct);
+                    if (baseError is not null) Ok(baseError);
+                    var (_, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansions, options ?? default, last, ct);
+                    if (error is not null)
+                    {
+                        var (status, errBody) = McpResultMapper.Read(error);
+                        if (status != 400 || errBody?["diagnostics"] is not { } diag) throw McpResultMapper.Error(status, errBody);
+                        foreach (var p in McpProblems.Shape(diag, Node(c)))
+                            if (p is not null) problems.Add(p.DeepClone());
+                    }
                 }
-            }
-            return (object)new JsonObject
-            {
-                ["valid"] = !McpProblems.HasErrors(problems),
-                ["problems"] = problems,
-                ["editor"] = EditorReader.Report(GameEngine.AsTrees(c)),
-            };
+                return new JsonObject
+                {
+                    ["valid"] = !McpProblems.HasErrors(problems),
+                    ["problems"] = problems,
+                    ["editor"] = EditorReader.Report(GameEngine.AsTrees(c), ct),
+                };
+            }, ct);
+            return refused == WorkGate.Refusal.None
+                ? answer!
+                : throw new McpToolException("busy", "Games are being checked already. Try again in a moment.");
         });
 
     [McpServerTool(Name = "parse_rule_text", ReadOnly = true)]

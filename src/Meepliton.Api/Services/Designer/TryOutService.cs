@@ -9,12 +9,36 @@ namespace Meepliton.Api.Services;
 /// <summary>Registered by tests to shorten the simulation time budget.</summary>
 public sealed record SimulationBudgetOverride(TimeSpan Value);
 
-/// <summary>Who is simulating, one per host: at most 4 simulations at once, and 1 at a time per user.</summary>
-public sealed class SimulationGate
+/// <summary>
+/// Heavy work asked for by a user, one gate per host and kind of work: a few at once, and 1 at a time per user.
+/// Waiting holds no thread.
+/// </summary>
+public class WorkGate(int slots)
 {
-    public SemaphoreSlim Slots { get; } = new(4, 4);
+    private readonly SemaphoreSlim _slots = new(slots, slots);
     public ConcurrentDictionary<string, byte> Users { get; } = new();
+
+    public enum Refusal { None, AlreadyRunning, Busy }
+
+    /// <summary>Runs <paramref name="work"/> in a slot, waiting at most <paramref name="queue"/> for one. Null work result on refusal.</summary>
+    public async Task<(Refusal Refused, T? Result)> RunAsync<T>(string userId, TimeSpan queue, Func<Task<T>> work, CancellationToken ct) where T : class
+    {
+        if (!Users.TryAdd(userId, 0)) return (Refusal.AlreadyRunning, null);
+        try
+        {
+            if (!await _slots.WaitAsync(queue, ct)) return (Refusal.Busy, null);
+            try { return (Refusal.None, await work()); }
+            finally { _slots.Release(); }
+        }
+        finally { Users.TryRemove(userId, out _); }
+    }
 }
+
+/// <summary>Simulations: at most 4 at once.</summary>
+public sealed class SimulationGate() : WorkGate(4);
+
+/// <summary>Checking a game for an assistant (engine checks and the editor's reader): a few at once.</summary>
+public sealed class CheckGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.ValidationsAtOnce);
 
 /// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
 public class TryOutService(
@@ -66,44 +90,43 @@ public class TryOutService(
             return Results.BadRequest(new { message = $"games must be between 1 and {MaxSimulatedGames}." });
 
         // The slot comes first: preparing the game (compiling and checking it under every setting) is the costly part.
-        if (!gate.Users.TryAdd(caller.UserId, 0))
-            return Results.Json(new { message = "You already have a simulation running. Wait for it to finish." },
-                statusCode: StatusCodes.Status429TooManyRequests);
-        var gotSlot = false;
+        var (refused, answer) = await gate.RunAsync<IResult>(caller.UserId, TimeSpan.Zero,
+            () => SimulateInSlotAsync(caller, content, players, games, options, expansionIds, ct), ct);
+        return refused switch
+        {
+            WorkGate.Refusal.AlreadyRunning => Results.Json(new { message = "You already have a simulation running. Wait for it to finish." },
+                statusCode: StatusCodes.Status429TooManyRequests),
+            WorkGate.Refusal.Busy => Results.Json(new { message = "The simulator is busy. Try again in a moment." },
+                statusCode: StatusCodes.Status429TooManyRequests),
+            _ => answer!,
+        };
+    }
+
+    private async Task<IResult> SimulateInSlotAsync(
+        DesignerCaller caller, JsonElement content, int players, int games, JsonElement options, IReadOnlyList<string>? expansionIds, CancellationToken ct)
+    {
+        var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, content, ct);
+        if (baseError is not null) return baseError;
+        var (table, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansionIds, options, last, ct);
+        if (error is not null) return error;
+        var game = table!.Game;
+        if (players < game.MinPlayers || players > game.MaxPlayers)
+            return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        // No time at all is said at once: a timer of zero is still a timer, and may fire after a short simulation is done.
+        if (Budget <= TimeSpan.Zero) cts.Cancel();
+        else cts.CancelAfter(Budget);
+        var seed = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
         try
         {
-            gotSlot = await gate.Slots.WaitAsync(0, ct);
-            if (!gotSlot)
-                return Results.Json(new { message = "The simulator is busy. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
-
-            var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, content, ct);
-            if (baseError is not null) return baseError;
-            var (table, error) = await setup.PrepareAsync(caller, baseContent, baseId, expansionIds, options, last, ct);
-            if (error is not null) return error;
-            var game = table!.Game;
-            if (players < game.MinPlayers || players > game.MaxPlayers)
-                return Results.BadRequest(new { message = $"{game.Name} needs {game.MinPlayers}-{game.MaxPlayers} players." });
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            // No time at all is said at once: a timer of zero is still a timer, and may fire after a short simulation is done.
-            if (Budget <= TimeSpan.Zero) cts.Cancel();
-            else cts.CancelAfter(Budget);
-            var seed = BitConverter.ToUInt64(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
-            try
-            {
-                var report = await Task.Run(() => GameEngine.Simulate(game, players, games, seed, cts.Token), cts.Token);
-                return Results.Ok(report);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                return Results.Json(new { message = $"The simulation took longer than {Budget.TotalSeconds:0.#} seconds. Try fewer games." },
-                    statusCode: StatusCodes.Status408RequestTimeout);
-            }
+            var report = await Task.Run(() => GameEngine.Simulate(game, players, games, seed, cts.Token), cts.Token);
+            return Results.Ok(report);
         }
-        finally
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            if (gotSlot) gate.Slots.Release();
-            gate.Users.TryRemove(caller.UserId, out _);
+            return Results.Json(new { message = $"The simulation took longer than {Budget.TotalSeconds:0.#} seconds. Try fewer games." },
+                statusCode: StatusCodes.Status408RequestTimeout);
         }
     }
 
