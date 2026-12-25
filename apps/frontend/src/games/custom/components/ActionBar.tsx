@@ -24,7 +24,7 @@ interface Props {
 export function ActionBar({ bar, targetNoun, spot = 'space', selected, selectedLabel, shortcuts = true, onSend, onCancel, onRefused, armed }: Props) {
   const multi = bar.groups.length > 1
   return (
-    <div className={styles.actionBar}>
+    <div className={styles.actionBar} data-actions="">
       {selected.length === 0 && bar.targetActionLabels.length > 0 && (
         <p className={styles.hint}><RichText text={bar.targetActionLabels.join(' or ')} />: choose a {targetNoun}</p>
       )}

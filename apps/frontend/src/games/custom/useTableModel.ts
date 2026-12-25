@@ -19,6 +19,7 @@ import { toImageRef, usePreload } from './images'
 import { spoken } from './richText'
 import { stageTheme } from './theme'
 import { joinSentences } from './text'
+import { viewChanges } from './viewChanges'
 import { distinctDetails, useAboutState } from './components/Detail'
 
 const NO_TARGETS: ReadonlyMap<string, string> = new Map()
@@ -274,7 +275,10 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const prevRound = useRef({ submitted: view.submittedPlayerIds.length, phase: view.phase, mode: view.mode })
   const [announcement, setAnnouncement] = useState('')
   const prevTurn = useRef(turnText)
+  const prevView = useRef(view)
   useEffect(() => {
+    const happened = viewChanges(prevView.current, view)
+    prevView.current = view
     const prev = prevLog.current
     const last = view.log[view.log.length - 1]
     let fresh: string[] = []
@@ -290,13 +294,14 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
       const left = view.activePlayerIds.length - view.submittedPlayerIds.length
       fresh = [...fresh, left > 0 ? `A player locked in. ${left} still choosing.` : 'Everyone is in.']
     }
+    fresh = [...fresh, ...happened]
     if (turnText !== prevTurn.current) {
       prevTurn.current = turnText
       const winners = view.result?.winners.map(nameOf)
       fresh = [...fresh, winners?.length ? `${turnText}. Winner${winners.length > 1 ? 's' : ''}: ${winners.join(', ')}` : turnText]
     }
     if (fresh.length > 0) setAnnouncement(joinSentences(fresh))
-  }, [view.log, view.submittedPlayerIds, view.phase, view.mode, view.activePlayerIds, turnText]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, turnText]) // eslint-disable-line react-hooks/exhaustive-deps
   // The designer's preview is redrawn on every edit: it stays silent so the editor's own announcements are heard.
   const eventText = spoken(note !== '' && !picker.form ? note : picker.form ? `${picker.form.action.label}: fill in the details, then confirm` : picker.selected.length > 0 ? `Selected ${selectedLabel}, choose an option` : announcement)
 

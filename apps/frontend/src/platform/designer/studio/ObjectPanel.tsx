@@ -364,6 +364,7 @@ function Sides({ def, kind, commit }: { def: Def; kind: string; commit: Props['c
           </label>
         ))}
         <button type="button" className="st-quiet" disabled={!ready} onClick={() => { focusAdded(); commit('Sides', addSides(def, { kind, sides })) }}>Add Turned and Facing</button>
+        {!ready && <span className="st-type">needs four different properties of one type</span>}
       </span>
     </details>
   )

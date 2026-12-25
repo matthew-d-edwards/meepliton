@@ -3,6 +3,7 @@ import { Fragment, useContext, useEffect, useMemo, useRef, useState } from 'reac
 import type { GameDefinition } from '../../../engine/types'
 import CustomGame from '../../../games/custom/components/CustomGame'
 import { between, winnersWord } from '../../../games/custom/components/GameOverPanel'
+import { viewChanges } from '../../../games/custom/viewChanges'
 import { VarValue } from '../../../games/custom/components/VarValue'
 import '../designer.css'
 import { OptionControls } from '../OptionControls'
@@ -46,6 +47,26 @@ export function TryIt({ def, onShow }: Props) {
   }, [words.join('\n')]) // eslint-disable-line react-hooks/exhaustive-deps
   const replayed = t.dropped ? `The game changed; replayed ${t.dropped.kept} of ${t.dropped.total} moves. Move ${t.dropped.kept + 1} is no longer allowed${t.dropped.why ? ` (${t.dropped.why})` : ''}.` : ''
   useEffect(() => { if (replayed) announce(replayed) }, [replayed]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Passing the turn puts another seat's table in this one's place: say whose it is now and what they would see has
+  // happened, and keep the keyboard on the table.
+  const answers = useRef<{ views: typeof t.response; moves: number }[]>([])
+  useEffect(() => {
+    if (t.response && answers.current.at(-1)?.views !== t.response) answers.current = [...answers.current.slice(-1), { views: t.response, moves: t.moves.length }]
+  }, [t.response]) // eslint-disable-line react-hooks/exhaustive-deps
+  const box = useRef<HTMLDivElement>(null)
+  const inTable = useRef(false)
+  const seat = useRef(t.seat)
+  useEffect(() => {
+    if (seat.current === t.seat) return
+    seat.current = t.seat
+    const [was, now] = answers.current
+    const before = was?.views?.views[String(t.seat)]
+    // A seat picked by hand is already said by the dropdown.
+    if (!view || !before || !now || was.moves === now.moves) return
+    announce([`Now ${view.players[t.seat]?.name ?? `Player ${t.seat + 1}`}`, ...viewChanges(before, view)].join('. '))
+    if (inTable.current && !box.current?.contains(document.activeElement))
+      box.current?.querySelector<HTMLElement>('[data-actions] button:not(:disabled), button:not(:disabled)')?.focus()
+  }, [t.seat, t.response]) // eslint-disable-line react-hooks/exhaustive-deps
   /** The sentence of what a move may pick, for a square it may not. */
   const ruledOut = (types: string[]) => def.actions.filter(a => types.includes(a.id) && toOf(a)).flatMap(a =>
     linesOf(def, `where.${a.id}`).map(l => `${a.label}: only ${lineWords(def, l, atFor(def, `where.${a.id}`)).replace(/^A space/, 'a space')}`)).join('. ')
@@ -92,7 +113,8 @@ export function TryIt({ def, onShow }: Props) {
         </div>
       )}
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
-      <div className="st-table-box" onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
+      <div className="st-table-box" ref={box} onFocus={() => { inTable.current = true }}
+        onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inTable.current = false }} onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame key={t.seat} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
           rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={ruledOut} />}
       </div>
