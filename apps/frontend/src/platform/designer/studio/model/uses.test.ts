@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readWhen, writeWhen, type WhenChoice } from '../../options'
 import pairs from '../__built__/pairs.json'
 import { bin, call, get, lit, ref } from './ast'
-import { addMethod, addProperty, blank, remove, renameValue, removeValue, setPlayers, setTeams, uses, valuesOf, type Def } from './objects'
+import { addKind, addMethod, addPlace, addProperty, blank, remove, renameValue, removeValue, setPlayers, setTeams, uses, valuesOf, type Def } from './objects'
 import { addOption, setOption, setWhen, whenOf } from './settings'
 
 const partner = call('first', call('teammates', ref('me')))
@@ -68,5 +68,14 @@ describe('partners', () => {
     expect([d.meta.minPlayers, d.meta.maxPlayers]).toEqual([4, 4])
     const more = setPlayers(d, { min: 5, max: 8 })
     expect([more.meta.minPlayers, more.meta.maxPlayers]).toEqual([4, 4])
+  })
+})
+
+describe('a property that remembers a kind', () => {
+  it('is a use of the kind wherever it is kept', () => {
+    let d = addKind(blank('G'), { name: 'Card' })
+    d = addPlace(d, { name: 'Box', each: false, sees: 'nobody' })
+    d = addProperty(d, { kind: 'box', name: 'Last', type: 'piece', of: 'card' })
+    expect(uses(d, { on: 'piece', id: 'card' })).toContain('Last remembers one')
   })
 })

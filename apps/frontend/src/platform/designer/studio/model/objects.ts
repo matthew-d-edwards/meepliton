@@ -802,7 +802,7 @@ export function uses(def: Def, target: Target): string[] {
     if (section === 'worked' && ((target.on === 'property' && id === target.id && (target.kind ?? '') === (of.split(':')[1] ?? '')) || ((target.on === 'piece' || target.on === 'place') && of === keyOf(target)))) found.delete(at)
   }
   const starts = target.on === 'place' ? def.components.filter(c => startPlace(c) === target.id).map(c => `${kindName(def, c.id)} starts here`)
-    : target.on === 'piece' ? def.vars.filter(v => v.kind === target.id).map(v => `${v.label ?? v.id} remembers one`) : []
+    : target.on === 'piece' ? [...def.vars, ...things(def).flatMap(x => x.vars ?? [])].filter(v => v.kind === target.id).map(v => `${v.label ?? v.id} remembers one`) : []
   return [...new Set([...found].map(at => holderName(def, at))), ...starts]
 }
 

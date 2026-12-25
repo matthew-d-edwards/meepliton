@@ -158,7 +158,12 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         {object.on === 'piece' && (
           <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down</label>
         )}
-        {object.on === 'place' && <WhenPick def={def} of={obj.name} value={whenOf(def, { on: 'place', id: object.id })} onPick={w => commit('Only when', setWhen(def, { on: 'place', id: object.id }, w))} />}
+        {object.on === 'place' && <WhenPick def={def} of={obj.name} value={whenOf(def, { on: 'place', id: object.id })} onPick={w => {
+          commit('Only when', setWhen(def, { on: 'place', id: object.id }, w))
+          // A place left out takes nothing with it: whatever names it would fail in that game.
+          const used = w.kind === 'always' ? [] : uses(def, { on: 'place', id: object.id })
+          if (used.length) onNote(`While ${obj.name} is left out, these fail: ${used.join(', ')}`)
+        }} />}
         {object.on === 'place' && <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />}
         {object.on === 'place' && isBoard(def, object.id) && <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
