@@ -39,7 +39,7 @@ export type StudioBoard = Omit<BoardDef, 'generate' | 'spaces' | 'links'> & {
   links?: MapLink[]
 }
 /** A link drawn between two spaces, and what it costs to go along it. */
-export interface MapLink { from: string; to: string; props: { cost: number } }
+export interface MapLink { from: string; to: string; props: { cost: number }; /** Written on the line: the cost, once links differ in it. */ label?: string }
 export type Def = Omit<GameDefinition, 'builder' | 'meta' | 'rules' | 'boards'> & {
   boards?: StudioBoard[]
   rules?: Rule[]
@@ -948,7 +948,9 @@ export function resizeBoard(def: Def, { id, ...size }: { id: string } & Partial<
 /** The spaces and links of a drawn board, as they now are. */
 export function drawBoard(def: Def, { id, spaces, links }: { id: string; spaces: string[]; links: MapLink[] }): { def: Def; lost: string } {
   const was = boards(def).find(b => b.id === id)!
-  const kept = links.filter(l => spaces.includes(l.from) && spaces.includes(l.to))
+  const drawn = links.filter(l => spaces.includes(l.from) && spaces.includes(l.to))
+  const differ = drawn.some(l => l.props.cost !== 1)
+  const kept = drawn.map(({ label: _label, ...l }): MapLink => (differ ? { ...l, label: String(l.props.cost) } : l))
   return reshape(def, { ...was, spaces: around(spaces).map(s => ({ ...s, props: was.spaces?.find(o => o.id === s.id)?.props ?? {} })), links: kept })
 }
 

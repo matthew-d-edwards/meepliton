@@ -4,12 +4,13 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { addEvent, eventChoices } from './model/events'
 import {
-  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, drawBoard, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
+  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, drawBoard, linesOf, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
   updateProperty, type Def, type ObjRef,
 } from './model/objects'
 import { addOption, setOption, setWhen } from './model/settings'
 import { writeWhen } from '../options'
-import { atFor, conditionLefts, endWinners, forEachSets, moveWhats, moveWheres, setTargets, stagePlayers, verbs } from './model/reach'
+import { atFor, conditionLefts, endWinners, forEachSets, moveWhats, moveWheres, setTargets, stagePlayers, testParts, verbs, type Part } from './model/reach'
+import type { Line } from './model/lines'
 import { rules } from './writer'
 
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
@@ -319,4 +320,14 @@ function reach(): Def {
 
 describe('Reach: a drawn map, links that cost, and the biggest joined group', () => {
   it('is the recorded definition', () => pinned('reach', reach()))
+})
+
+describe('a dropdown shows the choice that was made', () => {
+  it('names the place a tested set is in, not the first place of that kind of piece', () => {
+    const def = mill()
+    const at = atFor(def, 'procedures.next')
+    const line = linesOf(def, 'procedures.next')[1] as Extract<Line, { kind: 'if' }>
+    const what = testParts({ def, at }, line.cond.tests[0]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'What is tested') as Extract<Part, { slot: 'pick' }>
+    expect(what.options(def).filter(o => what.is(o.ast, o.words)).map(o => o.words)).toEqual(['Plots in Stack'])
+  })
 })

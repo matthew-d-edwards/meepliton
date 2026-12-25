@@ -105,12 +105,10 @@ interface AddProps {
   /** Given where the form stands in the place of the button or dropdown that asked for it: it can then be given up. */
   onCancel?: () => void
   children?: ReactNode
-  /** What Enter in the name does instead of adding. */
-  onEnter?: () => void
 }
 
 /** The one form that makes a named thing: its name, whatever else it needs, and Add. In place of a control it is not a form: it may sit inside one. */
-export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, onEnter, children }: AddProps) {
+export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, children }: AddProps) {
   const [name, setName] = useState('')
   const blocked = !name.trim() || !ready
   const add = () => {
@@ -126,8 +124,7 @@ export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, 
       onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
-        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off"
-          onKeyDown={onEnter && (e => { if (e.key === 'Enter') { e.preventDefault(); onEnter() } })} /></label>}
+        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
       <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>Add</button>
       {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}

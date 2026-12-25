@@ -4,6 +4,7 @@
 import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
 import { boardSet, spacesOf } from './boards'
 import { kindIn, setParts } from './events'
+import { isNamed } from './point'
 
 export type Args = Record<string, Expr>
 /** What a slot takes: a value of a type, a set, a way to go, a property of a set's members, or the test each must pass. */
@@ -213,7 +214,8 @@ export const isFlat = ({ form, args }: { form: Form; args: Args }): boolean =>
 /** Two choices of one dropdown are the same choice when their forms are; what stands in the slots is chosen beside it. */
 export function shape(e: unknown): unknown {
   const f = formOf(e as Expr)
-  if (!f || isFlat(f)) return e
+  // The pieces in a place that has a name are a choice of their own; in a space found from another, the space is chosen beside it.
+  if (!f || isFlat(f) || (f.form.id === 'in' && isNamed(f.args['place']!))) return e
   const named = tokens(f.form.words).some(t => 'head' in t && t.prop)
   const under = f.args['of'] === undefined ? undefined : formOf(f.args['of'])
   return [f.form.id, ...Object.entries(f.args).filter(([k]) => !f.form.slots.some(s => s.name === k) || (named && k === 'prop')).map(([, v]) => v),

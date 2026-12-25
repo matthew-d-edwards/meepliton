@@ -131,9 +131,8 @@ export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: str
   const [values, setValues] = useState('')
   const [start, setStart] = useState<Start>()
   const list = words(values)
-  const kind = useRef<HTMLSelectElement>(null)
   return (
-    <AddForm label={label} row onEnter={() => kind.current?.focus()} ready={type !== 'list' || list.length > 0} onAdd={name => {
+    <AddForm label={label} row ready={type !== 'list' || list.length > 0} onAdd={name => {
       // A list value typed over since it was picked falls back to the first.
       const kept = type === 'list' && start !== '' && !list.includes(String(start)) ? undefined : start
       onAdd({ name, type, ...(of ? { of } : {}), ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
@@ -141,7 +140,7 @@ export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: str
       setPicked('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
       <label>Type
-        <select ref={kind} value={picked} onChange={e => { setPicked(e.target.value); setStart(undefined) }}>
+        <select value={picked} onChange={e => { setPicked(e.target.value); setStart(undefined) }}>
           {optionsOf(typeOptions(def, true))}
         </select>
       </label>

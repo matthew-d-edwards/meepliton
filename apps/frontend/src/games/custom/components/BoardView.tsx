@@ -438,7 +438,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const dropOk = table.dragging !== null && table.dropTargets.has(sp.key)
                 const drag = target !== null && !multi ? table.bind(target) : undefined
                 const dragHint = target !== null && table.draggable.has(target) ? ', or drag it' : ''
-                const stateText = stateWords(sp, players)
+                const held = linkValues(sp, players)
+                const stateText = held.words
                 const cls = [
                   styles.space,
                   fill.data !== undefined ? styles.spaceFill : '',
@@ -461,6 +462,9 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && !isPoint(sp) && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
+                    {/* What the space holds in play, as on a piece: the seat of the player it names, and its numbers. */}
+                    {held.ownerId !== null && <span className={styles.ownerMark} aria-hidden="true">{(players.find(p => p.id === held.ownerId)?.seat ?? 0) + 1}</span>}
+                    {held.chip !== null && <span className={styles.stateMark} aria-hidden="true">{held.chip}</span>}
                     <PlacePieces cards={sp.cards} count={sp.count} backLabel={sp.backLabel} token={token} live={live} taps={multi ? tapOf : undefined} onTap={onPick} onSee={multi ? undefined : el => openPanel(sp.key, el)} seeLabel={n => `See the ${n} pieces on ${spoken(sp.label) || sp.id}`}>
                       <CellMarks target={target} selected={selected} empty={sp.cards.length === 0} dropOk={dropOk} />
                     </PlacePieces>
