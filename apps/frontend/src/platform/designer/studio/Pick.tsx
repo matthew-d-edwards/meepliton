@@ -12,7 +12,7 @@ import { addBoard, addPlace, create, keyOf, objects, type Def, type NewThing, ty
 export interface Choice { words: string; group?: string; deep?: boolean }
 
 /** The headings every list of values has, in this order; a heading of another kind comes before them. */
-const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'Calculations', 'New']
+const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calculations', 'New']
 const rank = (g?: string) => (g === undefined ? -2 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** A thing the dropdown can make. */
@@ -180,7 +180,7 @@ export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, board }
   }
   return (
     <>
-      {radios<Made>('Made of', made, [...LAYOUTS, ...(board ? [['board', 'a board'] as [Made, string]] : [])], onMade)}
+      {radios<Made>('Laid out', made, [...LAYOUTS, ...(board ? [['board', 'a board'] as [Made, string]] : [])], onMade)}
       {made !== 'board' && radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
       {made !== 'board' && radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>

@@ -160,7 +160,7 @@ export const FORMS: Form[] = [
   }),
   // ── players ──
   ...(['most', 'fewest'] as const).flatMap((w, i) => [false, true].map(only =>
-    row(only ? `only-${w}` : w, 'player', 'Players', '', `[the ${only ? 'only' : 'first'} player with the ${w} {prop}] {where}`, [PROP, S('where', 'cond', 'Filter')], amongPlayers(best(i ? 'minBy' : 'maxBy', only), true)))),
+    row(only ? `only-${w}` : w, 'player', 'Players', '', `[the ${only ? 'only' : 'first'} player with the ${w === 'fewest' ? 'least' : w} {prop}] {where}`, [PROP, S('where', 'cond', 'Filter')], amongPlayers(best(i ? 'minBy' : 'maxBy', only), true)))),
   row('next', 'player', 'Players', 'the next player after…', '[the next player after] {player} {where}', [PLAYER, S('where', 'cond', 'Filter')], turn('next')),
   row('prev', 'player', 'Players', 'the previous player before…', '[the previous player before] {player} {where}', [PLAYER, S('where', 'cond', 'Filter')], turn('prev')),
   row('partner', 'player', 'Players', 'a player’s partner…', "{player}['s partner]", [PLAYER], {

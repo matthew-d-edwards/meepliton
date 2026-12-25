@@ -2,12 +2,13 @@
 import { useContext, useRef, useState } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput } from './Pick'
+import { a } from './model/events'
 import { addValue, isRef, kindName, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type PropRef, type T } from './model/objects'
 
 /** The types on offer, by the word each is chosen as: a remembered piece is chosen by its kind (`piece:card`). */
 const typeOptions = (def: Def, remembers: boolean): [value: string, words: string][] => [
   ['number', 'number'], ['text', 'text'], ['yesno', 'yes/no'], ['list', 'list'],
-  ...(remembers ? [['player', 'a player'], ...def.components.map(c => [`piece:${c.id}`, `a ${kindName(def, c.id)}`]), ['place', 'a place or space']] as [string, string][] : []),
+  ...(remembers ? [['player', 'a player'], ...def.components.map(c => [`piece:${c.id}`, a(kindName(def, c.id))]), ['place', 'a place or space']] as [string, string][] : []),
 ]
 const typeOf = (value: string) => { const [type, of] = value.split(':') as [T, string?]; return { type, ...(of ? { of } : {}) } }
 

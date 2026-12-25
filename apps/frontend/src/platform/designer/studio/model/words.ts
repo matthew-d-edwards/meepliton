@@ -106,9 +106,9 @@ export function named(def: Def, at: At, root: string): Named {
 /** What a path ends at, when it is a remembered property: its values are its own. */
 function remembered(def: Def, at: At, parts: string[]): Prop | undefined {
   if (parts.length < 2) return properties(def, { on: 'game' }).find(p => p.id === parts[0] && isRef(p.type))
-  const { is, kind } = heldAt(def, at, parts.slice(0, -1))
+  const { is, kind, board } = heldAt(def, at, parts.slice(0, -1))
   const of: ObjRef | null = is === 'player' ? { on: 'player' } : is === 'piece' ? { on: 'piece', id: kind! } : null
-  return of ? properties(def, of).find(p => p.id === parts.at(-1) && isRef(p.type)) : undefined
+  return (board ? spaceProps(def, board) : of ? properties(def, of) : []).find(p => p.id === parts.at(-1) && isRef(p.type))
 }
 
 /** What stands at a path: a name of the ruleset's own, or what a remembering property holds. */
@@ -253,5 +253,5 @@ export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'
   if (w.who === 'matching') return 'that player wins'
   if (w.who === 'player') return isPlayers(loopOf(at, pathOf(w.player)?.join('.') ?? '')) ? 'that player wins' : `${say(def, w.player, at)} wins`
-  return `whoever has the ${w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} (ties share) wins`
+  return `whoever has the ${w.who === 'fewest' ? 'least' : w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} (ties share) wins`
 }

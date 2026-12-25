@@ -1009,7 +1009,7 @@ function keeper() {
     const test = testParts({ def: b.def, at }, (l as If).cond.tests[0]!)
     return pick(found(test, 'pick', 'There is, or how many').options(b.def), 'there is no').apply(l, 0)
   }
-  save(starts, pick(endWinners(b.def, at, empty()), 'whoever has the fewest Load (ties share)').apply(empty()))
+  save(starts, pick(endWinners(b.def, at, empty()), 'whoever has the least Load (ties share)').apply(empty()))
 
   return { def: b.def, lines: b.lines, say: b.say, starts }
 }
@@ -1033,7 +1033,7 @@ describe('Keeper, built from Blank', () => {
       "Move the Token in the game's Guarded with the highest Weight to my Shelf",
       "End the turn, next is the next player after the game's Keeper",
     ])
-    expect(say(starts)).toEqual(['If there is no Token in Pool → End the game, whoever has the fewest Load (ties share) wins'])
+    expect(say(starts)).toEqual(['If there is no Token in Pool → End the game, whoever has the least Load (ties share) wins'])
   })
 
   it('gives the same lines back for every ruleset, and every line is finished', () => {

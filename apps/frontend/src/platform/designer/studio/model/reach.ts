@@ -1033,7 +1033,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   set: (c, d) => {
     const { def, at } = c
     // Whose turn it is, said as ending the turn: who is next is a player value like any other.
-    if (isCurrent(d.target)) return ['End the turn, next is', ...slot(c, want('player', { path: d.target }), d.value, x => intoDo({ value: x }), 'Value', { others: () => [asUsual] })]
+    if (isCurrent(d.target)) return ['End the turn, next is', ...slot(c, want('player', { path: d.target }), d.value, x => intoDo({ value: x }), 'Who is next', { others: () => [asUsual] })]
     const empty = isHole(d.target)
     const entry = empty ? undefined : entryFor(def, at, d.target)
     const target = slot(c, want('number'), d.target, x => intoDo({ target: x }), 'What changes', { head: text => pick('What changes', text, n => setTargets(n, at, d.how),
