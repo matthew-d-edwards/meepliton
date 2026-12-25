@@ -271,7 +271,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   if (prompt) turnText = prompt.promptId === '$endTurn' ? endTurnLine(prompt) : 'A question is waiting for you'
 
   // Event announcements: newest log lines since last render, plus selection feedback.
-  const prevLog = useRef<{ len: number; last: string | undefined }>({ len: view.log.length, last: view.log[view.log.length - 1] })
+  const prevLog = useRef(view.logTotal ?? view.log.length)
   const prevRound = useRef({ submitted: view.submittedPlayerIds.length, phase: view.phase, mode: view.mode })
   const [announcement, setAnnouncement] = useState('')
   const prevTurn = useRef(turnText)
@@ -279,12 +279,10 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   useEffect(() => {
     const happened = viewChanges(prevView.current, view)
     prevView.current = view
-    const prev = prevLog.current
-    const last = view.log[view.log.length - 1]
-    let fresh: string[] = []
-    if (view.log.length > prev.len) fresh = view.log.slice(prev.len)
-    else if (last !== prev.last && last !== undefined) fresh = [last]
-    prevLog.current = { len: view.log.length, last }
+    // By the running count, not the kept lines: a full log stays one length, and a line may repeat.
+    const total = view.logTotal ?? view.log.length
+    let fresh: string[] = total > prevLog.current ? view.log.slice(-(total - prevLog.current)) : []
+    prevLog.current = total
     const round = prevRound.current
     prevRound.current = { submitted: view.submittedPlayerIds.length, phase: view.phase, mode: view.mode }
     const resolved = view.mode === 'simultaneous' && round.mode === 'simultaneous' && round.phase === view.phase

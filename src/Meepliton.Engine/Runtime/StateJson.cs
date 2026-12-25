@@ -247,6 +247,7 @@ internal static partial class StateJson
             w.WriteStartArray("log");
             foreach (var line in s.Log) w.WriteStringValue(line.Text);
             w.WriteEndArray();
+            if (s.LogTotal > s.Log.Count) w.WriteNumber("logTotal", s.LogTotal);
             // The words of the players told more than an onlooker, by the line's place in the log above.
             if (s.Log.Any(l => l.Seats is not null))
             {
@@ -316,6 +317,7 @@ internal static partial class StateJson
                 state.Log.Add(new LogLine(line.GetString()!,
                     seatLines.ValueKind == JsonValueKind.Object && seatLines.TryGetProperty(state.Log.Count.ToString(CultureInfo.InvariantCulture), out var seats)
                         ? seats.EnumerateObject().ToDictionary(s => s.Name, s => s.Value.GetString()!) : null));
+            state.LogTotal = root.TryGetProperty("logTotal", out var total) ? total.GetInt64() : state.Log.Count;
 
             if (root.TryGetProperty("supply", out var supply)) ReadSupply(model, state, supply);
             if (root.TryGetProperty("boardEdits", out var boardEdits) && boardEdits.ValueKind == JsonValueKind.Object)

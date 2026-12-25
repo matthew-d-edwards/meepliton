@@ -106,6 +106,8 @@ internal static class Projection
         w.WriteStartArray("log");
         foreach (var line in state.Log) w.WriteStringValue(line.For(viewer));
         w.WriteEndArray();
+        // Once old lines are dropped: every line ever written, so a reader of the kept ones can tell which are new.
+        if (state.LogTotal > state.Log.Count) w.WriteNumber("logTotal", state.LogTotal);
 
         w.WritePropertyName("result");
         if (state.Winners is null) w.WriteNullValue();

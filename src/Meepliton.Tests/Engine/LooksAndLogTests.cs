@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Meepliton.Engine;
 using Xunit;
 using static Meepliton.Tests.Engine.TestKit;
@@ -275,5 +276,21 @@ public class LooksAndLogTests
         Assert.Equal(JsonValueKind.Object, item.GetProperty("when").ValueKind); // the one that is a rule
         Assert.Equal(JsonValueKind.String, trees.GetProperty("rules")[0].GetProperty("if").ValueKind);
         using var again = JsonDocument.Parse(trees.GetRawText()); // what is stored can be read back
+    }
+
+    [Fact]
+    public void A_full_log_still_says_how_many_lines_were_ever_written()
+    {
+        var def = WithSections("""
+            "components": [],
+            "actions": [ { "id": "say", "effect": "foreach (i in range(1, 30)) { log(\"again\"); }" } ]
+            """);
+        def["phases"]![0]!["actions"] = JsonNode.Parse("""["say"]""");
+        var game = Compile(def);
+        var state = Start(game);
+        foreach (var _ in Enumerable.Range(0, 3)) Assert.Null(Do(game, ref state, "p1", "say").Rejection);
+        using var view = GameEngine.Project(game, state.RootElement, "p2");
+        Assert.Equal(50, view.RootElement.GetProperty("log").GetArrayLength());
+        Assert.Equal(90, view.RootElement.GetProperty("logTotal").GetInt64());
     }
 }

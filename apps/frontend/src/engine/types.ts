@@ -582,6 +582,8 @@ export interface CustomView {
   /** Too much to work out for one table: some values are missing. */
   valuesCut?: boolean
   log: string[]
+  /** Every line written so far, once `log` keeps only the last of them; absent before that. */
+  logTotal?: number
   mode: 'turns' | 'simultaneous'
   /** Simultaneous: who has locked in a choice. */
   submittedPlayerIds: string[]
