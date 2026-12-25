@@ -7,6 +7,8 @@ import { ariaKey, keyCap } from '../inputs'
 interface Props {
   bar: ActionBarModel
   targetNoun: string
+  /** What is chosen on a board: a space, or a link when only links are on offer. */
+  spot?: 'space' | 'link'
   selected: Selection[]
   selectedLabel: string
   /** The player's "Keyboard shortcuts" switch: when off, key caps and aria-keyshortcuts are not shown. */
@@ -19,7 +21,7 @@ interface Props {
   armed?: boolean
 }
 
-export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts = true, onSend, onCancel, onRefused, armed }: Props) {
+export function ActionBar({ bar, targetNoun, spot = 'space', selected, selectedLabel, shortcuts = true, onSend, onCancel, onRefused, armed }: Props) {
   const multi = bar.groups.length > 1
   return (
     <div className={styles.actionBar}>
@@ -38,7 +40,7 @@ export function ActionBar({ bar, targetNoun, selected, selectedLabel, shortcuts 
       )}
       {bar.groups.map(g => (
         <div key={g.type} className={styles.group} role={multi ? 'group' : undefined} aria-label={multi ? `${spoken(g.label)} options` : undefined}>
-          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && `${selectedLabel ? ', ' : ''}choose a space`}</p>
+          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && `${selectedLabel ? ', ' : ''}choose a ${spot}`}</p>
           <div className={styles.buttonRow}>
             {g.choices.map(c => (
               <button

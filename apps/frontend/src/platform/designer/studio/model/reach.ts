@@ -436,7 +436,8 @@ function fresh(def: Def, at: At, f: Form): Expr {
 /** The forms that give a type; those about spaces only where a board has them. */
 function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean = () => false): Option<Expr>[] {
   const shape = def.boards?.length ? shapeOf(def.boards[0]) : undefined
-  const off = (f: Form) => (f.group === 'Places' && !shape) || (shape === 'map' && (f.id === 'between' || f.id === 'step')) || (f.id === 'partner' && !hasTeams(def)) || but(f)
+  const off = (f: Form) => (f.group === 'Places' && !shape) || (shape === 'map' && (f.id === 'between' || f.id === 'step')) || (f.id === 'partner' && !hasTeams(def))
+    || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || but(f)
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
 

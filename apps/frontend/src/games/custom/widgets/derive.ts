@@ -39,13 +39,13 @@ const valuesHeight = (n: number, w: number): number => Math.max(2, Math.ceil(n /
 const PILE_W = 4
 const PILE_ROWS = 5
 
-type Sized = { type: WidgetType; of?: string }
+type Sized = { type: WidgetType; of?: string; seat?: 'others' }
 
 /** Plan 6.1 case A. */
 function caseA(inv: Inventory): WidgetDef[] {
   const out: WidgetDef[] = []
   const rect = (x: number, y: number, w: number, h: number): WidgetRect => ({ x, y, w, h })
-  const add = (id: string, s: Sized, wide: WidgetRect) => { out.push({ id, type: s.type, ...(s.of !== undefined ? { of: s.of } : {}), wide }) }
+  const add = (id: string, s: Sized, wide: WidgetRect) => { out.push({ id, type: s.type, ...(s.of !== undefined ? { of: s.of } : {}), ...(s.seat ? { seat: s.seat } : {}), wide }) }
   const idOf = makeIds()
 
   add('title', { type: 'title' }, rect(1, 1, 8, 2))
@@ -62,6 +62,12 @@ function caseA(inv: Inventory): WidgetDef[] {
     const h = heightFor('board', 16, { aspect: b.aspect })
     add(idOf(b.id), { type: 'board', of: b.id }, rect(1, left, 16, h))
     left += h
+    // A board each player has: mine is the big one, the others' stand beside it, each under its player's name.
+    if (b.others) {
+      const each = heightFor('board', 8, { aspect: b.aspect }) + 2
+      add(idOf(`${b.id}-others`), { type: 'board', of: b.id, seat: 'others' }, rect(17, right, 8, each * b.others))
+      right += each * b.others
+    }
   }
   // Zones in definition order. Neighbouring pile-like zones (decks, discards) share a row, 4 wide each (4 to a row);
   // rows, fans and grids of pieces take the full 16, or what the piles before them leave of it (8 or more).

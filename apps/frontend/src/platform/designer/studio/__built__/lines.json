@@ -971,48 +971,25 @@
       "view": {
         "space": {
           "label": {
-            "op": "cond",
-            "if": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
               "op": "binary",
-              "operator": "==",
+              "operator": "+",
               "left": {
-                "op": "binary",
-                "operator": "+",
-                "left": {
-                  "op": "binary",
-                  "operator": "+",
-                  "left": {
-                    "op": "lit",
-                    "value": "Prize "
-                  },
-                  "right": {
-                    "op": "get",
-                    "target": {
-                      "op": "ref",
-                      "name": "space"
-                    },
-                    "prop": "prize"
-                  }
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "space"
                 },
-                "right": {
-                  "op": "lit",
-                  "value": " "
-                }
+                "prop": "label"
               },
               "right": {
                 "op": "lit",
-                "value": ""
+                "value": " "
               }
             },
-            "then": {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "space"
-              },
-              "prop": "label"
-            },
-            "else": {
+            "right": {
               "op": "binary",
               "operator": "+",
               "left": {

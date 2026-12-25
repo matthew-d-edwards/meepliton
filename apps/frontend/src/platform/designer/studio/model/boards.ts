@@ -126,7 +126,7 @@ const TINTS = ['#6b4e2e', '#2f5d8a', '#3f6b3a', '#7a3d6b', '#8a6d1f', '#5a5a66']
 const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
 
 /** How a space or a link is drawn from what it has: its words, a tint, and the seat colour of a player it remembers. */
-function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null): { label: Expr; color?: Expr } | undefined {
+function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null, named = false): { label: Expr; color?: Expr } | undefined {
   // A remembered piece or place is an id, not something to write on a square.
   const props = all.filter(p => !!p.link === (of === 'link') && !['piece', 'place'].includes(p.type) && (p.worked === undefined || p.show) && (p.type !== 'player' || p.show))
   if (!props.length) return undefined
@@ -142,13 +142,14 @@ function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null): { label: Ex
   })
   const text = words.reduce((all, w) => bin('+', all, w), had === null ? words.shift()! : had)
   const color = tints.reduceRight<Expr>((rest, [test, c]) => pick(test, c, rest), null)
-  return { label: had === null ? pick(bin('==', text, lit('')), value('label'), text) : text, ...(tints.length ? { color } : {}) }
+  // A space drawn by hand keeps its name in front of what it has: only the name tells two such spaces apart.
+  return { label: had === null ? (named ? bin('+', bin('+', value('label'), lit(' ')), text) : pick(bin('==', text, lit('')), value('label'), text)) : text, ...(tints.length ? { color } : {}) }
 }
 
 /** A board with its spaces drawn from what they have. */
 export function look(b: StudioBoard, all: Prop[]): StudioBoard {
   const { view: _view, ...board } = b
-  const space = drawn('space', all, null)
+  const space = drawn('space', all, null, !b.generate)
   return space ? { ...board, view: { space } } : board
 }
 

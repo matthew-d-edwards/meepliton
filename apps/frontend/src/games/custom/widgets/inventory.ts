@@ -69,7 +69,7 @@ const safeAspect = (a: number | undefined): number => (typeof a === 'number' && 
 
 // ── The inventory ────────────────────────────────────────────────────────────
 
-export interface InvBoard { id: string; label: string; aspect: number; display: DisplayMode }
+export interface InvBoard { id: string; label: string; aspect: number; display: DisplayMode; /** Each player has one; the number of other players' copies there are to draw. */ others?: number }
 export interface InvZone { id: string; label: string; layout: ZoneLayout; display: DisplayMode }
 
 /** A zone that is a heap of cards or pieces (a deck, a discard): about one card wide, not a slab. Rows and fans stay wide. */
@@ -128,7 +128,7 @@ export function inventoryFromView(view: CustomView, timers = false): Inventory {
   }
   const me = view.players[0]
   return {
-    boards: view.boards.filter((b, i) => mode(b.display) !== 'none' && view.boards.findIndex(x => x.id === b.id) === i).map(b => ({ id: b.id, label: b.label, aspect: b.aspect, display: mode(b.display) })),
+    boards: view.boards.filter((b, i) => mode(b.display) !== 'none' && view.boards.findIndex(x => x.id === b.id) === i).map(b => ({ id: b.id, label: b.label, aspect: b.aspect, display: mode(b.display), ...(b.owner ? { others: view.players.length - 1 } : {}) })),
     zones,
     playerZones,
     playerVars: (me?.vars ?? []).filter(v => v.display !== 'none').map(v => v.id),
@@ -152,6 +152,7 @@ export function inventoryFromDefinition(def: GameDefinition): Inventory {
     label: b.label ?? b.id,
     aspect: b.aspect ?? (b.generate && b.generate.kind !== 'track' && b.generate.rows > 0 ? b.generate.cols / b.generate.rows : 1.5),
     display: mode(b.display),
+    ...(b.scope === 'player' ? { others: (def.meta.maxPlayers ?? 2) - 1 } : {}),
   }))
   const zones: InvZone[] = (def.zones ?? []).filter(z => z.scope === 'shared' && mode(z.display) !== 'none')
     .map(z => ({ id: z.id, label: z.label ?? z.id, layout: z.layout ?? 'pile', display: mode(z.display) }))

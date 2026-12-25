@@ -3,10 +3,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
-import { isBoard, movesNowhere, places, startPlace } from './model/boards'
+import { boardAt, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  actsOf, addMethod, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
@@ -159,7 +159,9 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
           <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down</label>
         )}
         {object.on === 'place' && <WhenPick def={def} of={obj.name} value={whenOf(def, { on: 'place', id: object.id })} onPick={w => commit('Only when', setWhen(def, { on: 'place', id: object.id }, w))} />}
-        {object.on === 'place' && (isBoard(def, object.id) ? <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} /> : <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />)}
+        {object.on === 'place' && <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />}
+        {object.on === 'place' && isBoard(def, object.id) && <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} />}
+        {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
         {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />}
         {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} />}
         {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
@@ -231,7 +233,7 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
 }
 
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
-  const z = def.zones.find(x => x.id === id)!
+  const z = boardAt(def, id) ?? def.zones.find(x => x.id === id)!
   const starts = def.components.filter(c => startPlace(c) === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
   const change = (to: { each?: boolean; sees?: Sees; layout?: ZoneLayout }) => {
     const result = setPlace(def, { id, ...to })
@@ -240,9 +242,10 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
   }
   return (
     <div className="st-facts">
-      <PlaceChoices made={z.layout ?? 'pile'} onMade={v => change({ layout: v as ZoneLayout })} each={z.scope === 'player'} sees={z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody'}
+      {/* A board keeps the shape it was made with. */}
+      <PlaceChoices made={'layout' in z ? z.layout ?? 'pile' : 'pile'} {...('generate' in z || isBoard(def, id) ? {} : { onMade: (v: Made) => change({ layout: v as ZoneLayout }) })} each={z.scope === 'player'} sees={seesOf(z)}
         onEach={each => change({ each })} onSees={sees => change({ sees })} />
-      <span>Starts with: {starts.join(', ') || 'nothing'}</span>
+      {!isBoard(def, id) && <span>Starts with: {starts.join(', ') || 'nothing'}</span>}
     </div>
   )
 }
@@ -325,5 +328,33 @@ function MethodForm({ def, kind, piece, commit, onAdd }: { def: Def; kind: strin
         </span>
       )}
     </AddForm>
+  )
+}
+
+/**
+ * Sides that turn: which four properties are printed on the sides of a piece. Choosing them adds how far it has been
+ * turned and the side now facing each way, as properties like any other.
+ */
+function Sides({ def, kind, commit }: { def: Def; kind: string; commit: Props['commit'] }) {
+  const props = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed)
+  const [sides, setSides] = useState<string[]>([])
+  const made = properties(def, { on: 'piece', id: kind }).some(p => p.id === 'turned')
+  if (made || props.length < SIDES.length || !(def.boards ?? []).some(b => shapeOf(b) === 'square')) return null
+  const ready = SIDES.every((_, i) => sides[i]) && new Set(sides).size === SIDES.length && new Set(sides.map(id => props.find(p => p.id === id)?.type)).size === 1
+  return (
+    <details className="st-list-values">
+      <summary>Sides that turn</summary>
+      <span className="st-row st-word">
+        {SIDES.map((way, i) => (
+          <label key={way}>{way}{' '}
+            <select aria-label={`Side ${way}`} value={sides[i] ?? ''} onChange={e => setSides(SIDES.map((_, n) => (n === i ? e.target.value : sides[n] ?? '')))}>
+              <option value="">—</option>
+              {props.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        ))}
+        <button type="button" className="st-quiet" disabled={!ready} onClick={() => commit('Sides', addSides(def, { kind, sides }))}>Add Turned and Facing</button>
+      </span>
+    </details>
   )
 }

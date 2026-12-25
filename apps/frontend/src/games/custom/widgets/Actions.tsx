@@ -110,6 +110,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
               <ActionBar
                 bar={covered.size === 0 ? picker.bar : { ...picker.bar, buttons: picker.bar.buttons.filter(b => !covered.has(b.action.type)), refused: picker.bar.refused.filter(b => !covered.has(b.action.type)) }}
                 targetNoun={targetNoun}
+                spot={m.pickSel.size > 0 && [...m.pickSel.keys()].every(k => k.includes('@~')) ? 'link' : 'space'}
                 selected={picker.selected}
                 selectedLabel={selectedLabel}
                 shortcuts={shortcutsOn}

@@ -154,7 +154,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
       const first = [...(stage?.querySelectorAll<HTMLElement>('[data-target]') ?? [])].find(e => picker.selectable.has(e.dataset.target!))
       ;(first ?? actionsRef.current)?.focus()
       const label = pickerLegal.find(a => a.type === picker.armed)?.label ?? picker.armed
-      setNote(`${label}: choose ${a(offered.every(k => k.includes('@')) ? 'space' : targetNoun)}, ${offered.length} offered. Escape cancels`)
+      setNote(`${label}: choose ${a(offered.every(k => k.includes('@~')) ? 'link' : offered.every(k => k.includes('@')) ? 'space' : targetNoun)}, ${offered.length} offered. Escape cancels`)
     } else if (!waiting && arming.current) {
       const was = arming.current
       arming.current = null

@@ -1,7 +1,7 @@
 // What a method asks the player for, one row each: its piece, a space, a number, a player, one of a list, several pieces.
 import type { ReactNode } from 'react'
 import type { ActionDef } from '../../../engine/types'
-import { places, toOf } from './model/boards'
+import { boardAt, places, shapeOf, targetOf } from './model/boards'
 import { a } from './model/events'
 import { askOf, same, type AskSort, type Expr } from './model/ast'
 import type { Line } from './model/lines'
@@ -36,16 +36,21 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   const action = method.action!
   const kind = object.on === 'piece' ? object.id : ''
   const pieces = def.components.flatMap(c => places(def).map(z => ({ kind: c.id, place: z.id, words: `${kindName(def, c.id)} from ${z.name}`, a: a(kindName(def, c.id)) })))
-  const spaces = (def.boards ?? []).map(b => [`|${b.id}`, `a space on ${b.label}`] as const)
+  // On a board each player has, a space of the acting player's own; a board drawn by hand also offers its links.
+  const mine = (id: string) => (boardAt(def, id)?.scope === 'player' ? 'my ' : '')
+  const spaces = (def.boards ?? []).flatMap(b => [[`|${b.id}`, `a space on ${mine(b.id)}${b.label}`] as const,
+    ...(shapeOf(b) === 'map' ? [[`~|${b.id}`, `a link on ${mine(b.id)}${b.label}`] as const] : [])])
+  const target = targetOf(action)
   const asks = (action.params ?? []).filter(p => askOf(p.name))
 
   const set = (pick: 'this' | 'target', value: string) => {
     const [to = '', place = ''] = value.split('|')
-    const result = setPick(def, { method: action.id, pick, place, kind: to })
+    const result = setPick(def, { method: action.id, pick, place, ...(to === '~' ? { links: true } : { kind: to }) })
     if ('uses' in result) return onUsed(result.uses)
     commit('Choose', result.def)
     // A method given another piece, or none, is listed on that object.
-    if (pick === 'this' && to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, method.ref)
+    if (pick === 'target') setOpen(method.ref)
+    else if (to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, method.ref)
     else setOpen(method.ref)
   }
   const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: 'this' | 'target') => {
@@ -115,7 +120,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     // On a button, the first of each makes it that kind's method; the second asks and stays a button.
     ...(kind ? [] : pieces.map(x => ({ words: `${x.a} from ${placeName(def, x.place)}`, go: () => set('this', `${x.kind}|${x.place}`) }))),
     ...pieces.map(x => ({ words: kind ? `another ${x.words}` : `${x.words}, on this button`, go: () => add('piece', x.kind, x.place) })),
-    ...(toOf(action) ? [] : spaces.map(([value, words]) => ({ words, go: () => set('target', value) }))),
+    ...(target ? [] : spaces.map(([value, words]) => ({ words, go: () => set('target', value) }))),
     ...(['number', 'player'] as const).map(sort => ({ words: `a ${sort}`, go: () => add(sort) })),
     ...(listsOf(def).length ? [{ words: 'one of a list', go: () => add('choice') }] : []),
     ...pieces.map(x => ({ words: `several ${x.words.replace(' from ', 's from ')}`, go: () => add('several', x.kind, x.place) })),
@@ -135,9 +140,9 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
           {takesTop(def, action) ? <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span> : null}
         </li>
       )}
-      {toOf(action) && (
+      {target && (
         <li>
-          <span className="st-row st-word">choose {list(`${action.label} to`, `|${toOf(action)}`, spaces, 'target')}</span>
+          <span className="st-row st-word">choose {list(`${action.label} to`, `${target.links ? '~' : ''}|${target.board}`, spaces, 'target')}</span>
           {where(`where.${action.id}`)}
         </li>
       )}

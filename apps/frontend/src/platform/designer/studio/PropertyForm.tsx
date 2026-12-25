@@ -94,7 +94,7 @@ export function TypeSelect({ def, target, name, type, of, remembers, warn, commi
 
 const words = (text: string) => [...new Set(text.split('\n').map(v => v.trim()).filter(Boolean))]
 
-export interface NewProperty { name: string; type: T; of?: string; values?: string[]; start?: Start; changes?: boolean; worked?: boolean }
+export interface NewProperty { name: string; type: T; of?: string; values?: string[]; start?: Start; changes?: boolean; worked?: boolean; link?: boolean }
 type Start = number | string | boolean
 
 /** The starting value of a property, asked for in the way its type is typed. */
@@ -121,14 +121,14 @@ export function SeenBy({ name, own, onChange }: { name: string; own: boolean; on
 }
 
 /** `each` is how a property that does not change is filled in; every property can also change in play or be worked out. */
-export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: string; each?: string; onAdd: (p: NewProperty) => void }) {
+export function PropertyForm({ def, label, each, links, onAdd }: { def: Def; label: string; each?: string; /** A board drawn by hand: its links can have it too. */ links?: boolean; onAdd: (p: NewProperty) => void }) {
   const first = each ? 'each' : 'changes'
-  const [chosen, setFilled] = useState<'each' | 'changes' | 'worked'>(first)
+  const [chosen, setFilled] = useState<'each' | 'changes' | 'worked' | 'link'>(first)
   const [picked, setPicked] = useState('number')
   const { type, of } = typeOf(picked)
   // What remembers something is never typed in, and starts with nothing.
   const filled = isRef(type) && chosen === 'each' ? 'changes' : chosen
-  const withStart = filled === 'changes' && !isRef(type)
+  const withStart = (filled === 'changes' || filled === 'link') && !isRef(type)
   const [values, setValues] = useState('')
   const [start, setStart] = useState<Start>()
   const list = words(values)
@@ -137,7 +137,7 @@ export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: str
       // A list value typed over since it was picked falls back to the first.
       const kept = type === 'list' && start !== '' && !list.includes(String(start)) ? undefined : start
       onAdd({ name, type, ...(of ? { of } : {}), ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
-        ...(each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}) })
+        ...(each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}), ...(filled === 'link' ? { link: true } : {}) })
       setPicked('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
       <label>Type
@@ -148,7 +148,8 @@ export function PropertyForm({ def, label, each, onAdd }: { def: Def; label: str
       <label>Filled in
         <select value={filled} onChange={e => setFilled(e.target.value as typeof filled)}>
           {each && !isRef(type) && <option value="each">{each}</option>}
-          <option value="changes">changes in play</option>
+          <option value="changes">{links ? 'changes in play, on spaces' : 'changes in play'}</option>
+          {links && <option value="link">changes in play, on links</option>}
           <option value="worked">worked out</option>
         </select>
       </label>

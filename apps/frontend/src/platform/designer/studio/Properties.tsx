@@ -2,7 +2,7 @@
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../paste'
-import { isBoard } from './model/boards'
+import { boardAt, isBoard, shapeOf } from './model/boards'
 import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import { WhenPick } from './Settings'
@@ -68,6 +68,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                   <tr>
                     <td>
                       {name(p)}
+                      {p.link && <span className="st-type">on links</span>}
                       {object.on !== 'place' && !at && <button type="button" className="st-link st-when" aria-label={`when it changes: ${p.name}`} onClick={() => onWhen(p.id)}>when it changes</button>}
                     </td>
                     <td data-label="Type">
@@ -91,7 +92,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           </tbody>
         </table>
       )}
-      <PropertyForm def={def} label="New property" each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined}
+      <PropertyForm def={def} label="New property" each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
         onAdd={p => {
           const next = addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p })
           commit('Add property', next)
