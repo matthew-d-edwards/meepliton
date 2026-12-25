@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readWhen, writeWhen, type WhenChoice } from '../../options'
 import pairs from '../__built__/pairs.json'
 import { bin, call, get, lit, ref } from './ast'
-import { addKind, addMethod, addPlace, addProperty, blank, remove, renameValue, removeValue, setPlayers, setTeams, uses, valuesOf, type Def } from './objects'
+import { addAsk, addKind, addMethod, addPlace, addProperty, blank, isTop, setFrom, setPick, remove, renameValue, removeValue, setPlayers, setTeams, uses, valuesOf, type Def } from './objects'
 import { addOption, setOption, setWhen, whenOf } from './settings'
 
 const partner = call('first', call('teammates', ref('me')))
@@ -77,5 +77,20 @@ describe('a property that remembers a kind', () => {
     d = addPlace(d, { name: 'Box', each: false, sees: 'nobody' })
     d = addProperty(d, { kind: 'box', name: 'Last', type: 'piece', of: 'card' })
     expect(uses(d, { on: 'piece', id: 'card' })).toContain('Last remembers one')
+  })
+})
+
+describe('which piece of a place a method takes', () => {
+  it('starts as the top of a face-down pile, any one once chosen, and stays chosen', () => {
+    let d = addKind(blank('G'), { name: 'Seed' })
+    d = addPlace(d, { name: 'Bag', each: false, sees: 'nobody', startsWith: 'seed' })
+    d = addMethod(d, { on: { on: 'game' }, name: 'Plant' })
+    d = (setPick(d, { method: 'plant', pick: 'this', place: 'bag', kind: 'seed' }) as { def: Def }).def
+    const from = (x: Def) => x.actions[0]!.params![0]!.from
+    expect(isTop(from(d))).toBe(true)
+    const any = setFrom(d, { method: 'plant', name: 'this', place: 'bag', top: false })
+    expect(isTop(from(any))).toBe(false)
+    const second = addAsk(any, { method: 'plant', sort: 'piece', kind: 'seed', place: 'bag' }).actions[0]!.params![1]!
+    expect(isTop(second.from)).toBe(true)
   })
 })

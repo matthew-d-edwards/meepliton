@@ -6,7 +6,7 @@ import { a } from './model/events'
 import { askOf, same, type AskSort, type Expr } from './model/ast'
 import type { Line } from './model/lines'
 import {
-  addAsk, fromOf, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, studioOf, takesTop,
+  addAsk, faceDownPile, fromOf, isTop, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, studioOf,
   type Def, type ObjRef, type Ruleset, type RulesetRef,
 } from './model/objects'
 import { atFor, doParts, needs, whereNoun } from './model/reach'
@@ -79,6 +79,16 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     )
   }
 
+  /** Which piece of the place: its top one (nothing is asked) or one the player chooses. */
+  const which = (p: Param) => {
+    const { place, whose } = fromPlaceOf(p)
+    // A board has no top.
+    return def.zones.some(z => z.id === place) && (
+      <Pick label={`${p.label}: which one`} choices={[{ words: 'the top one' }, { words: faceDownPile(def, place) ? 'any one' : 'one I choose' }]} at={isTop(p.from) ? 0 : 1}
+        onPick={i => commit('Choose', setFrom(def, { method: action.id, name: p.name, place, whose, top: i === 0 }))} />
+    )
+  }
+
   /** The place an ask's pieces come from and, where each player has one, whose. */
   const from = (p: Param) => {
     const { place, whose } = fromPlaceOf(p)
@@ -100,7 +110,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   const rows: Record<AskSort, (p: Param) => ReactNode> = {
     number: p => <><span className="st-word">a number from</span>{limit(p, 'min')}<span className="st-word">to</span>{limit(p, 'max')}</>,
     player: () => <span className="st-word">a player</span>,
-    piece: p => <><span className="st-word">a {p.label} from</span>{from(p)}</>,
+    piece: p => <><span className="st-word">a {p.label}:</span>{which(p)}<span className="st-word">from</span>{from(p)}</>,
     choice: p => <ListAsk def={def} method={action.id} param={p} commit={commit} />,
     several: p => {
       const exactly = same(p.min, p.max)
@@ -137,7 +147,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
       {kind && (
         <li className="st-row st-word">
           choose {list(`${action.label} picks`, `${kind}|${fromOf(action)}`, pieces.map(x => [`${x.kind}|${x.place}`, `${x.a} from ${placeName(def, x.place)}`] as const), 'this')}
-          {takesTop(def, action) ? <span className="st-type">takes the top — players cannot see into {placeName(def, fromOf(action))}</span> : null}
+          {fromOf(action) !== '' && which(action.params![0]!)}
         </li>
       )}
       {target && (

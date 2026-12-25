@@ -308,8 +308,17 @@ function fromPlace(e: Expr): Expr {
   return isNode(of) && of.op === 'call' && of.fn === 'reverse' ? (of.args[0] as Expr) : fromPlace(of)
 }
 
-/** Nobody can see into the place a method takes from, so it takes the top piece and nothing is asked. */
-export const takesTop = (def: Def, action: ActionDef): boolean => def.zones.find(z => z.id === fromOf(action))?.visibility === 'hidden'
+/** Takes the top piece: nothing is asked of the player. */
+export const isTop = (e: unknown): boolean => {
+  const is = (x: unknown, fn: string): x is { fn: string; args: unknown[] } => isNode(x as Expr) && (x as { op: string }).op === 'call' && (x as { fn: string }).fn === fn
+  return is(e, 'filter') ? isTop(e.args[0]) : is(e, 'take') && is(e.args[0], 'reverse')
+}
+
+/** Nobody can see into the place, so what a method takes from it starts as the top piece. */
+export const faceDownPile = (def: Def, place: string): boolean => def.zones.find(z => z.id === place)?.visibility === 'hidden'
+
+/** A place's pieces, or only its top one. */
+const fromOr = (place: Expr, top: boolean): Expr => (top ? topOf(place) : place)
 
 /** `card.name`, or a chain by kind when there is more than one. */
 function byKind(def: Def, of: (kind: string) => Expr): Expr {
@@ -356,8 +365,8 @@ export function sync(def0: Def): Def {
       const board = !!boardNamed(def, place)
       const isKind = bin('==', get(ref('x'), 'kind'), lit(kind))
       const test = board && owned(kind) ? bin('&&', isKind, bin('==', get(ref('x'), 'owner'), ref('me'))) : isKind
-      top = takesTop(def, a)
-      const source = top ? topOf(place) : place
+      top = isTop(param.from)
+      const source = fromOr(place, top)
       const from = def.components.length > 1 || board ? call('filter', source, lambda('x', test)) : source
       params = [{ ...param, label: kindName(def, kind), from }, ...rest]
     }
@@ -1088,7 +1097,8 @@ export function setPick(def: Def, { method, pick, place, kind, whose, links = fa
     const rest = params.filter(p => p !== had)
     if (to !== was && had && asks(rest, (root, prop) => root === 'this' && (!to || prop !== undefined))) return refused
     const [at, { rulesets }] = [`actions.${method}`, studioOf(def)]
-    return done(to ? [{ name: 'this', label: kindName(def, to), from: placeOf(def, zone!.id) }, ...rest] : rest,
+    const top = had && zone?.id === fromOf(action) ? isTop(had.from) : faceDownPile(def, zone?.id ?? '')
+    return done(to ? [{ name: 'this', label: kindName(def, to), from: fromOr(placeOf(def, zone!.id), top) }, ...rest] : rest,
       withStudio(def, { rulesets: { ...rulesets, [at]: { ...rulesets[at]!, on: to ? `piece:${to}` : 'game' } } }))
   }
   const has = (b: string, of: boolean, id: string) => spaceProps(def, b, of).find(p => p.id === id)?.type
@@ -1133,7 +1143,7 @@ export function addAsk(def: Def, { method, sort, kind, place }: { method: string
   const param = sort === 'number' ? { kind: 'number', min: 1, max: 10 }
     : sort === 'player' ? { from: ref('players') }
       : sort === 'choice' ? { from: wordList(['One', 'Two']) }
-        : sort === 'piece' ? { from: ofKind(placeOf(def, zone!.id), kind!) }
+        : sort === 'piece' ? { from: ofKind(fromOr(placeOf(def, zone!.id), faceDownPile(def, zone!.id)), kind!) }
           : { kind: 'pickMany', from: ofKind(placeOf(def, zone!.id), kind!), min: 0, max: 2 }
   return withParams(def, method, params => [...params, { name, label: `${label}${num && ` ${num}`}`, ...param } as (typeof params)[number]])
 }
@@ -1161,10 +1171,15 @@ export function setList(def: Def, { method, name, of }: { method: string; name: 
  * The place the piece or pieces of an ask are chosen from; their kind and the filter stay. `whose`: of a place each player has,
  * the chosen or remembered player it is taken from (else the one acting).
  */
-export function setFrom(def: Def, { method, name, place, whose }: { method: string; name: string; place: string; whose?: string }): Def {
-  const set = ofKind(placeOf(def, place, whose ? ref(whose) : undefined), askOf(name)!.kind!)
+export function setFrom(def: Def, { method, name, place, whose, top }: { method: string; name: string; place: string; whose?: string; top?: boolean }): Def {
   return withParams(def, method, params => params.map(p => {
     if (p.name !== name) return p
+    // Which of them stays as it was chosen while the place does; a new place starts as its kind of place does.
+    const source = placeOf(def, place, whose ? ref(whose) : undefined)
+    const first = top ?? (same(fromPlace(p.from!), source) ? isTop(p.from) : faceDownPile(def, place))
+    // The method's own piece: its kind is put on again as the game is kept in step.
+    if (name === 'this') return { ...p, from: fromOr(source, first) }
+    const set = ofKind(fromOr(source, first && askOf(name)!.sort === 'piece'), askOf(name)!.kind!)
     const { test } = whereOf(p.from as Expr, name)
     return { ...p, from: test === undefined ? set : call('filter', set, lambda(name, test)) }
   }))
