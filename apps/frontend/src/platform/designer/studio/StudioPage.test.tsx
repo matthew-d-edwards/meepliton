@@ -11,18 +11,20 @@ import StudioPage from './StudioPage'
 
 let game: Def
 let writes = 0
+let unsaved = false
+let saves = 0
 vi.mock('./TryIt', () => ({ TryIt: () => null }))
 vi.mock('../useDefinitionEditor', () => ({
   useDefinitionEditor: () => {
     const [definition, set] = useState(game)
     const setDefinition = (f: (d: Def) => Def) => { writes++; set(f) }
-    return { definition, setDefinition, replaceDefinition: set, save: async () => true, readOnly: false, dirty: false, loadState: 'ready', saveState: 'idle' }
+    return { definition, setDefinition, replaceDefinition: set, save: async () => { saves++; return true }, readOnly: false, dirty: unsaved, loadState: 'ready', saveState: 'idle' }
   },
 }))
 
 let host: HTMLDivElement
 let root: Root
-beforeEach(() => { sessionStorage.clear(); writes = 0; host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
+beforeEach(() => { sessionStorage.clear(); writes = 0; unsaved = false; saves = 0; host = document.body.appendChild(document.createElement('div')); root = createRoot(host) })
 afterEach(() => { act(() => root.unmount()); host.remove() })
 const open = (def: Def) => { game = def; act(() => root.render(<MemoryRouter><StudioPage /></MemoryRouter>)) }
 
@@ -46,6 +48,18 @@ describe('the Studio page', () => {
     expect(host.textContent).toContain('not made in Studio')
     expect(host.querySelector('[aria-label="Objects"]')).toBeNull()
     expect(writes).toBe(0)
+  })
+
+  it('saves by itself a moment after a change, and at once when left', () => {
+    vi.useFakeTimers()
+    unsaved = true
+    open(blank('g'))
+    expect(saves).toBe(0)
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(saves).toBe(1)
+    act(() => root.render(<MemoryRouter><p /></MemoryRouter>))
+    expect(saves).toBe(2)
+    vi.useRealTimers()
   })
 
   it('opens a stage from the object list', () => {

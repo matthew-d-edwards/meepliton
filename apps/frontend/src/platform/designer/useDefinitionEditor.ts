@@ -123,6 +123,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     validateSeq.current++ // drop in-flight validations; the save response carries fresh diagnostics
     try {
       const res = await designerApi.save(id, def, rev)
+      revRef.current = res.revision // a save that is waiting builds on this one
       setRevision(res.revision)
       setSavedJson(JSON.stringify(def))
       setDiagnostics(res.diagnostics)
@@ -141,7 +142,13 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     }
   }, [id])
 
-  const save = useCallback(() => doSave(revRef.current), [doSave])
+  // One save at a time, in the order asked for, so a save never meets its own earlier one as someone else's.
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const save = useCallback(() => {
+    const run = queue.current.then(() => doSave(revRef.current))
+    queue.current = run
+    return run
+  }, [doSave])
 
   const reloadLatest = useCallback(async () => {
     const detail = await designerApi.get(id)

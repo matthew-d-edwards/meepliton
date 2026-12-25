@@ -86,12 +86,25 @@ function Studio({ id }: { id: string }) {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
       const key = e.key.toLowerCase()
+      // Everything is saved as it is made: Ctrl+S only saves at once.
       if (key === 's') { e.preventDefault(); if (!readOnly) void save() }
       else if ((key === 'z' || key === 'y') && !(e.target as HTMLElement).matches('input:not([type=checkbox]):not([type=radio]), select, textarea')) { e.preventDefault(); step(key === 'z' && !e.shiftKey) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [readOnly, save, step])
+
+  // Autosave: a moment after the last change. A save that failed or met another's waits for the next change or a press.
+  const { saveState } = editor
+  useEffect(() => {
+    if (!dirty || readOnly || saveState === 'saving' || saveState === 'failed' || saveState === 'conflict') return undefined
+    const soon = setTimeout(() => void save(), 800)
+    return () => clearTimeout(soon)
+  }, [dirty, readOnly, saveState, editor.definition, save])
+  // Leaving for another page of the app saves what was still waiting.
+  const leaving = useRef(() => {})
+  leaving.current = () => { if (dirty && !readOnly && saveState !== 'conflict') void save() }
+  useEffect(() => () => leaving.current(), [])
 
   useEffect(() => {
     if (!dirty) return undefined
@@ -145,13 +158,13 @@ function Studio({ id }: { id: string }) {
         <Link to="/designer" className="st-link">← Games</Link>
         <input type="text" className="st-game" aria-label="Game name" title="Rename" value={def.meta.name} disabled={readOnly}
           onChange={e => commit('Rename', { ...def, meta: { ...def.meta, name: e.target.value } }, true)} />
-        <span className="st-type" role="status">{readOnly ? 'View only' : editor.saveState === 'saving' ? 'Saving…' : editor.saveState === 'failed' || editor.saveState === 'conflict' ? editor.saveMessage : dirty ? 'Not saved' : half ? '' : 'Saved'}</span>
+        <span className="st-type" role="status">{readOnly ? 'View only' : saveState === 'failed' || saveState === 'conflict' ? editor.saveMessage : dirty || saveState === 'saving' ? 'Saving…' : half ? '' : 'Saved'}</span>
         {half && <button type="button" className="st-link" onClick={() => toLine(half)}>{half.words}</button>}
-        {editor.saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
+ {saveState === 'failed' && <button type="button" className="st-quiet" onClick={() => void save()}>Save again</button>}
+        {saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>
         <button type="button" className="st-quiet st-try-toggle" aria-expanded={!tryShut} onClick={() => setTryShut(s => !s)}>{tryShut ? 'Show' : 'Hide'} Try it</button>
-        <button type="button" className="btn btn-primary btn-sm" disabled={readOnly || !dirty} onClick={() => void save()}>Save</button>
       </header>
       <div className="st-tabs" role="group" aria-label="Show">
         {TABS.map(([key, words]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{words}</button>)}

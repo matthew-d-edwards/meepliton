@@ -103,7 +103,7 @@ The table on the right plays the game as you build it. Choose the number of play
 
 ## Play with friends
 
-**Save**, go back to **Games**, and press **Play** on the game's card. If the game has settings you choose them, then share the room code or link. Set the game to **Public** to let everyone in the group start a table.
+Your game saves by itself. Go back to **Games**, and press **Play** on the game's card. If the game has settings you choose them, then share the room code or link. Set the game to **Public** to let everyone in the group start a table.
 
 ## What it cannot do yet
 
