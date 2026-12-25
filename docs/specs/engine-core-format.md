@@ -3342,12 +3342,22 @@ A typed number or word is never written.
 - For anyone but the mover, a chosen thing (piece, place, player or word) is named only when something the reader sees about it
   changed in the move (it moved, its count or contents or values changed, or a value they are shown now holds it), and no value
   they are not shown now holds it.
-- When the phase offers more than one action and the move changed a value the reader is not shown (or only moved things where
-  they cannot see), which action it was is secret too: the line is `<name>: chose something`.
+- When the phase offers more than one action (side moves included), anyone but the mover reads the action's name, and what was
+  chosen, only when **every** part of what the move changed is in their sight: every value written; every piece that moved,
+  was made or was removed (they see it where it arrived, and see it or the count of the place it left); any change to the
+  order of pieces that stayed in a place; and every `reveal` or hiding (one to fewer than everyone is read only by those it
+  is made to). Otherwise the line is `<name>: chose something`.
+- So that nothing is learned by elimination, the same line is read by everyone but the mover for **every** action of a phase
+  in which **any** action could conceal something, decided from the definition: it writes a value that is not `public`, moves
+  or makes a piece into a zone or board that is not fully `public`, takes one from a place whose pieces and count are both
+  concealed, shuffles a concealed place, or calls `reveal` with anything but `players`. Procedures, functions, abilities and
+  the `acted` rules for that action are followed; rules that react to other events are not (what they conceal in a particular
+  move still hides that move).
 - When nothing chosen may be named, the line ends ` (chose something)`.
 - In a phase where everyone chooses at once the mover reads the action's name, and everyone else reads `<name>: chose
   something` (the name of the action where the phase offers only one). A choice that turns out not to be possible is
-  `<name>'s choice was skipped` to the others.
+  `<name>'s choice was skipped` to the others (`<name>'s '<action>' was skipped` where the phase offers only one); only the
+  one who chose reads why.
 - "Took back" names the move only when every reader may know which it was, and `a move` otherwise.
 
 A game that writes its own log lines gets none of these: what its `log` commands write is the designer's, and everyone reads it.

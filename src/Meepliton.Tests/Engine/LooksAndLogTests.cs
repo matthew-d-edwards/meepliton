@@ -118,12 +118,14 @@ public class LooksAndLogTests
         var name = GameEngine.Project(game, state.RootElement, "p1").RootElement.GetProperty("zones").EnumerateArray()
             .Single(z => z.GetProperty("id").GetString() == "box").GetProperty("cards")[0].GetProperty("label").GetString();
         Assert.Null(Do(game, ref state, "p1", "take", new { c = card }).Rejection);
-        Assert.Equal(["Player 1: Take (chose something)"], Log(state)); // now in a hand only its owner sees
+        Assert.Equal(["Player 1: chose something"], Log(state)); // now in a hand only its owner sees
         Assert.Equal($"Player 1: Take {name}", LastLine(game, state, "p1"));
         Assert.Null(Do(game, ref state, "p1", "show", new { c = card }).Rejection);
-        Assert.Equal($"Player 1: Show {name}", Log(state)[^1]);
+        Assert.Equal("Player 1: chose something", Log(state)[^1]); // Take is on offer too, so no button is named here
+        Assert.Equal($"Player 1: Show {name}", LastLine(game, state, "p1"));
         Assert.Null(Do(game, ref state, "p1", "bid", new { n = 4 }).Rejection);
-        Assert.Equal("Player 1: Bid", Log(state)[^1]); // a number may be a secret
+        Assert.Equal("Player 1: chose something", Log(state)[^1]);
+        Assert.Equal("Player 1: Bid", LastLine(game, state, "p1")); // a number may be a secret
     }
 
     [Fact]
@@ -231,15 +233,17 @@ public class LooksAndLogTests
         var label = Card(game, state, "p1", "box", card);
         Assert.Null(Do(game, ref state, "p1", "take", new { c = card }).Rejection);
         Assert.Equal($"Player 1: Take {label}", LastLine(game, state, "p1"));
-        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: Take (chose something)", LastLine(game, state, other));
+        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: chose something", LastLine(game, state, other));
         Assert.Null(Do(game, ref state, "p1", "down", new { c = card }).Rejection); // face down: nobody sees it
-        foreach (var seat in Seats) Assert.Equal("Player 1: Set down (chose something)", LastLine(game, state, seat));
+        Assert.Equal("Player 1: Set down (chose something)", LastLine(game, state, "p1"));
+        foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: chose something", LastLine(game, state, other));
     }
 
     [Fact]
     public void A_choice_everyone_sees_is_written_for_everyone()
     {
-        var game = Compile(WithSections(Secrets));
+        // A phase none of whose actions can conceal anything.
+        var game = Compile(WithSections(Secrets.Replace("[\"choose\", \"mark\", \"like\", \"hide\", \"rock\", \"paper\", \"call\", \"down\", \"take\", \"both\"]", "[\"call\", \"both\"]")));
         var state = Start(game);
         Assert.Null(Do(game, ref state, "p1", "call", new { w = "teapot" }).Rejection);
         foreach (var seat in Seats) Assert.Equal("Player 1: Call teapot", LastLine(game, state, seat));
@@ -257,6 +261,51 @@ public class LooksAndLogTests
         Assert.Null(Do(game, ref state, "p2", "stay").Rejection);
         Assert.Equal("Player 2: Stay", LastLine(game, state, "p2"));
         Assert.Equal("Player 2: chose something", LastLine(game, state, "p1"));
+    }
+
+    // ---- nothing is learned from which part of a move is out of sight, or by elimination ----
+
+    private static string Table(string actions, string offered) => $$"""
+        "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "hand", "scope": "player", "visibility": "owner" }, { "id": "table", "scope": "shared", "visibility": "public" },
+                   { "id": "left", "scope": "shared", "visibility": "hidden", "counts": "hidden" }, { "id": "right", "scope": "shared", "visibility": "hidden", "counts": "hidden" },
+                   { "id": "pile", "scope": "shared", "visibility": "hidden" }, { "id": "open", "scope": "shared", "visibility": "public" } ],
+        "vars": [ { "id": "score", "scope": "player", "type": "number", "initial": 0, "show": true } ],
+        "phases": [ { "id": "main", "actions": [{{offered}}] } ],
+        "setup": "foreach (p in players) { move(take(box, 2), p.hand); } move(take(box, 2), pile);",
+        "procedures": [ { "id": "tuck", "params": [ "what", "where" ], "body": "move(what, where);" } ],
+        "actions": [ {{actions}} ]
+        """;
+
+    private const string Card2 = "\"params\": [ { \"name\": \"c\", \"kind\": \"pick\", \"from\": \"me.hand\" } ]";
+
+    private static string Act(string id, string effect) => $$"""{ "id": "{{id}}", "label": "{{id}}", {{Card2}}, "effect": "{{effect}}" }""";
+
+    [Theory]
+    [InlineData("move(c, left);", "move(c, right);")]                   // the hand's count drops, where it went does not show
+    [InlineData("move(c, pile);", "move(c, pile, \\\"bottom\\\");")]  // which end of a pile nobody can see into
+    [InlineData("reveal(c, opponents(me));", "move(c, table);")]        // shown to some
+    [InlineData("tuck(c, pile);", "tuck(c, table);")]                   // through a procedure
+    public void Which_of_two_buttons_was_pressed_is_not_told_where_one_conceals_something(string first, string second)
+    {
+        foreach (var action in new[] { "one", "two" })
+        {
+            var game = Compile(WithSections(Table(Act("one", first) + ", " + Act("two", second), "\"one\", \"two\"")));
+            var state = Start(game);
+            Assert.Null(Do(game, ref state, "p1", action, new { c = Zone(state, "hand|p1")[0] }).Rejection);
+            Assert.StartsWith($"Player 1: {action}", LastLine(game, state, "p1"));
+            foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1: chose something", LastLine(game, state, other));
+        }
+    }
+
+    [Fact]
+    public void A_move_everyone_can_follow_is_named_with_what_was_chosen_even_from_a_hand()
+    {
+        var game = Compile(WithSections(Table(Act("play", "move(c, table);") + ", " + Act("toss", "move(c, open);"), "\"play\", \"toss\"")));
+        var state = Start(game);
+        var card = Zone(state, "hand|p1")[0];
+        Assert.Null(Do(game, ref state, "p1", "play", new { c = card }).Rejection);
+        var label = Card(game, state, "p2", "table", card);
+        foreach (var seat in Seats) Assert.Equal($"Player 1: play {label}", LastLine(game, state, seat));
     }
 
     [Fact]

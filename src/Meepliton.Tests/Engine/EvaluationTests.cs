@@ -414,7 +414,9 @@ public class EvaluationTests
         Assert.True(Do(game, ref state, "p2", "take").Accepted); // fine at the time: nothing has resolved yet
         Assert.Equal(1, PlayerVar(state, "p1", "took").GetInt32());
         Assert.Equal(0, PlayerVar(state, "p2", "took").GetInt32());
-        Assert.Equal("Player 2's 'take' was skipped: Gone.", Log(state)[0]);
+        Assert.Equal("Player 2's 'take' was skipped", Log(state)[0]); // why is for the one who chose it
+        Assert.Equal("Player 2's 'take' was skipped: Gone.", View(game, state, "p2").RootElement.GetProperty("log")[0].GetString());
+        Assert.Equal("Player 2's 'take' was skipped", View(game, state, "p1").RootElement.GetProperty("log")[0].GetString());
     }
 
     [Fact]

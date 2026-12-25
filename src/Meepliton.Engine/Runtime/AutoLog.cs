@@ -2,8 +2,9 @@ namespace Meepliton.Engine;
 
 /// <summary>
 /// The line the engine writes for a move that wrote none (format reference, 41.4). Each seat reads only what that seat's own view
-/// shows: a chosen thing is named to a player when something they see about it changed in the move and nothing they cannot see now
-/// holds it, and where the name of the move is itself the secret they read only that the player chose something.
+/// shows. Another player reads the action's name only when every part of what the move changed is visible to them, and, so that
+/// nothing is learned by elimination, only where no action of the phase can ever change something they are not shown; otherwise
+/// they read only that the player chose something. A chosen thing is further named only when something they see about it changed.
 /// </summary>
 internal static class AutoLog
 {
@@ -28,12 +29,13 @@ internal static class AutoLog
         var picks = action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name))
             .SelectMany(p => parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]]).OfType<string>().ToList();
         var move = new Change(model, before, after);
+        var conceals = Concealment.Phase(model, phase);
 
         string For(string viewer)
         {
             var own = viewer == player;
             var sight = new Sighted(move, viewer);
-            if (!own && sight.NameIsSecret(phase)) return $"{who.Name}: {Something}";
+            if (!own && (conceals || sight.NameIsSecret(phase))) return $"{who.Name}: {Something}";
             var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), viewer);
             var line = new System.Text.StringBuilder(full);
             int said = 0, withheld = 0;
@@ -60,6 +62,7 @@ internal static class AutoLog
     {
         if (!model.PhaseById.TryGetValue(before.Phase, out var phase)) return false;
         var move = new Change(model, before, after);
+        if (Concealment.Phase(model, phase)) return after.Players.Any(p => p.Id != player);
         return after.Players.Select(p => p.Id).Append("").Where(v => v != player).Any(v => new Sighted(move, v).NameIsSecret(phase));
     }
 
@@ -100,13 +103,14 @@ internal static class AutoLog
     private sealed class Sighted
     {
         private readonly Change _move;
+        private readonly string _viewer;
         private readonly HiddenIds _was;
         public readonly HiddenIds Now;
         private readonly List<(Owner Owner, VarDef Var, object? Value)> _seen = [], _unseen = [];
 
         public Sighted(Change move, string viewer)
         {
-            _move = move;
+            (_move, _viewer) = (move, viewer);
             _was = new HiddenIds(move.Model, move.Before, viewer);
             Now = new HiddenIds(move.Model, move.After, viewer);
             foreach (var v in move.Values) (Now.SeesValue(v.Owner, v.Var) ? _seen : _unseen).Add(v);
@@ -124,12 +128,49 @@ internal static class AutoLog
             return before.Count != after.Count && Now.SeesCount(container, owner);
         }
 
+        /// <summary>Which button was pressed is a secret when the phase offers several and part of what the move changed is not shown.</summary>
+        public bool NameIsSecret(PhaseDef phase) => Offered(phase).Skip(1).Any() && !SeesAll();
+
         /// <summary>
-        /// Which button was pressed is a secret when the phase offers several and the move changed a value this viewer is not shown,
-        /// or moved something where they cannot see and nothing they can.
+        /// True when every part of the change is in this viewer's sight: every value written; every piece that moved, was made or
+        /// went (what arrived and where, and which place it left); the order of what stayed; and every reveal or hiding.
         /// </summary>
-        public bool NameIsSecret(PhaseDef phase) =>
-            phase.Actions.Count > 1 && (_unseen.Count > 0 || (_move.Places.Count > 0 && _seen.Count == 0 && !_move.Places.Any(Differs)));
+        private bool SeesAll()
+        {
+            var (model, before, after) = (_move.Model, _move.Before, _move.After);
+            if (_unseen.Count > 0) return false;
+            foreach (var id in before.Components.Keys.Union(after.Components.Keys))
+            {
+                var was = before.Location.GetValueOrDefault(id);
+                var now = after.Location.GetValueOrDefault(id);
+                var moved = was != now;
+                if (moved)
+                {
+                    if (now is null ? !_was.Sees(id) : !Now.Sees(id)) return false;
+                    if (was is not null && !_was.Sees(id) && !Counted(was)) return false;
+                }
+                if (now is null) continue;
+                var old = moved ? null : before.Pieces.GetValueOrDefault(id);
+                var info = after.Pieces.GetValueOrDefault(id);
+                var had = old?.Reveal ?? [];
+                var has = info?.Reveal ?? [];
+                var lost = had.Except(has).Any() || (info?.Hidden == true && old?.Hidden != true);
+                var gained = has.Except(had).ToList();
+                if (!lost && gained.Count == 0 && (old?.Hidden == true) == (info?.Hidden == true)) continue;
+                if (!Now.Sees(id)) return false;
+                if (!after.Players.All(p => has.Contains(p.Id)) && (lost || gained.Any(p => p != _viewer))) return false;
+            }
+            foreach (var key in _move.Places)
+            {
+                var was = before.Zones.GetValueOrDefault(key) ?? [];
+                var now = after.Zones.GetValueOrDefault(key) ?? [];
+                var stayed = now.Where(id => before.Location.GetValueOrDefault(id) == key).ToList();
+                if (!stayed.SequenceEqual(was.Where(id => after.Location.GetValueOrDefault(id) == key)) && !now.All(Now.Sees)) return false;
+            }
+            return true;
+
+            bool Counted(string key) => model.Where(key) is ({ } container, var owner) && Now.SeesCount(container, owner);
+        }
 
         /// <summary>True when the viewer can tell from their own view that this thing was chosen.</summary>
         public bool Shows(string chosen)
@@ -153,5 +194,101 @@ internal static class AutoLog
             MapValue map => map.Entries.Any(e => Holds(e.Key, chosen) || Holds(e.Value, chosen)),
             _ => false,
         };
+    }
+
+    private static IEnumerable<string> Offered(PhaseDef phase) => phase.Actions.Concat(phase.SideList.SelectMany(x => x.Actions)).Distinct();
+
+    /// <summary>
+    /// Read from the definition, never from the game in play: can any action of a phase change something that not everyone is
+    /// shown? It writes a value that is not public, puts a piece into a place that is not fully public, takes one from a place
+    /// whose pieces and count are both concealed, reorders a concealed place, or reveals to fewer than everyone. Names are
+    /// followed through locals, parameters, procedures, functions, abilities and the rules for the action being taken.
+    /// </summary>
+    private static class Concealment
+    {
+        public static bool Phase(GameModel model, PhaseDef phase)
+        {
+            var offered = Offered(phase).ToList();
+            return offered.Count > 1 && offered.Any(id => model.ActionById.TryGetValue(id, out var action) && Action(model, action));
+        }
+
+        private static bool Action(GameModel model, ActionDef action)
+        {
+            var secret = model.Vars.Concat(model.ComponentSets.SelectMany(s => model.SetById[s.Id].Vars))
+                .Concat(model.Containers.SelectMany(c => model.PlaceVars(c.Id)))
+                .Concat(model.Boards.SelectMany(b => b.SpaceVars.Concat(b.LinkVars)))
+                .Where(v => v.Visibility != "public").Select(v => v.Id).ToHashSet();
+            var into = model.Containers.Where(c => c.Visibility != "public").Select(c => c.Id).ToHashSet();
+            var outOf = model.Containers.Where(c => c.Visibility != "public" && c.CountVisibility != "public").Select(c => c.Id).ToHashSet();
+            var walked = new HashSet<object>();
+
+            // What each local or parameter name may stand for.
+            var meant = new Dictionary<string, List<Expr>>();
+            void Means(string name, Expr? e)
+            {
+                if (e is null) return;
+                if (!meant.TryGetValue(name, out var all)) meant[name] = all = [];
+                all.Add(e);
+            }
+            foreach (var p in action.Params)
+            {
+                Means(p.Name, p.From?.Node);
+                Means(p.Name, p.Start?.Node);
+                Means(p.Name, p.Next?.Node);
+            }
+
+            bool Names(Expr? e, HashSet<string> places, HashSet<string> followed) => e switch
+            {
+                null => false,
+                LiteralExpr { Value: string s } => places.Contains(s),
+                RefExpr r => places.Contains(r.Name) || (followed.Add(r.Name) && meant.GetValueOrDefault(r.Name)?.ToList().Any(x => Names(x, places, followed)) == true),
+                GetExpr g => places.Contains(g.Prop) || Names(g.Target, places, followed),
+                BinaryExpr b => Names(b.Left, places, followed) || Names(b.Right, places, followed),
+                UnaryExpr u => Names(u.Operand, places, followed),
+                CondExpr c => Names(c.Then, places, followed) || Names(c.Else, places, followed),
+                ListExpr l => l.Items.Any(x => Names(x, places, followed)),
+                LambdaExpr f => Names(f.Body, places, followed),
+                CallExpr c => c.Args.Any(x => Names(x, places, followed))
+                    || (followed.Add(c.Fn + "()") && model.Functions.FirstOrDefault(f => f.Id == c.Fn) is { } fn && Names(fn.Body.Node, places, followed)),
+                _ => false,
+            };
+            bool At(IReadOnlyList<Expr> args, int i, HashSet<string> places) => places.Count > 0 && i < args.Count && Names(args[i], places, []);
+
+            bool Run(IReadOnlyList<Stmt> script) => script.Any(statement =>
+            {
+                switch (statement)
+                {
+                    case VarStmt v: Means(v.Name, v.Value); return false;
+                    case AssignStmt a: return secret.Contains(a.Target is GetExpr g ? g.Prop : ((RefExpr)a.Target).Name);
+                    case IfStmt i: return Run(i.Then) || (i.Else is { } other && Run(other));
+                    case ForeachStmt f: Means(f.Var, f.In); return Run(f.Do);
+                    case DoStmt d: return Do(d.Fn, d.Args);
+                    default: return false;
+                }
+            });
+
+            bool Do(string fn, IReadOnlyList<Expr> args) => fn switch
+            {
+                "move" or "moveAmounts" => At(args, 1, into) || At(args, 0, outOf),
+                "create" => At(args, 1, into),
+                "destroy" => At(args, 0, outOf),
+                "shuffle" => At(args, 0, into),
+                "reveal" => args.Count > 1 && args[1] is not RefExpr { Name: "players" },
+                "run" => args.Count > 1 && model.ComponentSets
+                    .SelectMany(s => (s.Abilities ?? []).Concat((s.Items ?? []).SelectMany(i => i.Abilities)))
+                    .Any(a => a.Script is { } script && (args[1] is not LiteralExpr { Value: string named } || named == a.Name) && walked.Add(a) && Run(script.Statements)),
+                _ => model.Procedures.FirstOrDefault(p => p.Id == fn) is { } procedure && Call(procedure, args),
+            };
+
+            bool Call(ProcedureDef procedure, IReadOnlyList<Expr> args)
+            {
+                for (var i = 0; i < args.Count && i < procedure.Params.Count; i++)
+                    if (args[i] is not RefExpr r || r.Name != procedure.Params[i]) Means(procedure.Params[i], args[i]);
+                return walked.Add(procedure) && Run(procedure.Body.Statements);
+            }
+
+            return Run(action.Effect.Statements)
+                   || model.Rules.Any(r => r.Action == action.Id && !r.IsCheck && r.Do is { } script && Run(script.Statements));
+        }
     }
 }

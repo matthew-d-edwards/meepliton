@@ -63,7 +63,7 @@ public class UndoTests
         Assert.Equal("There is nothing to take back.", Take(game, ref state).Rejection);
         // The log says it publicly, without the move's details.
         var log = PromptTests.View(game, state, "p2").GetProperty("log").EnumerateArray().Select(l => l.GetString()).ToArray();
-        Assert.Contains("Player 1 took back: Slide a mark", log);
+        Assert.Contains("Player 1 took back: a move", log); // Draw, on offer too, conceals a card, so no move here is named
         Assert.DoesNotContain(log, l => l!.Contains("c7"));
     }
 
