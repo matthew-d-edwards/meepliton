@@ -15,7 +15,7 @@ import { toOf } from './model/boards'
 import { linesOf, type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { atFor, lineWords } from './model/reach'
 import { problems, type Problem } from './model/problems'
-import { addOthers, arranged, automatic, hiddenOn, isArranged, othersToAdd, shown, type Screen } from './model/table'
+import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersToAdd, shown, type Screen } from './model/table'
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
 
@@ -31,8 +31,10 @@ export function TryIt({ def, onShow, arrange }: Props) {
   const names = (id: string) => def.zones.find(z => z.id === id)?.label ?? def.boards?.find(b => b.id === id)?.label ?? id
   const { minPlayers, maxPlayers } = def.meta
   const [picked, setPlayers] = useState(minPlayers)
+  // An arrangement has to hold everyone: until there is one, the table being arranged is the fullest the game allows.
+  const full = !!arrange && !written(def)
   // The counts the game allows may have changed since one was picked.
-  const players = Math.min(maxPlayers, Math.max(minPlayers, picked))
+  const players = full ? maxPlayers : Math.min(maxPlayers, Math.max(minPlayers, picked))
   const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
   const options = def.options ?? []
   const [chosen, setChosen] = useState<OptionValues>({})
@@ -85,7 +87,7 @@ export function TryIt({ def, onShow, arrange }: Props) {
     <div className="st-try">
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">
         <label className="st-row st-word">Players
-          <select value={players} onChange={e => { setPlayers(Number(e.target.value)); t.startAgain(); t.setSeat(0) }}>
+          <select value={players} disabled={full} onChange={e => { setPlayers(Number(e.target.value)); t.startAgain(); t.setSeat(0) }}>
             {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
