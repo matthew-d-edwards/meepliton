@@ -17,8 +17,6 @@ public static class DesignerEndpoints
     {
         var g = app.MapGroup("/api/designer").RequireAuthorization();
 
-        g.MapGet("/catalog", () => TryOutService.Catalog());
-
         g.MapGet("/definitions", (HttpContext ctx, DefinitionService svc, bool? all, CancellationToken ct) =>
             svc.ListAsync(Caller(ctx), all == true, ct));
 
@@ -44,24 +42,6 @@ public static class DesignerEndpoints
         {
             var (body, error) = await ReadBodyAsync<ContentRequest>(ctx.Request, MaxBodyBytes, null, ct);
             return error ?? await svc.ValidateAsync(Caller(ctx), body!.Content, ct);
-        });
-
-        g.MapPost("/parse", async (HttpContext ctx, CancellationToken ct) =>
-        {
-            var (body, error) = await ReadBodyAsync<ParseRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? TryOutService.Parse(body!.Text, body.Kind);
-        });
-
-        g.MapPost("/format", async (HttpContext ctx, CancellationToken ct) =>
-        {
-            var (body, error) = await ReadBodyAsync<FormatRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? TryOutService.Format(body!.Node, body.Kind);
-        });
-
-        g.MapPost("/simulate", async (HttpContext ctx, TryOutService svc, CancellationToken ct) =>
-        {
-            var (body, error) = await ReadBodyAsync<SimulateRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? await svc.SimulateAsync(Caller(ctx), body!.Content, body.Players, body.Games, body.Options, body.Expansions, ct);
         });
 
         g.MapPost("/preview", async (HttpContext ctx, PreviewService svc, CancellationToken ct) =>
@@ -181,9 +161,6 @@ public static class DesignerEndpoints
     public sealed record CreateDefinitionRequest(string? Name = null, string? TemplateId = null);
     public sealed record SaveDefinitionRequest(JsonElement Content, int Revision);
     public sealed record ContentRequest(JsonElement Content);
-    public sealed record ParseRequest(string? Text, string? Kind);
-    public sealed record FormatRequest(JsonElement Node, string? Kind);
-    public sealed record SimulateRequest(JsonElement Content, int Players, int Games, JsonElement Options = default, List<string>? Expansions = null);
 
     /// <summary>What the host chose when starting a table: option values by option id, and the ids of the expansions to play with.</summary>
     public sealed record PlayRequest(JsonElement Options = default, List<string>? Expansions = null);

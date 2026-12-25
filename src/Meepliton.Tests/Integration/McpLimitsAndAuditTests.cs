@@ -57,7 +57,7 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
     {
         var f = With(("Mcp:CallsPerMinute", "1"));
         var p = await McpTestUsers.CreateAsync(f, "elsewhere");
-        for (var i = 0; i < 4; i++) (await p.Session.GetAsync("/api/designer/catalog")).StatusCode.Should().Be(HttpStatusCode.OK);
+        for (var i = 0; i < 4; i++) (await p.Session.GetAsync("/api/designer/definitions")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

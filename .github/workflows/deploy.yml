@@ -90,6 +90,7 @@ jobs:
       - name: Build
         run: |
           npm ci
+          (cd apps/frontend && npx tsc --noEmit && npm test)
           npm run build --workspace apps/frontend
         env:
           VITE_API_URL: https://api.meepliton.com

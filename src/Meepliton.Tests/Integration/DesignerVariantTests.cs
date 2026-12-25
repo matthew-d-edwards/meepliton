@@ -298,23 +298,22 @@ public class DesignerVariantTests(AuthApiFactory factory) : IClassFixture<AuthAp
     {
         var u = await UserAsync("sim");
         var variant = await Content(u, PigYourWay);
-        var withOptions = await u.Client.PostAsJsonAsync("/api/designer/simulate",
-            new { content = variant, players = 3, games = 5, options = new { target = 30, dice = "two", gamble = true } });
+        var withOptions = await factory.SimulateAsync(u.Id, new { content = variant, players = 3, games = 5, options = new { target = 30, dice = "two", gamble = true } });
         withOptions.StatusCode.Should().Be(HttpStatusCode.OK, await withOptions.Content.ReadAsStringAsync());
         (await Json(withOptions)).GetProperty("completed").GetInt32().Should().Be(5);
 
         var pig = await Content(u, Pig);
-        var withExpansion = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content = pig, players = 3, games = 5, expansions = new[] { CoinRush } });
+        var withExpansion = await factory.SimulateAsync(u.Id, new { content = pig, players = 3, games = 5, expansions = new[] { CoinRush } });
         withExpansion.StatusCode.Should().Be(HttpStatusCode.OK, await withExpansion.Content.ReadAsStringAsync());
         (await Json(withExpansion)).GetProperty("completed").GetInt32().Should().Be(5);
 
-        var expansionAsContent = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content = await Content(u, CoinRush), players = 2, games = 5 });
+        var expansionAsContent = await factory.SimulateAsync(u.Id, new { content = await Content(u, CoinRush), players = 2, games = 5 });
         expansionAsContent.StatusCode.Should().Be(HttpStatusCode.OK, await expansionAsContent.Content.ReadAsStringAsync());
         (await Json(expansionAsContent)).GetProperty("completed").GetInt32().Should().Be(5);
 
         var other = await UserAsync("stranger");
         var hidden = await CreateWithContentAsync(await UserAsync("author"), Expansion(Pig, "Hidden Pack"));
-        (await other.Client.PostAsJsonAsync("/api/designer/simulate", new { content = pig, players = 3, games = 2, expansions = new[] { hidden } }))
+        (await factory.SimulateAsync(other.Id, new { content = pig, players = 3, games = 2, expansions = new[] { hidden } }))
             .StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 

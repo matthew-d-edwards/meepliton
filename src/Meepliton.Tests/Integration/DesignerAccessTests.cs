@@ -307,15 +307,15 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         busy[u.Id] = 0; // as if this user already had a simulation running
         try
         {
-            var refused = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 2, games = 2 });
+            var refused = await factory.SimulateAsync(u.Id, new { content, players = 2, games = 2 });
             refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
             (await Json(refused)).GetProperty("message").GetString().Should().Contain("already");
-            (await other.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 2, games = 2 }))
+            (await factory.SimulateAsync(other.Id, new { content, players = 2, games = 2 }))
                 .StatusCode.Should().Be(HttpStatusCode.OK, "the limit is per user");
         }
         finally { busy.TryRemove(u.Id, out _); }
 
-        (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 2, games = 2 }))
+        (await factory.SimulateAsync(u.Id, new { content, players = 2, games = 2 }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
         busy.ContainsKey(u.Id).Should().BeFalse("the slot is released afterwards");
     }

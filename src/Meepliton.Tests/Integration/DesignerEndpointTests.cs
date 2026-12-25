@@ -91,17 +91,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     {
         var anon = factory.CreateClient();
         (await anon.GetAsync("/api/designer/definitions")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await anon.GetAsync("/api/designer/catalog")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await anon.GetAsync("/api/assets/x")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    }
-
-    [Fact]
-    public async Task Catalog_ListsFunctionsAndCommands()
-    {
-        var u = await UserAsync("cat");
-        var body = await Json(await u.Client.GetAsync("/api/designer/catalog"));
-        body.GetProperty("functions").GetArrayLength().Should().BeGreaterThan(10);
-        body.GetProperty("commands").EnumerateArray().Select(c => c.GetProperty("name").GetString()).Should().Contain("move");
     }
 
     [Fact]
@@ -502,28 +492,12 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     // ---------------------------------------------------------------- language tools
 
     [Fact]
-    public async Task Validate_Parse_Format_HappyPathsAndErrors()
+    public async Task Validate_SaysWhatIsWrong()
     {
         var u = await UserAsync("tools");
-
         var bad = await Json(await u.Client.PostAsJsonAsync("/api/designer/validate", new { content = new { schemaVersion = 5 } }));
         bad.GetProperty("normalized").ValueKind.Should().Be(JsonValueKind.Null);
         bad.GetProperty("diagnostics").GetArrayLength().Should().BeGreaterThan(0);
-
-        var parsed = await Json(await u.Client.PostAsJsonAsync("/api/designer/parse", new { text = "count(me.hand) > 0", kind = "expr" }));
-        parsed.GetProperty("node").GetProperty("op").GetString().Should().Be("binary");
-        parsed.GetProperty("diagnostics").GetArrayLength().Should().Be(0);
-
-        var broken = await Json(await u.Client.PostAsJsonAsync("/api/designer/parse", new { text = "1 +", kind = "expr" }));
-        broken.GetProperty("node").ValueKind.Should().Be(JsonValueKind.Null);
-        broken.GetProperty("diagnostics")[0].GetProperty("severity").GetString().Should().Be("error");
-
-        var text = await Json(await u.Client.PostAsJsonAsync("/api/designer/format", new { node = parsed.GetProperty("node"), kind = "expr" }));
-        text.GetProperty("text").GetString().Should().Be("count(me.hand) > 0");
-
-        (await u.Client.PostAsJsonAsync("/api/designer/parse", new { text = "1", kind = "bogus" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await u.Client.PostAsJsonAsync("/api/designer/format", new { node = new { op = "nonsense" }, kind = "expr" })).StatusCode
-            .Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.OK);
     }
 
     [Fact]
@@ -532,7 +506,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         var u = await UserAsync("sim");
         var content = (await GetAsync(u, await CreateAsync(u, null, "example-crazy-eights"))).GetProperty("content");
 
-        var ok = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 3, games = 5 });
+        var ok = await factory.SimulateAsync(u.Id, new { content, players = 3, games = 5 });
         ok.StatusCode.Should().Be(HttpStatusCode.OK);
         var report = await Json(ok);
         report.GetProperty("games").GetInt32().Should().Be(5);
@@ -541,12 +515,12 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         report.TryGetProperty("averageActions", out _).Should().BeTrue();
         report.TryGetProperty("sampleLog", out _).Should().BeTrue();
 
-        (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 3, games = 201 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 3, games = 0 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 9, games = 2 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content, players = 1, games = 2 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await factory.SimulateAsync(u.Id, new { content, players = 3, games = 201 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await factory.SimulateAsync(u.Id, new { content, players = 3, games = 0 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await factory.SimulateAsync(u.Id, new { content, players = 9, games = 2 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await factory.SimulateAsync(u.Id, new { content, players = 1, games = 2 })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        var invalid = await u.Client.PostAsJsonAsync("/api/designer/simulate", new { content = new { schemaVersion = 5 }, players = 2, games = 2 });
+        var invalid = await factory.SimulateAsync(u.Id, new { content = new { schemaVersion = 5 }, players = 2, games = 2 });
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await Json(invalid)).GetProperty("diagnostics").GetArrayLength().Should().BeGreaterThan(0);
     }

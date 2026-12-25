@@ -59,7 +59,7 @@ public class McpAuthTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory
         var p = await McpTestUsers.CreateAsync(factory, "scope");
         foreach (var path in new[]
                  {
-                     "/api/designer/definitions", "/api/designer/catalog", "/api/auth/me", "/api/auth/me/tokens",
+                     "/api/designer/definitions", "/api/auth/me", "/api/auth/me/tokens",
                      "/api/lobby", "/api/games", "/api/rooms/abc", "/api/rooms/abc/players", "/api/players/abc", "/api/leaderboard", "/api/assets/x",
                  })
             (await p.Mcp.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, path);

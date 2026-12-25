@@ -29,12 +29,8 @@ export interface DefinitionEditor {
   replaceDefinition: (d: GameDefinition) => void
   /** Resolves true when the content is stored. */
   save: () => Promise<boolean>
-  validateNow: () => Promise<Diagnostic[]>
   /** After a 409: discard local edits and load the server copy. */
   reloadLatest: () => Promise<void>
-  /** After a 409: re-save my version on top of the newest revision. */
-  keepMine: () => Promise<boolean>
-  dismissConflict: () => void
 }
 
 const VALIDATE_DEBOUNCE_MS = 800
@@ -147,15 +143,6 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
 
   const save = useCallback(() => doSave(revRef.current), [doSave])
 
-  const validateNow = useCallback(async (): Promise<Diagnostic[]> => {
-    const current = defRef.current
-    if (!current) return []
-    const seq = ++validateSeq.current
-    const r = await designerApi.validate(stripAbsent(current, absentRef.current))
-    if (seq === validateSeq.current) setDiagnostics(r.diagnostics)
-    return r.diagnostics
-  }, [])
-
   const reloadLatest = useCallback(async () => {
     const detail = await designerApi.get(id)
     apply(detail.content, detail.revision)
@@ -163,20 +150,11 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     setSaveMessage('')
   }, [id, apply])
 
-  const keepMine = useCallback(async () => {
-    const detail = await designerApi.get(id)
-    setRevision(detail.revision)
-    revRef.current = detail.revision
-    return doSave(detail.revision)
-  }, [id, doSave])
-
   const setSharingLocal = useCallback((v: DefinitionVisibility, a: boolean) => { setVisibility(v); setAllowCopy(a) }, [])
-
-  const dismissConflict = useCallback(() => setSaveState('idle'), [])
 
   return {
     loadState, loadError, isExample, isMine, myRole, visibility, allowCopy, ownerName, expansions, setSharingLocal,
     readOnly: isExample || !(myRole === 'owner' || myRole === 'editor'), definition, revision, dirty, diagnostics,
-    saveState, saveMessage, setDefinition, replaceDefinition, save, validateNow, reloadLatest, keepMine, dismissConflict,
+    saveState, saveMessage, setDefinition, replaceDefinition, save, reloadLatest,
   }
 }

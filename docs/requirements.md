@@ -1297,7 +1297,7 @@ Besides code-written game modules, the platform hosts **custom games**: games de
 | Engine: validates and runs game definitions (rules language, boards, hidden information, clocks, prompts, take back) | `src/Meepliton.Engine` |
 | Module that hosts the engine | `src/games/Meepliton.Games.Custom` |
 | Designer API, art upload, sharing, results | `src/Meepliton.Api` (`/api/designer`, `/api/assets`) |
-| Workshop: the no-code builder | `apps/frontend/src/platform/designer/workshop` |
+| Studio: the no-code builder | `apps/frontend/src/platform/designer/studio` |
 | Generic game table that draws any definition | `apps/frontend/src/games/custom` |
 | 20 example games, with generated art | `src/Meepliton.Engine/Examples`, `tools/art` |
 | Command-line checker (plays random games, reports dead ends) | `tools/gamecheck` |
