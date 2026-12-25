@@ -1150,7 +1150,6 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .backFan > .card + .card { margin-left: calc(var(--piece-art, 7rem) * -.55); }
 /* An empty place is a slot of the table, not a line of text floating on it. */
 .zoneEmptyLine[data-shape='piece'] { width: auto; height: min(100%, 11rem); aspect-ratio: 5 / 7; align-self: center; flex: 0 1 auto; }
-.placeBox .zoneEmptyLine:not([data-shape]) { max-height: 9rem; align-self: center; }
 /* A mat fills the box of its place, in its own proportions; the pieces are sized to the mat. */
 .zone:has(> .mat) { height: 100%; box-sizing: border-box; }
 .zone > .mat { flex: 0 1 auto; min-height: 0; max-width: 100%; max-height: calc(100% - 1.5rem); height: 100%; }
@@ -1199,7 +1198,7 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .seats > section, .seats > [data-team] > section { flex: 0 1 auto; }
 .seats > [data-team] { display: contents; }
 .seats > [data-team] > h4 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-@container (min-aspect-ratio: 5 / 1) {
+@container (min-aspect-ratio: 3 / 1) {
   .seats { flex-direction: row; justify-content: safe center; align-items: stretch; height: 100%; }
   .seats > section, .seats > [data-team] > section { flex: 0 1 auto; min-width: min(18rem, 30%); flex-direction: row; flex-wrap: wrap; align-items: center; align-content: center; gap: var(--space-1) var(--space-4); }
 }
@@ -1227,3 +1226,36 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 [data-layout='phone'] .strip > [data-part='moves'] { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
 [data-layout='phone'] .strip .actionBtn { min-height: 2.25rem; padding-inline: var(--space-3); }
 [data-layout='phone'] .strip .turnLine { white-space: normal; }
+
+/* A mark (section 41.5): the place, space, piece or player one of the game's values points at carries the value's name. */
+.marks { display: inline-flex; flex-wrap: wrap; gap: 2px; pointer-events: none; }
+.mark { display: inline-block; padding: 0 var(--space-2); border-radius: 999px; background: var(--g-accent); color: var(--g-on-accent, #14161c); font: 700 .68rem/1.6 var(--g-f-mono); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); }
+.zone:has(> .marks) { outline: 2px solid var(--g-accent); outline-offset: 2px; border-radius: var(--radius-md); }
+.zone > .marks { align-self: center; margin-bottom: var(--space-1); }
+.zoneEmptyLine:has(.marks) { border-color: var(--g-accent); border-style: solid; }
+.zoneEmptyLine .marks { margin-right: var(--space-2); }
+.space > .marks, .pieceWrap > .marks { position: absolute; z-index: 4; top: -6px; left: 50%; transform: translateX(-50%); }
+.space:has(> .marks) .shape { box-shadow: inset 0 0 0 3px var(--g-accent); }
+
+/* The surface under a board that has no picture: a mat in the table's colours, textured, that grows as the board grows. */
+.plane:not(.planeImage):not(.planeBare) {
+  background:
+    var(--noise-fine),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, .04) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, .06) 0 2px, transparent 2px 9px),
+    radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--g-raised) 82%, #fff), color-mix(in srgb, var(--g-raised) 78%, #000));
+}
+/* Outlined spaces on it are wells pressed into the mat, not bare lines. */
+.plane[data-shape='outline']:not(.planeImage) .space:not(.spaceFill):not(.spaceSelected):not(.spaceTarget) .shape {
+  inset: 3px; border-radius: 10px; background: rgba(0, 0, 0, .14);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--g-text) 30%, transparent), inset 0 3px 8px rgba(0, 0, 0, .3), 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+/* The result, in the strip: one line, not a card. */
+.strip .gameOver { display: flex; flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: var(--space-2) var(--space-4); padding: var(--space-1) 0; background: none; border: 0; box-shadow: none; }
+.strip .gameOver .scores { display: flex; flex-flow: row wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; }
+.strip .winners { margin: 0; }
+.strip [data-skip='actions'] { padding-block: var(--space-1); }
+
+/* An empty row or fan is a slot the size of a few pieces in the middle of its box, not the whole box outlined. */
+.zoneEmptyLine:not([data-shape]) { max-height: 7rem; max-width: 24rem; margin: auto; align-self: center; }

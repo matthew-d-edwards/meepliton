@@ -1,5 +1,6 @@
 import type { PlayerView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
+import { Marks } from './Marks'
 import { teamMark } from './teams'
 import { PlayerBody } from './PlayerBody'
 import { useTable } from '../TableContext'
@@ -54,6 +55,7 @@ export function Seat({ player, zones, own = false, isCurrent = false, turnTag = 
         <h3 className={styles.playerName}>{own ? 'You' : player.name}<span className="sr-only">, seat {seat + 1}</span></h3>
         {mark && <span className={`${styles.teamTag} ${team}`}><span aria-hidden="true">{mark.glyph} </span>{mark.name}</span>}
         {isCurrent && <span className={styles.turnTag}>{own ? 'Your turn' : turnTag}</span>}
+        <Marks at={player.id} />
       </div>
       <PlayerBody vars={player.vars} zones={zones} order={order} held {...zoneProps} />
     </section>

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { CSSProperties } from 'react'
 import type { CardView, ImageRef, PartView, PieceFace, PieceSize } from '../../../engine/types'
 import styles from '../styles.module.css'
+import { Marks } from './Marks'
 import { useArtContext } from '../StyleContext'
 import { refKey, toImageRef } from '../images'
 import { RichText, spoken } from '../richText'
@@ -370,7 +371,7 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   ].join(' ')
   const name = describeCard(card)
   const badge = t.badges.get(card.id)
-  const badgeEl = badge !== undefined ? <span className={styles.orderBadge} aria-hidden="true">{badge}</span> : null
+  const badgeEl = <>{badge !== undefined ? <span className={styles.orderBadge} aria-hidden="true">{badge}</span> : null}<Marks at={card.id} /></>
   // A shape as well as a colour: the chosen piece carries a tick.
   const markEl = selected && !withName ? <span className={styles.pickMark} aria-hidden="true">{'\u2713'}</span> : null
   const nameEl = withName ? <span className={styles.nodeName}>{name}</span> : null

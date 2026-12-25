@@ -70,3 +70,7 @@
 .handleSize { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm) 0 var(--radius-sm) 0; background: var(--accent); cursor: nwse-resize; touch-action: none; }
 .handleSize::after { content: ''; position: absolute; inset: 6px; border-right: 2px solid #14161c; border-bottom: 2px solid #14161c; }
 .handleMove:focus-visible, .handleHide:focus-visible, .handleSize:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: 0 0 0 5px #14161c inset; }
+
+/* A one-row strip of moves on the top row grows downwards when it has more to say (many choices, the result), moving the table down, never covering it. */
+.grid[data-strip]:not([data-layout='phone']) { grid-template-rows: minmax(var(--row), auto) repeat(calc(var(--rows, 14) - 1), var(--row)); }
+.grid[data-strip][data-layout='phone'] { grid-template-rows: minmax(calc(var(--cell) * 2), auto); }

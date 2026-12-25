@@ -116,7 +116,7 @@ function caseA(inv: Inventory): WidgetDef[] {
   }
 
   // Three or more plates side by side are narrow: what they hold wraps onto another line.
-  const seats = others === 0 ? 0 : others === 1 ? 2 : seatRows(inv.seatLines, open) + (others >= 3 ? 1 : 0)
+  const seats = others === 0 ? 0 : others === 1 ? 2 : seatRows(inv.seatLines, open) + (others >= 3 ? (open ? 2 : 1) : 0)
   if (others) put('players', 'players', 1, 2, 24, seats)
   const shared = inv.zones.filter(z => z.display !== 'count')
   const bottom = Math.max(mine.length ? 4 : 2, valueRows + countRows + 2)

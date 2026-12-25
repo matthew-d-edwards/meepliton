@@ -142,7 +142,7 @@ export function FreeTable({ model: m, table, arrange }: Props) {
         </div>
         <StripContext.Provider value={strip}>
           <div className={free.stage} ref={ref}>
-            <div className={free.grid} data-layout={layout} data-arrange={arrange ? '' : undefined} style={{ ['--rows' as string]: arrange ? rows + 2 : rows }}>
+            <div className={free.grid} data-layout={layout} data-arrange={arrange ? '' : undefined} data-strip={!arrange && placed.some(p => p.widget.type === 'actions' && p.rect.y === 1 && p.rect.h === (layout === 'phone' ? 2 : 1)) ? '' : undefined} style={{ ['--rows' as string]: arrange ? rows + 2 : rows }}>
               {arrange ? <div className={free.under} {...{ inert: '' }}>{ordered.map(draw)}</div> : ordered.map(draw)}
               {arrange && (
                 <Handles handles={ordered.map(o => ({ id: o.widget.id, name: nameOf(o.widget, table.inventory, names), rect: o.rect }))}

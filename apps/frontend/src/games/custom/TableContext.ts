@@ -22,6 +22,8 @@ export interface TableState {
   players: readonly PlayerView[]
   /** A place key to the choice its face-down back stands for. */
   backs?: ReadonlyMap<string, string>
+  /** What the game's shown values point at: the key of a place, space or link, or the id of a piece or player, to the values' names. */
+  marks?: ReadonlyMap<string, readonly string[]>
   /** Ids of the players whose name is on a piece. */
   marked?: ReadonlySet<string>
   /** "your piece", "Bob's piece": where a part sits, for accessible names. */

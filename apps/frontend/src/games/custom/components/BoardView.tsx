@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { CSSProperties } from 'react'
 import type { BoardStyleView, BoardView as BoardModel, CardView, LinkView as RawLink, PlayerView, SpaceView as RawSpace } from '../../../engine/types'
 import styles from '../styles.module.css'
+import { Marks } from './Marks'
 import { describeCard } from './Cards'
 import { PlacePieces } from './PlacePieces'
 import type { Tap } from './PlacePieces'
@@ -513,6 +514,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 return (
                   <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...about.on(info?.quiet ? null : info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
                     <span className={styles.shape} />
+                    <Marks at={sp.key} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
                     {showLabels && !showNames && !isPoint(sp) && written(sp) && !DEFAULT_LABEL.test(written(sp)!) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={written(sp)!} /></span>}
                     {/* What the space holds in play, as on a piece: the seat of the player it names, and its numbers. */}

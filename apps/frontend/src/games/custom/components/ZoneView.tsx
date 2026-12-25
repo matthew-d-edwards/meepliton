@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { ReactNode } from 'react'
 import type { CardView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
+import { Marks } from './Marks'
 import { CardBack, CardFace, describeCard } from './Cards'
 import { CountChip } from './CountChip'
 import { PieceTree } from './PieceTree'
@@ -99,13 +100,14 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   }
 
   if (count === 0 && (cards === null || cards.length === 0)) {
-    return <p className={styles.zoneEmptyLine} data-shape={layout === 'pile' ? 'piece' : undefined} {...dropAttrs}>{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
+    return <p className={styles.zoneEmptyLine} data-shape={layout === 'pile' ? 'piece' : undefined} {...dropAttrs}><Marks at={zone.key} />{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
   const compact = (!cards?.length || visibility === 'top' || stacked) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} data-frame={zoneArt[zone.id]?.frame || undefined} aria-labelledby={headingId} {...dropAttrs}>
       <h3 id={headingId} className={zoneArt[zone.id]?.title === false && !dropOk ? 'sr-only' : styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
+      <Marks at={zone.key} />
       {stateText && <p className={styles.zoneState}>{stateText}</p>}
       {mat
         ? (

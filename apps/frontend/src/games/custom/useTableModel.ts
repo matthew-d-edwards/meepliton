@@ -416,8 +416,16 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     const labels = [...view.zones.flatMap(z => z.cards), ...view.boards.flatMap(b => [...b.spaces.flatMap(s => s.cards), ...b.links.flatMap(l => l.cards)])].map(c => c?.label ?? '')
     return new Set(view.players.filter((_, i) => labels.some(l => ownerSeat(l, view.players) === i)).map(p => p.id))
   }, [view])
+  // A shown value that holds a player, a piece or a place marks it on the table with the value's name (section 41.5).
+  const marks = useMemo(() => {
+    const out = new Map<string, string[]>()
+    for (const v of [...view.globals, ...view.players.flatMap(p => p.vars)])
+      if (typeof v.value === 'string' && v.valueLabel !== undefined && v.display !== 'none' && typeof v.display !== 'object') out.set(v.value, [...(out.get(v.value) ?? []), v.label])
+    return out
+  }, [view])
   const table: TableState = {
     marked,
+    marks,
     explain,
     fit: bare,
     backs: new Map(pickerLegal.flatMap(a => Object.entries(a.backs ?? {}).map(([name, place]) => [place, String(a.params[name])] as const))),
