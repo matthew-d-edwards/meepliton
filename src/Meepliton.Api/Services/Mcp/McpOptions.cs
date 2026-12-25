@@ -17,7 +17,10 @@ public sealed class McpOptions
     [Range(1, 1_000_000)] public int SavesPerDay { get; set; } = 300;
     [Range(1, 100_000)] public int TestRoomsPerDay { get; set; } = 20;
 
-    /// <summary><c>validate_game</c> calls running at once on this host, and how long one waits for a slot before it is told to try again.</summary>
+    /// <summary>
+    /// Calls that check or compile a definition running at once on this host (assistant and editor), and how long one waits for a
+    /// slot before it is told to try again (the editor's own requests wait five times as long).
+    /// </summary>
     [Range(1, 64)] public int ValidationsAtOnce { get; set; } = 2;
     [Range(0, 30_000)] public int ValidationQueueMilliseconds { get; set; } = 2000;
 

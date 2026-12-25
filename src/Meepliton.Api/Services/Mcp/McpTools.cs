@@ -76,6 +76,16 @@ public sealed partial class McpTools(
         }
     }
 
+    /// <summary>
+    /// Runs work that checks or compiles a definition in a slot of the <see cref="CheckGate"/>. The slot comes first, so a call that
+    /// gets none costs nothing: everything after it is processor time.
+    /// </summary>
+    private async Task<object> CheckedAsync(DesignerCaller caller, Func<Task<object>> work, CancellationToken ct)
+    {
+        var (refused, answer) = await checks.RunAsync(caller.UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds), work, ct);
+        return refused == WorkGate.Refusal.None ? answer! : throw new McpToolException("busy", "Games are being checked already. Try again in a moment.");
+    }
+
     private static McpToolException NotFound() => new("not_found", "Game not found.");
     private static McpToolException Invalid(string message) => new("invalid_input", message);
 
@@ -206,14 +216,14 @@ public sealed partial class McpTools(
         [Description("Name, up to 80 characters.")] string? name = null,
         [Description("Optional id of a game to copy (it must allow copies, or be yours or an example).")] string? from_game_id = null,
         CancellationToken ct = default) =>
-        RunAsync(async (caller, info) =>
-        {
-            if (name is { Length: > MaxNameLength }) throw Invalid($"name can be at most {MaxNameLength} characters.");
-            await budgets.ReserveAsync(caller.UserId, "create_game", McpBudgets.Kind.Saves, 1, info, ct);
-            var created = Ok(await defs.CreateAsync(caller, name, from_game_id, ct))!;
-            info.DefinitionId = created["id"]!.GetValue<string>();
-            return (object)new JsonObject { ["id"] = info.DefinitionId, ["revision"] = 1 };
-        });
+        RunAsync(async (caller, info) => await CheckedAsync(caller, async () =>
+            {
+                if (name is { Length: > MaxNameLength }) throw Invalid($"name can be at most {MaxNameLength} characters.");
+                await budgets.ReserveAsync(caller.UserId, "create_game", McpBudgets.Kind.Saves, 1, info, ct);
+                var created = Ok(await defs.CreateAsync(caller, name, from_game_id, ct))!;
+                info.DefinitionId = created["id"]!.GetValue<string>();
+                return (object)new JsonObject { ["id"] = info.DefinitionId, ["revision"] = 1 };
+            }, ct));
 
     [McpServerTool(Name = "update_game", Destructive = true)]
     [Description("Replace a game's whole definition. Needs the game's current revision. Prefer patch_game for large games. The stored builder layout is kept when content omits it.")]
@@ -222,21 +232,21 @@ public sealed partial class McpTools(
         [Description("The revision you last read.")] int revision,
         [Description("The complete new definition.")] JsonElement content,
         CancellationToken ct = default) =>
-        RunAsync(async (caller, info) =>
-        {
-            info.DefinitionId = game_id;
-            if (content.ValueKind != JsonValueKind.Object) throw Invalid("content must be a game definition object.");
-            if (Encoding.UTF8.GetByteCount(content.GetRawText()) > MaxDefinitionBytes)
-                throw new McpToolException("too_large", "The definition is larger than 256 KB.");
-            var a = await LoadForEditAsync(caller, game_id, revision, ct);
+        RunAsync(async (caller, info) => await CheckedAsync(caller, async () =>
+            {
+                info.DefinitionId = game_id;
+                if (content.ValueKind != JsonValueKind.Object) throw Invalid("content must be a game definition object.");
+                if (Encoding.UTF8.GetByteCount(content.GetRawText()) > MaxDefinitionBytes)
+                    throw new McpToolException("too_large", "The definition is larger than 256 KB.");
+                var a = await LoadForEditAsync(caller, game_id, revision, ct);
 
-            var node = Node(content).AsObject();
-            if (!node.ContainsKey(JsonPatchById.ProtectedRoot) &&
-                a.Def.Content.RootElement.TryGetProperty(JsonPatchById.ProtectedRoot, out var builder))
-                node[JsonPatchById.ProtectedRoot] = Node(builder);
+                var node = Node(content).AsObject();
+                if (!node.ContainsKey(JsonPatchById.ProtectedRoot) &&
+                    a.Def.Content.RootElement.TryGetProperty(JsonPatchById.ProtectedRoot, out var builder))
+                    node[JsonPatchById.ProtectedRoot] = Node(builder);
 
-            return (object)await SaveAsync(a, caller, info, "update_game", Element(node), ct);
-        });
+                return (object)await SaveAsync(a, caller, info, "update_game", Element(node), ct);
+            }, ct));
 
     [McpServerTool(Name = "patch_game", Destructive = true)]
     [Description("Change parts of a game with up to 200 operations (add, remove, replace, move, test) on JSON Pointer paths where an array step may be @id, for example /actions/@playCard/effect or /phases/@main/actions/-. All or nothing. dry_run checks the result without saving.")]
@@ -246,30 +256,30 @@ public sealed partial class McpTools(
         [Description("The operations, applied in order.")] List<PatchOp> ops,
         [Description("When true, validate the result but save nothing.")] bool dry_run = false,
         CancellationToken ct = default) =>
-        RunAsync(async (caller, info) =>
-        {
-            info.DefinitionId = game_id;
-            if (ops is not { Count: > 0 and <= MaxPatchOps }) throw Invalid($"Send between 1 and {MaxPatchOps} operations.");
-            if (JsonSerializer.SerializeToUtf8Bytes(ops, McpResultMapper.JsonOptions).Length > MaxPatchBytes)
-                throw new McpToolException("too_large", "The patch is larger than 64 KB. Send it in smaller steps.");
-            var a = await LoadForEditAsync(caller, game_id, revision, ct);
-
-            JsonNode patched;
-            try { patched = JsonPatchById.Apply(Node(a.Def.Content.RootElement), ops); }
-            catch (PatchException e) { throw Invalid(e.Message); }
-            if (patched is not JsonObject) throw Invalid("The patch would leave the game as something other than an object.");
-            var content = Element(patched);
-            if (Encoding.UTF8.GetByteCount(content.GetRawText()) > MaxDefinitionBytes)
-                throw new McpToolException("too_large", "The patched definition would be larger than 256 KB.");
-
-            if (dry_run)
+        RunAsync(async (caller, info) => await CheckedAsync(caller, async () =>
             {
-                var outcome = await validation.ValidateAsync(content, caller, ct);
-                var problems = ProblemsOf(outcome.Diagnostics, content);
-                return (object)new JsonObject { ["revision"] = a.Def.Revision, ["valid"] = !McpProblems.HasErrors(problems), ["problems"] = problems };
-            }
-            return (object)await SaveAsync(a, caller, info, "patch_game", content, ct);
-        });
+                info.DefinitionId = game_id;
+                if (ops is not { Count: > 0 and <= MaxPatchOps }) throw Invalid($"Send between 1 and {MaxPatchOps} operations.");
+                if (JsonSerializer.SerializeToUtf8Bytes(ops, McpResultMapper.JsonOptions).Length > MaxPatchBytes)
+                    throw new McpToolException("too_large", "The patch is larger than 64 KB. Send it in smaller steps.");
+                var a = await LoadForEditAsync(caller, game_id, revision, ct);
+
+                JsonNode patched;
+                try { patched = JsonPatchById.Apply(Node(a.Def.Content.RootElement), ops); }
+                catch (PatchException e) { throw Invalid(e.Message); }
+                if (patched is not JsonObject) throw Invalid("The patch would leave the game as something other than an object.");
+                var content = Element(patched);
+                if (Encoding.UTF8.GetByteCount(content.GetRawText()) > MaxDefinitionBytes)
+                    throw new McpToolException("too_large", "The patched definition would be larger than 256 KB.");
+
+                if (dry_run)
+                {
+                    var outcome = await validation.ValidateAsync(content, caller, ct);
+                    var problems = ProblemsOf(outcome.Diagnostics, content);
+                    return (object)new JsonObject { ["revision"] = a.Def.Revision, ["valid"] = !McpProblems.HasErrors(problems), ["problems"] = problems };
+                }
+                return (object)await SaveAsync(a, caller, info, "patch_game", content, ct);
+            }, ct));
 
     [McpServerTool(Name = "delete_game", Destructive = true)]
     [Description("Delete one of your games. Needs the game's exact name as confirm_name. Public games and games with open rooms cannot be deleted this way.")]
@@ -308,8 +318,7 @@ public sealed partial class McpTools(
         CancellationToken ct = default) =>
         RunAsync(async (caller, info) =>
         {
-            // The slot comes first and a call that gets none costs nothing: everything after it is processor time.
-            var (refused, answer) = await checks.RunAsync<object>(caller.UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds), async () =>
+            return await CheckedAsync(caller, async () =>
             {
                 var c = await ResolveContentAsync(caller, info, game_id, content, ct);
                 await budgets.ReserveAsync(caller.UserId, "validate_game", McpBudgets.Kind.Simulation, 1, info, ct);
@@ -336,9 +345,6 @@ public sealed partial class McpTools(
                     ["editor"] = EditorReader.Report(GameEngine.AsTrees(c), ct),
                 };
             }, ct);
-            return refused == WorkGate.Refusal.None
-                ? answer!
-                : throw new McpToolException("busy", "Games are being checked already. Try again in a moment.");
         });
 
     [McpServerTool(Name = "parse_rule_text", ReadOnly = true)]
@@ -428,20 +434,20 @@ public sealed partial class McpTools(
         [Description("Option values by option id.")] JsonElement? options = null,
         [Description("Ids of expansions to include.")] string[]? expansions = null,
         CancellationToken ct = default) =>
-        RunAsync(async (caller, info) =>
-        {
-            info.DefinitionId = game_id;
-            await budgets.ReserveAsync(caller.UserId, "create_test_room", McpBudgets.Kind.TestRooms, 1, info, ct);
-            var body = Ok(await tryOut.PlayAsync(game_id, caller, options ?? default, expansions, ct))!;
-            var code = body["joinCode"]!.GetValue<string>();
-            var baseUrl = (config["Frontend:BaseUrl"] ?? "https://meepliton.com").TrimEnd('/');
-            return (object)new JsonObject
+        RunAsync(async (caller, info) => await CheckedAsync(caller, async () =>
             {
-                ["roomId"] = body["roomId"]!.DeepClone(),
-                ["joinCode"] = code,
-                ["joinUrl"] = $"{baseUrl}/join/{code}",
-            };
-        });
+                info.DefinitionId = game_id;
+                await budgets.ReserveAsync(caller.UserId, "create_test_room", McpBudgets.Kind.TestRooms, 1, info, ct);
+                var body = Ok(await tryOut.PlayAsync(game_id, caller, options ?? default, expansions, ct))!;
+                var code = body["joinCode"]!.GetValue<string>();
+                var baseUrl = (config["Frontend:BaseUrl"] ?? "https://meepliton.com").TrimEnd('/');
+                return (object)new JsonObject
+                {
+                    ["roomId"] = body["roomId"]!.DeepClone(),
+                    ["joinCode"] = code,
+                    ["joinUrl"] = $"{baseUrl}/join/{code}",
+                };
+            }, ct));
 
     // ------------------------------------------------------------------ saving
 

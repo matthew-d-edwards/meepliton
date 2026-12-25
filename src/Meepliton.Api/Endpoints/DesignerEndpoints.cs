@@ -23,7 +23,7 @@ public static class DesignerEndpoints
         g.MapPost("/definitions", async (HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<CreateDefinitionRequest>(ctx.Request, MaxBodyBytes, new CreateDefinitionRequest(), ct);
-            return error ?? await svc.CreateAsync(Caller(ctx), body!.Name, body.TemplateId, ct);
+            return error ?? await CheckedAsync(ctx, () => svc.CreateAsync(Caller(ctx), body!.Name, body.TemplateId, ct), ct);
         });
 
         g.MapGet("/definitions/{id}", (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
@@ -32,7 +32,7 @@ public static class DesignerEndpoints
         g.MapPut("/definitions/{id}", async (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<SaveDefinitionRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? await svc.SaveAsync(id, Caller(ctx), body!.Content, body.Revision, ct);
+            return error ?? await CheckedAsync(ctx, () => svc.SaveAsync(id, Caller(ctx), body!.Content, body.Revision, ct), ct);
         });
 
         g.MapDelete("/definitions/{id}", (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
@@ -41,7 +41,7 @@ public static class DesignerEndpoints
         g.MapPost("/validate", async (HttpContext ctx, TryOutService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<ContentRequest>(ctx.Request, MaxBodyBytes, null, ct);
-            return error ?? await svc.ValidateAsync(Caller(ctx), body!.Content, ct);
+            return error ?? await CheckedAsync(ctx, () => svc.ValidateAsync(Caller(ctx), body!.Content, ct), ct);
         });
 
         g.MapPost("/preview", async (HttpContext ctx, PreviewService svc, CancellationToken ct) =>
@@ -53,7 +53,7 @@ public static class DesignerEndpoints
         g.MapPost("/definitions/{id}/play", async (string id, HttpContext ctx, TryOutService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<PlayRequest>(ctx.Request, 16 * 1024, new PlayRequest(), ct);
-            return error ?? await svc.PlayAsync(id, Caller(ctx), body!.Options, body.Expansions, ct);
+            return error ?? await CheckedAsync(ctx, () => svc.PlayAsync(id, Caller(ctx), body!.Options, body.Expansions, ct), ct);
         });
 
         g.MapPut("/definitions/{id}/sharing", async (string id, HttpContext ctx, SharingService svc, CancellationToken ct) =>
@@ -107,6 +107,20 @@ public static class DesignerEndpoints
 
         app.MapGet("/api/assets/{assetId}", (string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
             svc.GetAssetAsync(assetId, Caller(ctx), ctx, ct)).RequireAuthorization();
+    }
+
+    /// <summary>
+    /// Runs work that checks or compiles a definition in a slot of the <see cref="CheckGate"/>; 429 when none comes free. The body
+    /// has been read by now, so a slow sender holds no slot. A person's calls wait for each other, longer than an assistant's do.
+    /// </summary>
+    private static async Task<IResult> CheckedAsync(HttpContext ctx, Func<Task<IResult>> work, CancellationToken ct)
+    {
+        var limits = ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<McpOptions>>().Value;
+        var (refused, answer) = await ctx.RequestServices.GetRequiredService<CheckGate>()
+            .RunAsync(Caller(ctx).UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds * 5), work, ct);
+        return refused == WorkGate.Refusal.None
+            ? answer!
+            : Results.Json(new { message = "Games are being checked already. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
     }
 
     /// <summary>Reads the <c>file</c> field of an image upload, refusing a body or file over the limit before it is buffered.</summary>

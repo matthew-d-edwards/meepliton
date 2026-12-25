@@ -11,7 +11,7 @@ public sealed record SimulationBudgetOverride(TimeSpan Value);
 
 /// <summary>
 /// Heavy work asked for by a user, one gate per host and kind of work: a few at once, and 1 at a time per user.
-/// Waiting holds no thread.
+/// A caller waits for their own earlier call and then for a slot, together at most the queue time. Waiting holds no thread.
 /// </summary>
 public class WorkGate(int slots)
 {
@@ -23,10 +23,16 @@ public class WorkGate(int slots)
     /// <summary>Runs <paramref name="work"/> in a slot, waiting at most <paramref name="queue"/> for one. Null work result on refusal.</summary>
     public async Task<(Refusal Refused, T? Result)> RunAsync<T>(string userId, TimeSpan queue, Func<Task<T>> work, CancellationToken ct) where T : class
     {
-        if (!Users.TryAdd(userId, 0)) return (Refusal.AlreadyRunning, null);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (!Users.TryAdd(userId, 0))
+        {
+            if (waited.Elapsed >= queue) return (Refusal.AlreadyRunning, null);
+            await Task.Delay(20, ct);
+        }
         try
         {
-            if (!await _slots.WaitAsync(queue, ct)) return (Refusal.Busy, null);
+            var left = queue - waited.Elapsed;
+            if (!await _slots.WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero, ct)) return (Refusal.Busy, null);
             try { return (Refusal.None, await work()); }
             finally { _slots.Release(); }
         }
@@ -37,7 +43,7 @@ public class WorkGate(int slots)
 /// <summary>Simulations: at most 4 at once.</summary>
 public sealed class SimulationGate() : WorkGate(4);
 
-/// <summary>Checking a game for an assistant (engine checks and the editor's reader): a few at once.</summary>
+/// <summary>Checking or compiling a definition on request (engine checks and the editor's reader), from the editor or an assistant: a few at once.</summary>
 public sealed class CheckGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.ValidationsAtOnce);
 
 /// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>

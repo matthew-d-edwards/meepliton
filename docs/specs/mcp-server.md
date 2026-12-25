@@ -57,8 +57,11 @@ are per replica, so with N replicas the effective limits are up to N times highe
 existing service guards (1 simulation at a time per user, 4 per process; 2 previews per user, 8 per process; 10 s and 2 s
 budgets). Daily per-user budgets, counted from the audit table's `units` over the last 24 h: 2,000 simulated games, 5,000
 preview actions, 300 saves, 20 test rooms. Over budget: error `budget_exhausted` with the reset time.
-`validate_game` is processor time too: 2 run at once on a host (`Mcp:ValidationsAtOnce`), 1 per user; a call waits at most 2 s
-(`Mcp:ValidationQueueMilliseconds`) for a slot, then answers `busy` and costs nothing. Each call that runs takes 1 unit of the
+Checking or compiling a definition is processor time too, so every call that does it goes through one gate: `validate_game`,
+`create_game`, `update_game`, `patch_game` (with `dry_run`), the picture tools that save and `create_test_room`, and the editor's
+own validate, create, save and play requests. 2 run at once on a host (`Mcp:ValidationsAtOnce`), 1 per user; a call waits for
+that user's earlier one and then for a slot, at most 2 s together (`Mcp:ValidationQueueMilliseconds`; the editor's requests
+10 s), then answers `busy` (the editor: 429) and costs nothing. Each `validate_game` that runs takes 1 unit of the
 simulated-games budget, and the editor's reader is stopped after 2 s or 128 MB.
 A budgeted tool first writes its audit row (outcome `pending`, units reserved) under a per-user lock (Postgres advisory lock
 plus an in-process semaphore); if that row cannot be written the tool does not run (`internal_error`). When the call ends the

@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Meepliton.Api.Services;
 using System.Net;
 using System.Text.Json;
@@ -130,6 +131,57 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
         held.SetResult("");
         await holding;
         (await one.CallAsync("validate_game", new { content })).Ok(); // the slot is given back
+    }
+
+    [Fact]
+    public async Task EveryCallThatChecksADefinition_WaitsForTheSameSlots()
+    {
+        var f = With(("Mcp:ValidationsAtOnce", "1"), ("Mcp:ValidationQueueMilliseconds", "0"));
+        var p = await McpTestUsers.CreateAsync(f, "everypath");
+        var id = (await p.CallAsync("create_game", new { name = "Gate" })).Ok().Body.GetProperty("id").GetString()!;
+        var content = new { meta = new { name = "Gate" } };
+        var ops = new[] { new { op = "replace", path = "/meta/description", value = "x" } };
+
+        var held = new TaskCompletionSource<string>();
+        var holding = f.Services.GetRequiredService<CheckGate>().RunAsync("somebody", TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        foreach (var (tool, args) in new (string, object)[]
+        {
+            ("create_game", new { name = "More" }), ("update_game", new { game_id = id, revision = 1, content }),
+            ("patch_game", new { game_id = id, revision = 1, ops }), ("patch_game", new { game_id = id, revision = 1, ops, dry_run = true }),
+            ("create_test_room", new { game_id = id }),
+        })
+            (await p.CallAsync(tool, args)).Fails("busy");
+        var busy = System.Net.HttpStatusCode.TooManyRequests;
+        (await p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))).StatusCode.Should().Be(busy);
+        (await p.Session.PostAsync("/api/designer/definitions", JsonContent.Create(new { name = "More" }))).StatusCode.Should().Be(busy);
+        (await p.Session.PutAsync($"/api/designer/definitions/{id}", JsonContent.Create(new { content, revision = 1 }))).StatusCode.Should().Be(busy);
+        (await p.Session.PostAsync($"/api/designer/definitions/{id}/play", JsonContent.Create(new { }))).StatusCode.Should().Be(busy);
+        held.SetResult("");
+        await holding;
+    }
+
+    [Fact]
+    public async Task OnePersonsOwnCalls_WaitForEachOther_AndAllPass()
+    {
+        var p = await McpTestUsers.CreateAsync(baseFactory, "autosave");
+        var id = (await p.CallAsync("create_game", new { name = "Own" })).Ok().Body.GetProperty("id").GetString()!;
+        var content = new { meta = new { name = "Own" } };
+        for (var revision = 1; revision <= 3; revision++)
+        {
+            (await p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))).EnsureSuccessStatusCode();
+            (await p.Session.PutAsync($"/api/designer/definitions/{id}", JsonContent.Create(new { content, revision }))).EnsureSuccessStatusCode();
+        }
+        var together = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))));
+        together.Should().OnlyContain(r => r.IsSuccessStatusCode);
+
+        // A call that arrives while the same person's earlier one is running waits its turn.
+        var held = new TaskCompletionSource<string>();
+        var holding = baseFactory.Services.GetRequiredService<CheckGate>().RunAsync(p.Id, TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        var waiting = p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }));
+        await Task.Delay(100);
+        held.SetResult("");
+        await holding;
+        (await waiting).EnsureSuccessStatusCode();
     }
 
     [Fact]
