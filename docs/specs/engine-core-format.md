@@ -3344,17 +3344,19 @@ These are rules of the table that draws a view. They add nothing to a definition
   fits fourteen rows into the window; a table with more rows scrolls. A game with no `table.widgets` (and no section 18
   `areas`) gets the **automatic arrangement**, as ordinary widget rectangles: one `actions` strip on row 1 (it says whose
   turn it is and carries the settings cog; there is no separate `title` or `turn` widget); with boards, the boards on the
-  left at full height, sized by their shape, with a column beside them for `me`, `players`, other players' boards, heaps,
-  shared values and the log, shared rows under the boards and the viewer's own places (`zone`, `seat: "me"`) along the
+  left at full height, sized by their shape (the others' copies of a per-player board beside the viewer's own), with a
+  column beside them for `me`, `players`, heaps, shared values and the log, shared rows under the boards and the viewer's own places (`zone`, `seat: "me"`) along the
   bottom edge; without boards, `players` across the top, the shared places centred in the middle, and `me`, the viewer's own
   places and the log along the bottom. It depends on how many players are seated.
 - **Phone.** A layout with no `phone` keys is derived from the wide one, in this order: `actions`, the compact header
   (`title`, `clock`, `turn`, `values`), zones of the others, `players`, shared boards/zones/tabs, the viewer's own zones,
-  `me`, `log`, the rest. `actions` is 8x2 and wraps onto two lines; `me` and `players` are always 8 wide.
+  `me`, `log`, the rest. `actions` is 8x2 and wraps onto two lines; `me` and `players` are always 8 wide. Others'
+  copies of a per-player board follow `me`. A phone row is as tall as what is in it: a derived layout's `h` only orders,
+  an arranged one's `h` is a minimum, and nothing but the log scrolls inside a box; a fan of pieces wraps.
 - **The strip.** An `actions` widget one row high on row 1 grows downwards when it has more to show (many choices, the
   result), moving the table down; it never covers it.
 - **Pieces fit their place.** A `zone` widget draws its pieces as large as its rectangle allows (a row wraps to at most
-  three lines; a fan overlaps before it shrinks). Nothing scrolls sideways inside a place.
+  three lines; a fan overlaps, up to half a piece, before it shrinks). Nothing scrolls sideways inside a place.
 - **Seats.** `players` and `me` draw each player as a plate: an initial in the seat's colour with the seat number, the
   name, the shown values, and for a place whose pieces the viewer may not see, up to five backs and the count.
 - **Marks.** A shown value whose declared type is `player`, `piece` or `place` and that holds one marks that player's
