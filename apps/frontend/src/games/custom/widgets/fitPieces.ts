@@ -48,6 +48,8 @@ export function applyFit(box: HTMLElement): void {
   const set = (px: number) => { box.style.setProperty('--piece-art', `${px}px`); box.style.setProperty('--piece-base', `${px}px`) }
   set(PROBE)
   el.style.setProperty('--fan-overlap', '0px')
+  // Measured on one line: a probe row that wrapped would count its other lines as frame.
+  el.style.flexWrap = 'nowrap'
   const kids = (Array.from(el.children) as HTMLElement[]).filter(k => k.offsetWidth > 0 && getComputedStyle(k).position !== 'absolute')
   const inner = box.firstElementChild
   if (kids.length === 0 || !(inner instanceof HTMLElement)) return
@@ -57,12 +59,15 @@ export function applyFit(box: HTMLElement): void {
   const frame = getComputedStyle(inner)
   const pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(frame.paddingLeft) + parseFloat(frame.paddingRight)
   const gap = parseFloat(cs.columnGap) || 0
-  // What stands around the pieces (a heading, a tray's edge, padding) keeps its size whatever theirs.
+  // What stands around the pieces (a heading, a tray's edge, padding) keeps its size whatever theirs. Probe pieces may be
+  // taller than the box, so the frame is measured with what overflows it.
   // A place drawn on a mat has the mat's own room; any other has the box, less what stands around the pieces.
   const mat = el.closest<HTMLElement>('[data-room]')
   const room = mat
-    ? { w: mat.clientWidth - pad - 24, h: mat.clientHeight - (el.offsetHeight - h) - 24 }
-    : { w: box.clientWidth - pad - 8, h: box.clientHeight - (inner.offsetHeight - h) - 2 }
+    // A mat's picture has an edge of its own (a tray's rim): the pieces keep inside it, and inside what of the mat shows.
+    ? { w: mat.clientWidth * 0.84 - pad, h: Math.min(mat.clientHeight, box.clientHeight - 36) * 0.8 - (el.offsetHeight - h) }
+    : { w: box.clientWidth - pad - 8, h: box.clientHeight - (Math.max(inner.offsetHeight, inner.scrollHeight) - h) - 2 }
+  el.style.removeProperty('flex-wrap')
   const fit = fitPieces(el.dataset.pieces ?? '', kids.length, w, h, PROBE, room, gap)
   set(fit.size)
   el.style.setProperty('--fan-overlap', `${fit.overlap}px`)
