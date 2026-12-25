@@ -465,6 +465,8 @@ public sealed partial class McpTools(
         var node = Node(GameEngine.AsTrees(content)).AsObject();
         EditorReader.DropStaleNotes(node, a.Def.Content.RootElement);
         content = Element(node);
+        if (Encoding.UTF8.GetByteCount(content.GetRawText()) > MaxDefinitionBytes)
+            throw new McpToolException("too_large", "With its rules as trees the definition would be larger than 256 KB.");
         if (a.Def.Visibility == "public")
         {
             var outcome = await validation.ValidateAsync(content, caller, ct);

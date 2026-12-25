@@ -257,4 +257,23 @@ public class LooksAndLogTests
         Assert.Equal("Player 2: Stay", LastLine(game, state, "p2"));
         Assert.Equal("Player 2: chose something", LastLine(game, state, "p1"));
     }
+
+    [Fact]
+    public void Rules_as_trees_leave_data_called_when_alone_and_a_very_long_rule_as_text()
+    {
+        var long70 = string.Join(" && ", Enumerable.Repeat("true", 70));
+        var def = WithSections($$"""
+            "components": [ { "id": "events", "items": [ { "id": "a", "when": "1 == 1", "props": { "when": "dawn", "if": "so", "do": "it" } } ] } ],
+            "style": { "icons": { "when": "clock" } },
+            "rules": [ { "id": "r", "on": "always", "if": "{{long70}}", "do": "r = 1;" } ]
+            """);
+        var trees = GameEngine.AsTrees(JsonSerializer.SerializeToElement(def));
+        var item = trees.GetProperty("components")[0].GetProperty("items")[0];
+        Assert.Equal("dawn", item.GetProperty("props").GetProperty("when").GetString());
+        Assert.Equal("so", item.GetProperty("props").GetProperty("if").GetString());
+        Assert.Equal("clock", trees.GetProperty("style").GetProperty("icons").GetProperty("when").GetString());
+        Assert.Equal(JsonValueKind.Object, item.GetProperty("when").ValueKind); // the one that is a rule
+        Assert.Equal(JsonValueKind.String, trees.GetProperty("rules")[0].GetProperty("if").ValueKind);
+        using var again = JsonDocument.Parse(trees.GetRawText()); // what is stored can be read back
+    }
 }

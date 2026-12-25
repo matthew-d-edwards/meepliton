@@ -399,34 +399,29 @@ public static class GameEngine
         var bag = new DiagnosticBag { Trees = [] };
         DefinitionLoader.Load(definition, bag, EngineLimits.Default);
         if (JsonNode.Parse(definition.GetRawText()) is not JsonObject root) return definition;
-        // "only when" is read apart from the other rules (16.2), so it is found by its name.
-        var whens = 0;
-        Whens(root);
-        if (bag.Trees!.Count == 0 && whens == 0) return definition;
-        foreach (var (path, tree) in bag.Trees)
+        // "only when" is read apart from the other rules (16.2): on the elements that may carry one, and nowhere else.
+        var trees = bag.Trees!.Select(t => (Path: t.Key, Tree: t.Value)).ToList();
+        foreach (var (array, path, _) in Variants.GatedArrays(root))
+            for (var i = 0; i < array.Count; i++)
+                if (array[i] is JsonObject o && o["when"] is JsonValue v && v.TryGetValue<string>(out var text) && TextParser.ParseExpr(text).Value is { } expr)
+                    trees.Add(($"{path}[{i}].when", WriteDocument(w => AstWriter.WriteExpr(w, expr)).RootElement.GetRawText()));
+        var changed = false;
+        foreach (var (path, tree) in trees)
         {
             // A path reads "actions[2].require[0].when".
             var steps = path.Split(['.', '[', ']'], StringSplitOptions.RemoveEmptyEntries);
             JsonNode? node = root;
             for (var i = 0; node is not null && i < steps.Length - 1; i++) node = Step(node, steps[i]);
             if (node is null || steps.Length == 0 || Step(node, steps[^1]) is null) continue;
-            if (node is JsonArray list) list[int.Parse(steps[^1])] = JsonNode.Parse(tree);
-            else node[steps[^1]] = JsonNode.Parse(tree);
+            JsonNode? made;
+            // A definition is read and stored with JSON's usual depth of 64: a rule whose tree would not fit stays as text.
+            try { made = JsonNode.Parse(tree, documentOptions: new JsonDocumentOptions { MaxDepth = 63 - steps.Length }); }
+            catch (JsonException) { continue; }
+            if (node is JsonArray list) list[int.Parse(steps[^1])] = made;
+            else node[steps[^1]] = made;
+            changed = true;
         }
-        return JsonSerializer.SerializeToElement(root);
-
-        void Whens(JsonNode? at)
-        {
-            if (at is JsonArray a) foreach (var x in a) Whens(x);
-            if (at is not JsonObject o) return;
-            foreach (var (key, child) in o.ToList())
-                if (key == "when" && child is JsonValue v && v.TryGetValue<string>(out var text) && TextParser.ParseExpr(text).Value is { } expr)
-                {
-                    o[key] = JsonNode.Parse(WriteDocument(w => AstWriter.WriteExpr(w, expr)).RootElement.GetRawText());
-                    whens++;
-                }
-                else if (key != "builder") Whens(child);
-        }
+        return changed ? JsonSerializer.SerializeToElement(root) : definition;
 
         static JsonNode? Step(JsonNode node, string step) => node switch
         {

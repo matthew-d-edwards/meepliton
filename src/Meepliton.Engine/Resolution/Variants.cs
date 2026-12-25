@@ -17,7 +17,7 @@ internal static class Variants
     });
 
     /// <summary>The arrays whose elements may carry a <c>when</c>, with their paths. Nested ones follow their parent.</summary>
-    private static IEnumerable<(JsonArray Array, string Path, string Section)> GatedArrays(JsonObject def)
+    internal static IEnumerable<(JsonArray Array, string Path, string Section)> GatedArrays(JsonObject def)
     {
         foreach (var section in DefinitionResolver.IdSections)
         {

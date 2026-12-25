@@ -17,7 +17,8 @@ internal static class AutoLog
         var full = $"{who.Name}: {action.Label}";
 
         // Where everyone chooses at once, only that they chose, and which only to them.
-        if (model.PhaseById.TryGetValue(before.Phase, out var phase) && phase.Simultaneous)
+        var phase = model.PhaseById[before.Phase];
+        if (phase.Simultaneous)
         {
             var others = phase.Actions.Count > 1 ? $"{who.Name}: {Something}" : full;
             after.AddLog(new LogLine(others, others == full ? null : new Dictionary<string, string> { [player] = full }));
