@@ -238,12 +238,12 @@ function sources(def: Def, kind: string): [string, string][] {
   const owned = def.components.find(c => c.id === kind)?.scope === 'player'
   return [...showable(def, kind).map(x => [x.id, x.name] as [string, string]), ...(owned ? [[OWNER, 'Its owner'] as [string, string]] : []), [ROW, 'Its own picture'], [FIXED, 'The same on every one']]
 }
-/** A new shown thing: the first property the face does not show yet (else its usual first), in the first free spot. */
+/** A new shown thing: the first source the face does not show yet (properties come first), in the first free spot. */
 function another(def: Def, kind: string, shows: Shown[]): Shown {
-  const next = showable(def, kind).find(p => !shows.some(s => s.of === p.id))
-  const of = next?.id ?? sources(def, kind)[0]![0]
+  const all = sources(def, kind)
+  const of = (all.find(([id]) => !shows.some(s => s.of === id)) ?? all[0]!)[0]
   const at = (['center', 'bottom', 'top', 'top-right', 'top-left', 'bottom-right', 'bottom-left'] as const).find(a => !shows.some(s => s.at === a)) ?? 'center'
-  return { at, as: next?.type === 'number' ? 'badge' : 'text', of }
+  return { at, as: ways(def, kind, of)[0]!, of }
 }
 /** The ways a source can be shown. */
 function ways(def: Def, kind: string, of: string): ShowAs[] {

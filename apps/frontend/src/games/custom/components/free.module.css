@@ -65,13 +65,14 @@
 .grid[data-arrange][data-layout='phone'] { background-size: var(--cell) var(--cell); }
 .handle { position: relative; z-index: 5; min-width: 0; min-height: 0; margin: 2px; border: 2px dashed var(--accent); border-radius: var(--radius-md); background: color-mix(in srgb, var(--surface-base, #111) 30%, transparent); }
 .handle:focus-within, .handle:hover { border-style: solid; background: color-mix(in srgb, var(--accent) 22%, transparent); }
-.handleMove { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: flex-start; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
+.handleMove { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
 .handleMove:active { cursor: grabbing; }
-.handleName { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px var(--space-2); border-radius: var(--radius-sm) 0 var(--radius-sm) 0; background: #14161c; color: #fff; font: 600 var(--text-xs)/1.5 var(--font-ui, system-ui); }
+.handleName { transform: translateY(-50%); pointer-events: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: #14161c; color: #fff; font: 600 var(--text-xs)/1.4 var(--font-ui, system-ui); }
 .handleHide { position: absolute; top: 0; right: 0; min-width: 24px; min-height: 24px; padding: 0 var(--space-2); border: 0; border-radius: 0 var(--radius-sm) 0 var(--radius-sm); background: #14161c; color: #fff; font: var(--text-xs)/1.5 var(--font-ui, system-ui); cursor: pointer; opacity: 0; }
 .handle:hover .handleHide, .handleHide:focus-visible, .handle:focus-within .handleHide { opacity: 1; }
-.handleSize { position: absolute; right: -2px; bottom: -2px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--radius-sm) 0 var(--radius-sm) 0; background: var(--accent); cursor: nwse-resize; touch-action: none; }
-.handleSize::after { content: ''; position: absolute; inset: 6px; border-right: 2px solid #14161c; border-bottom: 2px solid #14161c; }
+/* A 24px target drawn as a small corner mark, so it does not cover what the widget says. */
+.handleSize { position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: nwse-resize; touch-action: none; }
+.handleSize::after { content: ''; position: absolute; inset: 13px 1px 1px 13px; border-right: 4px solid var(--accent); border-bottom: 4px solid var(--accent); box-shadow: 1px 1px 0 #14161c; }
 .handleMove:focus-visible, .handleHide:focus-visible, .handleSize:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: 0 0 0 5px #14161c inset; }
 
 .nudge { position: fixed; z-index: 30; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-1); width: max-content; max-width: 96vw; padding: var(--space-2); border-radius: var(--radius-md); background: #14161c; color: #fff; font: var(--text-xs)/1.5 var(--font-ui, system-ui); box-shadow: 0 4px 16px rgba(0, 0, 0, .5); }
