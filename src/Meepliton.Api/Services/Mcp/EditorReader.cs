@@ -23,12 +23,29 @@ public static class EditorReader
             var js = new Jint.Engine(o => o.TimeoutInterval(TimeSpan.FromSeconds(5)).LimitMemory(128_000_000).LimitRecursion(2000));
             js.Execute(Code.Value);
             js.SetValue("game", content.GetRawText());
-            return JsonNode.Parse(js.Evaluate("editorReader.report(game)").AsString())!;
+            var report = JsonNode.Parse(js.Evaluate("editorReader.report(game)").AsString())!;
+            foreach (var line in report["advanced"]!.AsArray()) line!["code"] = AsText(line["code"]);
+            return report;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             return new JsonObject { ["opens"] = null, ["why"] = "Could not check what the editor would show." };
         }
+    }
+
+    /// <summary>A rule the editor cannot say, as the assistant would write it; its tree where it has no text.</summary>
+    private static string AsText(JsonNode? code)
+    {
+        var text = code?.ToJsonString() ?? "";
+        try
+        {
+            var node = code?["when"] ?? code!;
+            var script = node is JsonObject o && o["op"]?.GetValue<string>() is "var" or "assign" or "if" or "foreach" or "do";
+            using var tree = JsonDocument.Parse(script ? $"[{node.ToJsonString()}]" : node.ToJsonString());
+            text = Meepliton.Engine.GameEngine.FormatText(tree.RootElement, script ? "script" : "expr").Trim();
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { }
+        return text.Length > 300 ? McpResultMapper.CutUtf8(text, 300) + "…" : text;
     }
 
     /// <summary>

@@ -62,6 +62,14 @@ export default function AiAssistants() {
 
   useEffect(load, [load])
 
+  // Where the server says it is reached, when that is not this site's own address.
+  const [publicUrl, setPublicUrl] = useState<string | null>(null)
+  useEffect(() => {
+    fetch('/api/auth/me/tokens/info', { credentials: 'include' })
+      .then(async r => { if (r.ok) setPublicUrl(((await r.json()) as { mcpUrl: string | null }).mcpUrl) })
+      .catch(() => {})
+  }, [])
+
   useEffect(() => {
     if (formOpen) nameRef.current?.focus()
   }, [formOpen])
@@ -170,7 +178,7 @@ export default function AiAssistants() {
     radioRefs.current[next]?.focus()
   }
 
-  const url = mcpUrl(window.location.origin)
+  const url = publicUrl ?? mcpUrl(window.location.origin)
 
   return (
     <section aria-labelledby="ai-title">

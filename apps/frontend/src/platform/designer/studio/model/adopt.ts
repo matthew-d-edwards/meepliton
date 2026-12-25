@@ -247,12 +247,10 @@ export interface EditorReport {
   opens: boolean
   why?: string
   /** Rules the editor shows as Advanced instead of as sentences. */
-  advanced: { where: string; ref: string; code: string }[]
+  advanced: { where: string; ref: string; code: unknown }[]
   /** Parts of the game that play but have no place on the editor's screens. */
   notShown: string[]
 }
-
-const short = (x: unknown) => { const s = JSON.stringify(x) ?? ''; return s.length > 200 ? `${s.slice(0, 200)}…` : s }
 
 function hidden(def: Def): string[] {
   const out: string[] = []
@@ -280,10 +278,10 @@ export function editorReport(def: Def): EditorReport {
   if (why !== null) return { opens: false, why, advanced: [], notShown: [] }
   const read = adopt(def)
   const advanced: EditorReport['advanced'] = []
-  const custom = (where: string, ref: string, when: unknown) => { if (readWhen(when as Expr | undefined, read.options ?? []).kind === 'custom') advanced.push({ where: `${where}: only when`, ref, code: short(when) }) }
+  const custom = (where: string, ref: string, when: unknown) => { if (readWhen(when as Expr | undefined, read.options ?? []).kind === 'custom') advanced.push({ where: `${where}: only when`, ref, code: when }) }
   try {
     for (const at of allRefs(read) as RulesetRef[]) {
-      for (const l of linesOf(read, at)) if (l.kind === 'raw') advanced.push({ where: rulesetName(read, at), ref: at, code: short(l.code) })
+      for (const l of linesOf(read, at)) if (l.kind === 'raw') advanced.push({ where: rulesetName(read, at), ref: at, code: l.code })
     }
     for (const a of read.actions) custom(a.label, `actions.${a.id}`, a.when)
     for (const z of [...read.zones, ...(read.boards ?? [])]) custom(z.label ?? z.id, z.id, z.when)

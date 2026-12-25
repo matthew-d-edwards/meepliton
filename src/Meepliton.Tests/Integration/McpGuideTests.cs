@@ -69,4 +69,17 @@ public class McpGuideTests(AuthApiFactory factory) : IClassFixture<AuthApiFactor
             report.GetProperty("deadEnds").GetInt32().Should().Be(0, $"recipe {i + 1}: {report}");
         }
     }
+
+    [Fact]
+    public async Task ARuleTheEditorCannotSay_IsReportedAsRuleText()
+    {
+        var p = await McpTestUsers.CreateAsync(factory, "guide");
+        var (id, revision) = await StartAsync(p);
+        var action = new { id = "odd", label = "Odd", require = new[] { new { when = "count(players) > 1", message = "Alone" } }, effect = "finishTurn();" };
+        (await p.CallAsync("patch_game", new { game_id = id, revision, ops = new[] { new { op = "add", path = "/actions/-", value = action } } })).Ok();
+
+        var advanced = (await p.CallAsync("validate_game", new { game_id = id })).Ok().Body.GetProperty("editor").GetProperty("advanced");
+
+        advanced.EnumerateArray().Select(a => a.GetProperty("code").GetString()).Should().Contain("count(players) > 1");
+    }
 }

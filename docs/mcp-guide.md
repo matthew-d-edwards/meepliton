@@ -33,6 +33,8 @@ The editor turns rules into sentences. These forms it reads; other rules still p
 - **Effects**: `move(this, place)`, `me.score += 1;`, `if (…) { … }`, `foreach (var each in players) { … }`,
   `shuffle(deck)`, `goto("id")`, `finishTurn()`, `endGame(list)`. The top piece of a pile is `take(reverse(deck), 1)`.
   Winners with the most: `filter(players, x => x.score == max(map(players, x => x.score)))`.
+- **Tests**: compare two values (`target.bright == true`, not `target.bright`). "No space is empty" is
+  `!any(spaces(board), x => count(x) == 0)`. `editor.advanced` shows each rule it could not read; rewrite it.
 - **Named rules**: `procedures`, run by name. **Events**: `rules` with `on` `moved` (`if`:
   `to == place && piece.kind == "kind"`, or `piece.kind == "kind"` alone), `changed` (`of`: a value), `entered`,
   `left` or `resolved` (with `phase`). An event of a turn starting is a procedure run by two rules, `on: "turn"`
