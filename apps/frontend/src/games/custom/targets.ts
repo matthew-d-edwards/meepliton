@@ -1,5 +1,5 @@
 // What on the table can be chosen: pieces, places and the parts of a piece's face.
-import type { CardView, CustomView, Json } from '../../engine/types'
+import type { CardView, CustomView, Json, LegalAction } from '../../engine/types'
 
 /** Prefix of the key a part's value answers to (a part has no id of its own). */
 export const PART_PREFIX = '\u0001part:'
@@ -51,6 +51,16 @@ export function maxDepth(card: CardView): number {
 export interface Targets { labels: Map<string, string>; index: TargetIndex }
 
 /** Every visible piece id, place key (including `on@id`) and part value of the view. */
+/** Hidden pieces in one place cannot be told apart, so choices that differ only in which of them are one choice. */
+export function oneBack(actions: LegalAction[]): LegalAction[] {
+  const seen = new Set<string>()
+  return actions.filter(a => {
+    if (!a.backs) return true
+    const key = JSON.stringify([a.type, Object.entries(a.params).map(([n, v]) => [n, a.backs![n] ?? v]), a.inputs])
+    return !seen.has(key) && !!seen.add(key)
+  })
+}
+
 export function collectTargets(view: CustomView, describe: (c: CardView) => string): Targets {
   const labels = new Map<string, string>()
   const parts = new Set<string>()
@@ -71,6 +81,9 @@ export function collectTargets(view: CustomView, describe: (c: CardView) => stri
       addCards(l.cards ?? [])
     }
   }
+  // A piece nobody can see is chosen by pressing the back of the place it is in.
+  for (const a of view.legalActions) for (const [name, place] of Object.entries(a.backs ?? {}))
+    labels.set(String(a.params[name]), `a hidden piece in ${view.zones.find(z => z.key === place)?.label ?? 'a hidden place'}`)
   const ids = new Set<string>()
   for (const k of labels.keys()) if (!k.startsWith(PART_PREFIX)) ids.add(k)
   return { labels, index: { ids, parts } }

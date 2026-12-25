@@ -22,9 +22,11 @@ internal sealed record RunnableRoute(
 /// <param name="Input">How the action may be taken other than by its button (format reference, 21.3); null for most actions and for the platform's own.</param>
 /// <param name="Side">True for a side move: the player is not active, and the phase lets them do this anyway (31).</param>
 /// <param name="Reason">Set only on a refused choice (13.7): why it may not be taken.</param>
+/// <param name="Backs">For each parameter that offers a piece the viewer cannot see, the place its back is in.</param>
 internal sealed record RunnableAction(
     string Type, string Label, Dictionary<string, object?> Params, Dictionary<string, string> ParamLabels,
-    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null, bool Side = false, string? Reason = null);
+    IReadOnlyList<RunnableInput>? Inputs = null, Dictionary<string, object?>? Example = null, InputDef? Input = null, bool Side = false, string? Reason = null,
+    Dictionary<string, string>? Backs = null);
 
 /// <summary>Filled in by a listing: whether it was cut short, and why (format reference, 24.1).</summary>
 internal sealed class ListingNote

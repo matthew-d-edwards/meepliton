@@ -116,6 +116,20 @@ public class HiddenLabelTests
         """, 2, 2);
 
     [Fact]
+    public void A_choice_of_a_hidden_piece_says_which_places_back_stands_for_it()
+    {
+        var game = Compile(Def());
+        using var state = Start(game);
+        using var view = GameEngine.Project(game, state.RootElement, "p1");
+        var actions = view.RootElement.GetProperty("legalActions").EnumerateArray().ToList();
+        Assert.All(actions.Where(a => a.GetProperty("type").GetString() == "peek"),
+            a => Assert.Equal("pile", a.GetProperty("backs").GetProperty("card").GetString()));
+        Assert.All(actions.Where(a => a.GetProperty("type").GetString() == "steal"),
+            a => Assert.Equal("hand|p2", a.GetProperty("backs").GetProperty("card").GetString()));
+        Assert.All(actions.Where(a => a.GetProperty("type").GetString() == "noop"), a => Assert.False(a.TryGetProperty("backs", out _)));
+    }
+
+    [Fact]
     public void A_hidden_piece_kept_in_an_undeclared_value_is_never_sent_by_its_id()
     {
         var game = Leaky();

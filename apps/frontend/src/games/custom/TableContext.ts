@@ -20,6 +20,8 @@ export interface TableState {
   said?: { id: number | string; text: string } | null
   /** Who is at the table, to name a player a value holds. */
   players: readonly PlayerView[]
+  /** A place key to the choice its face-down back stands for. */
+  backs?: ReadonlyMap<string, string>
   /** Ids of the players whose name is on a piece. */
   marked?: ReadonlySet<string>
   /** "your piece", "Bob's piece": where a part sits, for accessible names. */

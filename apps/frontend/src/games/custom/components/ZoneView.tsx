@@ -150,7 +150,11 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   let body: ReactNode
   if (cards === null || (cards.length === 0 && !!count)) {
     // Also a place others can see whose pieces are all face down.
-    body = count === 0 ? null : <CardBack count={count} label={label} back={zone.back} text={zone.backLabel} spread={layout !== 'pile'} />
+    const hidden = table.backs?.get(zone.key)
+    const backs = <CardBack count={count} label={label} back={zone.back} text={zone.backLabel} spread={layout !== 'pile'} />
+    body = count === 0 ? null : hidden !== undefined && (selectable.has(hidden) || selectedIds.has(hidden))
+      ? <button type="button" className={styles.backPick} aria-pressed={selectedIds.has(hidden)} aria-label={`${spoken(label)}: a face-down piece, ${table.actionNames.get(hidden)?.join(' or ') ?? 'choose'}`} onClick={() => onPick(hidden)}>{backs}</button>
+      : backs
   } else if (cards.length === 0) {
     body = null
   } else if (visibility === 'top' || stacked) {

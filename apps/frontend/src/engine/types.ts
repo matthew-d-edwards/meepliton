@@ -789,6 +789,8 @@ export interface LegalAction {
   label: string
   params: Record<string, Json>
   paramLabels: Record<string, string>
+  /** For each parameter that offers a piece the viewer cannot see: the key of the place its back is in. */
+  backs?: Record<string, string>
   /** Present when the action still needs input that cannot be listed one by one (section 15.1). */
   inputs?: ActionInput[]
   /** Section 21.3: how the designer maps drag, a key and a gesture onto this action. Written only when declared. */

@@ -9,7 +9,7 @@ import { clockItems, useClocks } from './components/Clocks'
 import type { ClockItem } from './components/Clocks'
 import { ANSWER, END_TURN, answerAction, endTurnLine, endTurnAction, ordinaryActions, promptActions, undoAction, useAskBeforeMove, useKeyboardShortcuts, waitingText } from './prompts'
 import type { TableState } from './TableContext'
-import { collectTargets } from './targets'
+import { collectTargets, oneBack } from './targets'
 import { keyOf } from './targets'
 import { dragSources, dropAction, dropTargets, gestureAction, gestureKinds } from './inputs'
 import { NOT_DROPPED, useDragInput } from './useDragInput'
@@ -65,7 +65,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const yourTurn = (isActive || prompt !== undefined) && !gameOver
   const sideOnly = !yourTurn && !gameOver && ordinary.some(a => a.also === true)
   const canAct = yourTurn || sideOnly
-  const pickerLegal = useMemo(() => (prompt ? promptActions(prompt) : ordinary), [prompt, ordinary])
+  const pickerLegal = useMemo(() => (prompt ? promptActions(prompt) : oneBack(ordinary)), [prompt, ordinary])
   const [askFirst, setAskFirst] = useAskBeforeMove()
   const [shortcutsOn, setShortcutsOn] = useKeyboardShortcuts()
 
@@ -420,6 +420,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     marked,
     explain,
     fit: bare,
+    backs: new Map(pickerLegal.flatMap(a => Object.entries(a.backs ?? {}).map(([name, place]) => [place, String(a.params[name])] as const))),
     said: notice,
     selectable: canAct && !ask ? picker.selectable : NO_TARGETS,
     selectedIds: picker.selectedIds,

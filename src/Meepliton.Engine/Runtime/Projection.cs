@@ -140,6 +140,12 @@ internal static class Projection
             writer.WriteStartObject("paramLabels");
             foreach (var (name, label) in a.ParamLabels) w.WriteString(name, label);
             writer.WriteEndObject();
+            if (a.Backs is not null)
+            {
+                writer.WriteStartObject("backs");
+                foreach (var (name, place) in a.Backs) writer.WriteString(name, place);
+                writer.WriteEndObject();
+            }
             if (a.Inputs is not null) WriteInputs(writer, a.Inputs);
             if (InputMap.Of(model, a) is { } map) WriteInputMap(writer, map);
             if (a.Side) writer.WriteBoolean("also", true); // a side move (31): it is not this player's turn

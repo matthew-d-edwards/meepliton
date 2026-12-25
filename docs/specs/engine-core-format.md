@@ -386,6 +386,7 @@ interface LegalAction {
   type: string; label: string
   params: Record<string, Json>
   paramLabels: Record<string, string>   // display text per param: card label, player name, or str(value)
+  backs?: Record<string, string>         // for a param offering a piece the viewer cannot see: the key of the place its back is in
 }
 ```
 

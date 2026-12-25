@@ -135,6 +135,8 @@ internal sealed class HiddenIds
             },
         }).ToList(),
         Example = null,
+        Backs = a.Params.Where(kv => IsHiddenPiece(kv.Value) && _state.Location.TryGetValue((string)kv.Value!, out var at) && !GameState.IsOnKey(at))
+            .ToDictionary(kv => kv.Key, kv => _state.Location[(string)kv.Value!]) is { Count: > 0 } backs ? backs : null,
     };
 
     /// <summary>
