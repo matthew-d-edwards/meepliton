@@ -15,12 +15,20 @@ import { toOf } from './model/boards'
 import { linesOf, type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { atFor, lineWords } from './model/reach'
 import { problems, type Problem } from './model/problems'
+import { addOthers, arranged, automatic, hiddenOn, isArranged, othersToAdd, shown, type Screen } from './model/table'
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
 
-interface Props { def: Def; onShow: (object: ObjRef, ruleset?: RulesetRef) => void }
+interface Props {
+  def: Def
+  onShow: (object: ObjRef, ruleset?: RulesetRef) => void
+  /** The Table view: the table is arranged, not played. */
+  arrange?: (label: string, next: Def) => void
+}
 
-export function TryIt({ def, onShow }: Props) {
+export function TryIt({ def, onShow, arrange }: Props) {
+  const [screen, setScreen] = useState<Screen>('wide')
+  const names = (id: string) => def.zones.find(z => z.id === id)?.label ?? def.boards?.find(b => b.id === id)?.label ?? id
   const { minPlayers, maxPlayers } = def.meta
   const [picked, setPlayers] = useState(minPlayers)
   // The counts the game allows may have changed since one was picked.
@@ -91,6 +99,20 @@ export function TryIt({ def, onShow }: Props) {
         <button type="button" className="st-quiet" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
         {t.loading && <span className="st-type">Working…</span>}
       </div>
+      {arrange && (
+        <div className="st-row st-try-bar" role="group" aria-label="Arrange the table">
+          {(['wide', 'phone'] as const).map(s => <button type="button" key={s} className="st-quiet" aria-pressed={screen === s} onClick={() => setScreen(s)}>{s === 'wide' ? 'Desktop' : 'Phone'}</button>)}
+          <button type="button" className="st-quiet" disabled={!isArranged(def, screen)} onClick={() => arrange('Automatic table', automatic(def, screen))}>Automatic</button>
+          {hiddenOn(def, screen).map(w => <button type="button" key={w.id} className="st-quiet" onClick={() => arrange('Show', shown(def, screen, w.id))}>Show {typeof w.label === 'string' ? w.label : w.of ? names(w.of) : w.type}</button>)}
+          {screen === 'wide' && othersToAdd(def).length > 0 && (
+            <select data-add aria-label="Add the other players' copies of a place" value="" onChange={e => arrange('Add to table', addOthers(def, e.target.value))}>
+              <option value="">Add others'…</option>
+              {othersToAdd(def).map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
+            </select>
+          )}
+          <span className="st-type">Drag to move, drag a corner to resize, or use the arrow keys.</span>
+        </div>
+      )}
       {options.length > 0 && <div className="st-try-options"><OptionControls options={options} values={values} onChange={(id, v) => { setChosen({ ...values, [id]: v }); t.startAgain() }} /></div>}
       {listed.length > 0 && (
         <ul className="st-problems" aria-label="Problems">
@@ -116,10 +138,11 @@ export function TryIt({ def, onShow }: Props) {
         </div>
       )}
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
-      <div className="st-table-box" ref={box} onFocus={() => { inTable.current = true }}
+      <div className="st-table-box" data-screen={arrange ? screen : undefined} ref={box} onFocus={() => { inTable.current = true }}
         onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inTable.current = false }} onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame key={t.seat} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
-          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={ruledOut} />}
+          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={ruledOut}
+          arrange={arrange ? { onChange: (on, widgets) => arrange('Arrange table', arranged(def, on, widgets)) } : undefined} />}
       </div>
     </div>
   )

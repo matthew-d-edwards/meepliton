@@ -8,6 +8,12 @@
 .st-try-title { font-family: var(--font-display); font-size: .85rem; color: var(--accent); margin: 0 0 var(--space-2); }
 .st-page[data-try=shut] .st-areas { grid-template-columns: 140px minmax(0, 1fr); }
 .st-page[data-try=shut] .st-area-try { display: none; }
+.st-page[data-table] .st-areas { display: block; overflow: auto; }
+.st-page[data-table] .st-area:not(.st-area-try) { display: none; }
+.st-page[data-table] .st-try-toggle { display: none; }
+.st-page [aria-pressed=true].st-quiet { border-color: var(--accent); background: var(--surface-float); color: var(--text-bright); font-weight: 600; }
+.st-page[data-table] .st-table-box { --room-h: max(420px, calc(100dvh - 200px)); }
+.st-table-box[data-screen=phone] { width: 390px; max-width: 100%; margin-inline: auto; border-inline: 1px solid var(--edge-strong); }
 .st-area { overflow: auto; min-width: 0; padding: var(--space-3); }
 .st-area + .st-area { border-left: 1px solid var(--edge-subtle); }
 .st-tabs { display: none; }

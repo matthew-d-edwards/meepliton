@@ -1221,3 +1221,9 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .strip .actionBtn { flex: 0 1 auto; min-height: 2.5rem; padding-inline: var(--space-4); }
 .strip .hint, .strip .promptText { font-size: .9rem; }
 .strip .waiting, .strip .chosen { padding: 0; background: none; border: 0; margin: 0; }
+
+/* On a phone the strip is two lines: whose turn it is (and the cog), then the moves across the full width. */
+[data-layout='phone'] .strip { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 0 var(--space-2); padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3); }
+[data-layout='phone'] .strip > [data-part='moves'] { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+[data-layout='phone'] .strip .actionBtn { min-height: 2.25rem; padding-inline: var(--space-3); }
+[data-layout='phone'] .strip .turnLine { white-space: normal; }

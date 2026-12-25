@@ -17,13 +17,13 @@ PHONE
 title        title                 x1 y1 4x2
 turn         turn                  x1 y3 8x4
 values       values                x1 y7 4x3
-land         board    land         x1 y10 8x8
-me           me                    x1 y18 8x5
-actions      actions               x1 y23 8x3
-fuel         tabs                  x1 y26 8x6
-players      players               x1 y32 8x8
-log          log                   x1 y40 8x6
-scrapyard    zone     scrapyard    x1 y46 4x2"
+land         board    land         x1 y10 8x7
+me           me                    x1 y17 8x6
+actions      actions               x1 y23 8x2
+fuel         tabs                  x1 y25 8x6
+players      players               x1 y31 8x8
+log          log                   x1 y39 8x6
+scrapyard    zone     scrapyard    x1 y45 4x2"
 `;
 
 exports[`the example games > checkers > matches its snapshot 1`] = `
@@ -38,33 +38,33 @@ captured     zone     captured     x3 y10 12x2
 reserve      zone     reserve      x3 y12 12x3
 
 PHONE
-grid         board    grid         x1 y1 8x7
-crownBox     zone     crownBox     x1 y8 4x3
-captured     zone     captured     x1 y11 8x3
-reserve      zone     reserve      x1 y14 8x3
-me           me                    x1 y17 4x1
-actions      actions               x1 y18 8x3
-players      players               x1 y21 4x2
-log          log                   x1 y23 8x5"
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x2
+grid         board    grid         x1 y5 8x6
+crownBox     zone     crownBox     x1 y11 4x3
+captured     zone     captured     x1 y14 8x3
+reserve      zone     reserve      x1 y17 8x3
+me           me                    x1 y20 8x2
+log          log                   x1 y22 8x5"
 `;
 
 exports[`the example games > crazy-eights > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 24x1
-players      players               x1 y2 24x1
-deck         zone     deck         x9 y3 4x8
-discard      zone     discard      x13 y3 4x8
+players      players               x1 y2 24x2
+deck         zone     deck         x9 y4 4x7
+discard      zone     discard      x13 y4 4x7
 me           me                    x1 y11 6x4
 hand         zone     hand         x7 y11 12x4
 log          log                   x19 y11 6x4
 
 PHONE
-deck         zone     deck         x1 y1 4x8
-discard      zone     discard      x5 y1 4x8
-hand         zone     hand         x1 y9 8x3
-me           me                    x1 y12 8x3
-actions      actions               x1 y15 8x3
-players      players               x1 y18 8x3
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x4
+deck         zone     deck         x1 y7 4x7
+discard      zone     discard      x5 y7 4x7
+hand         zone     hand         x1 y14 8x3
+me           me                    x1 y17 8x4
 log          log                   x1 y21 8x3"
 `;
 
@@ -78,32 +78,32 @@ values       values                x19 y10 6x2
 log          log                   x19 y12 6x3
 
 PHONE
-values       values                x1 y1 4x2
-map          board    map          x1 y3 8x8
-me           me                    x1 y11 4x2
-actions      actions               x1 y13 8x3
-players      players               x1 y16 8x5
-log          log                   x1 y21 4x3"
+actions      actions               x1 y1 8x2
+values       values                x1 y3 4x2
+players      players               x1 y5 8x6
+map          board    map          x1 y11 8x7
+me           me                    x1 y18 8x2
+log          log                   x1 y20 4x3"
 `;
 
 exports[`the example games > dominoes > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 24x1
-players      players               x1 y2 24x2
-boneyard     zone     boneyard     x4 y4 4x7
-trail        zone     trail        x8 y4 14x7
+players      players               x1 y2 24x3
+boneyard     zone     boneyard     x4 y5 4x6
+trail        zone     trail        x8 y5 14x6
 me           me                    x1 y11 6x4
 hand         zone     hand         x7 y11 12x4
 log          log                   x19 y11 6x4
 
 PHONE
-boneyard     zone     boneyard     x1 y1 4x7
-trail        zone     trail        x1 y8 8x5
-hand         zone     hand         x1 y13 8x3
-me           me                    x1 y16 8x3
-actions      actions               x1 y19 8x3
-players      players               x1 y22 8x3
-log          log                   x1 y25 8x3"
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x6
+boneyard     zone     boneyard     x1 y9 4x6
+trail        zone     trail        x1 y15 8x4
+hand         zone     hand         x1 y19 8x3
+me           me                    x1 y22 8x4
+log          log                   x1 y26 8x3"
 `;
 
 exports[`the example games > euchre > matches its snapshot 1`] = `
@@ -120,8 +120,8 @@ PHONE
 title        title                 x1 y1 8x2
 turn         turn                  x1 y3 8x4
 upcard       zone     upcard       x1 y7 8x4
-me           me                    x1 y11 8x5
-actions      actions               x1 y16 8x3
+me           me                    x1 y11 8x6
+actions      actions               x1 y17 8x2
 players      players               x1 y19 8x8
 log          log                   x1 y27 8x6"
 `;
@@ -141,17 +141,17 @@ used         zone     used         x15 y13 4x1
 log          log                   x15 y14 8x2
 
 PHONE
-values       values                x1 y1 4x2
-fen          board    fen          x1 y3 8x9
-bank         zone     bank         x1 y12 4x1
-charmDeck    zone     charmDeck    x5 y12 4x1
-used         zone     used         x1 y13 4x1
-hand         zone     hand         x5 y13 4x3
-charms       zone     charms       x1 y16 4x3
-me           me                    x5 y16 4x2
-actions      actions               x1 y19 8x3
-players      players               x1 y22 8x5
-log          log                   x1 y27 4x2"
+actions      actions               x1 y1 8x2
+values       values                x1 y3 4x2
+players      players               x1 y5 8x6
+fen          board    fen          x1 y11 8x8
+bank         zone     bank         x1 y19 4x1
+charmDeck    zone     charmDeck    x5 y19 4x1
+used         zone     used         x1 y20 4x1
+hand         zone     hand         x5 y20 4x3
+charms       zone     charms       x1 y23 4x3
+me           me                    x1 y26 8x2
+log          log                   x1 y28 4x2"
 `;
 
 exports[`the example games > four-in-a-row > matches its snapshot 1`] = `
@@ -165,13 +165,13 @@ table        zone     table        x3 y10 12x2
 supply       zone     supply       x3 y12 12x3
 
 PHONE
-grid         board    grid         x1 y1 8x7
-table        zone     table        x1 y8 8x3
-supply       zone     supply       x1 y11 8x3
-me           me                    x1 y14 4x1
-actions      actions               x1 y15 8x3
-players      players               x1 y18 4x2
-log          log                   x1 y20 8x8"
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x2
+grid         board    grid         x1 y5 8x6
+table        zone     table        x1 y11 8x3
+supply       zone     supply       x1 y14 8x3
+me           me                    x1 y17 8x2
+log          log                   x1 y19 8x8"
 `;
 
 exports[`the example games > hedgerows > matches its snapshot 1`] = `
@@ -189,13 +189,13 @@ log          log                   x1 y28 24x8
 PHONE
 title        title                 x1 y1 4x2
 turn         turn                  x1 y3 8x4
-field        board    field        x1 y7 8x10
-drawn        zone     drawn        x1 y17 8x4
-me           me                    x1 y21 8x5
-actions      actions               x1 y26 8x3
-stack        zone     stack        x1 y29 4x2
-players      players               x1 y31 8x8
-log          log                   x1 y39 8x6"
+field        board    field        x1 y7 8x9
+drawn        zone     drawn        x1 y16 8x4
+me           me                    x1 y20 8x6
+actions      actions               x1 y26 8x2
+stack        zone     stack        x1 y28 4x2
+players      players               x1 y30 8x8
+log          log                   x1 y38 8x6"
 `;
 
 exports[`the example games > honeycomb-hollow > matches its snapshot 1`] = `
@@ -216,14 +216,14 @@ PHONE
 title        title                 x1 y1 4x2
 turn         turn                  x1 y3 8x4
 board        zone     board        x1 y7 8x4
-me           me                    x1 y11 8x5
-actions      actions               x1 y16 8x3
+me           me                    x1 y11 8x6
+actions      actions               x1 y17 8x2
 market       tabs                  x1 y19 8x6
-fair         board    fair         x1 y25 8x5
-cellar       zone     cellar       x1 y30 4x2
-stall        zone     stall        x5 y30 4x2
-players      players               x1 y32 8x8
-log          log                   x1 y40 8x6"
+fair         board    fair         x1 y25 8x4
+cellar       zone     cellar       x1 y29 4x2
+stall        zone     stall        x5 y29 4x2
+players      players               x1 y31 8x8
+log          log                   x1 y39 8x6"
 `;
 
 exports[`the example games > lemonade-row > matches its snapshot 1`] = `
@@ -242,41 +242,41 @@ PHONE
 title        title                 x1 y1 8x2
 turn         turn                  x1 y3 8x4
 values       values                x1 y7 8x4
-street       board    street       x1 y11 8x7
-me           me                    x1 y18 8x5
-actions      actions               x1 y23 8x3
-hiring       tabs                  x1 y26 8x6
-players      players               x1 y32 8x8
-log          log                   x1 y40 8x6"
+street       board    street       x1 y11 8x6
+me           me                    x1 y17 8x6
+actions      actions               x1 y23 8x2
+hiring       tabs                  x1 y25 8x6
+players      players               x1 y31 8x8
+log          log                   x1 y39 8x6"
 `;
 
 exports[`the example games > magpie > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 20x1
 clock        clock                 x21 y1 4x1
-players      players               x1 y2 24x3
-deck         zone     deck         x9 y5 4x6
-centre       zone     centre       x13 y5 4x6
+players      players               x1 y2 24x4
+deck         zone     deck         x9 y6 4x5
+centre       zone     centre       x13 y6 4x5
 me           me                    x1 y11 6x4
 nest         zone     nest         x7 y11 12x4
 log          log                   x19 y11 6x4
 
 PHONE
-clock        clock                 x1 y1 4x1
-deck         zone     deck         x5 y1 4x6
-centre       zone     centre       x1 y7 4x6
-nest         zone     nest         x1 y13 8x3
-me           me                    x1 y16 8x3
-actions      actions               x1 y19 8x3
-players      players               x1 y22 8x3
-log          log                   x1 y25 8x3"
+actions      actions               x1 y1 8x2
+clock        clock                 x1 y3 4x1
+players      players               x1 y4 8x8
+deck         zone     deck         x1 y12 4x5
+centre       zone     centre       x5 y12 4x5
+nest         zone     nest         x1 y17 8x3
+me           me                    x1 y20 8x4
+log          log                   x1 y24 8x3"
 `;
 
 exports[`the example games > night-market > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 24x1
-players      players               x1 y2 24x3
-deck         zone     deck         x11 y5 4x6
+players      players               x1 y2 24x4
+deck         zone     deck         x11 y6 4x5
 me           me                    x1 y11 6x4
 hand         zone     hand         x7 y11 3x4
 stall        zone     stall        x10 y11 3x4
@@ -286,73 +286,73 @@ values       values                x19 y11 6x1
 log          log                   x19 y12 6x3
 
 PHONE
-values       values                x1 y1 4x1
-deck         zone     deck         x5 y1 4x6
-hand         zone     hand         x1 y7 4x4
-stall        zone     stall        x5 y7 4x4
-lanterns     zone     lanterns     x1 y11 4x4
-passing      zone     passing      x5 y11 4x4
-me           me                    x1 y15 8x3
-actions      actions               x1 y18 8x3
-players      players               x1 y21 8x3
-log          log                   x1 y24 4x3"
+actions      actions               x1 y1 8x2
+values       values                x1 y3 4x1
+players      players               x1 y4 8x8
+deck         zone     deck         x1 y12 4x5
+hand         zone     hand         x5 y12 4x4
+stall        zone     stall        x1 y17 4x4
+lanterns     zone     lanterns     x5 y17 4x4
+passing      zone     passing      x1 y21 4x4
+me           me                    x1 y25 8x4
+log          log                   x1 y29 4x3"
 `;
 
 exports[`the example games > pig > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 24x1
-players      players               x1 y2 24x2
-table        zone     table        x6 y4 14x8
+players      players               x1 y2 24x3
+table        zone     table        x6 y5 14x7
 me           me                    x1 y12 18x3
 values       values                x19 y12 6x1
 log          log                   x19 y13 6x2
 
 PHONE
-values       values                x1 y1 4x1
-table        zone     table        x1 y2 8x6
-me           me                    x1 y8 8x3
-actions      actions               x1 y11 8x3
-players      players               x1 y14 8x3
+actions      actions               x1 y1 8x2
+values       values                x1 y3 4x1
+players      players               x1 y4 8x6
+table        zone     table        x1 y10 8x4
+me           me                    x1 y14 8x3
 log          log                   x1 y17 4x2"
 `;
 
 exports[`the example games > pig-coin-rush > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 24x1
-players      players               x1 y2 24x3
-table        zone     table        x1 y5 12x6
-pot          zone     pot          x13 y5 12x6
+players      players               x1 y2 24x4
+table        zone     table        x1 y6 12x5
+pot          zone     pot          x13 y6 12x5
 me           me                    x1 y11 6x4
 purse        zone     purse        x7 y11 12x4
 values       values                x19 y11 6x1
 log          log                   x19 y12 6x3
 
 PHONE
-values       values                x1 y1 4x1
-table        zone     table        x1 y2 8x5
-pot          zone     pot          x1 y7 8x5
-purse        zone     purse        x1 y12 8x3
-me           me                    x1 y15 8x3
-actions      actions               x1 y18 8x3
-players      players               x1 y21 8x3
-log          log                   x1 y24 4x3"
+actions      actions               x1 y1 8x2
+values       values                x1 y3 4x1
+players      players               x1 y4 8x8
+table        zone     table        x1 y12 8x4
+pot          zone     pot          x1 y16 8x4
+purse        zone     purse        x1 y20 8x3
+me           me                    x1 y23 8x4
+log          log                   x1 y27 4x3"
 `;
 
 exports[`the example games > pig-your-way > matches its snapshot 1`] = `
 "WIDE
 actions      actions               x1 y1 24x1
-players      players               x1 y2 24x2
-table        zone     table        x6 y4 14x8
+players      players               x1 y2 24x3
+table        zone     table        x6 y5 14x7
 me           me                    x1 y12 18x3
 values       values                x19 y12 6x1
 log          log                   x19 y13 6x2
 
 PHONE
-values       values                x1 y1 4x1
-table        zone     table        x1 y2 8x6
-me           me                    x1 y8 8x3
-actions      actions               x1 y11 8x3
-players      players               x1 y14 8x3
+actions      actions               x1 y1 8x2
+values       values                x1 y3 4x1
+players      players               x1 y4 8x6
+table        zone     table        x1 y10 8x4
+me           me                    x1 y14 8x3
 log          log                   x1 y17 4x2"
 `;
 
@@ -366,12 +366,12 @@ bag          zone     bag          x16 y4 4x3
 log          log                   x16 y7 8x8
 
 PHONE
-grid         board    grid         x1 y1 8x9
-bag          zone     bag          x1 y10 4x3
-me           me                    x5 y10 4x1
-actions      actions               x1 y13 8x3
-players      players               x1 y16 4x1
-log          log                   x1 y17 8x6"
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x2
+grid         board    grid         x1 y5 8x8
+bag          zone     bag          x1 y13 4x3
+me           me                    x1 y16 8x2
+log          log                   x1 y18 8x6"
 `;
 
 exports[`the example games > ridge-lines > matches its snapshot 1`] = `
@@ -388,12 +388,12 @@ log          log                   x1 y24 24x8
 PHONE
 title        title                 x1 y1 4x2
 turn         turn                  x1 y3 8x4
-land         board    land         x1 y7 8x8
-me           me                    x1 y15 8x5
-actions      actions               x1 y20 8x3
-supply       tabs                  x1 y23 8x6
-players      players               x1 y29 8x8
-log          log                   x1 y37 8x6"
+land         board    land         x1 y7 8x7
+me           me                    x1 y14 8x6
+actions      actions               x1 y20 8x2
+supply       tabs                  x1 y22 8x6
+players      players               x1 y28 8x8
+log          log                   x1 y36 8x6"
 `;
 
 exports[`the example games > snakes-and-ladders > matches its snapshot 1`] = `
@@ -407,12 +407,12 @@ table        zone     table        x1 y10 15x2
 home         zone     home         x1 y12 15x3
 
 PHONE
-track        board    track        x1 y1 8x6
-table        zone     table        x1 y7 8x3
-home         zone     home         x1 y10 8x3
-me           me                    x1 y13 4x1
-actions      actions               x1 y14 8x3
-players      players               x1 y17 8x5
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x6
+track        board    track        x1 y9 8x5
+table        zone     table        x1 y14 8x3
+home         zone     home         x1 y17 8x3
+me           me                    x1 y20 8x2
 log          log                   x1 y22 8x5"
 `;
 
@@ -427,11 +427,11 @@ supply       zone     supply       x1 y12 15x3
 log          log                   x16 y12 8x3
 
 PHONE
-pool         board    pool         x1 y1 8x7
-shore        zone     shore        x1 y8 4x3
-supply       zone     supply       x1 y11 8x3
-me           me                    x1 y14 4x1
-actions      actions               x1 y15 8x3
-players      players               x1 y18 8x5
+actions      actions               x1 y1 8x2
+players      players               x1 y3 8x6
+pool         board    pool         x1 y9 8x6
+shore        zone     shore        x1 y15 4x3
+supply       zone     supply       x1 y18 8x3
+me           me                    x1 y21 8x2
 log          log                   x1 y23 4x3"
 `;

@@ -4,6 +4,7 @@ import styles from '../styles.module.css'
 import '../fonts.css'
 import free from './free.module.css'
 import { FreeTable } from './FreeTable'
+import type { Arrange } from '../widgets/arrange'
 import { TableContext } from '../TableContext'
 import { StyleContext } from '../StyleContext'
 import { GameImage } from './GameImage'
@@ -24,12 +25,14 @@ export type CustomGameProps = GameContext<CustomView> & {
   bare?: boolean
   /** Why a space none of these moves can pick was ruled out, where the frame knows the rule. */
   ruledOut?: TableModelInput['ruledOut']
+  /** A designer is arranging the table (section 23): see `Arrange`. */
+  arrange?: Arrange
 }
 
-export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded, bare, ruledOut }: CustomGameProps) {
+export default function CustomGame({ state, myPlayerId, dispatch, rejection, embedded, bare, ruledOut, arrange }: CustomGameProps) {
   if (!state) return <p className={styles.notice} role="status">Loading game...</p>
   if (state.engine !== 1) return <p className={styles.notice} role="alert">This game uses a newer engine version.</p>
-  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} bare={bare === true} ruledOut={ruledOut} />
+  return <Board view={state} myPlayerId={myPlayerId} dispatch={dispatch} rejection={rejection ?? null} embedded={embedded === true} bare={bare === true} ruledOut={ruledOut} arrange={arrange} />
 }
 
 interface BoardProps {
@@ -40,10 +43,11 @@ interface BoardProps {
   embedded: boolean
   bare: boolean
   ruledOut: CustomGameProps['ruledOut']
+  arrange: CustomGameProps['arrange']
 }
 
 /** The table: the model every widget reads, the widgets to draw, and the always-present parts (live region, about strip). */
-function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut }: BoardProps) {
+function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut, arrange }: BoardProps) {
   const m = useTableModel({ view, myPlayerId, dispatch, rejection, bare, ruledOut })
   const widgets = useWidgets(view)
   const { theme, artCtx, table, drag, eventText, clockState, about, aboutAll, setAboutDock, stageRef } = m
@@ -59,8 +63,8 @@ function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut
               {drag.ghost}
               <p className="sr-only" role="status" aria-live="polite">{eventText}</p>
               <p className="sr-only" role="status" aria-live="polite">{clockState.spoken}</p>
-              <FreeTable model={m} table={widgets} />
-              {aboutEl && <div className={styles.aboutDock} ref={setAboutDock} data-active={about.shown ? 'true' : undefined}>{aboutEl}</div>}
+              <FreeTable model={m} table={widgets} arrange={arrange} />
+              {aboutEl && <div className={styles.aboutDock} data-about="" ref={setAboutDock} data-active={about.shown ? 'true' : undefined}>{aboutEl}</div>}
             </div>
           </div>
         </AboutProvider>

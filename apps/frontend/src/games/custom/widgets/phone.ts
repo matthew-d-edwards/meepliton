@@ -13,10 +13,14 @@ export function phoneSize(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>):
   const w = narrow ? 4 : 8
   // The turn line is always the full width: it holds a pill, the turn text and the phase's hint, and needs the room.
   if (widget.type === 'turn') return { w: 8, h: 4 }
+  // The strip of moves and the seats are read across, never squeezed into half a row. Seats that lay side by side stack.
+  if (widget.type === 'actions') return { w: 8, h: 2 }
+  if (widget.type === 'me') return { w: 8, h: clamp(wide.h, 2, 6) }
+  if (widget.type === 'players') return { w: 8, h: clamp(wide.w >= 16 ? wide.h * 2 : wide.h, 2, 8) }
   if (narrow) return { w, h: clamp(wide.h, 1, MAX_HEIGHT) }
   const fit = fitOf(widget)
-  // A board keeps two rows for its heading and zoom buttons; a box that scrolls is a little shorter than on the wide table.
-  const h = fit === 'fit' ? clamp(Math.round((w * wide.h) / wide.w) + (widget.type === 'board' ? 2 : 0), 2, 40) : clamp(Math.round(wide.h * 0.75), 3, 8)
+  // A board keeps a row for its zoom buttons; a box that scrolls is a little shorter than on the wide table.
+  const h = fit === 'fit' ? clamp(Math.round((w * wide.h) / wide.w) + (widget.type === 'board' ? 1 : 0), 2, 40) : clamp(Math.round(wide.h * 0.75), 3, widget.type === 'zone' ? 4 : 8)
   return { w, h }
 }
 
@@ -27,22 +31,23 @@ const compactThing = (w: WidgetDef) => COMPACT_ORDER.includes(w.type) && w.seat 
 
 /** The group a widget reads in on the phone (lower first); within a group the wide reading order stands. */
 function phoneRank(w: WidgetDef): number {
+  // Whose turn it is and what can be done lead; then who else is playing; then the table, what is mine, and the log.
+  if (w.type === 'actions') return -1
   if (compactThing(w)) return COMPACT_ORDER.indexOf(w.type)
   const base = COMPACT_ORDER.length
-  if (sharedThing(w)) return base
-  if (w.type === 'zone' && w.seat === 'me') return base + 1
-  if (w.type === 'me') return base + 2
-  if (w.type === 'actions') return base + 3
-  if (w.type === 'zone' && w.seat === 'others') return base + 4
-  if (w.type === 'players') return base + 5
-  if (w.type === 'log') return base + 6
-  return base + 7
+  if (w.type === 'zone' && w.seat === 'others') return base
+  if (w.type === 'players') return base + 1
+  if (sharedThing(w)) return base + 2
+  if (w.type === 'zone' && w.seat === 'me') return base + 3
+  if (w.type === 'me') return base + 4
+  if (w.type === 'log') return base + 5
+  return base + 6
 }
 
 /**
- * Plan 6.2 step 1. Groups, each in wide reading order: the compact header (title, clock, turn, values), every shared
- * board, zone and tabs widget, the viewer's own zones (`seat: "me"`), `me`, `actions`, zones of the others, `players`,
- * `log`, then anything else (buttons, text, pictures, per-seat values). `preferred` (an old `table.phone` list, already
+ * Plan 6.2 step 1. Groups, each in wide reading order: `actions` (the strip that says whose turn it is), the compact
+ * header (title, clock, turn, values), zones of the others, `players`, every shared board, zone and tabs widget, the
+ * viewer's own zones (`seat: "me"`), `me`, `log`, then anything else (buttons, text, pictures, per-seat values). `preferred` (an old `table.phone` list, already
  * turned into widget ids) goes first, in its own order; the rest follows the rule.
  */
 export function phoneOrder(visible: readonly Placed[], preferred: readonly string[] = []): WidgetDef[] {

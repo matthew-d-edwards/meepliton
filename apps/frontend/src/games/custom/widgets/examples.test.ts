@@ -43,14 +43,13 @@ describe('the example games', () => {
       const ys = readingOrder(phone.placed).map(o => o.rect.y)
       expect(ys).toEqual([...ys].sort((a, b) => a - b))
     })
-    it('phone reading order: header, shared things, me, actions, players, log (where those exist and no old phone list leads)', () => {
+    it('phone reading order: the moves, the others, shared things, me, log (where those exist and no old phone list leads)', () => {
       if (derived.phonePreferred.length > 0) return
       const order = readingOrder(phone.placed).map(o => o.widget)
       const at = (f: (w: WidgetDef) => boolean) => order.findIndex(f)
       const lastShared = Math.max(...order.map((w, i) => (w.seat === undefined && ['board', 'zone', 'tabs'].includes(w.type) ? i : -1)))
       const idx = (t: string) => at(w => w.type === t)
-      expect(idx('turn')).toBeLessThan(Math.max(at(w => w.type === 'board' || w.type === 'zone' || w.type === 'tabs'), 1))
-      for (const [a, b] of [['me', 'actions'], ['actions', 'players'], ['players', 'log']] as const) if (idx(a) >= 0 && idx(b) >= 0) expect(idx(a), `${a} before ${b}`).toBeLessThan(idx(b))
+      for (const [a, b] of [['actions', 'players'], ['players', 'me'], ['me', 'log']] as const) if (idx(a) >= 0 && idx(b) >= 0) expect(idx(a), `${a} before ${b}`).toBeLessThan(idx(b))
       if (idx('me') >= 0) expect(lastShared).toBeLessThan(idx('me'))
     })
     it('writes no phone keys (the phone layout stays derived)', () => {
@@ -64,8 +63,10 @@ describe('the example games', () => {
 })
 
 describe('a view gives the same layout as its definition', () => {
-  it('crazy eights (no table): identical widgets', () => {
-    expect(deriveTable(inventoryFromView(crazyEights)).widgets).toEqual(deriveTable(inventoryFromDefinition(examples.get('crazy-eights')!)).widgets)
+  it('crazy eights (no table): identical widgets for the same number of players', () => {
+    // The arrangement makes room for the seats that are taken, so the definition is asked about as many as the view has.
+    const def = { ...inventoryFromDefinition(examples.get('crazy-eights')!), maxPlayers: crazyEights.players.length }
+    expect(deriveTable(inventoryFromView(crazyEights)).widgets).toEqual(deriveTable(def).widgets)
   })
   // The checkers and euchre fixtures are cut-down views (not the real games), so only the invariants are compared.
   it.each([['checkers', checkers], ['euchre', euchre]])('%s fixture: a valid layout in both grids', (_n, view) => {

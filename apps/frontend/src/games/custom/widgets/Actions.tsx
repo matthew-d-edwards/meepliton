@@ -186,7 +186,7 @@ export function ActionsWidget(p: WidgetProps) {
     <WidgetFrame {...p} name="Actions" region={false} raised={pop || m.picker.form !== null} className={css.actionsWidget}>
       <div className={styles.strip} data-turn={m.yourTurn ? 'mine' : undefined}>
         {strip.turn && <TurnLine />}
-        <div className={`${css.content} ${css.actionsBox}`} ref={boxRef}>
+        <div className={`${css.content} ${css.actionsBox}`} data-part="moves" ref={boxRef}>
           <div
             className={`${styles.footerRegion} ${css.actionsPanel}`}
             data-pop={pop ? 'true' : undefined}

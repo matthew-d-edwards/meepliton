@@ -18,17 +18,17 @@ describe('plan 6.2 steps 2-3: phone size', () => {
   it('a pile-like zone (4 wide or less) is a width-4 widget with its own height; a strip board is not', () => {
     expect(phoneSize(wd('z', 'zone', undefined), { w: 4, h: 5 })).toEqual({ w: 4, h: 5 })
     expect(phoneSize(wd('z', 'zone', undefined), { w: 5, h: 5 })).toEqual({ w: 8, h: 4 })
-    expect(phoneSize(wd('b', 'board', undefined), { w: 8, h: 3 })).toEqual({ w: 8, h: 5 })
+    expect(phoneSize(wd('b', 'board', undefined), { w: 8, h: 3 })).toEqual({ w: 8, h: 4 })
     expect(phoneSize(wd('b', 'board', undefined), { w: 4, h: 2 })).toEqual({ w: 4, h: 2 })
   })
   it('width-4 widgets keep their height', () => {
     expect(phoneSize(wd('a', 'title', undefined), { w: 8, h: 3 })).toEqual({ w: 4, h: 3 })
     expect(phoneSize(wd('a', 'clock', undefined), { w: 4, h: 2 })).toEqual({ w: 4, h: 2 })
   })
-  it('fit widgets keep their aspect: h = clamp(round(8 * h / w), 2, 40); a board keeps two more rows for its heading and zoom buttons', () => {
-    expect(phoneSize(wd('b', 'board', undefined), { w: 16, h: 16 })).toEqual({ w: 8, h: 10 })
-    expect(phoneSize(wd('b', 'board', undefined), { w: 24, h: 6 })).toEqual({ w: 8, h: 4 })
-    expect(phoneSize(wd('b', 'board', undefined), { w: 9, h: 40 })).toEqual({ w: 8, h: 38 })
+  it('fit widgets keep their aspect: h = clamp(round(8 * h / w), 2, 40); a board keeps one more row for its zoom buttons', () => {
+    expect(phoneSize(wd('b', 'board', undefined), { w: 16, h: 16 })).toEqual({ w: 8, h: 9 })
+    expect(phoneSize(wd('b', 'board', undefined), { w: 24, h: 6 })).toEqual({ w: 8, h: 3 })
+    expect(phoneSize(wd('b', 'board', undefined), { w: 9, h: 40 })).toEqual({ w: 8, h: 37 })
     expect(phoneSize(wd('b', 'board', undefined), { w: 9, h: 80 })).toEqual({ w: 8, h: 40 })
     expect(phoneSize(wd('p', 'picture', undefined), { w: 16, h: 16 })).toEqual({ w: 8, h: 8 })
   })
@@ -56,7 +56,7 @@ describe('plan 6.2 step 1: phone order', () => {
   it('widgets hidden on wide are not in it', () => {
     expect(ids([wd('a', 'title', 'hide'), wd('b', 'log', r(1, 1, 8, 4))])).toEqual(['b'])
   })
-  it('compact header first, every shared thing, own zone, me, actions, others, players, log, then the rest', () => {
+  it('the moves first, the compact header, the others, every shared thing, own zone, me, log, then the rest', () => {
     const list = [
       wd('log', 'log', r(17, 20, 8, 8)),
       wd('players', 'players', r(17, 3, 8, 10)),
@@ -72,7 +72,7 @@ describe('plan 6.2 step 1: phone order', () => {
       wd('title', 'title', r(1, 1, 8, 2)),
       wd('score', 'value', r(17, 15, 8, 3), { of: 'score', seat: 'all' }),
     ]
-    expect(ids(list)).toEqual(['title', 'turn', 'suit', 'deck', 'pile', 'hand', 'me', 'act', 'others', 'players', 'log', 'draw', 'score'])
+    expect(ids(list)).toEqual(['act', 'title', 'turn', 'suit', 'others', 'players', 'deck', 'pile', 'hand', 'me', 'log', 'draw', 'score'])
   })
   it('the clock pairs with the title, then turn, then values', () => {
     const list = [
@@ -84,18 +84,18 @@ describe('plan 6.2 step 1: phone order', () => {
     expect(p['title']).toEqual({ x: 1, y: 1, w: 4, h: 2 })
     expect(p['clock']).toEqual({ x: 5, y: 1, w: 4, h: 2 })
   })
-  it('tabs count as a shared thing, a seat "others" zone does not', () => {
+  it('tabs count as a shared thing; a seat "others" zone goes with the other players, before the table', () => {
     const list = [
       wd('o', 'zone', r(1, 1, 8, 4), { of: 'h', seat: 'others' }),
       wd('tabs', 'tabs', r(1, 5, 8, 8), { show: ['a'] }),
       wd('log', 'log', r(1, 13, 8, 4)),
       wd('me', 'me', r(1, 17, 8, 4)),
     ]
-    expect(ids(list)).toEqual(['tabs', 'me', 'o', 'log'])
+    expect(ids(list)).toEqual(['o', 'tabs', 'me', 'log'])
   })
   it('the viewer and the log sit in the same relative order with or without shared things', () => {
     const list = [wd('a', 'log', r(1, 1, 8, 4)), wd('me', 'me', r(1, 5, 8, 4)), wd('z', 'players', r(1, 9, 8, 4))]
-    expect(ids(list)).toEqual(['me', 'z', 'a'])
+    expect(ids(list)).toEqual(['z', 'me', 'a'])
   })
   it('a front value stays out of the header (it sits on something else)', () => {
     const list = [wd('b', 'board', r(1, 1, 12, 12), { of: 'b' }), wd('s', 'value', r(10, 2, 3, 2), { layer: 'front' }), wd('t', 'turn', r(13, 1, 8, 2))]
@@ -106,8 +106,8 @@ describe('plan 6.2 step 1: phone order', () => {
       wd('t', 'turn', r(1, 1, 12, 2)), wd('bd', 'board', r(1, 3, 12, 12), { of: 'b' }),
       wd('log', 'log', r(13, 3, 8, 8)), wd('me', 'me', r(1, 15, 12, 7)), wd('p', 'players', r(13, 11, 8, 8)),
     ]
-    expect(ids(list, ['log', 'bd'])).toEqual(['log', 'bd', 't', 'me', 'p'])
-    expect(ids(list, ['nope', 'log'])).toEqual(['log', 't', 'bd', 'me', 'p'])
+    expect(ids(list, ['log', 'bd'])).toEqual(['log', 'bd', 't', 'p', 'me'])
+    expect(ids(list, ['nope', 'log'])).toEqual(['log', 't', 'p', 'bd', 'me'])
   })
 })
 

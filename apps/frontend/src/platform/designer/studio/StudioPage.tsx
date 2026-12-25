@@ -33,6 +33,8 @@ function Studio({ id }: { id: string }) {
   const [drafts, setDrafts] = useState<Drafts>(() => JSON.parse(sessionStorage.getItem(`studio:${id}`) ?? '{}') as Drafts)
   useEffect(() => sessionStorage.setItem(`studio:${id}`, JSON.stringify(drafts)), [id, drafts])
   const [tryShut, setTryShut] = useState(false)
+  // The Table view: the table fills the page and is arranged, not played.
+  const [arranging, setArranging] = useState(false)
   // The one live region. What is said together is said as one line.
   const [said, setSaid] = useState('')
   const waiting = useRef<string[]>([])
@@ -152,7 +154,7 @@ function Studio({ id }: { id: string }) {
 
   return (
     <Announce.Provider value={announce}>
-    <div className="st-page" data-tab={tab} data-try={tryShut ? 'shut' : undefined} onClickCapture={e => focusRemoved(e.target)}>
+    <div className="st-page" data-tab={arranging ? 'try' : tab} data-try={tryShut && !arranging ? 'shut' : undefined} data-table={arranging ? '' : undefined} onClickCapture={e => focusRemoved(e.target)}>
       <p className="sr-only" role="status">{said}</p>
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
@@ -164,10 +166,11 @@ function Studio({ id }: { id: string }) {
         {saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}
         <button type="button" className="st-quiet st-end" disabled={readOnly || !history.canUndo} onClick={() => step(true)}>Undo</button>
         <button type="button" className="st-quiet" disabled={readOnly || !history.canRedo} onClick={() => step(false)}>Redo</button>
+        <button type="button" className="st-quiet" aria-pressed={arranging} disabled={readOnly} onClick={() => setArranging(a => !a)}>Table</button>
         <button type="button" className="st-quiet st-try-toggle" aria-expanded={!tryShut} onClick={() => setTryShut(s => !s)}>{tryShut ? 'Show' : 'Hide'} Try it</button>
       </header>
       <div className="st-tabs" role="group" aria-label="Show">
-        {TABS.map(([key, words]) => <button type="button" key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{words}</button>)}
+        {TABS.map(([key, words]) => <button type="button" key={key} aria-pressed={!arranging && tab === key} onClick={() => { setTab(key); setArranging(false) }}>{words}</button>)}
       </div>
       {note && (
         <p className="st-msg" role="alert">
@@ -185,8 +188,8 @@ function Studio({ id }: { id: string }) {
           </fieldset>
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">
-          <h2 className="st-try-title">Try it</h2>
-          <TryIt def={def} onShow={show} />
+          <h2 className="st-try-title">{arranging ? 'Table' : 'Try it'}</h2>
+          <TryIt def={def} onShow={show} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
         </aside>
       </div>
     </div>
