@@ -24,7 +24,12 @@ public sealed partial class McpTools
             var content = Node(a.Def.Content.RootElement).AsObject();
             var list = Ok(await assets.ListAssetsAsync(game_id, caller, ct))!.AsArray();
             foreach (var p in list.OfType<JsonObject>())
-                p["usedIn"] = new JsonArray([.. PictureRefs.Uses(content, p["name"]!.GetValue<string>()).Select(u => (JsonNode)u)]);
+            {
+                // The game's own list names a picture; the name it was uploaded with stands only for one the game does not list.
+                var listed = PictureRefs.NameOf(content, p["id"]!.GetValue<string>());
+                if (listed is not null) p["name"] = listed;
+                p["usedIn"] = new JsonArray([.. (listed is null ? [] : PictureRefs.Uses(content, listed)).Select(u => (JsonNode)u)]);
+            }
             return (object)new JsonObject { ["revision"] = a.Def.Revision, ["pictures"] = list.DeepClone() };
         });
 
@@ -79,22 +84,18 @@ public sealed partial class McpTools
         {
             info.DefinitionId = game_id;
             var (a, content, id) = await PictureAsync(caller, game_id, revision, name, ct);
-            var inPieces = PictureRefs.Uses(content, name).Where(u => u.StartsWith("components", StringComparison.Ordinal)).ToList();
-            if (inPieces.Count > 0)
-                throw new McpToolException("conflict", $"Pieces say \"{name}\" themselves ({string.Join(", ", inPieces.Take(5))}). Change those with patch_game first.");
+            var inRules = PictureRefs.Uses(content, name)
+                .Where(u => u.StartsWith("components", StringComparison.Ordinal) || u.StartsWith("rules:", StringComparison.Ordinal)).ToList();
+            if (inRules.Count > 0)
+                throw new McpToolException("conflict", $"Pieces or rules say \"{name}\" themselves ({string.Join(", ", inRules.Take(5))}). Change those with patch_game first.");
+            if (!AssetService.IsName(new_name)) throw Invalid("The name must be 1-40 characters: lowercase letters, digits, - or _.");
             if (content["assets"] is JsonArray list && list.Any(x => x?["name"]?.GetValue<string>() == new_name))
                 throw new McpToolException("conflict", $"This game already has a picture called \"{new_name}\".");
 
-            Ok(await assets.RenameAssetAsync(game_id, id, caller, new_name, ct));
             PictureRefs.Walk(content, name, (_, _) => new_name);
-            foreach (var x in (content["assets"] as JsonArray)?.OfType<JsonObject>() ?? [])
-                if (x["name"]?.GetValue<string>() == name) x["name"] = new_name;
-            try { return (object)await SaveAsync(a, caller, info, "rename_picture", Element(content), ct); }
-            catch
-            {
-                await assets.RenameAssetAsync(game_id, id, caller, name, CancellationToken.None);
-                throw;
-            }
+            foreach (var x in (content["assets"] as JsonArray)!.OfType<JsonObject>())
+                if (x["id"]?.GetValue<string>() == id) x["name"] = new_name;
+            return (object)await SaveAsync(a, caller, info, "rename_picture", Element(content), ct);
         });
 
     [McpServerTool(Name = "delete_picture", Destructive = true)]
@@ -108,11 +109,13 @@ public sealed partial class McpTools
         {
             info.DefinitionId = game_id;
             var (a, content, id) = await PictureAsync(caller, game_id, revision, name, ct);
-            var uses = PictureRefs.Uses(content, name);
+            var uses = PictureRefs.NameOf(content, id) is { } listed ? PictureRefs.Uses(content, listed) : [];
+            if (await assets.RoomsOpenAsync(game_id, ct))
+                throw new McpToolException("conflict", "This game has open rooms, which show its pictures. Close them first.");
             if (uses.Count > 0)
                 throw new McpToolException("conflict", $"\"{name}\" is still used; change these with patch_game first.",
                     new JsonObject { ["usedIn"] = new JsonArray([.. uses.Take(20).Select(u => (JsonNode)u)]) });
-            foreach (var x in (content["assets"] as JsonArray)?.OfType<JsonObject>().Where(x => x["name"]?.GetValue<string>() == name).ToList() ?? [])
+            foreach (var x in (content["assets"] as JsonArray)?.OfType<JsonObject>().Where(x => x["id"]?.GetValue<string>() == id).ToList() ?? [])
                 x.Parent!.AsArray().Remove(x);
             var saved = await SaveAsync(a, caller, info, "delete_picture", Element(content), ct);
             Ok(await assets.DeleteAssetAsync(game_id, id, caller, ct));
@@ -123,10 +126,13 @@ public sealed partial class McpTools
     private async Task<(DefinitionPermissions, JsonObject, string)> PictureAsync(DesignerCaller caller, string gameId, int revision, string name, CancellationToken ct)
     {
         var a = await LoadForEditAsync(caller, gameId, revision, ct);
-        var id = Ok(await assets.ListAssetsAsync(gameId, caller, ct))!.AsArray()
-            .FirstOrDefault(p => p!["name"]!.GetValue<string>() == name)?["id"]!.GetValue<string>()
-            ?? throw new McpToolException("not_found", "This game has no picture of that name.");
-        return (a, Node(a.Def.Content.RootElement).AsObject(), id);
+        var content = Node(a.Def.Content.RootElement).AsObject();
+        var rows = Ok(await assets.ListAssetsAsync(gameId, caller, ct))!.AsArray();
+        var id = PictureRefs.IdOf(content, name)
+            ?? rows.FirstOrDefault(p => p!["name"]!.GetValue<string>() == name && PictureRefs.NameOf(content, p["id"]!.GetValue<string>()) is null)?["id"]!.GetValue<string>();
+        return id is not null && rows.Any(p => p!["id"]!.GetValue<string>() == id)
+            ? (a, content, id)
+            : throw new McpToolException("not_found", "This game has no picture of that name.");
     }
 
     private static byte[] Decode(string data)

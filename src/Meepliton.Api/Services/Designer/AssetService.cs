@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Meepliton.Api.Data;
 using Meepliton.Api.Models;
 using Microsoft.EntityFrameworkCore;
@@ -40,6 +41,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     }
 
     private static readonly System.Text.RegularExpressions.Regex AssetName = new("^[a-z0-9_-]{1,40}$");
+
+    public static bool IsName(string? name) => name is not null && AssetName.IsMatch(name);
 
     public async Task<IResult> ListAssetsAsync(string id, DesignerCaller caller, CancellationToken ct)
     {
@@ -95,7 +98,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         if (a is null) return NotFound();
         if (!a.CanEdit) return Forbidden("Only the owner and editors can upload art.");
 
-        if (name is null || !AssetName.IsMatch(name))
+        if (!IsName(name))
             return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
         var (contentType, width, height, error) = Inspect(data);
         if (error is not null) return error;
@@ -105,18 +108,13 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         await gate.WaitAsync(ct);
         try
         {
-            var existing = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id)
-                .Select(x => new { x.Name, x.Size }).ToListAsync(ct);
-            if (existing.Any(x => x.Name == name)) return Conflict($"This game already has an image called \"{name}\".");
-            if (existing.Count >= MaxAssetsPerGame) return Conflict($"A game can have at most {MaxAssetsPerGame} images.");
-            if (existing.Sum(x => (long)x.Size) + data.Length > MaxAssetBytesPerGame)
-                return Conflict("A game's images can use at most 40 MB in total.");
-            if (!caller.IsAdmin && await OwnedBytesAsync(caller.UserId, ct) + data.Length > MaxAssetBytesPerOwner)
-                return Conflict("Your games' images can use at most 200 MB in total. Delete some art to make room.");
+            var refused = await NoRoomAsync(id, caller, data.Length, ct);
+            if (refused is not null && await ReclaimAsync(a.Def, ct)) refused = await NoRoomAsync(id, caller, data.Length, ct);
+            if (refused is not null) return Conflict(refused);
 
             var asset = new GameAsset
             {
-                DefinitionId = id, OwnerId = caller.UserId, Name = name,
+                DefinitionId = id, OwnerId = caller.UserId, Name = name!,
                 ContentType = contentType, Size = data.Length, Data = data, Width = width, Height = height, Hash = Hash(data),
             };
             db.GameAssets.Add(asset);
@@ -172,31 +170,35 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     public async Task<long> OwnedBytesAsync(string ownerId, CancellationToken ct) =>
         await db.GameAssets.AsNoTracking().Where(x => x.OwnerId == ownerId).SumAsync(x => (long)x.Size, ct);
 
-    /// <summary>Gives an image another name. What the game's definition says by the old name is the caller's to change with it.</summary>
-    public async Task<IResult> RenameAssetAsync(string id, string assetId, DesignerCaller caller, string? name, CancellationToken ct)
+    /// <summary>Why a game has no room for another picture of this size; null when it has.</summary>
+    private async Task<string?> NoRoomAsync(string id, DesignerCaller caller, int bytes, CancellationToken ct)
     {
-        var a = await access.LoadAsync(id, caller, ct);
-        if (a is null) return NotFound();
-        if (!a.CanEdit) return Forbidden("Only the owner and editors can rename art.");
-        if (name is null || !AssetName.IsMatch(name))
-            return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
-        var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(ct);
-        try
-        {
-            var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
-            if (asset is null) return Results.NotFound(new { message = "Image not found." });
-            if (await db.GameAssets.AnyAsync(x => x.DefinitionId == id && x.Name == name && x.Id != assetId, ct))
-                return Conflict($"This game already has an image called \"{name}\".");
-            asset.Name = name;
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(Shape(asset));
-        }
-        finally
-        {
-            gate.Release();
-        }
+        var existing = await db.GameAssets.AsNoTracking().Where(x => x.DefinitionId == id).Select(x => x.Size).ToListAsync(ct);
+        if (existing.Count >= MaxAssetsPerGame) return $"A game can have at most {MaxAssetsPerGame} images.";
+        if (existing.Sum(x => (long)x) + bytes > MaxAssetBytesPerGame) return "A game's images can use at most 40 MB in total.";
+        return !caller.IsAdmin && await OwnedBytesAsync(caller.UserId, ct) + bytes > MaxAssetBytesPerOwner
+            ? "Your games' images can use at most 200 MB in total. Delete some art to make room." : null;
     }
+
+    /// <summary>
+    /// Taking a picture out of a game in the editor keeps its bytes, so it can be undone. They go when the room is needed: a day
+    /// or more old, not listed by the saved game, and no room open that may still show them.
+    /// </summary>
+    private async Task<bool> ReclaimAsync(GameDefinition game, CancellationToken ct)
+    {
+        if (await RoomsOpenAsync(game.Id, ct)) return false;
+        var listed = JsonNode.Parse(game.Content.RootElement.GetRawText()) as JsonObject;
+        var before = DateTimeOffset.UtcNow.AddDays(-1);
+        var old = await db.GameAssets.Where(x => x.DefinitionId == game.Id && x.CreatedAt < before).ToListAsync(ct);
+        var gone = old.Where(x => listed is null || PictureRefs.NameOf(listed, x.Id) is null).ToList();
+        if (gone.Count == 0) return false;
+        db.GameAssets.RemoveRange(gone);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public Task<bool> RoomsOpenAsync(string definitionId, CancellationToken ct) =>
+        db.Rooms.AsNoTracking().AnyAsync(r => r.DefinitionId == definitionId && r.Status != RoomStatus.Closed && r.Status != RoomStatus.Finished, ct);
 
     public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, CancellationToken ct)
     {
@@ -205,6 +207,9 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         if (!a.CanEdit) return Forbidden("Only the owner and editors can delete art.");
         var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
         if (asset is null) return Results.NotFound(new { message = "Image not found." });
+        var uses = PictureRefs.UsesOfId(a.Def.Content.RootElement, assetId);
+        if (uses.Count > 0) return Results.Json(new { message = "That picture is still used.", usedIn = uses }, statusCode: StatusCodes.Status409Conflict);
+        if (await RoomsOpenAsync(id, ct)) return Conflict("This game has open rooms, which show its pictures. Close them first.");
         db.GameAssets.Remove(asset);
         await db.SaveChangesAsync(ct);
         return Results.NoContent();

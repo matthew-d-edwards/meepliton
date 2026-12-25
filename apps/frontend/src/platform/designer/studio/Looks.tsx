@@ -7,12 +7,16 @@ import { HeldSelect } from '../HeldSelect'
 import { boardAt, isBoard, laidOut, placeName, shapeAspect, spaceName } from './model/boards'
 import { NumberInput } from './Pick'
 import {
-  addAsset, assetsOf, coloursFor, FIXED, FONTS, lookOf, matOf, OWNER, PATTERNS, picturesFor, pictureUses, PLACES, PRESETS, removeAsset, renameAsset, resizeAsset, ROW, rowPictures,
+  addAsset, assetsOf, coloursFor, FIXED, FONTS, lookOf, matOf, OWNER, PATTERNS, picturesFor, PLACES, PRESETS, removeAsset, renameAsset, resizeAsset, ROW, rowPictures,
   setBoardLook, setDescription, setLook, setPlaceLook, setPictures, setSpacePicture, setSpaceShown, setTheme, spacePictures, spaceShowable, spacesLookOf, shapeOf, SHAPES, showable, showsOf, SIZES, slug, valuesFor, WAYS, type ShapeName, type Shown,
 } from './model/looks'
 import { kindName, placeSpace, type Def } from './model/objects'
 
-interface Props { def: Def; gameId: string; commit: (label: string, next: Def, coalesce?: boolean) => void; onNote: (words: string) => void }
+/** A change may be given as what to do to the game as it is when the change is made: after a wait, that is not the game it started from. */
+export type Change = Def | ((latest: Def) => Def)
+type Add = (latest: Def) => Def
+const asIs: Add = d => d
+interface Props { def: Def; gameId: string; commit: (label: string, next: Change, coalesce?: boolean) => void; onNote: (words: string) => void }
 
 // ── pictures ─────────────────────────────────────────────────────────────
 
@@ -29,20 +33,30 @@ async function send(method: 'POST' | 'PUT', path: string, file: File, name?: str
   return body
 }
 
-/** Adds files to the game's pictures, each under a name made from its file's. The game is saved with them by the next change. */
-export async function upload(def: Def, gameId: string, files: File[], onNote: Props['onNote']): Promise<{ def: Def; names: string[] }> {
+/** Sends files to the game's pictures, each under a name made from its file's. `add` puts them in the game's list. */
+export async function upload(def: Def, gameId: string, files: File[], onNote: Props['onNote']): Promise<{ add: Add; names: string[] }> {
   let next = def
+  const made: Sent[] = []
   const names: string[] = []
   for (const file of files) {
     if (!TYPES.includes(file.type)) { onNote(`${file.name} is not a PNG, JPEG, WebP or GIF picture`); continue }
     try {
       const want = addAsset(next, { name: file.name, id: '' }).name
-      const made = await send('POST', `${gameId}/assets`, file, want)
-      next = addAsset(next, made).def
+      const sent = await send('POST', `${gameId}/assets`, file, want)
+      next = addAsset(next, { ...sent, name: want }).def
+      made.push({ ...sent, name: want })
       names.push(want)
     } catch (e) { onNote((e as Error).message) }
   }
-  return { def: next, names }
+  return { add: latest => made.reduce((d, m) => (assetsOf(d).some(a => a.id === m.id) ? d : addAsset(d, m).def), latest), names }
+}
+
+/** Where the server says a game uses a picture, in words; null when it could not be asked. The one judge of "in use". */
+async function usesOf(def: Def, name: string): Promise<string[] | null> {
+  try {
+    const res = await fetch('/api/designer/picture-uses', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: def, name }) })
+    return res.ok ? (await res.json() as { uses: string[] }).uses : null
+  } catch { return null }
 }
 
 export function Thumb({ def, name }: { def: Def; name: string | undefined }) {
@@ -51,7 +65,7 @@ export function Thumb({ def, name }: { def: Def; name: string | undefined }) {
 }
 
 /** One picture of the game's, or none: a button that shows it, and the game's pictures to choose from. */
-export function PicturePick({ def, gameId, label, value, onPick, commit, onNote }: Props & { label: string; value: string | undefined; onPick: (name: string | null, from: Def) => void }) {
+export function PicturePick({ def, gameId, label, value, onPick, onNote }: Props & { label: string; value: string | undefined; onPick: (name: string | null, add: Add) => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const file = useRef<HTMLInputElement>(null)
@@ -61,7 +75,7 @@ export function PicturePick({ def, gameId, label, value, onPick, commit, onNote 
     document.addEventListener('pointerdown', out)
     return () => document.removeEventListener('pointerdown', out)
   }, [open])
-  const pick = (name: string | null, from: Def = def) => { setOpen(false); onPick(name, from); box.current?.querySelector('button')?.focus() }
+  const pick = (name: string | null, add: Add = asIs) => { setOpen(false); onPick(name, add); box.current?.querySelector('button')?.focus() }
   return (
     <span className="st-picture" ref={box} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); box.current?.querySelector('button')?.focus() } }}>
       <button type="button" className="st-quiet st-row" aria-haspopup="true" aria-expanded={open} aria-label={`${label}: ${value ?? 'no picture'}`} onClick={() => setOpen(o => !o)}>
@@ -79,8 +93,7 @@ export function PicturePick({ def, gameId, label, value, onPick, commit, onNote 
           <input ref={file} type="file" hidden accept={TYPES.join(',')} aria-label={`Upload a picture for ${label}`} onChange={async e => {
             const got = await upload(def, gameId, [...(e.target.files ?? [])].slice(0, 1), onNote)
             e.target.value = ''
-            if (got.names[0]) pick(got.names[0], got.def)
-            else if (got.def !== def) commit('Add picture', got.def)
+            if (got.names[0]) pick(got.names[0], got.add)
           }} />
         </span>
       )}
@@ -93,7 +106,7 @@ export function Library({ def, gameId, commit, onNote }: Props) {
   const [over, setOver] = useState(false)
   const add = async (files: File[]) => {
     const got = await upload(def, gameId, files, onNote)
-    if (got.names.length) { commit('Add pictures', got.def); onNote(`Added ${got.names.join(', ')}`) }
+    if (got.names.length) { commit('Add pictures', got.add); onNote(`Added ${got.names.join(', ')}`) }
   }
   return (
     <div role="group" aria-label="Pictures" className="st-facts st-library" data-over={over || undefined}
@@ -115,16 +128,24 @@ function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }
   const asset = assetsOf(def).find(a => a.name === name)!
   const [typed, setTyped] = useState(name)
   useEffect(() => setTyped(name), [name])
-  const rename = () => {
-    if (slug(typed) === name) return setTyped(name)
-    const next = renameAsset(def, { name, to: typed })
-    if (next === def) { onNote(`Another picture is called ${slug(typed)}`); setTyped(name) } else commit('Rename picture', next)
+  // A rule may say a picture by name, which no renaming or deleting here would follow.
+  const ask = async () => {
+    const uses = await usesOf(def, name)
+    if (!uses) onNote('Could not check where the picture is used. Try again.')
+    return uses
   }
-  const uses = pictureUses(def, name)
+  const rename = async () => {
+    const next = slug(typed)
+    if (next === name) return setTyped(name)
+    if (assetsOf(def).some(a => a.name === next)) { onNote(`Another picture is called ${next}`); return setTyped(name) }
+    const uses = await ask()
+    if (!uses || uses.some(u => u.startsWith('the rules'))) { if (uses) onNote(`${name} is used by the rules`); return setTyped(name) }
+    commit('Rename picture', d => renameAsset(d, { name, to: next }))
+  }
   return (
     <li className="st-row">
       <Thumb def={def} name={name} />
-      <input type="text" className="st-name" aria-label={`Name of picture ${name}`} value={typed} onChange={e => setTyped(e.target.value)} onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') rename() }} />
+      <input type="text" className="st-name" aria-label={`Name of picture ${name}`} value={typed} onChange={e => setTyped(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') void rename() }} />
       <label className="st-quiet st-row">Replace
         <input type="file" accept={TYPES.join(',')} className="sr-only" aria-label={`Replace picture ${name}`} onChange={async e => {
           const file = e.target.files?.[0]
@@ -133,18 +154,15 @@ function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }
           try {
             const made = await send('PUT', `${gameId}/assets/${asset.id}`, file)
             refreshAsset(asset.id)
-            commit('Replace picture', resizeAsset(def, { name, width: made.width, height: made.height }))
+            commit('Replace picture', d => resizeAsset(d, { name, width: made.width, height: made.height }))
           } catch (err) { onNote((err as Error).message) }
         }} />
       </label>
-      <button type="button" className="st-icon st-end" data-del="picture" aria-label={`Delete picture ${name}`} onClick={() => {
-        // A picture something shows is kept until that is changed: its name says where.
-        if (uses.length) return onNote(`${name} is shown by: ${uses.join(', ')}`)
-        const out = removeAsset(def, { name })
-        if ('def' in out) {
-          commit('Delete picture', out.def)
-          void fetch(`/api/designer/definitions/${gameId}/assets/${asset.id}`, { method: 'DELETE', credentials: 'include' })
-        }
+      <button type="button" className="st-icon st-end" data-del="picture" aria-label={`Delete picture ${name}`} onClick={async () => {
+        // A picture something shows is kept until that is changed. Its file is left for Undo; the server drops it when room is needed.
+        const uses = await ask()
+        if (uses?.length) onNote(`${name} is used by: ${uses.join(', ')}`)
+        else if (uses) commit('Delete picture', d => removeAsset(d, { name }))
       }}>×</button>
     </li>
   )
@@ -170,7 +188,7 @@ export function GameLook(p: Props) {
   const patterns = PATTERNS.map(x => [x, x[0]!.toUpperCase() + x.slice(1)] as const)
   const picture = (label: string, key: 'backgroundImage' | 'cover' | 'cardBackImage') => (
     <span className="st-row st-word">{label}
-      <PicturePick {...p} label={label} value={def.style?.[key]} onPick={(name, from) => commit(label, setPictures(from, { [key]: name }))} />
+      <PicturePick {...p} label={label} value={def.style?.[key]} onPick={(name, add) => commit(label, d => setPictures(add(d), { [key]: name }))} />
     </span>
   )
   return (
@@ -230,7 +248,10 @@ export function KindLook(p: Props & { kind: string }) {
   const shows = showsOf(def, kind)
   const name = kindName(def, kind)
   const set = (next: Shown[]) => commit('Face', setLook(def, { kind, shows: next }), true)
-  const change = (i: number, to: Partial<Shown>, from: Def = def) => commit('Face', setLook(from, { kind, shows: showsOf(from, kind).map((s, j) => (j === i ? { ...s, ...to } : s)) }), true)
+  const change = (i: number, to: ShownChange, add: Add = asIs) => commit('Face', d => {
+    const from = add(d)
+    return setLook(from, { kind, shows: showsOf(from, kind).map((s, j) => (j === i ? { ...s, ...(typeof to === 'function' ? to(s) : to) } : s)) })
+  }, true)
   return (
     <div role="group" aria-label="Look" className="st-facts">
       <h3>Look</h3>
@@ -238,7 +259,7 @@ export function KindLook(p: Props & { kind: string }) {
         <Select label="Shape" value={shapeOf(def, kind)} options={SHAPES} onPick={(shape: ShapeName) => commit('Shape', setLook(def, { kind, shape }))} />
         <Select label="Size" value={look.size ?? 'm'} options={SIZES} onPick={(size: PieceSize) => commit('Size', setLook(def, { kind, size }))} />
         <span className="st-row st-word">Back
-          <PicturePick {...p} label={`Back of ${name}`} value={look.back} onPick={(back, from) => commit('Back', setLook(from, { kind, back }))} />
+          <PicturePick {...p} label={`Back of ${name}`} value={look.back} onPick={(back, add) => commit('Back', d => setLook(add(d), { kind, back }))} />
         </span>
       </span>
       <h4 className="st-sub">Its face shows</h4>
@@ -256,7 +277,7 @@ export function KindLook(p: Props & { kind: string }) {
             <HeldSelect aria-label={`Shown ${i + 1}: where`} value={s.at} onPick={at => change(i, { at: at as ShowAt })}>
               {PLACES.filter(([v]) => v !== 'face' || s.as === 'image' || s.as === 'color').map(([v, w]) => <option key={v} value={v}>{w}</option>)}
             </HeldSelect>
-            <Extra {...p} s={s} n={i + 1} change={(to, from) => change(i, to, from)} />
+            <Extra {...p} s={s} n={i + 1} change={(to, add) => change(i, to, add)} />
             <button type="button" className="st-icon st-end" data-del="shown" aria-label={`Delete shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>×</button>
           </li>
         ))}
@@ -269,21 +290,23 @@ export function KindLook(p: Props & { kind: string }) {
   )
 }
 
+type ShownChange = Partial<Shown> | ((latest: Shown) => Partial<Shown>)
+
 /** What a shown thing still needs: the words, the picture or the colour, or one for each value. */
-function Extra(p: Props & { kind: string; s: Shown; n: number; change: (to: Partial<Shown>, from?: Def) => void }): ReactNode {
+function Extra(p: Props & { kind: string; s: Shown; n: number; change: (to: ShownChange, add?: Add) => void }): ReactNode {
   const { def, kind, s, n, change } = p
   const prop = showable(def, kind).find(x => x.id === s.of)
   if (s.of === FIXED && (s.as === 'text' || s.as === 'badge')) return <input type="text" aria-label={`Shown ${n}: words`} value={s.text ?? ''} onChange={e => change({ text: e.target.value })} />
-  if (s.of === FIXED && s.as === 'image') return <PicturePick {...p} label={`Shown ${n}: picture`} value={s.picture} onPick={(picture, from) => change({ picture: picture ?? undefined }, from)} />
+  if (s.of === FIXED && s.as === 'image') return <PicturePick {...p} label={`Shown ${n}: picture`} value={s.picture} onPick={(picture, add) => change({ picture: picture ?? undefined }, add)} />
   if (s.of === FIXED && s.as === 'color') return <input type="color" aria-label={`Shown ${n}: colour`} value={s.colour ?? '#888888'} onChange={e => change({ colour: e.target.value })} />
-  if (s.as === 'symbols') return <span className="st-row st-word">each a <PicturePick {...p} label={`Shown ${n}: symbol`} value={s.symbol} onPick={(symbol, from) => change({ symbol: symbol ?? undefined }, from)} /></span>
+  if (s.as === 'symbols') return <span className="st-row st-word">each a <PicturePick {...p} label={`Shown ${n}: symbol`} value={s.symbol} onPick={(symbol, add) => change({ symbol: symbol ?? undefined }, add)} /></span>
   if (s.of === ROW) {
     const rows = rowPictures(def, kind, s)
-    return <Each label="row" pairs={rows.map(([v, name]) => [String(v), `Row ${v}`, <PicturePick key={String(v)} {...p} label={`Picture of row ${v}`} value={name} onPick={(picture, from) => change({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }, from)} />])} />
+    return <Each label="row" pairs={rows.map(([v, name]) => [String(v), `Row ${v}`, <PicturePick key={String(v)} {...p} label={`Picture of row ${v}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }), add)} />])} />
   }
   if (!prop || !valuesFor(def, kind, prop).length) return null
   if (s.as === 'image') {
-    return <Each label={prop.name} pairs={picturesFor(def, kind, prop, s).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, from) => change({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }, from)} />])} />
+    return <Each label={prop.name} pairs={picturesFor(def, kind, prop, s).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }), add)} />])} />
   }
   if (s.as === 'color') {
     return <Each label={prop.name} pairs={coloursFor(def, kind, prop, s).map(([v, colour]) => [String(v), String(v), <input key={String(v)} type="color" aria-label={`Colour for ${v}`} value={colour} onChange={e => change({ colours: { ...s.colours, [String(v)]: e.target.value } })} />])} />
@@ -379,7 +402,7 @@ export function PlaceLook(p: Props & { id: string }) {
     <div role="group" aria-label="Look" className="st-facts">
       <h3>Look</h3>
       <span className="st-row st-word">Picture under it
-        <PicturePick {...p} label="Picture under it" value={matOf(def, id)} onPick={(image, from) => commit('Picture', look(from, { id, image }))} />
+        <PicturePick {...p} label="Picture under it" value={matOf(def, id)} onPick={(image, add) => commit('Picture', d => look(add(d), { id, image }))} />
         <label className="st-word"><input type="checkbox" checked={board ? style?.frame !== false : tray?.frame === true} onChange={e => commit('Frame', look(def, { id, frame: e.target.checked === board ? null : e.target.checked }))} /> In a frame</label>
         <label className="st-word"><input type="checkbox" checked={(board ? style?.title : tray?.title) !== false} onChange={e => commit('Name', look(def, { id, title: e.target.checked ? null : false }))} /> Write its name</label>
         {board && matOf(def, id) && <label className="st-word"><input type="checkbox" checked={style?.fit === 'tile'} onChange={e => commit('Picture', setBoardLook(def, { id, fit: e.target.checked ? 'tile' : null }))} /> Repeats</label>}
@@ -402,7 +425,7 @@ export function PlaceLook(p: Props & { id: string }) {
                   {SHOWN_AS.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
                 </HeldSelect>
                 {spaces.picture?.of === prop.id && (
-                  <Each label={prop.name} pairs={spacePictures(def, id).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, from) => commit('Spaces show', setSpacePicture(from, { board: id, value: String(v), picture }))} />])} />
+                  <Each label={prop.name} pairs={spacePictures(def, id).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, add) => commit('Spaces show', d => setSpacePicture(add(d), { board: id, value: String(v), picture }))} />])} />
                 )}
               </li>
             ))}

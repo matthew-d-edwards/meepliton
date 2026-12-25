@@ -11,12 +11,12 @@ import { focusAdded } from './focus'
 import { NumberInput } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 import { HeldSelect } from '../HeldSelect'
-import { PicturePick } from './Looks'
+import { PicturePick, type Change } from './Looks'
 
 interface Props {
   def: Def
   object: ObjRef
-  commit: (label: string, next: Def, coalesce?: boolean) => void
+  commit: (label: string, next: Change, coalesce?: boolean) => void
   onRemove: (target: Target) => void
   onUsed: (uses: string[]) => void
   /** "When it changes", of a property of the game or a player. */
@@ -55,7 +55,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
         {DRAWN.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
       </HeldSelect>
       {p.show && (p.as === undefined || p.as === 'tokens') && (
-        <PicturePick def={def} gameId={gameId} commit={commit} onNote={onNote} label={`Picture of ${p.name}`} value={p.icon} onPick={(icon, from) => commit('Picture', updateProperty(from, { ...target(p), icon }))} />
+        <PicturePick def={def} gameId={gameId} commit={commit} onNote={onNote} label={`Picture of ${p.name}`} value={p.icon} onPick={(icon, add) => commit('Picture', d => updateProperty(add(d), { ...target(p), icon }))} />
       )}
     </span>
   ) : <input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} />

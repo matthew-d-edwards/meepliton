@@ -74,6 +74,17 @@ public static class DesignerEndpoints
         g.MapDelete("/definitions/{id}/members/{userId}", (string id, string userId, HttpContext ctx, SharingService svc, CancellationToken ct) =>
             svc.RemoveMemberAsync(id, userId, Caller(ctx), ct));
 
+        // Where a game the editor holds (saved or not) uses one of its pictures, in words: asked before the editor takes one out.
+        g.MapPost("/picture-uses", async (HttpContext ctx, CancellationToken ct) =>
+        {
+            var (body, error) = await ReadBodyAsync<PictureUsesRequest>(ctx.Request, 512 * 1024, null, ct);
+            if (error is not null) return error;
+            if (body!.Content.ValueKind != JsonValueKind.Object || !AssetService.IsName(body.Name))
+                return Results.BadRequest(new { message = "content and name are required." });
+            var game = System.Text.Json.Nodes.JsonObject.Create(body.Content)!;
+            return Results.Ok(new { uses = PictureRefs.Uses(game, body.Name).Select(p => PictureRefs.Friendly(game, p)).Distinct() });
+        });
+
         g.MapGet("/definitions/{id}/assets", (string id, HttpContext ctx, AssetService svc, CancellationToken ct) =>
             svc.ListAssetsAsync(id, Caller(ctx), ct));
 
@@ -166,4 +177,5 @@ public static class DesignerEndpoints
     public sealed record PlayRequest(JsonElement Options = default, List<string>? Expansions = null);
     public sealed record SharingRequest(string? Visibility, bool AllowCopy);
     public sealed record AddMemberRequest(string? Email, string? Role);
+    public sealed record PictureUsesRequest(JsonElement Content, string? Name);
 }

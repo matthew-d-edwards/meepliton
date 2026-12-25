@@ -130,4 +130,47 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         (await p.CallAsync("delete_picture", new { game_id = id, revision = 6, name = "spare" })).Fails("not_found");
         Rows(p, id).Should().Be(1);
     }
+
+    private static Task<McpReply> PatchAsync(McpPerson p, string id, int revision, params object[] ops) =>
+        p.CallAsync("patch_game", new { game_id = id, revision, ops });
+
+    [Fact]
+    public async Task APictureRenamedInTheEditor_IsKnownByItsNewName_AndIsNotLost()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "back", B64(TestImages.Png()))).Ok();
+        // What the editor does: the definition's list and its uses get the new name; the stored row is not touched.
+        (await PatchAsync(p, id, 2, new { op = "replace", path = "/assets/0/name", value = "rear" },
+            new { op = "add", path = "/style", value = new JsonObject { ["cardBackImage"] = "rear" } })).Ok();
+
+        var listed = (await p.CallAsync("list_pictures", new { game_id = id })).Ok().Body.GetProperty("pictures")[0];
+        listed.GetProperty("name").GetString().Should().Be("rear");
+        listed.GetProperty("usedIn").GetArrayLength().Should().Be(1);
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 3, name = "back" })).Fails("not_found");
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 3, name = "rear" })).Fails("conflict");
+        (await UploadAsync(p, id, 3, "back", B64(TestImages.Png()))).Ok(); // the old name is free again
+        Rows(p, id).Should().Be(2);
+
+        var assetId = listed.GetProperty("id").GetString();
+        var rest = await p.Session.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}");
+        rest.StatusCode.Should().Be(System.Net.HttpStatusCode.Conflict);
+        Rows(p, id).Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("/table", """{ "widgets": [ { "id": "w", "type": "picture", "image": "mat", "x": 1, "y": 1, "w": 2, "h": 2 } ] }""")]
+    [InlineData("/style", """{ "icons": { "kind": "mat" } }""")]
+    [InlineData("/actions", """[ { "id": "a", "label": "A", "effect": "log(\"mat\");" } ]""")]
+    [InlineData("/view", """{ "card": { "image": { "op": "binary", "operator": "+", "left": { "op": "lit", "value": "ma" }, "right": { "op": "ref", "name": "x" } } } }""")]
+    public async Task APictureSaidAnywhere_OrPutTogetherByARule_IsNotDeleted(string path, string value)
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        (await PatchAsync(p, id, 2, new { op = "add", path, value = JsonNode.Parse(value) })).Ok();
+        var refused = (await p.CallAsync("delete_picture", new { game_id = id, revision = 3, name = "mat" })).Fails("conflict");
+        refused.Body.GetProperty("usedIn").GetArrayLength().Should().BeGreaterThan(0);
+        Rows(p, id).Should().Be(1);
+    }
 }

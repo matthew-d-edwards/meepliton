@@ -804,7 +804,8 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
             (await UploadAsync(owner, id, bad, Png())).StatusCode.Should().Be(HttpStatusCode.BadRequest, $"name '{bad}'");
 
         (await UploadAsync(owner, id, "a-valid_name1", Png())).StatusCode.Should().Be(HttpStatusCode.Created);
-        (await UploadAsync(owner, id, "a-valid_name1", Png())).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        // Names belong to the game's own list of pictures, so the store takes the same one twice.
+        (await UploadAsync(owner, id, "a-valid_name1", Png())).StatusCode.Should().Be(HttpStatusCode.Created);
         (await UploadAsync(owner, id, new string('a', 40), Png())).StatusCode.Should().Be(HttpStatusCode.Created);
 
         (await UploadAsync(owner, id, "exactly-3mb", Png(3 * 1024 * 1024))).StatusCode.Should().Be(HttpStatusCode.Created);

@@ -19,7 +19,7 @@ import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { BoardFacts, StartSquares } from './Board'
-import { GameLook, KindLook, PlaceLook } from './Looks'
+import { GameLook, KindLook, PlaceLook, type Change } from './Looks'
 
 interface Props {
   def: Def
@@ -28,7 +28,7 @@ interface Props {
   object: ObjRef
   open: RulesetRef | null
   setOpen: (at: RulesetRef | null) => void
-  commit: (label: string, next: Def, coalesce?: boolean) => void
+  commit: (label: string, next: Change, coalesce?: boolean) => void
   onRemove: (target: Target) => void
   /** Rulesets with a line not finished yet: all their lines, kept in the editor only. */
   drafts: Drafts

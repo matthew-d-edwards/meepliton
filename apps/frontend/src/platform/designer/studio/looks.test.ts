@@ -1,7 +1,7 @@
 // Looks: every ready-made theme and every pinned game's theme reads at 4.5:1, and a kind's look is written as the engine's own keys.
 import { describe, expect, it } from 'vitest'
 import { DRESS } from './dressed'
-import { addAsset, FIXED, PRESETS, pictureUses, removeAsset, renameAsset, ROW, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
+import { addAsset, FIXED, PRESETS, removeAsset, renameAsset, ROW, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
 import { addKind, addProperty, blank, drawBoard, placeSpace, setRows, updateProperty, type Def } from './model/objects'
 import { laidOut, shapeAspect, spaceName } from './model/boards'
 import linesBuilt from './__built__/lines.json'
@@ -77,21 +77,20 @@ describe('a kind\'s look', () => {
 })
 
 describe('the game\'s pictures', () => {
-  it('names a second picture apart, renames everywhere, and refuses to delete one in use', () => {
+  it('names a second picture apart, and a new name is followed to the table\'s widgets and the icons too', () => {
     let { def, kind } = game()
     def = addAsset(def, { name: 'Back', id: 'a' }).def
     const second = addAsset(def, { name: 'back', id: 'b' })
     expect(second.name).toBe('back-2')
     def = setPictures(second.def, { cardBackImage: 'back', cover: 'back-2' })
     def = setLook(def, { kind, back: 'back' })
-    expect(pictureUses(def, 'back')).toEqual(['the backs', 'Card'])
+    def = { ...def, style: { ...def.style, icons: { wood: 'back' } }, table: { widgets: [{ id: 'mat', type: 'picture', image: 'back', wide: { x: 1, y: 1, w: 2, h: 2 } }] } } as Def
     def = renameAsset(def, { name: 'back', to: 'Blue back' })
     expect(def.style!.cardBackImage).toBe('blue-back')
+    expect(def.style!.icons).toEqual({ wood: 'blue-back' })
+    expect(def.table!.widgets![0]).toMatchObject({ image: 'blue-back' })
     expect(JSON.stringify(def.view!.card!.back)).toContain('blue-back')
-    expect(removeAsset(def, { name: 'blue-back' })).toEqual({ uses: ['the backs', 'Card'] })
-    const gone = removeAsset(def, { name: 'blue-back', anyway: true })
-    expect('def' in gone && gone.def.style!.cardBackImage).toBeUndefined()
-    expect('def' in gone && gone.def.assets!.map(a => a.name)).toEqual(['back-2'])
+    expect(removeAsset(def, { name: 'back-2' }).assets!.map(a => a.name)).toEqual(['blue-back'])
   })
 })
 

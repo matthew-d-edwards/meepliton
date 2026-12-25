@@ -73,14 +73,22 @@ function Studio({ id }: { id: string }) {
     setDrafts(d => (Object.keys(d).every(at => live.has(at)) ? d : Object.fromEntries(Object.entries(d).filter(([at]) => live.has(at)))))
   }, [def])
 
-  const commit = useCallback((label: string, next: Def, coalesce?: boolean) => {
-    if (readOnly || !editor.definition) return
+  // The game as it is this moment, for a change that was waiting on something (an upload, a question to the server).
+  const latest = useRef(def)
+  latest.current = def
+  const was = useRef(editor.definition)
+  was.current = editor.definition
+  const commit = useCallback((label: string, next: Def | ((latest: Def) => Def), coalesce?: boolean) => {
+    if (readOnly || !was.current) return
+    const changed = typeof next === 'function' ? next(latest.current!) : next
     // Stamped, so it opens again however little it holds.
-    const after = withStudio(next, {}) as unknown as GameDefinition
-    push(label, after, coalesce ? editKey(label, editor.definition, after) : undefined)
+    const after = withStudio(changed, {}) as unknown as GameDefinition
+    push(label, after, coalesce ? editKey(label, was.current, after) : undefined)
+    latest.current = changed
+    was.current = after
     setDefinition(() => after)
     setNote(null)
-  }, [readOnly, editor.definition, push, setDefinition])
+  }, [readOnly, push, setDefinition])
 
   const step = useCallback((back: boolean) => {
     const entry = back ? undo() : redo()

@@ -3,7 +3,7 @@
 // `assets`, `view.card`); `builder.studio` holds only what a kind's face is made from, which `sync` writes out as `view.card`.
 import type { AssetRef, BoardStyleDef, PieceSize, ShowAs, ShowAt, ThemeDef } from '../../../../engine/types'
 import { bin, call, get, list, lit, ref, type Expr, type Scalar } from './ast'
-import { asWords, boards, isBoard, startPlace } from './boards'
+import { asWords, isBoard, startPlace } from './boards'
 import { columns, isRef, kindName, properties, rowsOf, studioOf, sync, withStudio, type Def, type Prop } from './objects'
 
 // ── the game's pictures ──────────────────────────────────────────────────
@@ -23,40 +23,26 @@ export function addAsset(def: Def, { name, id, width, height }: { name: string; 
 type Style = NonNullable<Def['style']>
 const kindsOf = (def: Def) => Object.entries(studioOf(def).kinds)
 
-/** Every place a picture is named: the game's own, its boards and places, and the faces and backs of its kinds. */
-function eachPicture(def: Def, swap: (name: string, where: string) => string | undefined): Def {
-  const s: Style = def.style ?? {}
-  const one = (name: string | undefined, where: string) => (name === undefined ? undefined : swap(name, where))
-  const drop = <X extends object>(o: X): X => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as X
-  const style: Style = drop({
-    ...s,
-    backgroundImage: one(s.backgroundImage, 'the table'), cover: one(s.cover, 'the cover'), cardBackImage: one(s.cardBackImage, 'the backs'),
-    ...(s.boards ? { boards: Object.fromEntries(Object.entries(s.boards).map(([id, b]) => [id, drop({ ...b, image: one(b.image, id) })])) } : {}),
-    ...(s.zones ? { zones: Object.fromEntries(Object.entries(s.zones).map(([id, z]) => [id, drop({ ...z, image: one(z.image, id) })]).filter(([, z]) => Object.keys(z as object).length > 0)) } : {}),
-  })
-  const kinds = Object.fromEntries(kindsOf(def).map(([id, k]) => {
-    if (k.spaces?.picture?.pictures) {
-      const pictures = Object.fromEntries(Object.entries(k.spaces.picture.pictures).map(([v, n]) => [v, swap(n, k.name)]).filter(([, n]) => n !== undefined)) as Record<string, string>
-      return [id, { ...k, spaces: { ...k.spaces, picture: { of: k.spaces.picture.of, ...(Object.keys(pictures).length ? { pictures } : {}) } } }]
-    }
-    if (!k.look) return [id, k]
-    const where = k.name
-    const map = (m: Record<string, string> | undefined) => (m ? Object.fromEntries(Object.entries(m).map(([v, n]) => [v, swap(n, where)]).filter(([, n]) => n !== undefined)) as Record<string, string> : undefined)
-    const shows = k.look.shows?.map(e => drop({ ...e, picture: one(e.picture, where), symbol: one(e.symbol, where), pictures: map(e.pictures) }))
-      .filter(e => !(e.as === 'image' && e.of === FIXED && !e.picture))
-    return [id, { ...k, look: drop({ ...k.look, back: one(k.look.back, where), ...(shows ? { shows } : {}) }) }]
-  }))
-  const { style: _was, ...rest } = def
-  const vars = def.vars.map(v => { if (v.icon === undefined) return v; const { icon: _icon, ...bare } = v; const to = swap(v.icon, v.label ?? v.id); return to === undefined ? bare : { ...bare, icon: to } })
-  return withStudio({ ...(Object.keys(style).length ? { ...rest, style } : rest), vars }, { kinds })
-}
-
-/** Where a picture is used, by name of the thing. */
-export function pictureUses(def: Def, name: string): string[] {
-  const found: string[] = []
-  eachPicture(def, (n, where) => { if (n === name) found.push(where); return n })
-  const named = (id: string) => (id.startsWith('the ') ? id : boards(def).find(b => b.id === id)?.label ?? def.zones.find(z => z.id === id)?.label ?? id)
-  return [...new Set(found.map(named))]
+/** Follows a picture's new name through every place that names it: the game's own, its table, boards and places, and the faces and backs of its kinds. */
+function eachPicture(def: Def, swap: (name: string) => string): Def {
+  const one = <X,>(name: X): X => (typeof name === 'string' ? swap(name) as X : name)
+  const each = <X,>(of: Record<string, X> | undefined, to: (x: X) => X) => (of ? Object.fromEntries(Object.entries(of).map(([k, x]) => [k, to(x)])) : of)
+  const named = <X extends object>(o: X, keys: (keyof X)[]): X => ({ ...o, ...Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, one(o[k])])) })
+  const s: Style | undefined = def.style
+  const style = s && {
+    ...named(s, ['backgroundImage', 'cover', 'cardBackImage']),
+    ...(s.boards ? { boards: each(s.boards, b => named(b, ['image']))! } : {}),
+    ...(s.zones ? { zones: each(s.zones, z => named(z, ['image']))! } : {}),
+    ...(s.icons ? { icons: each(s.icons, one)! } : {}),
+  }
+  const table = def.table?.widgets && { ...def.table, widgets: def.table.widgets.map(w => named(w, ['image'])) }
+  const kinds = Object.fromEntries(kindsOf(def).map(([id, k]) => [id, {
+    ...k,
+    ...(k.spaces?.picture?.pictures ? { spaces: { ...k.spaces, picture: { ...k.spaces.picture, pictures: each(k.spaces.picture.pictures, one)! } } } : {}),
+    ...(k.look ? { look: { ...named(k.look, ['back']), ...(k.look.shows ? { shows: k.look.shows.map(e => ({ ...named(e, ['picture', 'symbol']), ...(e.pictures ? { pictures: each(e.pictures, one)! } : {}) })) } : {}) } } : {}),
+  }]))
+  const vars = def.vars.map(v => named(v, ['icon']))
+  return withStudio({ ...def, ...(style ? { style } : {}), ...(table ? { table } : {}), vars }, { kinds })
 }
 
 export function renameAsset(def: Def, { name, to }: { name: string; to: string }): Def {
@@ -66,14 +52,11 @@ export function renameAsset(def: Def, { name, to }: { name: string; to: string }
   return sync({ ...moved, assets: assetsOf(def).map(a => (a.name === name ? { ...a, name: next } : a)) })
 }
 
-/** Takes a picture out of the game; refused while something shows it, unless `anyway`, which clears those too. */
-export function removeAsset(def: Def, { name, anyway = false }: { name: string; anyway?: boolean }): { def: Def } | { uses: string[] } {
-  const uses = pictureUses(def, name)
-  if (uses.length && !anyway) return { uses }
-  const cleared = eachPicture(def, n => (n === name ? undefined : n))
+/** Takes a picture out of the game. Whether anything still uses it is the server's to say (`/api/designer/picture-uses`). */
+export function removeAsset(def: Def, { name }: { name: string }): Def {
   const assets = assetsOf(def).filter(a => a.name !== name)
-  const { assets: _was, ...rest } = cleared
-  return { def: sync(assets.length ? { ...rest, assets } : rest) }
+  const { assets: _was, ...rest } = def
+  return sync(assets.length ? { ...rest, assets } : rest)
 }
 
 /** A replaced picture keeps its name and id; only its size may differ. */
