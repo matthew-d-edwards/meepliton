@@ -12,6 +12,8 @@ internal sealed partial class DefinitionLoader
     private static readonly string[] Patterns = ["plain", "felt", "linen", "wood", "paper", "slate", "dots", "stripes", "diamonds", "weave"];
     private static readonly string[] ThemeWords = ["font", "pattern", "backPattern"];
     private static readonly string[] Fits = ["contain", "cover"];
+    // A board's picture may also repeat: a ground under a board whose size is not known, a growing one.
+    private static readonly string[] BoardFits = [.. Fits, "tile"];
     private static readonly string[] SpaceVisibility = ["always", "hover", "never"];
     private static readonly string[] SpaceShapes = ["filled", "outline", "round"];
     private static readonly string[] LabelPlaces = ["below", "above", "center"];
@@ -220,7 +222,7 @@ internal sealed partial class DefinitionLoader
             }
             WarnUnknown(entry.Value, bpath, "image", "showGrid", "fit", "showSpaces", "showLinks", "showLabels", "shape", "labelAt", "area", "frame", "title");
             result.Add((entry.Name, new BoardStyle(
-                ImageLiteral(entry.Value, "image", bpath), OptBool(entry.Value, "showGrid", bpath, true), Choice(entry.Value, "fit", bpath, Fits, "contain"),
+                ImageLiteral(entry.Value, "image", bpath), OptBool(entry.Value, "showGrid", bpath, true), Choice(entry.Value, "fit", bpath, BoardFits, "contain"),
                 Choice(entry.Value, "showSpaces", bpath, SpaceVisibility, "always"), OptBool(entry.Value, "showLinks", bpath, true),
                 OptBool(entry.Value, "showLabels", bpath, true), Choice(entry.Value, "shape", bpath, SpaceShapes, "filled"),
                 Choice(entry.Value, "labelAt", bpath, LabelPlaces, "below"), Area(entry.Value, bpath),

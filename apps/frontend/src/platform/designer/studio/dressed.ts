@@ -195,9 +195,9 @@ export const DRESS: Record<string, Dress> = {
   spread: {
     says: 'Grow the land tile by tile and hold the largest stretch.',
     theme: theme('#2f5c44', '#274d39', '#fffdf6', '#ffd98a', '#fffdf6', '#7a5230', 'hand', 'felt'),
-    pictures: ['back', ...numbered('tile', 25)], back: 'back',
+    pictures: ['back', 'meadow', ...numbered('tile', 25)], back: 'back',
     kinds: { tile: { shape: 'tile', size: 'l', shows: [{ at: 'face', as: 'image', of: ROW }] } },
-    boards: { land: { shape: 'outline' } },
+    boards: { land: { image: 'meadow', fit: 'tile', shape: 'outline' } },
   },
 }
 

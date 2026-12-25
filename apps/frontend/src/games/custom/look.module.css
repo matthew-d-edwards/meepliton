@@ -42,6 +42,8 @@
 .markImg { width: clamp(10px, 20cqw, 28px); aspect-ratio: 1; flex: 0 0 auto; }
 .pips .markImg { width: 86%; }
 .more { font-weight: 800; }
+/* Words in the middle stop above the badges in the lower corners, where no band below does it for them. */
+.shows:not([data-compact]):has(.corner[data-at^='bottom-']):not(:has(.band[data-at='bottom']:not(:empty))) .band[data-at='center'] { padding-bottom: calc(var(--bd) + 14cqw); }
 
 .shownImg { flex: 1 1 0; min-height: 0; width: 100%; }
 .band:not([data-at='center']) .shownImg { flex: 0 0 auto; width: clamp(12px, 18cqw, 26px); aspect-ratio: 1; }

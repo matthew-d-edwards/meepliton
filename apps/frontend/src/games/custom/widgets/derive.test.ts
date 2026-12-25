@@ -43,8 +43,8 @@ describe('the automatic arrangement (case A: no table at all)', () => {
   it('with a board: shared rows lie under it, my own places along the bottom edge, heaps in the column', () => {
     const r = rects(inv({ boards: [board('b', 1)], zones: [zone('deck'), rowZone('market')], playerPlaces: [place('hand')], playerZones: ['hand'] }))
     expect(r['b']).toMatchObject({ y: 2, h: 8 })
-    expect(r['market']).toMatchObject({ x: r['b']!.x, y: 10, h: 2 })
-    expect(r['hand']).toMatchObject({ x: r['b']!.x, y: 12, h: 3 })
+    expect(r['market']).toMatchObject({ x: r['b']!.x, y: 10, h: 3 })
+    expect(r['hand']).toMatchObject({ x: r['b']!.x, y: 13, h: 3 })
     expect(r['deck']!.x).toBeGreaterThan(r['b']!.x + r['b']!.w - 1)
   })
   it('without a board: the others across the top, shared places centred in the middle, mine between my seat and the log', () => {

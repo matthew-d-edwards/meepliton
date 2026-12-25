@@ -8,7 +8,7 @@ import { PlacePieces } from './PlacePieces'
 import type { Tap } from './PlacePieces'
 import { StackPanel } from './StackPanel'
 import { readableOn, validHex } from '../theme'
-import { refKey, toImageRef, useImageRatio } from '../images'
+import { assetUrl, refKey, toImageRef, useImageRatio } from '../images'
 import { RichText, spoken } from '../richText'
 import { GameImage } from './GameImage'
 import { onKey, partKey, walk } from '../targets'
@@ -121,6 +121,8 @@ const MAX_PLANE = 2400
 /** The shortest side of a board with sides is drawn at least this long (px), so the corners at its ends leave its middle free to tap. */
 const MIN_SIDE = 64
 const ZOOMS = [1, 1.5, 2, 3, 4]
+/** How much narrower than its tap size a board may be drawn before it pans instead. */
+const NEARLY = 1.2
 
 /** Where the picture sits inside the board's box, in percent of the box. */
 interface Rect { l: number; t: number; w: number; h: number }
@@ -134,6 +136,14 @@ export function pictureRect(boxAspect: number, picAspect: number | null, fit: 'c
   const w = fullWidth ? 100 : (100 * picAspect) / boxAspect
   const h = fullWidth ? (100 * boxAspect) / picAspect : 100
   return { l: (100 - w) / 2, t: (100 - h) / 2, w, h }
+}
+
+/** Copies of the ground picture, each two spaces square, laid from a corner of a space so their edges fall between spaces. */
+export function groundStyle(url: string, s: { x: number; y: number; w: number; h: number }): CSSProperties {
+  // A percentage position puts that fraction of the copy at that fraction of the box.
+  const at = (start: number, size: number) => (size >= 100 ? 0 : (start / (100 - size)) * 100)
+  const w = s.w * 2, h = s.h * 2
+  return { backgroundImage: `url("${url}")`, backgroundSize: `${w}% ${h}%`, backgroundPosition: `${at(s.x - s.w / 2, w)}% ${at(s.y - s.h / 2, h)}%` }
 }
 
 function planeMinWidth(board: OpenBoard, tap: number, rect: Rect = WHOLE): number {
@@ -309,11 +319,14 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   }, [])
 
   const imageRef = toImageRef(art?.image)
-  const image = imageRef && refKey(imageRef) !== failedImage ? imageRef : null
+  const picture = imageRef && refKey(imageRef) !== failedImage ? imageRef : null
+  // A picture that repeats is the ground, not a board: the spaces lie where the engine puts them, so a board that grows keeps growing.
+  const ground = art?.fit === 'tile' ? picture : null
+  const image = ground ? null : picture
   // The board is drawn in a window around the spaces that exist. In Fit (zoom 1) the window follows them as the map grows;
   // once the player zooms in it stays put, widening only if a new space would fall outside it, so placing a tile never yanks the view.
   const frameRef = useRef<Frame>(PLANE)
-  const wanted = image || imageRef ? PLANE : contentFrame(source.spaces)
+  const wanted = image || (imageRef && art?.fit !== 'tile') ? PLANE : contentFrame(source.spaces)
   const frame = zoom === 1 ? wanted : unionFrame(frameRef.current, wanted)
   frameRef.current = frame
   const fitted = fitSpaces(source.spaces, frame, source.aspect > 0 ? source.aspect : 1)
@@ -335,7 +348,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
   // A frame that fits its boards draws one of up to a hundred spaces whole, however narrow.
   const minW = (table.fit || mini) && board.spaces.length <= 100 ? 0 : planeMinWidth(board, growing || (viewW > 0 && viewW < PHONE_W) ? MIN_TAP : FLOOR, rect)
-  const scaled = viewW > 0 && minW > viewW
+  // A board a little too wide for a fingertip on every space is still shown whole: panning costs more than the few pixels.
+  const scaled = viewW > 0 && minW > viewW * NEARLY
   // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
   const showZoom = scaled || zoom > 1
 
@@ -400,7 +414,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const openPanel = (key: string, el: HTMLElement) => { opener.current = el; setOpenKey(cur => (cur === key ? null : key)) }
 
   const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid && art?.frame !== false ? '' : styles.planeBare].join(' ')
-  const planeVars = { '--aspect': boxAspect, '--z': zoom, '--minw': `${minW}px`, ...(image ? { '--board-max': '60rem' } : {}) } as CSSProperties
+  const cell = ground ? board.spaces[0] : undefined
+  const planeVars = { '--aspect': boxAspect, '--z': zoom, '--minw': `${scaled ? minW : 0}px`, ...(image ? { '--board-max': '60rem' } : {}) } as CSSProperties
   const layerStyle: CSSProperties = { left: `${rect.l}%`, top: `${rect.t}%`, width: `${rect.w}%`, height: `${rect.h}%` }
   const drawn = geos.filter(g => g.link.drawn)
   const lines = showLinks ? drawn : []
@@ -425,7 +440,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
       )}
       <div className={styles.boardBox} style={planeVars}>
         <div className={styles.boardScroll} ref={scroller} data-points={board.spaces.some(isPoint) ? 'true' : undefined} tabIndex={scaled || zoom > 1 ? 0 : undefined} role={scaled || zoom > 1 ? 'region' : undefined} aria-label={scaled || zoom > 1 ? `${board.label}, scrollable` : undefined}>
-        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-shape={shape === 'filled' ? undefined : shape} data-label-at={labelAt === 'below' ? undefined : labelAt} data-grow={growing ? 'true' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
+        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-shape={shape === 'filled' ? undefined : shape} data-label-at={labelAt === 'below' ? undefined : labelAt} data-grow={growing ? 'true' : undefined} data-ground={cell ? '' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
+          {ground && cell && <span className={styles.ground} aria-hidden="true" style={groundStyle(assetUrl(ground.id), cell)} />}
           <div className={styles.picture} style={layerStyle}>
           {image && <GameImage className={styles.boardArt} image={image} alt="" decorative fit="fill" eager onFail={() => setFailedImage(refKey(image))} />}
           {[false, true].map(over => {

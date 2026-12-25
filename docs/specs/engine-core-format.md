@@ -1586,7 +1586,7 @@ One uploaded image can hold many faces in a grid (a whole deck, a tile set, a se
 
 ### 19.4 Boards as pictures
 
-- `style.boards[id]` gains `"fit": "contain" | "cover"` (default `contain`),
+- `style.boards[id]` gains `"fit": "contain" | "cover" | "tile"` (default `contain`; `tile` repeats the picture under the spaces, each copy two spaces square, so it suits a board that grows),
   `"showSpaces": "always" | "hover" | "never"` (default `always`; with `never` or `hover`
   spaces are still focusable and targetable, and get a visible outline on focus, on hover
   and whenever they are legal targets), `"showLinks": boolean` (default `true`) and

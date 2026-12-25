@@ -259,7 +259,8 @@ button.pieceWrap { cursor: pointer; appearance: none; }
 }
 .piece[data-size='hand'] { width: min(calc(var(--pa) * var(--ea) * var(--sz, 1)), calc(var(--space-12) * 3 * var(--sz, 1))); }
 .piece[data-size='hand'][data-wide] { width: min(calc(var(--pa) * var(--ea) * var(--sz, 1)), calc(var(--space-12) * 4 * var(--sz, 1))); }
-.piece[data-size='fit'] { width: min(calc(88cqw * var(--sz, 1)), calc(88cqh * var(--ea) * var(--sz, 1)), 100cqw); }
+/* Never larger than the space it lies on, whatever size its kind asks for. */
+.piece[data-size='fit'] { width: min(calc(88cqw * var(--sz, 1)), calc(88cqh * var(--ea) * var(--sz, 1)), 100cqw, calc(100cqh * var(--ea))); }
 .face {
   --pf: var(--g-card-face); --pt: var(--g-card-text); --pe: var(--g-edge-strong);
   position: absolute; left: 50%; top: 50%; box-sizing: border-box;
@@ -434,6 +435,8 @@ g:has(.lineSelected) .lineCase { stroke: var(--g-bright); stroke-opacity: 1; str
   font-family: var(--g-f-mono); font-size: .7rem; line-height: 1;
 }
 .backText { max-width: 100%; overflow-wrap: anywhere; text-align: center; font-size: .7rem; }
+/* On a printed board a piece stands inside its space, clear of the print around it. */
+.planeImage .space .pieces { inset: 8%; }
 .space[data-token] .pieces { inset: 10%; }
 /* A named token space keeps its name on one line along the top, and its token below it, so neither covers the other. */
 .space[data-token] > .spaceLabel { left: 50%; transform: translateX(-50%); display: block; white-space: nowrap; max-width: 140%; padding: 0 1px; font-size: .55rem; }
@@ -1184,16 +1187,22 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 }
 .seat .playerName { font-size: 1rem; }
 .seat .zoneList { gap: var(--space-2); }
-.seat .zone { flex-direction: row; align-items: center; width: auto; gap: var(--space-2); }
+.seat .zone { flex-direction: row; flex-wrap: wrap; align-items: center; width: auto; max-width: 100%; gap: var(--space-2); }
 .seat .zone[data-frame] { padding: 2px var(--space-2); }
 .seat .zoneHeading { text-align: left; }
-.seat .cards { justify-content: flex-start; width: auto; padding: 2px; gap: 3px; }
+.seat .cards { justify-content: flex-start; flex-wrap: wrap; width: auto; max-width: 100%; min-width: 0; padding: 2px; gap: 3px; }
 .seat .zoneEmptyLine { width: auto; height: auto; min-height: 0; display: block; border: 0; background: none; text-align: left; }
 .held { display: inline-flex; align-items: center; gap: var(--space-2); }
 .heldBacks { display: inline-flex; padding-left: 7px; }
 .heldBacks > span { width: 13px; height: 18px; margin-left: -7px; border-radius: 3px; background: var(--g-card-back); border: 1px solid var(--g-back-text); box-shadow: 0 0 0 1px rgba(0, 0, 0, .45); }
 /* The seats of a box share it: down a column, or side by side when the box is a wide band. */
 .seatsBox { container-type: size; overflow-y: auto; overscroll-behavior: contain; }
+/* A phone's seats are as tall as they need to be; two or more others stand side by side. */
+[data-layout='phone'] .seatsBox { container-type: inline-size; overflow: visible; }
+[data-layout='phone'] .seats { flex-direction: row; flex-wrap: wrap; min-height: 0; align-items: stretch; }
+[data-layout='phone'] .seats > section, [data-layout='phone'] .seats > [data-team] > section { flex: 1 1 10rem; justify-content: flex-start; }
+/* A scale that runs onto several lines is a block, not a lozenge. */
+.stage[data-has~='font'] .chip:has([class*='track']) { border-radius: var(--radius-lg); }
 .seats { box-sizing: border-box; min-height: 100%; display: flex; flex-direction: column; justify-content: safe center; gap: var(--space-2); }
 .seats > section, .seats > [data-team] > section { flex: 0 1 auto; }
 .seats > [data-team] { display: contents; }
@@ -1259,3 +1268,13 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 
 /* An empty row or fan is a slot the size of a few pieces in the middle of its box, not the whole box outlined. */
 .zoneEmptyLine:not([data-shape]) { max-height: 7rem; max-width: 24rem; margin: auto; align-self: center; }
+
+/* A phone has no width to fan in: the pieces stand whole, on as many lines as they need. */
+[data-layout='phone'] .fan[data-pieces] { flex-wrap: wrap; justify-content: center; gap: var(--space-2); overflow: visible; }
+
+/* A repeated ground under a board: the picture is the land, and each open space a place marked out on it. */
+.ground { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.plane.plane[data-ground] { background: none; border-color: transparent; box-shadow: 0 8px 22px rgba(0, 0, 0, .3); }
+.plane.plane[data-ground] .space:not(.spaceFill):not(.spaceSelected) .shape { inset: 4%; background: rgba(20, 30, 10, .1); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); border: 2px dashed rgba(255, 255, 255, .6); border-radius: var(--radius-md); }
+.plane.plane[data-ground] .space:not(.spaceFill):not(.spaceSelected) .shape::after { content: none; }
+.plane.plane[data-ground] .spaceTarget:not(.spaceFill):not(.spaceSelected) .shape { background: color-mix(in srgb, var(--g-cue) 38%, transparent); border: 3px solid var(--g-cue); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 0, 0, .55); }

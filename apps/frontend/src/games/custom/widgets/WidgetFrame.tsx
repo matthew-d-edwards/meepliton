@@ -105,6 +105,8 @@ export function Fit({ className = '', children }: { className?: string; children
     const el = ref.current
     if (!el) return
     const apply = () => {
+      // On a phone the box is as tall as the board (the stylesheet bounds it), so there is nothing to measure against.
+      if (el.closest('[data-layout="phone"]')) { el.style.removeProperty('--fit-h'); return }
       const sec = el.firstElementChild
       const box = sec?.querySelector('[style*="--aspect"]')
       if (!(sec instanceof HTMLElement) || !(box instanceof HTMLElement)) { el.style.removeProperty('--fit-h'); return }

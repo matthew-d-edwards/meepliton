@@ -382,6 +382,7 @@ export function PlaceLook(p: Props & { id: string }) {
         <PicturePick {...p} label="Picture under it" value={matOf(def, id)} onPick={(image, from) => commit('Picture', look(from, { id, image }))} />
         <label className="st-word"><input type="checkbox" checked={board ? style?.frame !== false : tray?.frame === true} onChange={e => commit('Frame', look(def, { id, frame: e.target.checked === board ? null : e.target.checked }))} /> In a frame</label>
         <label className="st-word"><input type="checkbox" checked={(board ? style?.title : tray?.title) !== false} onChange={e => commit('Name', look(def, { id, title: e.target.checked ? null : false }))} /> Write its name</label>
+        {board && matOf(def, id) && <label className="st-word"><input type="checkbox" checked={style?.fit === 'tile'} onChange={e => commit('Picture', setBoardLook(def, { id, fit: e.target.checked ? 'tile' : null }))} /> Repeats</label>}
       </span>
       {board && (
         <span className="st-row">
@@ -408,7 +409,7 @@ export function PlaceLook(p: Props & { id: string }) {
           </ul>
         </>
       )}
-      {board && <Align def={def} id={id} commit={commit} />}
+      {board && style?.fit !== 'tile' && <Align def={def} id={id} commit={commit} />}
     </div>
   )
 }

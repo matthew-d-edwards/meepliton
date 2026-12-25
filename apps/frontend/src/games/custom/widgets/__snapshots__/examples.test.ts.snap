@@ -33,9 +33,9 @@ grid         board    grid         x3 y2 12x8
 me           me                    x15 y2 8x1
 players      players               x15 y3 8x2
 crownBox     zone     crownBox     x15 y5 4x3
-log          log                   x15 y8 8x7
-captured     zone     captured     x3 y10 12x2
-reserve      zone     reserve      x3 y12 12x3
+log          log                   x15 y8 8x8
+captured     zone     captured     x3 y10 12x3
+reserve      zone     reserve      x3 y13 12x3
 
 PHONE
 actions      actions               x1 y1 8x2
@@ -45,7 +45,7 @@ crownBox     zone     crownBox     x1 y11 4x3
 captured     zone     captured     x1 y14 8x3
 reserve      zone     reserve      x1 y17 8x3
 me           me                    x1 y20 8x2
-log          log                   x1 y22 8x5"
+log          log                   x1 y22 8x6"
 `;
 
 exports[`the example games > crazy-eights > matches its snapshot 1`] = `
@@ -160,9 +160,9 @@ actions      actions               x1 y1 24x1
 grid         board    grid         x3 y2 12x8
 me           me                    x15 y2 8x1
 players      players               x15 y3 8x2
-log          log                   x15 y5 8x10
-table        zone     table        x3 y10 12x2
-supply       zone     supply       x3 y12 12x3
+log          log                   x15 y5 8x11
+table        zone     table        x3 y10 12x3
+supply       zone     supply       x3 y13 12x3
 
 PHONE
 actions      actions               x1 y1 8x2
@@ -402,9 +402,9 @@ actions      actions               x1 y1 24x1
 track        board    track        x1 y2 15x8
 me           me                    x16 y2 8x1
 players      players               x16 y3 8x6
-log          log                   x16 y9 8x6
-table        zone     table        x1 y10 15x2
-home         zone     home         x1 y12 15x3
+log          log                   x16 y9 8x7
+table        zone     table        x1 y10 15x3
+home         zone     home         x1 y13 15x3
 
 PHONE
 actions      actions               x1 y1 8x2

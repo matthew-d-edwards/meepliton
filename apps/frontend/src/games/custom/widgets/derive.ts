@@ -85,17 +85,23 @@ function caseA(inv: Inventory): WidgetDef[] {
   if (inv.timers) put('clock', 'clock', 21, 1, 4, 1)
 
   if (boards.length > 0) {
+    // The other players' copies of a per-player board stand beside mine at a size that can be read, not in the column.
+    const copies = boards.flatMap(b => (b.others ? [b] : []))
     // How tall everything beside and under the board is decides how tall the board can be; how wide the board then
     // is (from its shape) decides where the column beside it starts, so no dead band is left next to a square board.
     const meRows = seatRows(inv.seatLines, false)
     const seats = others * seatRows(inv.seatLines, open)
-    const mats = boards.reduce((n, b) => n + 3 * (b.others ?? 0), 0)
     const heaps = 3 * Math.ceil(piles.length / 2)
     const hand = mine.length ? 3 : 0
-    const under = rows.length * 2
-    const end = Math.max(SCREEN_ROWS, 1 + 8 + under + hand, 1 + meRows + seats + mats + heaps + valueRows + countRows + 2)
+    // A lone row under the board is as tall as a hand, so its pieces are not shrunk to slivers; several share less.
+    const rowRows = rows.length === 1 ? 3 : 2
+    const under = rows.length * rowRows
+    const end = Math.max(SCREEN_ROWS, 1 + 8 + under + hand, 1 + meRows + seats + heaps + valueRows + countRows + 2)
     const tall = end - 1 - under - hand
-    const shape = boards.reduce((n, b) => n + b.aspect, 0)
+    // One other copy, or two over each other, take about half the width of mine; more stand two abreast.
+    const beside = copies.map(b => ({ id: `${b.id}-others`, of: b.id, aspect: b.aspect * (b.others === 1 ? 0.6 : b.others === 2 ? 0.5 : 0.8), others: true }))
+    const across = [...boards.map(b => ({ id: b.id, of: b.id, aspect: b.aspect, others: false })), ...beside]
+    const shape = across.reduce((n, b) => n + b.aspect, 0)
     const main = Math.min(18, Math.max(12, Math.ceil(tall * shape) + 1))
     const w = Math.min(8, 24 - main)
     const left = 1 + Math.floor((24 - main - w) / 2)
@@ -104,12 +110,11 @@ function caseA(inv: Inventory): WidgetDef[] {
     put('me', 'me', x, side, w, meRows)
     side += meRows
     if (others) { put('players', 'players', x, side, w, seats); side += seats }
-    for (const b of boards) if (b.others) { put(idOf(`${b.id}-others`), 'board', x, side, w, 3 * b.others, { of: b.id, seat: 'others' }); side += 3 * b.others }
     const heapW = Math.floor(w / 2)
     piles.forEach((z, i) => put(idOf(z.id), 'zone', x + heapW * (i % 2), side + 3 * Math.floor(i / 2), heapW, 3, { of: z.id }))
     side += heaps
-    for (const c of split(left, main, boards, b => b.aspect)) put(idOf(c.thing.id), 'board', c.x, 2, c.w, tall, { of: c.thing.id })
-    rows.forEach((z, i) => put(idOf(z.id), 'zone', left, 2 + tall + 2 * i, main, 2, { of: z.id }))
+    for (const c of split(left, main, across, b => b.aspect)) put(idOf(c.thing.id), 'board', c.x, 2, c.w, tall, { of: c.thing.of, ...(c.thing.others ? { seat: 'others' as const } : {}) })
+    rows.forEach((z, i) => put(idOf(z.id), 'zone', left, 2 + tall + rowRows * i, main, rowRows, { of: z.id }))
     if (hand) own(left, end - hand + 1, main, hand)
     aside(x, w, side, end)
     return out

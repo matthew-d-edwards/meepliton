@@ -20,7 +20,10 @@
   justify-content: center;
   min-width: 0;
 }
-.grid[data-layout='phone'] { --cols: 8; --cell: calc(100cqi / var(--cols)); grid-template-rows: none; grid-auto-rows: var(--cell); }
+.grid[data-layout='phone'] { --cols: 8; --cell: calc(100cqi / var(--cols)); grid-template-rows: none; grid-auto-rows: auto; }
+/* A phone page scrolls, so nothing on it scrolls or is cut off inside a box: each row is as tall as what is in it. The
+   rows a designer arranged are never shorter than drawn; the automatic arrangement has no minimum, so no box stands empty. */
+.grid[data-layout='phone'][data-custom], .grid[data-layout='phone'][data-arrange] { grid-auto-rows: minmax(var(--cell), auto); }
 
 /* The gear */
 .gear { position: relative; margin-left: auto; }
@@ -73,4 +76,3 @@
 
 /* A one-row strip of moves on the top row grows downwards when it has more to say (many choices, the result), moving the table down, never covering it. */
 .grid[data-strip]:not([data-layout='phone']) { grid-template-rows: minmax(var(--row), auto) repeat(calc(var(--rows, 14) - 1), var(--row)); }
-.grid[data-strip][data-layout='phone'] { grid-template-rows: minmax(calc(var(--cell) * 2), auto); }

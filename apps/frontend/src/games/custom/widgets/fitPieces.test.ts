@@ -14,9 +14,9 @@ describe('pieces scale to the room their place has', () => {
     expect(fit('row', 12, 400, 330).size).toBe(104) // three lines of four
     expect(fit('row', 12, 400, 330).size).toBeGreaterThan(fitPieces('pile', 12, 70, 100, 100, { w: 400, h: 330 }, 8).size)
   })
-  it('a fan keeps its height and overlaps; it shrinks only when a card would be covered by more than 70%', () => {
+  it('a fan keeps its height and overlaps; it shrinks only when a card would be covered by more than half', () => {
     expect(fit('fan', 3, 600, 200)).toEqual({ size: 200, overlap: 0 })
-    const tight = fit('fan', 8, 600, 200)
+    const tight = fit('fan', 6, 600, 200)
     expect(tight.size).toBe(200)
     expect(tight.overlap).toBeGreaterThan(0)
     const crowded = fit('fan', 30, 400, 200)

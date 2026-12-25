@@ -58,7 +58,7 @@ internal sealed record ComponentDef(
 /// <param name="Width">The image's width in pixels when the manifest states it (the designer copies it from the upload), else 0.</param>
 internal sealed record AssetDef(string Name, string Id, SheetDef? Sheet = null, int Width = 0, int Height = 0);
 
-/// <param name="Fit">"contain" or "cover".</param>
+/// <param name="Fit">"contain", "cover" or (boards) "tile".</param>
 /// <param name="ShowSpaces">"always", "hover" or "never".</param>
 /// <param name="Shape">How each space is drawn: "filled", "outline", "round" or "none" (format reference 41.1).</param>
 /// <param name="LabelAt">Where a space's words go: "below", "above" or "center".</param>

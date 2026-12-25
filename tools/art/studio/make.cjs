@@ -106,6 +106,18 @@ function map(spaces, links, g) {
     <g transform="translate(905 905)">${[0, 90, 180, 270].map(a => `<path d="M0 -62l13 49h-26z" fill="${a ? '#f3ead3' : '#c2553f'}" stroke="${K}" stroke-width="3" stroke-linejoin="round" transform="rotate(${a})"/>`).join('')}<circle r="13" fill="#f3ead3" stroke="${K}" stroke-width="3"/></g>${grain(s, s, 'g', .18)}`);
 }
 
+/** Open countryside that repeats without a seam: nothing drawn crosses an edge, and the ground itself is one flat colour. */
+function meadow() {
+  const s = 480, r = rng(41);
+  const at = (m) => [r.int(m, s - m), r.int(m, s - m)];
+  let patches = '', tufts = '', flowers = '', stones = '';
+  for (let i = 0; i < 14; i++) { const [a, b] = at(70); patches += `<ellipse cx="${a}" cy="${b}" rx="${r.int(34, 66)}" ry="${r.int(20, 40)}" fill="${i % 2 ? '#86b85a' : '#6b9c48'}" opacity=".45"/>`; }
+  for (let i = 0; i < 46; i++) { const [a, b] = at(16); tufts += `<path d="M${a} ${b}l-5-9M${a} ${b}l0-13M${a} ${b}l5-9" stroke="#4d7f35" stroke-width="3" stroke-linecap="round" fill="none"/>`; }
+  for (let i = 0; i < 16; i++) { const [a, b] = at(14); const c = i % 3 ? '#fff6dc' : '#f2cf5b'; flowers += `<g transform="translate(${a} ${b})">${[0, 72, 144, 216, 288].map(d => `<circle cx="0" cy="-4.5" r="3.4" fill="${c}" transform="rotate(${d})"/>`).join('')}<circle r="2.6" fill="#c4713a"/></g>`; }
+  for (let i = 0; i < 6; i++) { const [a, b] = at(20); stones += `<ellipse cx="${a}" cy="${b}" rx="${r.int(6, 10)}" ry="${r.int(4, 6)}" fill="#c9c3ae" stroke="#5c6b45" stroke-width="2"/>`; }
+  return svg(s, s, `<rect width="${s}" height="${s}" fill="#79ab51"/>${patches}${tufts}${stones}${flowers}`);
+}
+
 /** A square of land with a road to each side that has one, and a shrine in the middle if it has one. */
 function tile(t) {
   const u = 240, c = u / 2, r = rng(JSON.stringify(t).length * 31 + Object.values(t).join('').length);
@@ -154,7 +166,7 @@ const GAMES = {
   snatch: { name: 'Snatch', font: 'rounded', c1: '#1f2d5a', c2: '#f5c542', c3: '#eef1ff', back: '#1f2d5a', repeat: 'rings', icons: ['sun', 'moon', 'star'], emblem: 'star', more: g => ({ back: back(g, { square: true }), sun: picture('sun'), moon: picture('moon'), star: picture('star') }) },
   plots: { name: 'Plots', font: 'slab', c1: '#7a5230', c2: '#8fce5a', c3: '#fff7e6', back: '#4f7a3a', repeat: 'weave', icons: ['corn', 'root', 'bean'], emblem: 'sack', more: g => ({ back: back(g, { round: true }), corn: picture('corn'), bean: picture('bean'), root: picture('root'), plot: ground(3, 3, 'soil', 11) }) },
   lines: { name: 'Lines', font: 'poster', c1: '#16425b', c2: '#ffb454', c3: '#eaf4f8', back: '#16425b', icons: ['wheel', 'flag', 'wheel'], tints: [null, '#ffb454', null], more: () => ({ map: theMap('lines', { sea: '#2f6f8f', land: '#c9b877', tree: '#7a8f4a', clear: '#f3e6c0', port: true, roof: '#16425b' }), coin: picture('coin'), 'map-1': F.coins(1), 'map-2': F.coins(2) }) },
-  spread: { name: 'Spread', font: 'hand', c1: '#3f7a5a', c2: '#d9c08a', c3: '#fffdf6', back: '#7a5230', repeat: 'diamonds', icons: ['flag', 'wheel', 'flag'], tints: ['#2f6fc2', null, '#c23b33'], emblem: 'wheel', more: g => ({ back: back(g, { square: true }), ...tiles('spread') }) },
+  spread: { name: 'Spread', font: 'hand', c1: '#3f7a5a', c2: '#d9c08a', c3: '#fffdf6', back: '#7a5230', repeat: 'diamonds', icons: ['flag', 'wheel', 'flag'], tints: ['#2f6fc2', null, '#c23b33'], emblem: 'wheel', more: g => ({ back: back(g, { square: true }), meadow: meadow(), ...tiles('spread') }) },
 };
 
 (async () => {

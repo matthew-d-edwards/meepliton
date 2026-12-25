@@ -61,6 +61,9 @@
 .placeBox > section { max-height: 100%; }
 .fit { overflow: hidden; --board-max: 100rem; --fit-h: 100cqh; container-type: size; }
 .center { display: flex; align-items: center; }
+.scroll[data-measuring] > * { max-height: none; }
+.placeBox[data-measuring] > section { max-height: none; }
+.scroll[data-measuring] * { transform: none !important; }
 .fit[data-scroll='true'] { overflow: auto; overscroll-behavior: contain; }
 .boardFit { display: flex; justify-content: center; align-items: flex-start; }
 .boardFit > * { min-width: 0; width: 100%; }
@@ -78,8 +81,11 @@
 .logBox { display: flex; flex-direction: column; }
 .logBox > * { flex: 0 1 auto; min-height: 0; }
 
-.boardSeats { display: flex; gap: var(--space-2); height: 100%; min-width: 0; }
-.boardSeats > * { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+/* Several copies of a board share their box: one above another in a tall one, side by side in a wide one, two abreast when many. */
+.boardSeats { display: grid; grid-auto-rows: minmax(0, 1fr); gap: var(--space-2); height: 100%; min-width: 0; align-content: stretch; }
+.boardSeats:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; }
+.boardSeats > * { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; background: none; }
+.boardSeats .fit { align-items: center; }
 .boardSeats .fit { flex: 1 1 0; min-height: 0; }
 .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
 
@@ -129,3 +135,12 @@
 }
 @media (pointer: coarse) { .bigBtn { min-height: 48px; } }
 .turnRound > section { padding: 0; background: none; border: 0; }
+
+/* Phone: content sets the height (the grid's rows grow), so nothing inside a box scrolls or is clipped. The log is the one
+   list that goes on for ever, so it alone keeps a height. */
+[data-layout='phone'] .scroll { overflow: visible; }
+[data-layout='phone'] .logBox { max-height: 14rem; overflow: auto; }
+[data-layout='phone'] .fit { container-type: inline-size; overflow: visible; --fit-h: 70vh; }
+[data-layout='phone'] .placeBox > p { min-height: 4rem; }
+[data-layout='phone'] .boardSeats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); height: auto; }
+[data-layout='phone'] .boardSeats .fit { flex: 0 0 auto; }

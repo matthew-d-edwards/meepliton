@@ -26,7 +26,7 @@ export function phoneSize(widget: WidgetDef, wide: Pick<WidgetRect, 'w' | 'h'>):
 
 /** What leads the phone: the compact header things, in this order (a clock pairs with the title). */
 const COMPACT_ORDER = ['title', 'clock', 'turn', 'values', 'value']
-const sharedThing = (w: WidgetDef) => (w.type === 'board' || w.type === 'zone' || w.type === 'tabs') && w.seat === undefined
+const sharedThing = (w: WidgetDef) => (w.type === 'board' || w.type === 'zone' || w.type === 'tabs') && (w.seat === undefined || (w.type === 'board' && w.seat === 'me'))
 const compactThing = (w: WidgetDef) => COMPACT_ORDER.includes(w.type) && w.seat === undefined && w.layer === undefined
 
 /** The group a widget reads in on the phone (lower first); within a group the wide reading order stands. */
@@ -39,6 +39,8 @@ function phoneRank(w: WidgetDef): number {
   if (w.type === 'players') return base + 1
   if (sharedThing(w)) return base + 2
   if (w.type === 'zone' && w.seat === 'me') return base + 3
+  // My own copy of a per-player board is played on like a shared one; the others' copies follow my things.
+  if (w.type === 'board' && w.seat === 'others') return base + 4.5
   if (w.type === 'me') return base + 4
   if (w.type === 'log') return base + 5
   return base + 6
