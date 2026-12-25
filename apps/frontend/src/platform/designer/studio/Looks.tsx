@@ -1,0 +1,322 @@
+// How things look, on the panel of the thing: the game's colours, typeface and pictures; a kind's shape, back and what its
+// face shows; the picture under a place. One picker gives anything a picture, from the game's own pictures.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { PieceSize, ShowAs, ShowAt, ThemeDef } from '../../../engine/types'
+import { assetUrl, refreshAsset } from '../../../games/custom/images'
+import { HeldSelect } from '../HeldSelect'
+import { isBoard } from './model/boards'
+import {
+  addAsset, assetsOf, coloursFor, FIXED, FONTS, lookOf, matOf, OWNER, PATTERNS, picturesFor, pictureUses, PLACES, PRESETS, removeAsset, renameAsset, resizeAsset, ROW, rowPictures,
+  setBoardLook, setDescription, setLook, setMat, setPictures, setTheme, shapeOf, SHAPES, showable, showsOf, SIZES, slug, valuesFor, WAYS, type ShapeName, type Shown,
+} from './model/looks'
+import { kindName, type Def } from './model/objects'
+
+interface Props { def: Def; gameId: string; commit: (label: string, next: Def, coalesce?: boolean) => void; onNote: (words: string) => void }
+
+// ── pictures ─────────────────────────────────────────────────────────────
+
+const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+interface Sent { id: string; name: string; width: number; height: number }
+
+async function send(method: 'POST' | 'PUT', path: string, file: File, name?: string): Promise<Sent> {
+  const form = new FormData()
+  form.append('file', file)
+  if (name) form.append('name', name)
+  const res = await fetch(`/api/designer/definitions/${path}`, { method, credentials: 'include', body: form })
+  const body = await res.json().catch(() => null) as (Sent & { message?: string }) | null
+  if (!res.ok || !body) throw new Error(body?.message ?? `That picture could not be added (${res.status})`)
+  return body
+}
+
+/** Adds files to the game's pictures, each under a name made from its file's. The game is saved with them by the next change. */
+export async function upload(def: Def, gameId: string, files: File[], onNote: Props['onNote']): Promise<{ def: Def; names: string[] }> {
+  let next = def
+  const names: string[] = []
+  for (const file of files) {
+    if (!TYPES.includes(file.type)) { onNote(`${file.name} is not a PNG, JPEG, WebP or GIF picture`); continue }
+    try {
+      const want = addAsset(next, { name: file.name, id: '' }).name
+      const made = await send('POST', `${gameId}/assets`, file, want)
+      next = addAsset(next, made).def
+      names.push(want)
+    } catch (e) { onNote((e as Error).message) }
+  }
+  return { def: next, names }
+}
+
+export function Thumb({ def, name }: { def: Def; name: string | undefined }) {
+  const asset = assetsOf(def).find(a => a.name === name)
+  return asset ? <img className="st-thumb" src={assetUrl(asset.id)} alt="" /> : <span className="st-thumb" data-none="" />
+}
+
+/** One picture of the game's, or none: a button that shows it, and the game's pictures to choose from. */
+export function PicturePick({ def, gameId, label, value, onPick, commit, onNote }: Props & { label: string; value: string | undefined; onPick: (name: string | null, from: Def) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', out)
+    return () => document.removeEventListener('pointerdown', out)
+  }, [open])
+  const pick = (name: string | null, from: Def = def) => { setOpen(false); onPick(name, from); box.current?.querySelector('button')?.focus() }
+  return (
+    <span className="st-picture" ref={box} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); box.current?.querySelector('button')?.focus() } }}>
+      <button type="button" className="st-quiet st-row" aria-haspopup="true" aria-expanded={open} aria-label={`${label}: ${value ?? 'no picture'}`} onClick={() => setOpen(o => !o)}>
+        <Thumb def={def} name={value} />{value ?? 'No picture'}
+      </button>
+      {open && (
+        <span className="st-pictures" role="group" aria-label={label}>
+          <button type="button" className="st-quiet" aria-pressed={value === undefined} onClick={() => pick(null)}>No picture</button>
+          {assetsOf(def).map(a => (
+            <button key={a.name} type="button" className="st-quiet st-tile" aria-pressed={a.name === value} aria-label={a.name} title={a.name} onClick={() => pick(a.name)}>
+              <Thumb def={def} name={a.name} /><span aria-hidden="true">{a.name}</span>
+            </button>
+          ))}
+          <button type="button" className="st-quiet" onClick={() => file.current?.click()}>Upload</button>
+          <input ref={file} type="file" hidden accept={TYPES.join(',')} aria-label={`Upload a picture for ${label}`} onChange={async e => {
+            const got = await upload(def, gameId, [...(e.target.files ?? [])].slice(0, 1), onNote)
+            e.target.value = ''
+            if (got.names[0]) pick(got.names[0], got.def)
+            else if (got.def !== def) commit('Add picture', got.def)
+          }} />
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The game's pictures: add (choose, drop or paste, several at once), rename, replace, delete. */
+export function Library({ def, gameId, commit, onNote }: Props) {
+  const [over, setOver] = useState(false)
+  const add = async (files: File[]) => {
+    const got = await upload(def, gameId, files, onNote)
+    if (got.names.length) { commit('Add pictures', got.def); onNote(`Added ${got.names.join(', ')}`) }
+  }
+  return (
+    <div role="group" aria-label="Pictures" className="st-facts st-library" data-over={over || undefined}
+      onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+      onDrop={e => { e.preventDefault(); setOver(false); void add([...e.dataTransfer.files]) }}
+      onPaste={e => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); void add(files) } }}>
+      <h3>Pictures</h3>
+      <ul className="st-shelf">
+        {assetsOf(def).map(a => <Picture key={a.name} def={def} gameId={gameId} name={a.name} commit={commit} onNote={onNote} />)}
+      </ul>
+      <label className="st-quiet st-row st-drop">Add pictures
+        <input type="file" multiple accept={TYPES.join(',')} className="sr-only" onChange={e => { void add([...(e.target.files ?? [])]); e.target.value = '' }} />
+      </label>
+    </div>
+  )
+}
+
+function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }) {
+  const asset = assetsOf(def).find(a => a.name === name)!
+  const [typed, setTyped] = useState(name)
+  useEffect(() => setTyped(name), [name])
+  const rename = () => {
+    if (slug(typed) === name) return setTyped(name)
+    const next = renameAsset(def, { name, to: typed })
+    if (next === def) { onNote(`Another picture is called ${slug(typed)}`); setTyped(name) } else commit('Rename picture', next)
+  }
+  const uses = pictureUses(def, name)
+  return (
+    <li className="st-row">
+      <Thumb def={def} name={name} />
+      <input type="text" className="st-name" aria-label={`Name of picture ${name}`} value={typed} onChange={e => setTyped(e.target.value)} onBlur={rename} onKeyDown={e => { if (e.key === 'Enter') rename() }} />
+      <label className="st-quiet st-row">Replace
+        <input type="file" accept={TYPES.join(',')} className="sr-only" aria-label={`Replace picture ${name}`} onChange={async e => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (!file) return
+          try {
+            const made = await send('PUT', `${gameId}/assets/${asset.id}`, file)
+            refreshAsset(asset.id)
+            commit('Replace picture', resizeAsset(def, { name, width: made.width, height: made.height }))
+          } catch (err) { onNote((err as Error).message) }
+        }} />
+      </label>
+      <button type="button" className="st-icon st-end" data-del="picture" aria-label={`Delete picture ${name}`} onClick={() => {
+        // A picture something shows is kept until that is changed: its name says where.
+        if (uses.length) return onNote(`${name} is shown by: ${uses.join(', ')}`)
+        const out = removeAsset(def, { name })
+        if ('def' in out) {
+          commit('Delete picture', out.def)
+          void fetch(`/api/designer/definitions/${gameId}/assets/${asset.id}`, { method: 'DELETE', credentials: 'include' })
+        }
+      }}>×</button>
+    </li>
+  )
+}
+
+// ── the game ─────────────────────────────────────────────────────────────
+
+const ROLES: [keyof ThemeDef, string][] = [['background', 'Table'], ['surface', 'Panels'], ['text', 'Text'], ['accent', 'Accent'], ['cardFace', 'Pieces'], ['cardBack', 'Backs']]
+
+function Select<V extends string>({ label, value, options, onPick }: { label: string; value: V; options: readonly (readonly [V, string])[]; onPick: (v: V) => void }) {
+  return (
+    <label className="st-row st-word">{label}
+      <HeldSelect aria-label={label} value={value} onPick={v => onPick(v as V)}>
+        {options.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+      </HeldSelect>
+    </label>
+  )
+}
+
+export function GameLook(p: Props) {
+  const { def, commit } = p
+  const theme = def.style?.theme ?? {}
+  const patterns = PATTERNS.map(x => [x, x[0]!.toUpperCase() + x.slice(1)] as const)
+  const picture = (label: string, key: 'backgroundImage' | 'cover' | 'cardBackImage') => (
+    <span className="st-row st-word">{label}
+      <PicturePick {...p} label={label} value={def.style?.[key]} onPick={(name, from) => commit(label, setPictures(from, { [key]: name }))} />
+    </span>
+  )
+  return (
+    <>
+      <div role="group" aria-label="Look" className="st-facts">
+        <h3>Look</h3>
+        <span className="st-row" role="group" aria-label="Theme">
+          {PRESETS.map(t => (
+            <button key={t.name} type="button" className="st-quiet st-swatch" aria-pressed={ROLES.every(([k]) => theme[k] === t.theme[k as keyof typeof t.theme])}
+              style={{ background: t.theme.background, color: t.theme.text, borderColor: t.theme.accent }} onClick={() => commit('Theme', setTheme(def, t.theme))}>{t.name}</button>
+          ))}
+        </span>
+        <span className="st-row">
+          {ROLES.map(([key, label]) => (
+            <label key={key} className="st-row st-word">{label}
+              <input type="color" aria-label={`${label} colour`} value={(theme[key] as string | undefined) ?? '#888888'} onChange={e => commit('Colour', setTheme(def, { [key]: e.target.value }), true)} />
+            </label>
+          ))}
+        </span>
+        <span className="st-row">
+          <Select label="Typeface" value={theme.font ?? 'sans'} options={FONTS} onPick={font => commit('Typeface', setTheme(def, { font }))} />
+          <Select label="Table surface" value={theme.pattern ?? 'plain'} options={patterns} onPick={pattern => commit('Surface', setTheme(def, { pattern }))} />
+          <Select label="Back pattern" value={theme.backPattern ?? 'diamonds'} options={patterns} onPick={backPattern => commit('Back pattern', setTheme(def, { backPattern }))} />
+        </span>
+        {picture('Table picture', 'backgroundImage')}
+        {picture('Back of every piece', 'cardBackImage')}
+        {picture('Cover', 'cover')}
+        <label className="st-row st-word">In the lobby
+          <input type="text" className="st-wide" aria-label="One line about the game, for the lobby" maxLength={120} value={def.meta.description ?? ''} onChange={e => commit('Description', setDescription(def, e.target.value), true)} />
+        </label>
+      </div>
+      <Library {...p} />
+    </>
+  )
+}
+
+// ── a kind ───────────────────────────────────────────────────────────────
+
+const WORDS = 'words'
+/** What a face can show, as the dropdown lists it: the kind's own properties, then the things that are not properties. */
+function sources(def: Def, kind: string): [string, string][] {
+  const owned = def.components.find(c => c.id === kind)?.scope === 'player'
+  return [...showable(def, kind).map(x => [x.id, x.name] as [string, string]), ...(owned ? [[OWNER, 'Its owner'] as [string, string]] : []), [ROW, 'Its own picture'], [FIXED, 'The same on every one']]
+}
+/** The ways a source can be shown. */
+function ways(def: Def, kind: string, of: string): ShowAs[] {
+  if (of === ROW) return ['image']
+  if (of === OWNER) return ['color', 'text', 'badge']
+  if (of === FIXED) return ['text', 'image', 'color', 'badge']
+  const type = showable(def, kind).find(x => x.id === of)?.type
+  return type === 'number' ? ['badge', 'symbols', 'text', 'image', 'color'] : ['text', 'image', 'color', 'badge']
+}
+
+export function KindLook(p: Props & { kind: string }) {
+  const { def, kind, commit } = p
+  const look = lookOf(def, kind)
+  const shows = showsOf(def, kind)
+  const name = kindName(def, kind)
+  const set = (next: Shown[]) => commit('Face', setLook(def, { kind, shows: next }), true)
+  const change = (i: number, to: Partial<Shown>, from: Def = def) => commit('Face', setLook(from, { kind, shows: showsOf(from, kind).map((s, j) => (j === i ? { ...s, ...to } : s)) }), true)
+  return (
+    <div role="group" aria-label="Look" className="st-facts">
+      <h3>Look</h3>
+      <span className="st-row">
+        <Select label="Shape" value={shapeOf(def, kind)} options={SHAPES} onPick={(shape: ShapeName) => commit('Shape', setLook(def, { kind, shape }))} />
+        <Select label="Size" value={look.size ?? 'm'} options={SIZES} onPick={(size: PieceSize) => commit('Size', setLook(def, { kind, size }))} />
+        <span className="st-row st-word">Back
+          <PicturePick {...p} label={`Back of ${name}`} value={look.back} onPick={(back, from) => commit('Back', setLook(from, { kind, back }))} />
+        </span>
+      </span>
+      <h4 className="st-sub">Its face shows</h4>
+      <ul className="st-behaviours">
+        {shows.map((s, i) => (
+          <li key={i} className="st-behaviour st-row st-word">
+            <HeldSelect aria-label={`Shown ${i + 1}: what`} value={s.of} onPick={of => { const as = ways(def, kind, of)[0]!; change(i, { of, as, ...(of === ROW ? { at: 'face' as ShowAt } : {}) }) }}>
+              {sources(def, kind).map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+            </HeldSelect>
+            as
+            <HeldSelect aria-label={`Shown ${i + 1}: how`} value={s.as} onPick={as => change(i, { as: as as ShowAs })}>
+              {WAYS.filter(([v]) => ways(def, kind, s.of).includes(v)).map(([v, w]) => <option key={v} value={v}>{s.of === FIXED && v === 'text' ? WORDS : w}</option>)}
+            </HeldSelect>
+            in the
+            <HeldSelect aria-label={`Shown ${i + 1}: where`} value={s.at} onPick={at => change(i, { at: at as ShowAt })}>
+              {PLACES.filter(([v]) => v !== 'face' || s.as === 'image' || s.as === 'color').map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+            </HeldSelect>
+            <Extra {...p} s={s} n={i + 1} change={(to, from) => change(i, to, from)} />
+            <button type="button" className="st-icon st-end" data-del="shown" aria-label={`Delete shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>×</button>
+          </li>
+        ))}
+      </ul>
+      <span className="st-row">
+        <button type="button" className="st-quiet" onClick={() => set([...shows, { at: 'center', as: 'text', of: sources(def, kind)[0]![0] }])}>Show something more</button>
+        {look.shows && <button type="button" className="st-quiet" onClick={() => commit('Face', setLook(def, { kind, shows: null }))}>Back to the usual face</button>}
+      </span>
+    </div>
+  )
+}
+
+/** What a shown thing still needs: the words, the picture or the colour, or one for each value. */
+function Extra(p: Props & { kind: string; s: Shown; n: number; change: (to: Partial<Shown>, from?: Def) => void }): ReactNode {
+  const { def, kind, s, n, change } = p
+  const prop = showable(def, kind).find(x => x.id === s.of)
+  if (s.of === FIXED && (s.as === 'text' || s.as === 'badge')) return <input type="text" aria-label={`Shown ${n}: words`} value={s.text ?? ''} onChange={e => change({ text: e.target.value })} />
+  if (s.of === FIXED && s.as === 'image') return <PicturePick {...p} label={`Shown ${n}: picture`} value={s.picture} onPick={(picture, from) => change({ picture: picture ?? undefined }, from)} />
+  if (s.of === FIXED && s.as === 'color') return <input type="color" aria-label={`Shown ${n}: colour`} value={s.colour ?? '#888888'} onChange={e => change({ colour: e.target.value })} />
+  if (s.as === 'symbols') return <span className="st-row st-word">each a <PicturePick {...p} label={`Shown ${n}: symbol`} value={s.symbol} onPick={(symbol, from) => change({ symbol: symbol ?? undefined }, from)} /></span>
+  if (s.of === ROW) {
+    const rows = rowPictures(def, kind, s)
+    return <Each label="row" pairs={rows.map(([v, name]) => [String(v), `Row ${v}`, <PicturePick key={String(v)} {...p} label={`Picture of row ${v}`} value={name} onPick={(picture, from) => change({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }, from)} />])} />
+  }
+  if (!prop || !valuesFor(def, kind, prop).length) return null
+  if (s.as === 'image') {
+    return <Each label={prop.name} pairs={picturesFor(def, kind, prop, s).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, from) => change({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }, from)} />])} />
+  }
+  if (s.as === 'color') {
+    return <Each label={prop.name} pairs={coloursFor(def, kind, prop, s).map(([v, colour]) => [String(v), String(v), <input key={String(v)} type="color" aria-label={`Colour for ${v}`} value={colour} onChange={e => change({ colours: { ...s.colours, [String(v)]: e.target.value } })} />])} />
+  }
+  return null
+}
+
+/** One thing for each value: the value, then its picture or colour. */
+function Each({ label, pairs }: { label: string; pairs: [string, string, ReactNode][] }) {
+  return (
+    <ul className="st-each" aria-label={`For each ${label}`}>
+      {pairs.map(([key, words, control]) => <li key={key} className="st-row"><span>{words}</span>{control}</li>)}
+    </ul>
+  )
+}
+
+// ── a place ──────────────────────────────────────────────────────────────
+
+export function PlaceLook(p: Props & { id: string }) {
+  const { def, id, commit } = p
+  const board = isBoard(def, id)
+  const style = def.style?.boards?.[id]
+  return (
+    <div role="group" aria-label="Look" className="st-facts">
+      <h3>Look</h3>
+      <span className="st-row st-word">Picture under it
+        <PicturePick {...p} label="Picture under it" value={matOf(def, id)} onPick={(image, from) => commit('Picture', board ? setBoardLook(from, { id, image }) : setMat(from, { id, image }))} />
+      </span>
+      {board && (
+        <label className="st-word"><input type="checkbox" checked={style?.showGrid !== false} onChange={e => commit('Squares', setBoardLook(def, { id, showGrid: e.target.checked ? null : false }))} /> Draw its spaces</label>
+      )}
+      {board && (
+        <label className="st-word"><input type="checkbox" checked={style?.showLabels !== false} onChange={e => commit('Labels', setBoardLook(def, { id, showLabels: e.target.checked ? null : false }))} /> Write what its spaces say</label>
+      )}
+    </div>
+  )
+}

@@ -19,9 +19,12 @@ import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
 import { BoardFacts, StartSquares } from './Board'
+import { GameLook, KindLook, PlaceLook } from './Looks'
 
 interface Props {
   def: Def
+  /** The game's id on the server: where its pictures are kept. */
+  gameId: string
   object: ObjRef
   open: RulesetRef | null
   setOpen: (at: RulesetRef | null) => void
@@ -66,7 +69,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 
 const None = () => <p className="st-none">—</p>
 
-export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
+export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
   // What was just opened or made may be far down the panel.
   useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
@@ -171,6 +174,9 @@ export function ObjectPanel({ def, object, open, setOpen, commit, onRemove, draf
         {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} />}
         {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} />}
         {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
+        {object.on === 'game' && <GameLook def={def} gameId={gameId} commit={commit} onNote={onNote} />}
+        {object.on === 'piece' && <KindLook def={def} gameId={gameId} kind={object.id} commit={commit} onNote={onNote} />}
+        {object.on === 'place' && <PlaceLook def={def} gameId={gameId} id={object.id} commit={commit} onNote={onNote} />}
       </Section>
 
       {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage"><Allowed def={def} stage={object.id} commit={commit} /></Section> : (

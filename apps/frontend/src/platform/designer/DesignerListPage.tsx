@@ -1,4 +1,5 @@
 import { useNoWheelNumbers } from './noWheelNumbers'
+import { assetUrl } from '../../games/custom/images'
 import { HeldSelect } from './HeldSelect'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -118,6 +119,7 @@ export default function DesignerListPage() {
   function card(d: DefinitionSummary) {
     return (
       <li key={d.id} className="dz-def-card">
+        {d.cover && <img className="dz-def-cover" src={assetUrl(d.cover)} alt="" loading="lazy" />}
         <div className="dz-def-body">
           <h3 className="dz-def-name">{shownName.get(d.id)}</h3>
           <p className="dz-def-meta">

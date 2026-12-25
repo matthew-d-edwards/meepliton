@@ -64,3 +64,5 @@
 .shows[data-compact] .words { -webkit-line-clamp: 1; }
 .shows[data-compact] .pips { max-height: 80cqw; }
 .shows[data-compact] .shownImg { width: 86%; height: 86%; flex: none; }
+.shows[data-compact='corner'] { --bd: min(42cqw, 42cqh); }
+.shows[data-compact='corner'] .band { align-items: flex-end; justify-content: flex-end; flex-direction: row; padding: 9cqw; }

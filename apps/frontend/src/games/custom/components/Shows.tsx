@@ -63,10 +63,12 @@ function One({ s, alone = false }: { s: ShownView; alone?: boolean }) {
  * The bands (top, middle, bottom) and the four corners of a face. Decorative: the piece's label and detail carry the same
  * values as words. `compact` (a face too small to lay out) draws the one thing that matters most, in the middle.
  */
-export function Shows({ shows, compact }: { shows: readonly ShownView[]; compact: boolean }) {
+export function Shows({ shows, compact, covered = false }: { shows: readonly ShownView[]; compact: boolean; covered?: boolean }) {
   if (compact) {
     const s = chief(shows)
-    return s ? <span className={styles.shows} data-compact=""><span className={styles.band} data-at="center"><One s={s} alone /></span></span> : null
+    // Over a picture a number keeps to a corner, so the picture is still what the piece is.
+    const where = covered && s?.as === 'badge' ? 'corner' : ''
+    return s ? <span className={styles.shows} data-compact={where}><span className={styles.band} data-at="center"><One s={s} alone /></span></span> : null
   }
   return (
     <span className={styles.shows}>

@@ -102,3 +102,6 @@
 .dz-def-owner { font-size: .78rem; color: var(--text-primary); }
  .dz-list{ min-width: 0; max-width: 100%; }
 .dz-option-controls { display: flex; flex-direction: column; gap: var(--space-3); }
+
+/* A game's cover, when it has one: it fills the top of its card. */
+.dz-def-cover { display: block; width: calc(100% + 2 * var(--space-4)); margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) 0; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--radius-md) var(--radius-md) 0 0; }

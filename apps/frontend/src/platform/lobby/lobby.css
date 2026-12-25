@@ -446,3 +446,6 @@
 .game-card-desc.lobby-readable,
 .game-card-meta.lobby-readable,
 .lobby-readable { color: var(--text-primary); }
+
+/* A Workshop game's cover, when its designer gave it one. */
+.game-card-cover { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { assetUrl } from '../../games/custom/images'
 import { Link, useNavigate } from 'react-router-dom'
 import type { PlayerInfo } from '@meepliton/contracts'
 import { AvatarStrip } from '@meepliton/ui'
@@ -387,6 +388,7 @@ export default function LobbyPage() {
             <ul className="game-catalogue" data-stagger>
               {customList.map(d => (
                 <li key={d.id} className="game-card">
+                  {d.cover && <img className="game-card-cover" src={assetUrl(d.cover)} alt="" loading="lazy" />}
                   <div className="game-card-body">
                     <div className="game-card-name">
                       {d.name}

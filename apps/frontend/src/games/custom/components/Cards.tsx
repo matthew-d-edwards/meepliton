@@ -293,7 +293,7 @@ export function Piece({ card, size, where, interactiveParts = false, owner }: Pi
           ? (
             <>
               {imageOk && <GameImage className={styles.fillBox} image={imageRef} alt={spoken(card.label)} decorative fit="cover" onFail={() => setFailedImage(refKey(imageRef))} />}
-              <Shows shows={shows} compact={compact} />
+              <Shows shows={shows} compact={compact} covered={!!cover} />
             </>
           )
           : shows ? null : showParts
