@@ -1,7 +1,7 @@
 // A board is a place made of spaces: a grid of squares. Its spaces have properties like a kind of piece's rows do (`rowsOf`
 // and `setRows`), pieces start on them (`items[].at`), and a method may pick one of them as well as its piece.
 import type { ActionDef, ComponentSet, ItemDef } from '../../../../engine/types'
-import { bin, call, get, isNode, lit, ref, type Expr } from './ast'
+import { bin, call, get, isNode, list, lit, ref, type Expr } from './ast'
 import type { Def, Prop, StudioBoard } from './objects'
 
 export const boards = (def: Def): StudioBoard[] => def.boards ?? []
@@ -34,6 +34,8 @@ export const WAYS: Record<Shape, Record<string, string>> = {
   ring: { onwards: 'next', backwards: 'prev' },
   map: {},
 }
+/** True of a link (`x`) that goes to a square beside, not to one that only touches at a corner. */
+export const straightLink = (x: string): Expr => call('contains', list(...['n', 'e', 's', 'w'].map(lit)), get(ref(x), 'kind'))
 /** The shapes where each player has their own forward. */
 export const hasForward = (shape: Shape): boolean => shape === 'square' || shape === 'hex'
 

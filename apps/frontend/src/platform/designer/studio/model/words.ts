@@ -4,7 +4,7 @@ import { boardAt, boardNamed, boardOfSet, boardSet, hasForward, isBoard, isLinks
 import { setParts, type EventInfo } from './events'
 import { filtered, formOf, isSet } from './forms'
 import type { Cmp, Winners } from './lines'
-import { isRef, kindName, placeName, properties, type Def, type ObjRef, type Prop } from './objects'
+import { isRef, kindName, placeName, properties, ruleset, type Def, type ObjRef, type Prop } from './objects'
 import { sayForm } from './reach'
 
 /** Where a ruleset sits, and what its names stand for. */
@@ -134,12 +134,22 @@ export function whatIs(def: Def, at: At, e: Expr): Pick<Named, 'is' | 'kind' | '
     }
     case 'spaceOf': {
       // Where a piece stands: the board its kind starts on, else the first there is.
+      const taken = pathOf(f.args['piece']!)?.join('.') === 'this' ? fromBoard(def, at) : undefined
       const start = def.components.find(c => c.id === kindOfPiece(def, at, f.args['piece']!))
-      return space(start && isBoard(def, startPlace(start)) ? startPlace(start) : undefined)
+      return space(taken ?? (start && isBoard(def, startPlace(start)) ? startPlace(start) : undefined))
     }
     case 'between': case 'step': return space(whatIs(def, at, f.args['a'] ?? f.args['from']!).board)
   }
   return f.form.gives === 'piece' ? { is: 'piece', kind: kindOfSet(def, f.args['set']!) } : f.form.gives === 'player' ? { is: 'player' } : { is: 'other' }
+}
+
+/** The board this method's piece stands on, when it is taken from one. */
+export function fromBoard(def: Def, at: At): string | undefined {
+  const action = at.ref ? ruleset(def, at.ref).action : undefined
+  const from = action?.params?.[0]?.from
+  if (action?.params?.[0]?.name !== 'this' || from === undefined) return undefined
+  const has = (e: Expr): string | undefined => boardNamed(def, e) ?? (isNode(e) && e.op === 'call' ? e.args.map(a => has(a as Expr)).find(Boolean) : undefined)
+  return has(from)
 }
 
 export const kindOfPiece = (def: Def, at: At, e: Expr): string => whatIs(def, at, e).kind ?? kindOfRoot(def, at, pathOf(e)?.[0] ?? '')

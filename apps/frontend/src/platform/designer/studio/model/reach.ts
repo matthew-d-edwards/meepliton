@@ -8,7 +8,7 @@ import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { hasTeams, isRef, kindName, namedRulesets, properties, ruleset, rulesetName, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -202,15 +202,6 @@ const subject = (at: At, name: string) => !!at.ref?.startsWith('where.') && at.r
 /** The sets of pieces the player chose several of. */
 const chosenSets = (def: Def, at: At) => asksIn(def, at).filter(x => askOf(x.name)!.sort === 'several' && !subject(at, x.name)).map(x => ({ set: ref(x.name), group: 'Chosen' }))
 
-/** The board this method's piece stands on, when it is taken from one. */
-function fromBoard(def: Def, at: At): string | undefined {
-  const action = at.ref ? ruleset(def, at.ref).action : undefined
-  const from = action?.params?.[0]?.from
-  if (action?.params?.[0]?.name !== 'this' || from === undefined) return undefined
-  const has = (e: Expr): string | undefined => boardNamed(def, e) ?? (isNode(e) && e.op === 'call' ? e.args.map(a => has(a as Expr)).find(Boolean) : undefined)
-  return has(from)
-}
-
 // ── slot options ───────────────────────────────────────────────────────────
 
 /** A choice in a dropdown. `apply` puts it into test or outcome `i` of a line (none: a new line). */
@@ -344,7 +335,8 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
   const theirs = () => ({ player: was?.player ?? someone(def, at), board: board.id })
   // Of the edges, the one a piece is making for comes first: it is what crowns or scores.
   if (rel === 'edge') return { ...near, edge: 'far', ...theirs() }
-  return { ...near, ...(rel === 'joined' ? { through: was?.through ?? true } : {}), of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(rel === 'ahead' ? theirs() : {}) }
+  const corners = shapeOf(board) === 'square' && !(was?.rel === 'joined' && !was.ways)
+  return { ...near, ...(rel === 'joined' ? { through: was?.through ?? true, ...(corners ? { ways: 'straight' as const } : {}) } : {}), of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(rel === 'ahead' ? theirs() : {}) }
 }
 
 /** The relations, each with the shapes of board it says something on. */
@@ -425,7 +417,7 @@ const want = (type: T, more: Partial<Entry> = {}): Entry => ({ path: HOLE, words
 function fresh(def: Def, at: At, f: Form): Expr {
   const from = fromBoard(def, at) ? here() : HOLE
   const to = from !== HOLE && spaceRoot(def, at, 'target') ? ref('target') : HOLE
-  const shape = shapeOf(def.boards?.[0])
+  const shape = shapeOf(boardAt(def, fromBoard(def, at) ?? spaceRoot(def, at, 'target') ?? def.boards?.[0]?.id ?? ''))
   const given: Record<string, Record<string, Expr>> = {
     random: { a: 1, b: 6 }, next: { player: ref('current'), where: true }, prev: { player: ref('current'), where: true },
     between: { a: from, b: to }, step: { from, way: lit(Object.values(WAYS[shape])[0]!), n: 1 }, steps: { fn: lit(stepsFn(shape)), a: from, b: to },
@@ -435,8 +427,9 @@ function fresh(def: Def, at: At, f: Form): Expr {
 
 /** The forms that give a type; those about spaces only where a board has them. */
 function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean = () => false): Option<Expr>[] {
-  const shape = def.boards?.length ? shapeOf(def.boards[0]) : undefined
-  const off = (f: Form) => (f.group === 'Places' && !shape) || (shape === 'map' && (f.id === 'between' || f.id === 'step')) || (f.id === 'partner' && !hasTeams(def))
+  // Offered if any board has it; which board's way of counting is settled by the first place chosen.
+  const shapes = (def.boards ?? []).map(shapeOf)
+  const off = (f: Form) => (f.group === 'Places' && !shapes.length) || (shapes.every(s => s === 'map') && (f.id === 'between' || f.id === 'step')) || (f.id === 'partner' && !hasTeams(def))
     || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || but(f)
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
@@ -536,7 +529,23 @@ function setSlot(c: Ctx, v: Expr, put: Put, label: string, fits: (set: Expr) => 
  */
 function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>>, entry: Entry, put: Put, head: (text: string) => Part): Part[] {
   const { def, at } = c
-  const into = (name: string): Put => v => put(form.write({ ...args, [name]: v }))
+  const into = (name: string): Put => v => written({ ...args, [name]: v, ...refit(name, v) })
+  /** Puts the form made of these; what is left undefined is left out. */
+  const written = (all: Record<string, Expr | undefined>) => put(form.write(Object.fromEntries(Object.entries(all).filter((x): x is [string, Expr] => x[1] !== undefined))))
+  /** What the board of the chosen thing decides: how steps are counted, which ways there are, whether corners join. */
+  const refit = (name: string, v: Expr): Record<string, Expr | undefined> => {
+    if (name === 'set' && form.id === 'group') {
+      const board = boardSet(filtered(v).base)
+      if (board === boardSet(set)) return {}
+      return { ways: shapeOf(boardAt(def, board ?? '')) === 'square' ? lit('straight') : undefined }
+    }
+    const board = name === 'a' || name === 'from' ? boardOf(def, at, v) : undefined
+    if (!board) return {}
+    const on = shapeOf(boardAt(def, board))
+    if (form.id === 'steps') return { fn: lit(stepsFn(on)) }
+    const way = args['way'] && litOf(args['way'])
+    return form.id === 'step' && way !== undefined && !Object.values(WAYS[on]).includes(String(way)) && Object.values(WAYS[on]).length ? { way: lit(Object.values(WAYS[on])[0]!) } : {}
+  }
   const set = args['set'] === undefined ? HOLE : filtered(args['set']).base
   const prop = args['prop'] === undefined ? undefined : litOf(args['prop'])
   // Numbers are added up and compared; anything can be the same. A worked-out value is not found from itself.
@@ -574,8 +583,14 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
       }
     }
   }
+  // On a square board: do squares that only touch at a corner count as joined?
+  const corners: Part[] = form.id === 'group' && boardSet(set) && shapeOf(boardAt(def, boardSet(set)!)) === 'square' ? (() => {
+    const now = args['ways'] ? 'joined side by side' : 'joined any way'
+    return [pick('Which way they are joined', now, () => [['joined side by side', lit('straight')], ['joined any way', undefined]].map(([words, ways]) =>
+      ({ words: words as string, ast: words as string, apply: written({ ...args, ways: ways as Expr | undefined }) })), ast => ast === now, { shown: now })]
+  })() : []
   const all = tokens(form.words)
-  return all.flatMap((t, i): Part[] => {
+  return [...all.flatMap((t, i): Part[] => {
     if ('word' in t) return [t.word]
     // "my partner", not "the player who did this's partner".
     const next = all[i + 1]
@@ -586,7 +601,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
     const part = head(`${own}${t.prop ? named ?? '…' : ''}`)
     // On a space one piece stands: "the Stone on the chosen space".
     return [form.id === 'top' && typeof part !== 'string' && isSpace(def, at, setParts(set)?.place ?? HOLE) ? { ...part, said: 'the' } : part]
-  })
+  }), ...corners]
 }
 
 /**
@@ -648,6 +663,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
   }
   const ways = shape_ === 'square' && (near.rel === 'next' || near.rel === 'line')
     ? [choose('Which way', near.ways, [[undefined, 'any way'], ['straight', 'straight'], ['diagonal', 'diagonally']] as [Ways | undefined, string][], v => ({ ways: v }))] : []
+  if (near.rel === 'joined' && shape_ === 'square') ways.push(choose('Which way', near.ways, [['straight', 'side by side'], [undefined, 'any way']] as [Ways | undefined, string][], v => ({ ways: v })))
   const narrow: Part[] = near.rel !== 'line' ? [] : [
     choose('How far', near.n !== undefined, [[false, 'any distance'], [true, 'exactly']], v => ({ n: v ? 2 : undefined })),
     ...(near.n === undefined ? [] : [...slot(c, want('number'), near.n, k => set({ n: k }), 'Distance'), 'away']),

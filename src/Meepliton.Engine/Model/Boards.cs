@@ -195,9 +195,9 @@ internal sealed partial class BoardDef : PlaceContainer
     /// <summary>The space whose <c>row</c> and <c>col</c> properties have these values, if any.</summary>
     public SpaceDef? Cell(long row, long col) => _cells.GetValueOrDefault((row, col));
 
-    /// <summary>Largest row/col property value plus one, or zero when no space has them.</summary>
+    /// <summary>How many rows/cols the spaces cover, smallest to largest (a grown board starts below zero); zero when no space has them.</summary>
     public long Extent(bool rows) =>
-        _cells.Count == 0 ? 0 : _cells.Keys.Max(k => rows ? k.Row : k.Col) + 1;
+        _cells.Count == 0 ? 0 : _cells.Keys.Max(k => rows ? k.Row : k.Col) - _cells.Keys.Min(k => rows ? k.Row : k.Col) + 1;
 }
 
 /// <summary>Writes the spaces and links for the <c>generate</c> option of a board.</summary>

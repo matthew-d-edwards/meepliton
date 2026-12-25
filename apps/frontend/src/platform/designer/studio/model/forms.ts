@@ -2,7 +2,7 @@
 // "the number of Gems on Field", "the next player after me". What a dropdown offers, the sentence, reading a stored rule and
 // whether it is finished all come from a form's row; its slots take any value of their kind, so forms nest.
 import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
-import { boardOfSet, isLinks } from './boards'
+import { boardOfSet, isLinks, straightLink } from './boards'
 import { kindIn, setParts } from './events'
 import { isNamed } from './point'
 
@@ -147,13 +147,15 @@ export const FORMS: Form[] = [
   ...([['+', '+'], ['-', '−'], ['*', '×']] as const).map(([op, sign]) => row(op, 'number', 'Calculations', sign, `{a} [${sign}] {b}`, [A, B], arithmetic(op))),
   // Spaces that pass the filter and are joined by links are one group: an area held, a network of towns.
   row('group', 'number', 'Places', 'the biggest group of', '[the biggest group of] {set}', [SET], {
-    write: ({ set }) => { const { base, where } = filtered(set!); const found = call('groups', base, x(where ?? true)); return { op: 'cond', if: bin('==', call('count', found), 0), then: 0, else: call('max', call('map', found, lambda('g', call('count', ref('g'))))) } },
+    // `ways` (a square board's): only squares side by side are joined, not those touching at a corner.
+    write: ({ set, ways }) => { const { base, where } = filtered(set!); const found = call('groups', base, x(where ?? true), ...(ways ? [lambda('l', straightLink('l'))] : [])); return { op: 'cond', if: bin('==', call('count', found), 0), then: 0, else: call('max', call('map', found, lambda('g', call('count', ref('g'))))) } },
     read: e => {
       const most = isNode(e) && e.op === 'cond' ? args(e.else, 'max', 1) : null
       const sizes = most && args(most[0]!, 'map', 2)
-      const found = sizes && args(sizes[0]!, 'groups', 2)
+      const [two, three] = sizes ? [args(sizes[0]!, 'groups', 2), args(sizes[0]!, 'groups', 3)] : [null, null]
+      const found = two ?? (three && same(three[2], lambda('l', straightLink('l'))) ? three : null)
       const b = found && lambdaBody(found[1])
-      return found && b !== undefined ? { set: b === true ? found[0]! : withWhere(found[0]!, b) } : null
+      return found && b !== undefined ? { set: b === true ? found[0]! : withWhere(found[0]!, b), ...(found === three ? { ways: lit('straight') } : {}) } : null
     },
   }),
   // Links that pass the filter, end to end, none gone along twice: a road, a wall, a run of pipes.

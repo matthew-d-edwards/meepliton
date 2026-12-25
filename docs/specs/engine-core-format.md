@@ -1356,7 +1356,7 @@ These close points the sections above left open. Each is covered by a test.
 
 - A game with no pieces, or only per-player sets, is fine: the validator no longer warns "The game has no components".
 - An id (zone, board, variable, procedure, parameter, function) may share its name with a built-in *function*, because functions are only used with brackets: `count` can be a variable and `count(list)` still calls the built-in. Names of built-in values (`me`, `current`, ...) and built-in commands (`move`, `log`, ...) are still refused, as is a clash between two things the designer wrote. When the designer's own *function* has a built-in's name, theirs wins everywhere in that game and the validator warns at the function's `id`; this means a built-in added later can never change an existing game. Locals that share a built-in function's name no longer draw the "hides" warning.
-- `flatten(lists)` joins a list of lists (or zones) into one list. `allOn(piece)` lists what lies on a piece at every depth, each piece followed by what it carries. `groups(spaces, s => test)` keeps the spaces that pass the test and splits them into connected groups (links in either direction join; spaces must be on one board); groups are ordered by their first space and list their spaces in the order given.
+- `flatten(lists)` joins a list of lists (or zones) into one list. `allOn(piece)` lists what lies on a piece at every depth, each piece followed by what it carries. `groups(spaces, s => test, l => test)` keeps the spaces that pass the first test and splits them into connected groups (links in either direction join; only links that pass the optional second test, so `l.kind` can leave out corner steps; spaces must be on one board); groups are ordered by their first space and list their spaces in the order given.
 - A pick that lost a race is reported with the action's `stale` text, or "Too late — that is no longer available." when several players may act in a `turns` phase; otherwise it is "not a valid choice" (tested).
 - Every expression slot already accepts rule text, a parsed tree, or a plain number; part lambdas (`partLabel`, `partImage`) accept text or a `lambda` tree. The same holds for the slots 15.2 adds (see below).
 - `tools/gamecheck` takes `--log` to print the last game's log even when all games finished.
@@ -2221,8 +2221,8 @@ A generator makes a full rectangle. `off` takes pieces of it out, so a map can h
   two cells takes two entries.
 - **Nothing else changes.** Every other space and link keeps its id, label, position, size, properties and its place in the
   order of `spaces(board)` and `links(board)`. The board's `aspect` is unchanged.
-- `rows(board)` and `cols(board)` are still "one more than the largest `row` / `col` left", so they shrink only when a whole
-  last row or column is switched off.
+- `rows(board)` and `cols(board)` are still "from the smallest `row` / `col` left to the largest", so they shrink only when a whole
+  first or last row or column is switched off.
 - **Errors.** `off` on an id the generator does not make, or that was already switched off (path `…spaces[i].off`: "not one the
   generator makes"; a hand-written space or link is simply left out instead); the same id in an `off` entry and another entry
   ("Duplicate space id"); `off` that is not true or false; an `off` link with neither `id` nor `from` and `to`. A hand-written

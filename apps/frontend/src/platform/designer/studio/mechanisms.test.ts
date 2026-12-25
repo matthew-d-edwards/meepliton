@@ -434,7 +434,7 @@ const spread = once(() => {
   def = (setPick(def, { method: 'lay', pick: 'target', place: 'land' }) as { def: Def }).def
   def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Toss', from: 'row' })
   menu(def, 'actions.lay')
-  def = rules(def, 'worked.player.group', 'the biggest group of spaces on Land where Holder is this player')
+  def = rules(def, 'worked.player.group', 'the biggest group of spaces on Land where Holder is this player joined side by side')
   def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land', 'Move the top of Stack to each space'], 'Move the top of Stack to Row')
   def = rules(def, 'procedures.next',
     'If the number of Tiles in Stack > 0 → Move the top of Stack to Row',

@@ -684,6 +684,45 @@
                         "name": "player"
                       }
                     }
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "l",
+                    "body": {
+                      "op": "call",
+                      "fn": "contains",
+                      "args": [
+                        {
+                          "op": "list",
+                          "items": [
+                            {
+                              "op": "lit",
+                              "value": "n"
+                            },
+                            {
+                              "op": "lit",
+                              "value": "e"
+                            },
+                            {
+                              "op": "lit",
+                              "value": "s"
+                            },
+                            {
+                              "op": "lit",
+                              "value": "w"
+                            }
+                          ]
+                        },
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "l"
+                          },
+                          "prop": "kind"
+                        }
+                      ]
+                    }
                   }
                 ]
               }
@@ -732,6 +771,45 @@
                           "op": "ref",
                           "name": "player"
                         }
+                      }
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "l",
+                      "body": {
+                        "op": "call",
+                        "fn": "contains",
+                        "args": [
+                          {
+                            "op": "list",
+                            "items": [
+                              {
+                                "op": "lit",
+                                "value": "n"
+                              },
+                              {
+                                "op": "lit",
+                                "value": "e"
+                              },
+                              {
+                                "op": "lit",
+                                "value": "s"
+                              },
+                              {
+                                "op": "lit",
+                                "value": "w"
+                              }
+                            ]
+                          },
+                          {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "l"
+                            },
+                            "prop": "kind"
+                          }
+                        ]
                       }
                     }
                   ]

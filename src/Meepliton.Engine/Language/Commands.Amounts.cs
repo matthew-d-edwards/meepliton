@@ -31,6 +31,7 @@ internal static partial class Commands
                     if (left.Values.Any(n => n > 0)) throw new RuleException("moveAmounts(): the place does not hold those amounts.");
                     if (from == to) return;
                     foreach (var id in moving) it.State.Move(id, to);
+                    if (moving.Count > 0) BoardGrowth.Around(it.State, it.Model, it.Limits, to);
                 }),
         ];
     }

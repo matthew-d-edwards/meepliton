@@ -116,6 +116,23 @@ public class AuthorRequestTests
     }
 
     [Fact]
+    public void Groups_joins_only_along_the_links_that_pass_the_second_test()
+    {
+        const string diagonal = "s => s.id == \"0,0\" or s.id == \"1,1\"";
+        const string board = """ "boards": [ { "id": "g", "generate": { "kind": "grid", "rows": 3, "cols": 3, "diagonals": true } } ] """;
+        Assert.Equal(1L, EvaluateWith(board, $"count(groups(spaces(g), {diagonal}))").GetInt64());
+        Assert.Equal(2L, EvaluateWith(board, $"count(groups(spaces(g), {diagonal}, l => contains([\"n\", \"e\", \"s\", \"w\"], l.kind)))").GetInt64());
+    }
+
+    [Fact]
+    public void Rows_and_cols_count_from_the_smallest_to_the_largest()
+    {
+        const string board = """ "boards": [ { "id": "g", "spaces": [ { "id": "a", "props": { "row": -2, "col": 0 } }, { "id": "b", "props": { "row": 1, "col": 0 } } ] } ] """;
+        Assert.Equal(4L, EvaluateWith(board, "rows(g)").GetInt64());
+        Assert.Equal(1L, EvaluateWith(board, "cols(g)").GetInt64());
+    }
+
+    [Fact]
     public void Groups_rejects_things_that_are_not_spaces()
     {
         Assert.Contains("needs a board space", EvaluationErrorWith(Grid, "groups([1, 2], s => true)"));

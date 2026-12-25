@@ -127,8 +127,8 @@ internal static partial class Functions
                         enter: a.Length > 2 && a[2] is { } where ? Inside(it, b, where, s, "reachable") : null);
                     return found.Order.Select(id => (object?)Ref(b, b.SpaceById[id])).ToList();
                 }),
-            new("groups", boards, "Splits the given spaces into connected groups: only spaces that pass the test count, and two are in one group when a chain of links through passing spaces joins them. Each group lists its spaces in the order given; the groups are ordered by their first space.",
-                [E("spaces"), L("where")],
+            new("groups", boards, "Splits the given spaces into connected groups: only spaces that pass the test count, and two are in one group when a chain of links through passing spaces joins them. The second test says which links join, like groups(s, x => isEmpty(x), l => l.kind == \"n\" || l.kind == \"e\"); without it every link does. Each group lists its spaces in the order given; the groups are ordered by their first space.",
+                [E("spaces"), L("where"), new ParamSpec("via", IsLambda: true, Optional: true)],
                 (it, a, s) => Groups(it, a, s)),
             new("trail", boards, "The spaces a list of links passes when walked one after the other from a start space: the start first, then the far end of each link. Nothing when a link does not go on from where the one before it ended.",
                 [E("start"), E("links")],
@@ -143,9 +143,9 @@ internal static partial class Functions
                     { } place => Ref(place.Board, place.Link!),
                     null => null,
                 }),
-            new("rows", boards, "One more than the largest row property of the board's spaces.", [E("board")],
+            new("rows", boards, "How many rows the board's spaces cover, from the smallest row property to the largest.", [E("board")],
                 (it, a, _) => Board(it, a[0], "rows").Extent(rows: true)),
-            new("cols", boards, "One more than the largest col property of the board's spaces.", [E("board")],
+            new("cols", boards, "How many columns the board's spaces cover, from the smallest col property to the largest.", [E("board")],
                 (it, a, _) => Board(it, a[0], "cols").Extent(rows: false)),
         ];
     }
@@ -264,13 +264,15 @@ internal static partial class Functions
             if (Test(it.CallLambda(Lambda(a[1]), scope, item), "groups") && index.TryAdd(space.Id, passing.Count)) passing.Add(item);
         }, "groups", "spaces");
 
+        var via = a.Length > 2 && a[2] is { } test
+            ? Memo<LinkDef>(l => Test(it.CallLambda(Lambda(test), scope, Ref(board!, l)), "groups") ? 0 : null) : null;
         // One search from each space not yet in a group, along links whichever way they point, so one-way links still join.
         var result = new List<object?>();
         var grouped = new HashSet<string>();
         foreach (var id in index.Keys)
         {
             if (grouped.Contains(id)) continue;
-            var group = Search.Nearest([id], s => board!.Incident(s).Select(l => new Step(l, l.From == s ? l.To : l.From)), () => it.Charge(1), enter: index.ContainsKey);
+            var group = Search.Nearest([id], s => board!.Incident(s).Select(l => new Step(l, l.From == s ? l.To : l.From)), () => it.Charge(1), via, enter: index.ContainsKey);
             grouped.UnionWith(group.Order);
             result.Add(group.Order.Select(s => index[s]).Order().Select(i => passing[i]).ToList());
         }

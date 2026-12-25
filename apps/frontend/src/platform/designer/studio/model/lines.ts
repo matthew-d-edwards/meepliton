@@ -4,6 +4,7 @@
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, holes, HOLE, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
 import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
+import { straightLink } from './boards'
 import { isNamed } from './point'
 
 export { HOLE, isHole, lambdaBody } from './ast'
@@ -179,7 +180,11 @@ function writeNear(t: Near): Expr {
   const [a, b] = [t.space, t.of!]
   switch (t.rel) {
     case 'edge': return call('onEdge', a, edgeWays(t))
-    case 'joined': return call('contains', call('reachable', b, lambda('x', t.through ?? true)), a)
+    case 'joined': {
+      const through = t.through ?? true
+      const link = t.ways !== 'straight' ? through : through === true ? straightLink('x') : bin('&&', straightLink('x'), through)
+      return call('contains', call('reachable', b, lambda('x', link)), a)
+    }
     case 'ahead': return call('isAhead', a, b, ahead(t))
     case 'next': return t.ways ? call('isLine', a, b, WAY_LISTS[t.ways], 1, false) : call('isNext', a, b)
     case 'line': return call('isLine', a, b, t.ways ? WAY_LISTS[t.ways] : call('directions', get(b, 'board')), t.n ?? 0, !!t.clear)
@@ -218,7 +223,11 @@ function guessNear(e: Expr): Near[] {
     if (e.fn === 'isNext') return [near('next', a!, { of: b })]
     const from = e.fn === 'contains' && isNode(a!) && a!.op === 'call' && a!.fn === 'reachable' && a!.args.length === 2 ? a!.args : null
     const through = from && lambdaBody(from[1])
-    if (from && through !== undefined) return [near('joined', b!, { of: from[0] as Expr, through: through as Expr | true })]
+    if (from && through !== undefined) {
+      const both = isNode(through) && through.op === 'binary' && through.operator === '&&' && same(through.left, straightLink('x'))
+      const straight = both || same(through, straightLink('x'))
+      return [near('joined', b!, { of: from[0] as Expr, through: (both ? (through as { right: Expr }).right : straight ? true : through) as Expr | true, ...(straight ? { ways: 'straight' as const } : {}) })]
+    }
     if (e.fn === 'isLine') {
       const ways = waysOf(c!)
       const between = litOf(clear!) === true
