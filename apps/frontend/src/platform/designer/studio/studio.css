@@ -157,6 +157,8 @@
 .st-over { border-left-color: var(--status-success); }
 .st-table-box { min-width: 0; overflow: auto; }
 .st-table-box a.btn { display: none; }
+/* An open form docks at the foot of the screen at a real table; here it stays in the panel, not over the editor. */
+.st-try .st-table-box [data-form='true'] { position: absolute; inset: 0 0 auto; width: auto; transform: none; }
 
 @media (max-width: 999px) {
   .st-tabs { display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--edge-subtle); }

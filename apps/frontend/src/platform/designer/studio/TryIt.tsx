@@ -64,8 +64,11 @@ export function TryIt({ def, onShow }: Props) {
     // A seat picked by hand is already said by the dropdown.
     if (!view || !before || !now || was.moves === now.moves) return
     announce([`Now ${view.players[t.seat]?.name ?? `Player ${t.seat + 1}`}`, ...viewChanges(before, view)].join('. '))
-    if (inTable.current && !box.current?.contains(document.activeElement))
-      box.current?.querySelector<HTMLElement>('[data-actions] button:not(:disabled), button:not(:disabled)')?.focus()
+    // The new table is measured before it is shown, so it takes focus a moment later.
+    if (inTable.current) setTimeout(() => {
+      if (!box.current?.contains(document.activeElement))
+        box.current?.querySelector<HTMLElement>('[data-actions] button:not(:disabled), button:not(:disabled)')?.focus()
+    }, 100)
   }, [t.seat, t.response]) // eslint-disable-line react-hooks/exhaustive-deps
   /** The sentence of what a move may pick, for a square it may not. */
   const ruledOut = (types: string[]) => def.actions.filter(a => types.includes(a.id) && toOf(a)).flatMap(a =>
