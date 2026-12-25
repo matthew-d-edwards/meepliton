@@ -100,7 +100,7 @@ export const DRESS: Record<string, Dress> = {
   },
   ring: {
     says: 'Go round the ring and collect what each stop pays.',
-    theme: theme('#a5522f', '#8f4426', '#fff5ea', '#ffe08a', '#fff7ee', '#2f4858', 'rounded', 'linen'),
+    theme: theme('#984a29', '#7c381e', '#fff5ea', '#ffe08a', '#fff7ee', '#2f4858', 'rounded', 'linen'),
     pictures: ['board', 'coin', 'loop-1', 'loop-2', 'loop-3'],
     kinds: { marker: { shape: 'pawn', size: 'l' } },
     boards: { loop: { image: 'board', showGrid: false, title: false } },
@@ -177,7 +177,7 @@ export const DRESS: Record<string, Dress> = {
   },
   plots: {
     says: 'Sow your own plot from the stall; rich soil pays double.',
-    theme: theme('#6b4a2b', '#7d5936', '#fff7e6', '#b8f08a', '#fffaf0', '#4f7a3a', 'slab', 'linen', 'weave'),
+    theme: theme('#6b4a2b', '#7a5734', '#fff7e6', '#b8f08a', '#fffaf0', '#4f7a3a', 'slab', 'linen', 'weave'),
     pictures: ['back', 'corn', 'bean', 'root', 'plot'], back: 'back',
     kinds: { seed: { shape: 'token', size: 'l', shows: [{ at: 'center', as: 'image', of: 'sort' }] }, post: { shape: 'pawn' } },
     boards: { plot: { image: 'plot', showGrid: false } },

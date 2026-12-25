@@ -96,7 +96,8 @@ export default function AiAssistants() {
     setFormError(null)
     setName('')
     setDays(90)
-    newBtnRef.current?.focus()
+    // The button is not there again until the form has gone.
+    setTimeout(() => newBtnRef.current?.focus())
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -268,7 +269,7 @@ export default function AiAssistants() {
                       className="btn btn-secondary"
                       onClick={() => {
                         setConfirmId(null)
-                        revokeBtnRefs.current[t.id]?.focus()
+                        setTimeout(() => revokeBtnRefs.current[t.id]?.focus())
                       }}
                     >
                       Keep

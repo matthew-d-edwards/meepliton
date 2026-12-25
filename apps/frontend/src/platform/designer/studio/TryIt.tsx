@@ -6,6 +6,7 @@ import { between, winnersWord } from '../../../games/custom/components/GameOverP
 import { viewChanges } from '../../../games/custom/viewChanges'
 import { VarValue } from '../../../games/custom/components/VarValue'
 import '../designer.css'
+import { HeldSelect } from '../HeldSelect'
 import { OptionControls } from '../OptionControls'
 import { defaultValues, fitsOption, type OptionValues } from '../options'
 import { previewable, seatPlayerId } from '../previewApi'
@@ -107,10 +108,10 @@ export function TryIt({ def, onShow, arrange }: Props) {
           <button type="button" className="st-quiet" disabled={!isArranged(def, screen)} onClick={() => arrange('Automatic table', automatic(def, screen))}>Automatic</button>
           {hiddenOn(def, screen).map(w => <button type="button" key={w.id} className="st-quiet" onClick={() => arrange('Show', shown(def, screen, w.id))}>Show {typeof w.label === 'string' ? w.label : w.of ? names(w.of) : w.type}</button>)}
           {screen === 'wide' && othersToAdd(def).length > 0 && (
-            <select data-add aria-label="Add the other players' copies of a place" value="" onChange={e => arrange('Add to table', addOthers(def, e.target.value))}>
+            <HeldSelect data-add aria-label="Add the other players' copies of a place" value="" onPick={place => { if (place) arrange('Add to table', addOthers(def, place)) }}>
               <option value="">Add others'…</option>
               {othersToAdd(def).map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
-            </select>
+            </HeldSelect>
           )}
           <span className="st-type">Drag to move, drag a corner to resize, or use the arrow keys.</span>
         </div>

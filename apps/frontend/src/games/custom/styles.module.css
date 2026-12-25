@@ -41,8 +41,8 @@
 .stage[data-has~='bg'] { --g-bg: var(--t-bg); background: var(--g-bg); }
 .stage[data-has~='surface'] {
   --g-raised: var(--t-surface);
-  --g-float: color-mix(in srgb, var(--t-surface) 88%, var(--g-text));
-  --g-overlay: color-mix(in srgb, var(--t-surface) 78%, var(--g-text));
+  --g-float: color-mix(in srgb, var(--t-surface) 94%, var(--g-text));
+  --g-overlay: color-mix(in srgb, var(--t-surface) 90%, var(--g-text));
 }
 .stage[data-has~='text'] {
   --g-text: var(--t-text);
@@ -1098,7 +1098,7 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .planeImage .space.spaceTarget, .planeBare .space.spaceTarget { --fill: color-mix(in srgb, var(--g-cue) 26%, transparent); }
 .planeImage .space.spaceFill .shape { opacity: .78; }
 /* With no picture a space is a tile of the board: lighter than the board, with an edge. */
-.plane:not(.planeImage):not(.planeBare) .space:not(.spaceFill):not(.spaceSelected) { --fill: color-mix(in srgb, var(--g-card-face) 26%, var(--g-raised)); --ring: color-mix(in srgb, var(--g-text) 45%, transparent); }
+.plane:not(.planeImage):not(.planeBare) .space:not(.spaceFill):not(.spaceSelected) { --fill: color-mix(in srgb, var(--g-card-face) 26%, var(--g-raised)); --ring: color-mix(in srgb, var(--g-text) 65%, transparent); }
 .plane:not(.planeImage):not(.planeBare) .shape { box-shadow: inset 0 0 0 var(--bw) var(--ring), 0 2px 3px rgba(0, 0, 0, .25); }
 /* What a space or a line says: a small plate in the game's own typeface. */
 .stage[data-has~='font'] :is(.spaceLabel, .linkLabel) { font-family: var(--g-f-body); font-weight: 700; font-size: .72rem; line-height: 1.2; padding: 1px 5px; border-radius: 999px; color: var(--g-card-text); background: var(--g-card-face); box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
@@ -1257,7 +1257,7 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 /* Outlined spaces on it are wells pressed into the mat, not bare lines. */
 .plane[data-shape='outline']:not(.planeImage) .space:not(.spaceFill):not(.spaceSelected):not(.spaceTarget) .shape {
   inset: 3px; border-radius: 10px; background: rgba(0, 0, 0, .14);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--g-text) 30%, transparent), inset 0 3px 8px rgba(0, 0, 0, .3), 0 1px 0 rgba(255, 255, 255, .08);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--g-text) 65%, transparent), inset 0 3px 8px rgba(0, 0, 0, .3), 0 1px 0 rgba(255, 255, 255, .08);
 }
 
 /* The result, in the strip: one line, not a card. */

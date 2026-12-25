@@ -678,8 +678,8 @@
   ],
   "style": {
     "theme": {
-      "background": "#a5522f",
-      "surface": "#8f4426",
+      "background": "#984a29",
+      "surface": "#7c381e",
       "text": "#fff5ea",
       "accent": "#ffe08a",
       "cardFace": "#fff7ee",

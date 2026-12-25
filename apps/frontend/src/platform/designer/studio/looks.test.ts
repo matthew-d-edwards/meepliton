@@ -1,6 +1,8 @@
 // Looks: every ready-made theme and every pinned game's theme reads at 4.5:1, and a kind's look is written as the engine's own keys.
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { DRESS } from './dressed'
+import { hardToRead, stageTheme } from '../../../games/custom/theme'
 import { addAsset, coloursFor, FIXED, PRESETS, removeAsset, renameAsset, ROW, rowPictures, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
 import { addKind, addPlace, addProperty, blank, drawBoard, placeSpace, properties, remove, removeValue, renameValue, rowsOf, setRows, updateProperty, type Def } from './model/objects'
 import { laidOut, shapeAspect, spaceName } from './model/boards'
@@ -25,9 +27,31 @@ function reads(name: string, t: ThemeDef): void {
   expect(contrast(ink(t.cardBack!), t.cardBack!), `${name}: a count on a back`).toBeGreaterThanOrEqual(4.5)
 }
 
+// The table mixes a theme's colours (styles.module.css, look.module.css). The amounts are read from the stylesheets, so
+// a stronger tint there is tried here.
+const sheets = readFileSync('src/games/custom/styles.module.css', 'utf8') + readFileSync('src/games/custom/look.module.css', 'utf8')
+const share = (rule: RegExp): number => { const found = rule.exec(sheets); expect(found, String(rule)).not.toBeNull(); return Number(found![1]) / 100 }
+const rgb = (hex: string): number[] => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+const mixed = (a: string, b: string, p: number): string => '#' + rgb(a).map((v, i) => Math.round(v * p + rgb(b)[i]! * (1 - p)).toString(16).padStart(2, '0')).join('')
+
+function mixes(name: string, t: ThemeDef): void {
+  const [bg, surface, text, accent, face] = [t.background!, t.surface!, t.text!, t.accent!, t.cardFace!]
+  const edge = share(/--fill: color-mix\(in srgb, var\(--g-card-face\) 26%, var\(--g-raised\)\); --ring: color-mix\(in srgb, var\(--g-text\) (\d+)%/)
+  expect(contrast(mixed(text, mixed(face, surface, 0.26), edge), surface), `${name}: the edge of an empty space`).toBeGreaterThanOrEqual(3)
+  const outline = share(/inset 0 0 0 1\.5px color-mix\(in srgb, var\(--g-text\) (\d+)%/)
+  expect(contrast(mixed(text, surface, outline), surface), `${name}: an outlined space`).toBeGreaterThanOrEqual(3)
+  const passed = share(/\.step\[data-passed\] \{ background: color-mix\(in srgb, var\(--g-accent\) (\d+)%/)
+  expect(contrast(text, mixed(accent, surface, passed)), `${name}: a number passed on a track`).toBeGreaterThanOrEqual(4.5)
+  for (const layer of ['float', 'overlay']) {
+    const kept = share(new RegExp(`--g-${layer}: color-mix\\(in srgb, var\\(--t-surface\\) (\\d+)%`))
+    expect(contrast(text, mixed(surface, text, kept)), `${name}: words on the ${layer}`).toBeGreaterThanOrEqual(4.5)
+  }
+  expect(contrast(text, mixed('#ffffff', bg, 0.1)), `${name}: words under the light at the top of the table`).toBeGreaterThanOrEqual(4.5)
+}
+
 describe('themes', () => {
-  it.each(PRESETS.map(p => [p.name, p.theme] as const))('the ready-made theme %s reads', (name, t) => reads(name, t))
-  it.each(Object.entries(DRESS).map(([name, d]) => [name, d.theme] as const))('the theme of %s reads', (name, t) => reads(name, t))
+  it.each(PRESETS.map(p => [p.name, p.theme] as const))('the ready-made theme %s reads', (name, t) => { reads(name, t); mixes(name, t) })
+  it.each(Object.entries(DRESS).map(([name, d]) => [name, d.theme] as const))('the theme of %s reads', (name, t) => { reads(name, t); mixes(name, t) })
 })
 
 function game(): { def: Def; kind: string } {
@@ -186,5 +210,16 @@ describe('what is kept for one word or one row', () => {
     const out = remove(def, { target: { on: 'place', id } }) as { def: typeof def }
     expect(out.def.style!.zones).toEqual({})
     expect(out.def.table!.widgets).toEqual([])
+  })
+})
+
+describe('colours a designer chose', () => {
+  it('are called out when they cannot be read, and the table writes something that can', () => {
+    expect(hardToRead({ background: '#ffffff', surface: '#ffffff', text: '#aaaaaa' }).text).toBeLessThan(4.5)
+    expect(hardToRead({ background: '#ffffff', text: '#222222', cardFace: '#000000', cardText: '#222222' })).toEqual({ cardText: expect.any(Number) })
+    for (const theme of [{ background: '#ffffff', text: '#aaaaaa' }, { surface: '#f4f4f1' }, { background: '#101010', surface: '#fafafa' }]) {
+      const vars = stageTheme({ theme } as Parameters<typeof stageTheme>[0]).vars as Record<string, string>
+      for (const on of ['--t-bg', '--t-surface']) expect(contrast(vars['--t-text']!, vars[on]!), JSON.stringify(theme)).toBeGreaterThanOrEqual(4.5)
+    }
   })
 })

@@ -56,6 +56,25 @@ export function readableOrFix(wanted: string, bg: string): string {
   return contrastRatio(wanted, bg) >= 4.5 ? wanted : readableOn(bg)
 }
 
+const channels = (hex: string): number[] => {
+  const h = hex.length === 4 ? hex.slice(1).split('').map(c => c + c).join('') : hex.slice(1)
+  return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16))
+}
+const blend = (a: string, b: string, share: number): string =>
+  '#' + channels(a).map((v, i) => Math.round(v * share + channels(b)[i]! * (1 - share)).toString(16).padStart(2, '0')).join('')
+/** How well an ink reads where it reads worst. */
+const worst = (ink: string, on: readonly string[]): number => Math.min(...on.map(bg => contrastRatio(ink, bg)))
+
+/** The chosen colours a player could not read, for the editor to say: by the role of the ink, its worst contrast. */
+export function hardToRead(t: { background?: string; surface?: string; text?: string; cardFace?: string; cardText?: string }): { text?: number; cardText?: number } {
+  const under = [valid(t.background), valid(t.surface)].filter((c): c is string => c !== null)
+  const text = valid(t.text), ink = valid(t.cardText), face = valid(t.cardFace)
+  // With no table or panel colour of its own the words would lie on the player's theme, light or dark.
+  const onTable = text ? worst(text, under.length ? under : ['#000000', '#ffffff']) : under.length ? Math.max(worst('#000000', under), worst('#ffffff', under)) : null
+  const onPiece = ink && face ? contrastRatio(ink, face) : null
+  return { ...(onTable !== null && onTable < 4.5 ? { text: onTable } : {}), ...(onPiece !== null && onPiece < 4.5 ? { cardText: onPiece } : {}) }
+}
+
 export interface StageTheme {
   /** Section 40.3: how the table and the backs of pieces are drawn; absent = plain. */
   pattern?: string
@@ -76,20 +95,28 @@ export function stageTheme(style: StyleView): StageTheme {
   const has: string[] = []
   const set = (key: string, cssVar: string, value: string) => { out[cssVar] = value; has.push(key) }
 
-  const bg = valid(t.background)
-  const surface = valid(t.surface)
+  // A panel colour alone would leave the table in the platform's own, under words chosen for the panel: it is the table's too.
+  const bg = valid(t.background) ?? valid(t.surface)
+  let surface = valid(t.surface)
   let text = valid(t.text)
   const accent = valid(t.accent)
   const cardFace = valid(t.cardFace)
   let cardText = valid(t.cardText)
   const cardBack = valid(t.cardBack)
 
-  if (bg) set('bg', '--t-bg', bg)
-  if (surface) set('surface', '--t-surface', surface)
-  else if (bg) set('surface', '--t-surface', `color-mix(in srgb, ${bg} 88%, ${readableOn(bg)})`)
-  const textBase = surface ?? bg
-  if (text) set('text', '--t-text', text)
-  else if (textBase) { text = readableOn(textBase); set('text', '--t-text', text) }
+  if (bg) {
+    // One ink is written on table and panels. Where none can be read on both, the panels follow the table.
+    const best = (on: string[]) => (worst('#000000', on) >= worst('#ffffff', on) ? '#000000' : '#ffffff')
+    if (surface && worst(best([bg, surface]), [bg, surface]) < 4.5) surface = null
+    if (!surface) {
+      const raised = blend(bg, readableOn(bg), 0.88)
+      surface = contrastRatio(best([bg]), raised) >= 4.5 ? raised : bg
+    }
+    set('bg', '--t-bg', bg)
+    set('surface', '--t-surface', surface)
+    if (!text || worst(text, [bg, surface]) < 4.5) text = best([bg, surface])
+    set('text', '--t-text', text)
+  }
   // The accent is used as text and as a fill behind small badges: it must read on the game's own background,
   // and the text on it must read on the accent. A game with colours but no accent gets one derived from them.
   if (bg || surface) {
@@ -102,7 +129,7 @@ export function stageTheme(style: StyleView): StageTheme {
     out['--t-on-accent'] = readableOn(accent)
   }
   if (cardFace) set('cardFace', '--t-card-face', cardFace)
-  if (cardText) set('cardText', '--t-card-text', cardFace ? readableOrFix(cardText, cardFace) : cardText)
+  if (cardText && cardFace) set('cardText', '--t-card-text', readableOrFix(cardText, cardFace))
   else if (cardFace) { cardText = readableOn(cardFace); set('cardText', '--t-card-text', cardText) }
   if (cardBack) { set('cardBack', '--t-card-back', cardBack); out['--t-back-text'] = readableOn(cardBack) }
   const font = t.font ? FONTS[t.font] : undefined

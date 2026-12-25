@@ -100,7 +100,7 @@ export const PRESETS: Preset[] = [
   preset('Meadow', '#cfe3c3', '#eef6e8', '#243320', '#7a2e52', '#ffffff', '#2f6f6a', 'rounded', 'plain', 'weave'),
   preset('Dusk', '#2a2140', '#3a2f57', '#f1ecfb', '#f6a5c0', '#f8f5ff', '#e0683f', 'classic', 'plain', 'stripes'),
   preset('Chalk', '#f4f4f1', '#ffffff', '#22252b', '#1f5fbf', '#ffffff', '#22252b', 'sans', 'plain', 'plain'),
-  preset('Clay', '#a5522f', '#8f4426', '#fff5ea', '#ffe08a', '#fff7ee', '#2f4858', 'hand', 'linen', 'weave'),
+  preset('Clay', '#984a29', '#7c381e', '#fff5ea', '#ffe08a', '#fff7ee', '#2f4858', 'hand', 'linen', 'weave'),
 ]
 export const FONTS: [NonNullable<ThemeDef['font']>, string][] = [['sans', 'Plain'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['slab', 'Slab'], ['classic', 'Classic'], ['poster', 'Poster'], ['hand', 'Hand'], ['mono', 'Typewriter']]
 export const PATTERNS = ['plain', 'felt', 'linen', 'wood', 'paper', 'slate', 'dots', 'stripes', 'diamonds', 'weave'] as const

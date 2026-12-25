@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PieceSize, ShowAs, ShowAt, ThemeDef } from '../../../engine/types'
 import { assetUrl, refreshAsset } from '../../../games/custom/images'
+import { hardToRead } from '../../../games/custom/theme'
 import { HeldSelect } from '../HeldSelect'
 import { boardAt, isBoard, laidOut, placeName, shapeAspect, spaceName } from './model/boards'
 import { NumberInput } from './Pick'
@@ -146,7 +147,7 @@ function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }
     <li className="st-row">
       <Thumb def={def} name={name} />
       <input type="text" className="st-name" aria-label={`Name of picture ${name}`} value={typed} onChange={e => setTyped(e.target.value)} onBlur={() => void rename()} onKeyDown={e => { if (e.key === 'Enter') void rename() }} />
-      <label className="st-quiet st-row">Replace
+      <label className="st-quiet st-row st-drop">Replace
         <input type="file" accept={TYPES.join(',')} className="sr-only" aria-label={`Replace picture ${name}`} onChange={async e => {
           const file = e.target.files?.[0]
           e.target.value = ''
@@ -185,6 +186,7 @@ function Select<V extends string>({ label, value, options, onPick }: { label: st
 export function GameLook(p: Props) {
   const { def, commit } = p
   const theme = def.style?.theme ?? {}
+  const hard: Partial<Record<string, number>> = hardToRead(theme)
   const patterns = PATTERNS.map(x => [x, x[0]!.toUpperCase() + x.slice(1)] as const)
   const picture = (label: string, key: 'backgroundImage' | 'cover' | 'cardBackImage') => (
     <span className="st-row st-word">{label}
@@ -205,6 +207,8 @@ export function GameLook(p: Props) {
           {ROLES.map(([key, label]) => (
             <label key={key} className="st-row st-word">{label}
               <input type="color" aria-label={`${label} colour`} value={(theme[key] as string | undefined) ?? '#888888'} onChange={e => commit('Colour', setTheme(def, { [key]: e.target.value }), true)} />
+              {/* The table writes black or white instead; said here so the designer can choose. */}
+              {hard[key] !== undefined && <span className="st-mark">Hard to read: {hard[key]!.toFixed(1)}:1</span>}
             </label>
           ))}
         </span>

@@ -32,7 +32,7 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
   font-weight: 600;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--text-primary);
   text-decoration: none;
   flex-shrink: 0;
   transition: color var(--dur-fast);
@@ -91,11 +91,13 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  border: 1.5px solid var(--surface-raised);
-  background: var(--edge-strong);
+  border: 1.5px solid var(--text-primary);
+  background: var(--surface-raised);
 }
 
+/* Offline is a ring, online a filled dot: not told apart by colour alone. */
 .room-subnav__dot--online {
+  border-color: var(--surface-raised);
   background: var(--status-success);
   box-shadow: 0 0 5px var(--status-success);
 }
@@ -195,7 +197,7 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 0.72rem;
-  color: var(--text-muted);
+  color: var(--text-primary);
   text-decoration: none;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -379,7 +381,7 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
 .room-waiting > p {
   font-family: var(--font-body);
   font-size: 0.9rem;
-  color: var(--text-muted);
+  color: var(--text-primary);
   text-align: center;
   letter-spacing: 0.5px;
 }

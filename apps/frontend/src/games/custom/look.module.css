@@ -89,7 +89,7 @@
   display: grid; place-items: center; flex: 0 0 1.75em; width: 1.75em; height: 1.75em; border-radius: .3em; overflow: hidden;
   background: color-mix(in srgb, var(--g-text) 10%, var(--g-raised)); color: color-mix(in srgb, var(--g-text) 80%, transparent); font-size: .82em;
 }
-.step[data-passed] { background: color-mix(in srgb, var(--g-accent) 45%, var(--g-raised)); color: var(--g-text); }
+.step[data-passed] { background: color-mix(in srgb, var(--g-accent) 14%, var(--g-raised)); color: var(--g-text); }
 /* Where the value stands: the accent, a ring and the figure, so it is not told by colour alone. */
 .step[data-at] { background: var(--g-accent); color: var(--g-on-accent, #000); box-shadow: 0 0 0 2px var(--g-text), 0 2px 3px rgba(0, 0, 0, .4); border-radius: 50%; font-size: 1em; z-index: 1; overflow: visible; }
 

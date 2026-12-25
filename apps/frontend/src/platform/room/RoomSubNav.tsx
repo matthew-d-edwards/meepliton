@@ -30,9 +30,9 @@ export function RoomSubNav({ gameName, joinCode, players }: RoomSubNavProps) {
         Lobby
       </Link>
 
-      <span className="room-subnav__title" aria-label={`Room: ${gameName}, code ${joinCode}`}>
-        {gameName}
-        <span className="room-subnav__code" aria-hidden="true"> · {joinCode}</span>
+      <span className="room-subnav__title">
+        <span className="sr-only">Room: </span>{gameName}
+        <span className="room-subnav__code"><span aria-hidden="true"> · </span><span className="sr-only">, code </span>{joinCode}</span>
       </span>
 
       <ul className="room-subnav__players" aria-label="Players">
@@ -41,8 +41,9 @@ export function RoomSubNav({ gameName, joinCode, players }: RoomSubNavProps) {
             <Avatar url={player.avatarUrl} displayName={player.displayName} size="sm" />
             <span
               className={`room-subnav__dot${player.connected ? ' room-subnav__dot--online' : ''}`}
-              aria-label={player.connected ? `${player.displayName} online` : `${player.displayName} offline`}
+              aria-hidden="true"
             />
+            <span className="sr-only">{player.displayName} {player.connected ? 'online' : 'offline'}</span>
           </li>
         ))}
       </ul>
