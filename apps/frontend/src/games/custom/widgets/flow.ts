@@ -29,6 +29,7 @@ export function slotOf(w: WidgetDef, inv: Pick<Inventory, 'boards' | 'zones'>, h
     case 'turn': return { lane: 'head', size: 'row', rank: 2 }
     case 'values': case 'value': return w.seat === undefined ? { lane: 'head', size: 'row', rank: 3 } : { lane: 'main', size: 'chip', rank: 1 }
     case 'board':
+      if (w.seat === 'others') return { lane: 'side', size: 'row', rank: 2 }
       return board?.display === 'count' ? { lane: 'side', size: 'chip', rank: 1 } : { lane: 'main', size: 'row', rank: 0 }
     case 'zone':
       if (w.seat === 'me') return { lane: 'main', size: 'row', rank: 2 }

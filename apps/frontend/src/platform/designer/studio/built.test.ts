@@ -779,7 +779,7 @@ describe('Hop, built from Blank', () => {
       'End the turn',
     ])
     expect(say('worked.player.stonesLeft')).toEqual(['the number of Stones on Mat where owner is this player'])
-    expect(say(refs.arrive)).toEqual(["If this space is on the edge the far side for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
+    expect(say(refs.arrive)).toEqual(["If this space is on the edge on the far side for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
     expect(say(refs.turn)).toEqual([
       "If the current player's Stones left = 0 → End the game, whoever has the most Stones left (ties share) wins",
       'If the current player can do nothing → End the game, whoever has the most Stones left (ties share) wins',

@@ -653,7 +653,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
     ...(near.n === undefined ? [] : [...slot(c, want('number'), near.n, k => set({ n: k }), 'Distance'), 'away']),
     choose('What may be between', !!near.clear, [[false, 'over anything'], [true, 'nothing between']], v => ({ clear: v || undefined })),
   ]
-  const edges: [Edge, string][] = [['top', 'the top'], ['bottom', 'the bottom'], ['left', 'the left'], ['right', 'the right'], ['far', 'the far side']]
+  const edges: [Edge, string][] = [['top', 'at the top'], ['bottom', 'at the bottom'], ['left', 'on the left'], ['right', 'on the right'], ['far', 'on the far side']]
   return [
     ...subject, 'is', rel,
     ...(near.edge ? [choose('Which edge', near.edge, edges, edge => ({ edge, ...(edge === 'far' ? { player: near.player ?? someone(def, at), board: board!.id } : { player: undefined, board: shape_ === 'hex' ? 'hex' : undefined }) }))] : []),

@@ -508,7 +508,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                     ? <button type="button" className={styles.linkHit} aria-expanded={openKey === l.key} aria-label={`${name}, open to choose between ${ch.length} things`} onClick={e => l.key !== null && openPanel(l.key, e.currentTarget)} />
                     : target === null
                       ? (cards.length > 0 || !!l.count || held) && <span className="sr-only">{name}</span>
-                      : <button type="button" className={styles.linkHit} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
+                      : <button type="button" className={styles.linkHit} data-target={target} aria-pressed={selected} aria-label={`${name}${note(target)}`} onClick={() => onPick(target)} />}
                 </li>
               )
             })}

@@ -34,11 +34,19 @@ Press **+ Piece kind** and name it. Add a property for each thing that differs b
 
 Press **+ Place**.
 
-- **Laid out**: stacked, side by side, overlapping, or a board.
+- **Laid out**: stacked, side by side, overlapping, or with spaces: a square grid, a hex grid, a ring of spaces, or spaces you link yourself.
 - **One, shared** or **one for each player**.
 - **Who sees it**: everyone, only its player, nobody. Pieces nobody may see show their backs and a count.
 
-A board has a **Shape**: a square grid, a hex grid, a ring of spaces, or spaces you link yourself. On a linked board press **+ space**, tick **link two spaces** and press both; type a link's cost on its line. A board's spaces can have properties too: painted on (set by pressing spaces) or changing in play.
+A place with spaces is a board. Any place, a board too, can be **one for each player**: the table draws yours large and the others' beside it, and rules say "my Plot" or "each player's Plot". A piece kind with one set for each player can start on a space of its player's own board.
+
+Tick **grows where pieces are put** on a square or hex grid and it has no fixed size: whenever a piece lands on a space, the empty spaces around it appear and can be chosen next.
+
+On a linked board press **+ space**, tick **link two spaces** and press both; type a link's cost on its line. A board's spaces can have properties too: painted on (set by pressing spaces) or changing in play.
+
+A link can have properties as well: choose **changes in play, on links** (a number, a yes/no, a player who owns it). A method can ask for **a link on** the board, rules Set the chosen link's properties, and a value can count links, find **the longest chain of** links, or test that one space **is joined to** another **through links where…**. A link whose property is a player is drawn in that player's colour.
+
+A piece kind with four fixed properties for its sides can be turned: open **Sides that turn**, say which property is up, right, down and left, and press **Add Turned and Facing**. Rules add 1 to Turned to turn it, and read Facing up, right, down and left to see what now points each way.
 
 ## Properties
 
@@ -55,7 +63,7 @@ Tick **On the table** to show it to the players.
 
 Type a name under **Methods**. A method on Game is a button. A method on a piece kind is a press on a piece **From** a place.
 
-- **Asks for**: a piece from a place, a space on a board, a number, a player. Each ask can have a **which** rule that says what may be chosen.
+- **Asks for**: a piece from a place, a space or a link on a board, a number, a player. Each ask can have a **which** rule that says what may be chosen.
 - **Ask to confirm**: the player answers yes or no first.
 - **Players can take back their move until the turn ends** is a tick on Game.
 
@@ -99,10 +107,8 @@ The table on the right plays the game as you build it. Choose the number of play
 
 ## What it cannot do yet
 
-- A board for each player (a place for each player works; a board is always shared).
-- Claiming a link. A link has a cost; spaces hold values and pieces.
-- A board that grows. Make the grid big enough and lay pieces on it.
-- The longest path along links.
+- Choosing one face-down piece by where it lies: hidden pieces are offered as a list of buttons, not as backs to press.
+- Turning a piece on a hex grid.
 
 ## Checking a game
 
