@@ -23,12 +23,13 @@ public sealed partial class McpTools
             var a = await access.LoadAsync(game_id, caller, ct) ?? throw NotFound();
             var content = Node(a.Def.Content.RootElement).AsObject();
             var list = Ok(await assets.ListAssetsAsync(game_id, caller, ct))!.AsArray();
-            foreach (var p in list.OfType<JsonObject>())
+            // The game's own list names a picture; the name it was uploaded with stands only for one the game does not list.
+            var named = list.OfType<JsonObject>().Select(p => (Picture: p, Names: PictureRefs.NamesOf(content, p["id"]!.GetValue<string>()))).ToList();
+            var uses = PictureRefs.Uses(content, named.SelectMany(n => n.Names));
+            foreach (var (p, names) in named)
             {
-                // The game's own list names a picture; the name it was uploaded with stands only for one the game does not list.
-                var listed = PictureRefs.NameOf(content, p["id"]!.GetValue<string>());
-                if (listed is not null) p["name"] = listed;
-                p["usedIn"] = new JsonArray([.. (listed is null ? [] : PictureRefs.Uses(content, listed)).Select(u => (JsonNode)u)]);
+                if (names.Count > 0) p["name"] = names[0];
+                p["usedIn"] = new JsonArray([.. names.SelectMany(n => uses[n]).Distinct().Select(u => (JsonNode)u)]);
             }
             return (object)new JsonObject { ["revision"] = a.Def.Revision, ["pictures"] = list.DeepClone() };
         });
@@ -96,7 +97,7 @@ public sealed partial class McpTools
 
             PictureRefs.Walk(content, name, (_, _) => new_name);
             foreach (var x in (content["assets"] as JsonArray)!.OfType<JsonObject>())
-                if (x["id"]?.GetValue<string>() == id) x["name"] = new_name;
+                if (x["id"]?.GetValue<string>() == id && x["name"]?.GetValue<string>() == name) x["name"] = new_name;
             return (object)await SaveAsync(a, caller, info, "rename_picture", Element(content), ct);
         });
 
@@ -111,8 +112,9 @@ public sealed partial class McpTools
         {
             info.DefinitionId = game_id;
             var (a, content, id) = await PictureAsync(caller, game_id, revision, name, ct);
-            var uses = PictureRefs.NameOf(content, id) is { } listed ? PictureRefs.Uses(content, listed) : [];
-            if (await assets.RoomsOpenAsync(game_id, ct))
+            var named = PictureRefs.NamesOf(content, id);
+            var (uses, _) = await assets.UsesAsync(a.Def, id, [], ct);
+            if (await assets.RoomsOpenAsync(a.Def, ct))
                 throw new McpToolException("conflict", "This game has open rooms, which show its pictures. Close them first.");
             if (uses.Count > 0)
                 throw new McpToolException("conflict", $"\"{name}\" is still used; change these with patch_game first.",
@@ -120,7 +122,7 @@ public sealed partial class McpTools
             foreach (var x in (content["assets"] as JsonArray)?.OfType<JsonObject>().Where(x => x["id"]?.GetValue<string>() == id).ToList() ?? [])
                 x.Parent!.AsArray().Remove(x);
             var saved = await SaveAsync(a, caller, info, "delete_picture", Element(content), ct);
-            Ok(await assets.DeleteAssetAsync(game_id, id, caller, ct));
+            Ok(await assets.DeleteAssetAsync(game_id, id, caller, ct, [.. named]));
             return (object)saved;
         });
 

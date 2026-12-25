@@ -188,32 +188,77 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     /// </summary>
     private async Task<bool> ReclaimAsync(GameDefinition game, CancellationToken ct)
     {
-        if (await RoomsOpenAsync(game.Id, ct)) return false;
+        if (await RoomsOpenAsync(game, ct)) return false;
         var listed = JsonNode.Parse(game.Content.RootElement.GetRawText()) as JsonObject;
+        var expansions = (await ExpansionsAsync(game.Id, ct)).Select(Read).ToList();
         var before = DateTimeOffset.UtcNow.AddDays(-1);
         var old = await db.GameAssets.Where(x => x.DefinitionId == game.Id && x.CreatedAt < before).ToListAsync(ct);
-        var gone = old.Where(x => listed is null || PictureRefs.NameOf(listed, x.Id) is null).ToList();
+        var gone = old.Where(x => (listed is null || PictureRefs.NameOf(listed, x.Id) is null) && expansions.All(e => PictureRefs.NameOf(e, x.Id) is null)).ToList();
         if (gone.Count == 0) return false;
         db.GameAssets.RemoveRange(gone);
         await db.SaveChangesAsync(ct);
         return true;
     }
 
-    public Task<bool> RoomsOpenAsync(string definitionId, CancellationToken ct) =>
-        db.Rooms.AsNoTracking().AnyAsync(r => r.DefinitionId == definitionId && r.Status != RoomStatus.Closed && r.Status != RoomStatus.Finished, ct);
+    private Task<List<GameDefinition>> ExpansionsAsync(string baseId, CancellationToken ct) =>
+        db.GameDefinitions.Where(d => d.ExtendsId == baseId).ToListAsync(ct);
 
-    public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, CancellationToken ct)
+    private static JsonObject Read(GameDefinition d) => JsonNode.Parse(d.Content.RootElement.GetRawText()) as JsonObject ?? [];
+
+    /// <summary>True when a room still open may show the game's pictures: one playing it, or playing it as an expansion.</summary>
+    public async Task<bool> RoomsOpenAsync(GameDefinition game, CancellationToken ct)
+    {
+        var open = db.Rooms.AsNoTracking().Where(r => r.Status != RoomStatus.Closed && r.Status != RoomStatus.Finished);
+        if (await open.AnyAsync(r => r.DefinitionId == game.Id, ct)) return true;
+        if (game.ExtendsId is not { } baseId) return false;
+        var options = await open.Where(r => r.DefinitionId == baseId).Select(r => r.GameOptions).ToListAsync(ct);
+        return options.Any(o => DefinitionAccess.ReadExpansionIds(o).Contains(game.Id));
+    }
+
+    /// <summary>
+    /// Where a picture is used: by its game, and by every expansion of it (whoever's), under every name it is listed by there
+    /// or in the game, and under <paramref name="alsoNamed"/>. Also gives the definitions read, so that a delete can hold them
+    /// to the revision it read.
+    /// </summary>
+    public async Task<(List<string> Uses, List<GameDefinition> Read)> UsesAsync(GameDefinition game, string assetId, IReadOnlyList<string> alsoNamed, CancellationToken ct)
+    {
+        var expansions = await ExpansionsAsync(game.Id, ct);
+        var content = Read(game);
+        var names = PictureRefs.NamesOf(content, assetId).Concat(alsoNamed).ToList();
+        var uses = PictureRefs.Uses(content, names).Values.SelectMany(u => u).ToList();
+        foreach (var expansion in expansions)
+        {
+            var theirs = Read(expansion);
+            // Said without the expansion's name: it may be someone else's private game.
+            uses.AddRange(PictureRefs.Uses(theirs, names.Concat(PictureRefs.NamesOf(theirs, assetId))).Values.SelectMany(u => u).Select(u => "an expansion: " + u));
+        }
+        return ([.. uses.Distinct()], [game, .. expansions]);
+    }
+
+    public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, CancellationToken ct, params string[] alsoNamed)
     {
         var a = await access.LoadAsync(id, caller, ct);
         if (a is null) return NotFound();
         if (!a.CanEdit) return Forbidden("Only the owner and editors can delete art.");
         var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
         if (asset is null) return Results.NotFound(new { message = "Image not found." });
-        var uses = PictureRefs.UsesOfId(a.Def.Content.RootElement, assetId);
+        var (uses, read) = await UsesAsync(a.Def, assetId, alsoNamed, ct);
         if (uses.Count > 0) return Results.Json(new { message = "That picture is still used.", usedIn = uses }, statusCode: StatusCodes.Status409Conflict);
-        if (await RoomsOpenAsync(id, ct)) return Conflict("This game has open rooms, which show its pictures. Close them first.");
+        if (await RoomsOpenAsync(a.Def, ct)) return Conflict("This game has open rooms, which show its pictures. Close them first.");
         db.GameAssets.Remove(asset);
-        await db.SaveChangesAsync(ct);
+        // In the same transaction, each definition looked at is written back unchanged on the revision it was read at: a save that
+        // came in between refuses the delete, and one that comes now waits for it.
+        foreach (var definition in read) db.Entry(definition).Property(d => d.Revision).IsModified = true;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.Entry(asset).State = EntityState.Unchanged;
+            foreach (var definition in read) await db.Entry(definition).ReloadAsync(ct);
+            return Conflict("This game was changed elsewhere. Reload it and try again.");
+        }
         return Results.NoContent();
     }
 

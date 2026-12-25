@@ -86,7 +86,7 @@ definition object, max 256 KB). Tool failures return `isError: true` with `{ "co
 | `list_pictures` | `{ game_id }` | `{ revision, pictures: [{ id, name, contentType, size, width, height, usedIn }] }` |
 | `upload_picture` | `{ game_id, revision, name, data }` (base64 or `data:` URL; PNG, JPEG, WebP by the file's bytes) | `{ revision, valid, problems, picture }` |
 | `rename_picture` | `{ game_id, revision, name, new_name }` | `{ revision, valid, problems }`; every look that names it follows |
-| `delete_picture` | `{ game_id, revision, name }` | as above; `conflict` with `usedIn` while the game says the name |
+| `delete_picture` | `{ game_id, revision, name }` | as above; `conflict` with `usedIn` while the game or an expansion of it says the name (engine format 8.3) |
 | `parse_rule_text` | `{ text (≤16 KB), kind: "expr"\|"script" }` | `{ node, problems }` |
 | `format_rule` | `{ node, kind }` | `{ text }` |
 | `simulate_games` | `{ game_id \| content, players, games: 1-200 = 50, options?, expansions?, first_game_log?: bool }` | `{ games, completed, deadEnds, limitHits, ruleErrors, averageActions, winsBySeat, draws, endReasons, sampleLog, firstGameLog? }` |

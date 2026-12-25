@@ -104,7 +104,7 @@ public class DefinitionAccess(PlatformDbContext db)
         return options.Any(o => ReadExpansionIds(o).Contains(definitionId));
     }
 
-    private static IEnumerable<string> ReadExpansionIds(System.Text.Json.JsonDocument? options)
+    internal static IEnumerable<string> ReadExpansionIds(System.Text.Json.JsonDocument? options)
     {
         if (options?.RootElement is not { ValueKind: System.Text.Json.JsonValueKind.Object } root ||
             !root.TryGetProperty("expansionIds", out var ids) || ids.ValueKind != System.Text.Json.JsonValueKind.Array)

@@ -638,7 +638,16 @@ The engine resolves names to asset ids through the manifest; the renderer loads
 | `GET /api/assets/{assetId}` | → the image bytes; only for callers who may see the game (section 9) or are seated in a `custom` room whose options name that game, otherwise 404; `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox`, `Cache-Control: private, max-age=300` (*Superseded: see 19.5 and 19.6 for the `ETag` and `no-cache` headers, and for `width` and `height` in the responses*) |
 
 Uploading does not change the definition; the designer adds the `{ name, id }` entry to
-`assets` and saves. Copying a definition copies its assets and rewrites the ids in the
+`assets` and saves.
+
+**A picture in use is kept.** `DELETE` answers 409 with `usedIn` while the picture is used by its game **or by any expansion
+of it, whoever's**, under any name it is listed by. A name is used where it appears as a whole text value, as the part before
+`#` of one, quoted or followed by `#` inside a rule's text, or where a rule joins text that could come out as it; only the
+`assets` list, the names of the game's own things and, for whole values, labels and the editor's notes do not count. It also
+answers 409 while a room is open on the game or plays it as an expansion, and when the game or an expansion was saved while it
+was being checked (each is held to the revision that was read, in the delete's own transaction).
+
+Copying a definition copies its assets and rewrites the ids in the
 copy. Deleting a definition deletes its assets. Rooms already created keep their own copy of the definition but not the art, so after the owner (or an editor) deletes an image or the game, the image stops loading mid-game and the renderer falls back to the piece's text label.
 
 ---

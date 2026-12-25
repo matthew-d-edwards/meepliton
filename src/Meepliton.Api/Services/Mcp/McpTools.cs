@@ -290,7 +290,7 @@ public sealed partial class McpTools(
                 throw Invalid("confirm_name must be the game's exact name.");
             if (a.Def.Visibility == "public")
                 throw new McpToolException("conflict", "This game is public. Make it private in the Workshop before deleting it.");
-            if (await db.Rooms.AsNoTracking().AnyAsync(r => r.DefinitionId == game_id && r.Status != RoomStatus.Closed && r.Status != RoomStatus.Finished, ct))
+            if (await assets.RoomsOpenAsync(a.Def, ct))
                 throw new McpToolException("conflict", "This game has open rooms. Deleting it would break their art; close the rooms first.");
             Ok(await defs.DeleteAsync(game_id, caller, ct));
             return (object)new JsonObject { ["deleted"] = true };

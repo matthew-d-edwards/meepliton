@@ -173,4 +173,116 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         refused.Body.GetProperty("usedIn").GetArrayLength().Should().BeGreaterThan(0);
         Rows(p, id).Should().Be(1);
     }
+
+    // ---- a name said in a cell, a part of a rule, or by somebody else's expansion ----
+
+    [Theory]
+    [InlineData("""{ "p": [ { "choices": [ { "value": "a", "image": "mat#coin" } ] } ] }""")]
+    [InlineData("""{ "setup": [ { "op": "do", "fn": "addSpace", "args": [ { "op": "lit", "value": "mat#coin" } ] } ] }""")]
+    [InlineData("""{ "rules": [ { "do": { "op": "binary", "operator": "+", "left": { "op": "lit", "value": "mat#" }, "right": { "op": "ref", "name": "n" } } } ] }""")]
+    [InlineData("""{ "rules": [ { "do": "me.shown = \"mat#\" + n;" } ] }""")]
+    [InlineData("""{ "view": { "card": { "image": "card.n > 1 ? \"mat\" : \"\"" } } }""")]
+    [InlineData("""{ "view": { "card": { "image": "\"mat#coin\"" } } }""")]
+    public void APictureNamedInACellOrARule_IsInUse(string game) =>
+        PictureRefs.Uses(JsonNode.Parse(game)!.AsObject(), "mat").Should().NotBeEmpty();
+
+    [Fact]
+    public void AGameThatOnlyListsAPicture_OrLabelsAPlaceLikeIt_DoesNotUseIt() =>
+        PictureRefs.Uses(JsonNode.Parse("""{ "assets": [ { "name": "mat", "id": "1" } ], "zones": [ { "id": "mat", "label": "mat" } ], "rules": [ { "do": { "op": "ref", "name": "mat" } } ] }""")!.AsObject(), "mat")
+            .Should().BeEmpty();
+
+    private static async Task<string> AddDefinitionAsync(PlatformDbContext db, string owner, string extends, string content)
+    {
+        var def = new GameDefinition { OwnerId = owner, ExtendsId = extends, Name = "More", Content = System.Text.Json.JsonDocument.Parse(content) };
+        db.GameDefinitions.Add(def);
+        await db.SaveChangesAsync();
+        return def.Id;
+    }
+
+    private static string AssetId(PlatformDbContext db, string game) => db.GameAssets.Single(x => x.DefinitionId == game).Id;
+
+    [Fact]
+    public async Task APictureAnotherPersonsExpansionUses_IsNotDeleted()
+    {
+        var p = await PersonAsync();
+        var other = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        using (var scope = p.Services.CreateScope())
+            await AddDefinitionAsync(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), other.Id, id, """{ "style": { "cover": "mat#coin" } }""");
+        var refused = (await p.CallAsync("delete_picture", new { game_id = id, revision = 2, name = "mat" })).Fails("conflict");
+        refused.Body.GetProperty("usedIn")[0].GetString().Should().Be("an expansion: style.cover");
+        Rows(p, id).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AnExpansionsPicture_IsKeptWhileARoomPlaysIt()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        var expansion = await NewGameAsync(p);
+        (await UploadAsync(p, expansion, 1, "mat", B64(TestImages.Png()))).Ok();
+        using (var scope = p.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            (await db.GameDefinitions.SingleAsync(d => d.Id == expansion)).ExtendsId = id;
+            db.Rooms.Add(new Room
+            {
+                GameId = "custom", HostId = p.Id, JoinCode = Guid.NewGuid().ToString("N")[..6], DefinitionId = id,
+                GameOptions = System.Text.Json.JsonDocument.Parse($$"""{ "expansionIds": [ "{{expansion}}" ] }"""),
+            });
+            await db.SaveChangesAsync();
+        }
+        using (var scope = p.Services.CreateScope())
+        {
+            var assetId = AssetId(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), expansion);
+            var rest = await p.Session.DeleteAsync($"/api/designer/definitions/{expansion}/assets/{assetId}");
+            rest.StatusCode.Should().Be(System.Net.HttpStatusCode.Conflict);
+        }
+        Rows(p, expansion).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task APictureListedUnderTwoNames_IsKeptWhileEitherIsUsed()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        using (var scope = p.Services.CreateScope())
+        {
+            var assetId = AssetId(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), id);
+            (await PatchAsync(p, id, 2, new { op = "add", path = "/assets/-", value = new { name = "rug", id = assetId } },
+                new { op = "add", path = "/style", value = new { cover = "rug" } })).Ok();
+            var rest = await p.Session.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}");
+            rest.StatusCode.Should().Be(System.Net.HttpStatusCode.Conflict);
+        }
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 3, name = "mat" })).Fails("conflict");
+        var listed = (await p.CallAsync("list_pictures", new { game_id = id })).Ok().Body.GetProperty("pictures")[0];
+        listed.GetProperty("usedIn").GetArrayLength().Should().Be(1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASaveBetweenTheCheckAndTheDelete_RefusesTheDelete(bool savedByAnExpansion)
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        (await PatchAsync(p, id, 2, new { op = "remove", path = "/assets/0" })).Ok();
+        using var deleting = p.Services.CreateScope();
+        var db = deleting.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var saved = savedByAnExpansion ? await AddDefinitionAsync(db, p.Id, id, "{}") : id;
+        var assetId = AssetId(db, id);
+        await db.GameDefinitions.Where(d => d.Id == id || d.Id == saved).ToListAsync(); // what the delete has read
+        using (var saving = p.Services.CreateScope())
+        {
+            var other = saving.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            (await other.GameDefinitions.SingleAsync(d => d.Id == saved)).Revision++;
+            await other.SaveChangesAsync();
+        }
+        var result = await deleting.ServiceProvider.GetRequiredService<AssetService>().DeleteAssetAsync(id, assetId, new DesignerCaller(p.Id, false), default);
+        ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result).StatusCode.Should().Be(409);
+        Rows(p, id).Should().Be(1);
+    }
 }
