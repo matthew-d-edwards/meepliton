@@ -36,9 +36,9 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     <nav className="st-list" aria-label="Objects">
       <ul>
         {all.filter(o => o.ref.on === 'game' || o.ref.on === 'player').map(o => item(o.ref, o.name))}
-        {group('stage', 'Stages', 'Stage', <AddForm label="Name" autoFocus onAdd={name => done('Add stage', addStage(def, { name }))} />)}
-        {group('piece', 'Pieces', 'Piece kind', <AddForm label="Name" autoFocus onAdd={name => done('Add piece', addKind(def, { name }))} />)}
-        {group('place', 'Places', 'Place', <PlaceForm def={def} label="Name" onAdd={next => done('Add place', next)} />)}
+        {group('stage', 'Stages', 'Stage', <AddForm label="Stage name" autoFocus onAdd={name => done('Add stage', addStage(def, { name }))} />)}
+        {group('piece', 'Pieces', 'Piece kind', <AddForm label="Piece kind name" autoFocus onAdd={name => done('Add piece', addKind(def, { name }))} />)}
+        {group('place', 'Places', 'Place', <PlaceForm def={def} label="Place name" onAdd={next => done('Add place', next)} />)}
       </ul>
     </nav>
   )
