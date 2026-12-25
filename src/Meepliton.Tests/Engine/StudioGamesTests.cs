@@ -663,6 +663,17 @@ public class StudioHopTests
     private string? Act(string type, string stone, string square) =>
         TestKit.Do(_game, ref _state, Me, type, new Dictionary<string, object> { ["this"] = stone, ["target"] = $"mat@{square}" }).Rejection;
 
+    /// <summary>Format reference 41.4: the line a move writes reads as a sentence, the square a stone went to after an arrow, the mover's name not said twice.</summary>
+    [Fact]
+    public void A_move_is_logged_as_who_did_what_to_which_piece_and_where_it_went()
+    {
+        var (mine, _) = Two();
+        Lay(("3,2", mine));
+        var who = _state.RootElement.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == Me).GetProperty("name").GetString();
+        Assert.Null(Act("slide", mine, "2,1"));
+        Assert.Equal($"{who}: Slide Stone \u2192 row 3, column 2", _state.RootElement.GetProperty("log").EnumerateArray().Last().GetString());
+    }
+
     private string[] Targets(string type, string stone) => GameEngine.GetLegalActions(_game, _state.RootElement, Me)
         .Where(a => a.Type == type && a.Params["this"].GetString() == stone)
         .Select(a => a.Params["target"].GetString()!.Replace("mat@", "")).Order().ToArray();

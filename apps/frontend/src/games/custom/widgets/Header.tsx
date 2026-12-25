@@ -20,27 +20,31 @@ export function TitleWidget(p: WidgetProps) {
   )
 }
 
-/** The phase, the status line, whose turn it is, the phase's prompt hint and (simultaneous play) who has locked in. */
+/** The phase, whose turn it is, the phase's prompt hint, the status line and (simultaneous play) who has locked in. */
+export function TurnLine({ status = true }: { status?: boolean }) {
+  const { view, me, yourTurn, turnText, simultaneous, gameOver, myPlayerId, nameOf } = useModel()
+  return (
+    <div className={css.turn} data-mine={yourTurn ? 'true' : undefined}>
+      {view.phaseLabel && <span className={styles.phasePill}><RichText text={view.phaseLabel} /></span>}
+      <div className={`${styles.turnBlock} ${css.turnBlock}`}>
+        {view.phaseLabel && <span className="sr-only">{spoken(view.phaseLabel)}. </span>}
+        <p className={`${styles.turnLine} ${yourTurn ? styles.myTurn : ''}`}>
+          {yourTurn && <span aria-hidden="true" className={styles.diamond}>{'\u25C6'} </span>}
+          <RichText text={!me && !view.result ? `Watching. ${turnText}` : turnText} />
+        </p>
+        {yourTurn && view.prompt && !repeatsLabel(view.prompt, view.phaseLabel) && <p className={styles.prompt}><RichText text={view.prompt} /></p>}
+      </div>
+      {status && view.status && !view.result && <p className={`${styles.status} ${css.turnStatus}`}><RichText text={tidy(view.status)} /></p>}
+      {simultaneous && !gameOver && <div className={css.turnRound}><RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} compact /></div>}
+    </div>
+  )
+}
+
+/** The turn line as a widget of its own. */
 export function TurnWidget(p: WidgetProps) {
-  const m = useModel()
-  const { view, me, yourTurn, turnText, simultaneous, gameOver, myPlayerId, nameOf } = m
   return (
     <WidgetFrame {...p} name={typeof p.def.label === 'string' ? p.def.label : 'Turn'}>
-      <Scroll label="Turn">
-        <div className={css.turn}>
-          {view.phaseLabel && <span className={styles.phasePill}><RichText text={view.phaseLabel} /></span>}
-          <div className={`${styles.turnBlock} ${css.turnBlock}`}>
-            {view.phaseLabel && <span className="sr-only">{spoken(view.phaseLabel)}. </span>}
-            <p className={`${styles.turnLine} ${yourTurn ? styles.myTurn : ''}`}>
-              {yourTurn && <span aria-hidden="true" className={styles.diamond}>{'\u25C6'} </span>}
-              <RichText text={!me && !view.result ? `Watching. ${turnText}` : turnText} />
-            </p>
-            {yourTurn && view.prompt && !repeatsLabel(view.prompt, view.phaseLabel) && <p className={styles.prompt}><RichText text={view.prompt} /></p>}
-          </div>
-          {p.def.status !== false && view.status && !view.result && <p className={`${styles.status} ${css.turnStatus}`}><RichText text={tidy(view.status)} /></p>}
-          {simultaneous && !gameOver && <div className={css.turnRound}><RoundStatus view={view} myPlayerId={myPlayerId} nameOf={nameOf} compact /></div>}
-        </div>
-      </Scroll>
+      <Scroll label="Turn"><TurnLine status={p.def.status !== false} /></Scroll>
     </WidgetFrame>
   )
 }

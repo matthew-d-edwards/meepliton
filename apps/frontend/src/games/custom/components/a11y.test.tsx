@@ -51,7 +51,7 @@ describe('the table', () => {
     const square = host.querySelector(`[data-drop="${second.key}"]`)!
     expect(square.textContent).toContain('1')
     expect(square.textContent).toContain(`${owner}'s Worker`)
-    expect(host.querySelector('h3 [aria-hidden="true"]:not([data-seat])')!.textContent).toBe('1')
+    expect(host.querySelector('section[data-seat="0"] [data-seat-no]')!.textContent).toBe('1')
   })
 
   it('says a turn change and the end of the game in its one region', () => {

@@ -122,9 +122,11 @@ internal static class Undo
     }
 
     /// <summary>
-    /// A move that wrote nothing in the log gets one line: who did it, the action's name and the pieces and places chosen for it
-    /// ("Bob: Plant, Carrot"). It is written for someone who sees only what everyone sees: a piece that is hidden after the move is
-    /// not named, numbers and typed text are left out, and a phase where everyone chooses at once says only that the player chose.
+    /// A move that wrote nothing in the log gets one line: who did it, the action's name and what was chosen for it, as a short
+    /// sentence ("Bob: Plant Carrot → row 2, column 3", "Bob: Claim Harbour – Mill"). A place chosen after something else is where
+    /// that went, so it follows an arrow; a link is named by its two ends; the player's own name is not repeated on their pieces.
+    /// It is written for someone who sees only what everyone sees: a piece that is hidden after the move is not named, numbers and
+    /// typed text are left out, and a phase where everyone chooses at once says only that the player chose.
     /// </summary>
     public static void Say(GameModel model, GameState before, GameState after, string player, ActionRequest request)
     {
@@ -132,18 +134,26 @@ internal static class Undo
         if (ActionOf(model, before, request) is not { } action) return;
         var held = request.Type == EvaluationCycle.AnswerAction ? before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string)?.Held : null;
         var parameters = held?.Params ?? request.Params;
-        var words = new List<string>();
+        var line = new System.Text.StringBuilder($"{who.Name}: {action.Label}");
         if (!(model.PhaseById.TryGetValue(before.Phase, out var phase) && phase.Simultaneous))
         {
             var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), "");
             var hidden = new HiddenIds(model, after, "");
+            var said = 0;
             foreach (var p in action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name)))
             {
                 var chosen = parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]];
-                words.AddRange(chosen.Where(c => c is string s && !hidden.IsHiddenPiece(s)).Select(c => Words(model, after, hidden, look, c)).Where(w => w.Length > 0));
+                foreach (var c in chosen.OfType<string>().Where(c => !hidden.IsHiddenPiece(c)))
+                {
+                    var words = Words(model, after, hidden, look, c);
+                    if (words.StartsWith(who.Name + "'s ", StringComparison.Ordinal)) words = words[(who.Name.Length + 3)..];
+                    if (words.Length == 0 || said == 6) continue;
+                    line.Append(said == 0 ? " " : IsPlace(model, after, c) ? " \u2192 " : ", ").Append(words);
+                    said++;
+                }
             }
         }
-        after.AddLog(words.Count == 0 ? $"{who.Name}: {action.Label}" : $"{who.Name}: {action.Label}, {string.Join(", ", words.Take(6))}");
+        after.AddLog(line.ToString());
     }
 
     /// <summary>"No" to a confirmation changes nothing.</summary>
@@ -213,15 +223,15 @@ internal static class Undo
     {
         List<object?> list => string.Join(", ", list.Select(x => Words(model, state, hidden, look, x))),
         string s when hidden.IsHiddenPiece(s) => "a card",
-        string s when !state.PlayerById.ContainsKey(s) && !state.Components.ContainsKey(s) && IsPlaceKey(model, state, s)
-            => LegalActions.Describe(new ZoneRef(s), model, state, look),
+        string s when IsPlace(model, state, s)
+            => LegalActions.Describe(s.IndexOf("@~", StringComparison.Ordinal) is var at and >= 0 ? new LinkRef(s[..at], s[(at + 2)..]) : new ZoneRef(s), model, state, look),
         _ => LegalActions.Describe(value, model, state, look),
     };
 
-    private static bool IsPlaceKey(GameModel model, GameState state, string key)
-    {
-        return model.Where(key).Container is ZoneDef || state.PlaceOf(model, key) is not null;
-    }
+    /// <summary>True for the key of a zone, a space or a link (not a player or a piece).</summary>
+    private static bool IsPlace(GameModel model, GameState state, string key) =>
+        !state.PlayerById.ContainsKey(key) && !state.Components.ContainsKey(key)
+        && (key.Contains("@~", StringComparison.Ordinal) || model.Where(key).Container is ZoneDef || state.PlaceOf(model, key) is not null);
 
     private static Checkpoint Mark(CompiledGame game, GameState before, string player, ActionRequest request, ActionDef? action)
     {

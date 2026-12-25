@@ -119,7 +119,7 @@ public class LooksAndLogTests
         Assert.Null(Do(game, ref state, "p1", "take", new { c = card }).Rejection);
         Assert.Equal(["Player 1: Take"], Log(state)); // now in a hand only its owner sees
         Assert.Null(Do(game, ref state, "p1", "show", new { c = card }).Rejection);
-        Assert.Equal($"Player 1: Show, {name}", Log(state)[^1]);
+        Assert.Equal($"Player 1: Show {name}", Log(state)[^1]);
         Assert.Null(Do(game, ref state, "p1", "bid", new { n = 4 }).Rejection);
         Assert.Equal("Player 1: Bid", Log(state)[^1]); // a number may be a secret
     }

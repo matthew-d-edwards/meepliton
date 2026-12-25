@@ -518,3 +518,8 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
 .room-themed .room-subnav__code { color: var(--t-text); }
 /* The players' initials stay readable on a pale game. */
 .room-themed .room-subnav__player-slot > :first-child { color: var(--t-text) !important; background: color-mix(in srgb, var(--t-text) 14%, var(--t-surface)) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--t-text) 45%, transparent); }
+/* A themed room is the game's own screen: the site header gives way, and this one slim bar (lobby, game, players) wears the game's colours. */
+body:has(.room-themed) .meepliton-header { display: none; }
+.room-themed .room-subnav { top: 0; }
+.room-themed .room-page { min-height: calc(100vh - 40px); }
+html:has(.room-themed) { scroll-padding-top: calc(40px + var(--space-2)); }

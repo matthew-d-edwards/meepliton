@@ -1,7 +1,7 @@
 // Plan 6.1: a game with no `table.widgets` becomes a widget list. Case A: no `table` at all. Case B: a section 18
 // `table` (areas, groups, phone, playerPanel), run through today's `resolveTable`. Pure and deterministic: the same
 // inventory always gives the same list. Phone rects are never written here (the phone layout stays derived, 6.2).
-import type { WidgetDef, WidgetRect, WidgetType } from '../../../engine/types'
+import type { WidgetDef, WidgetType } from '../../../engine/types'
 import { resolveTable } from '../tableLayout'
 import type { Cell } from '../tableLayout'
 import { WIDE_COLUMNS, MAX_ROW } from './grid'
@@ -29,95 +29,112 @@ function makeIds() {
   }
 }
 
-/** The turn line holds a pill, the turn text, the phase's hint and the status: three lines. */
-const TURN_ROWS = 3
-
 /** Shared values wrap: about four of them fit across the whole table, one per line in a narrow column. */
 const valuesHeight = (n: number, w: number): number => Math.max(2, Math.ceil(n / Math.max(1, Math.floor(w / 6))))
 
-/** Case A: a pile-like zone is one card wide and 5 rows tall. */
-const PILE_W = 4
-const PILE_ROWS = 5
+/** A screenful of the wide grid: the arrangement fills this many rows, and only goes past them when it must. */
+export const SCREEN_ROWS = 14
 
-type Sized = { type: WidgetType; of?: string; seat?: 'others' }
+/** How many rows a seat needs in a column six cells wide: a name line, its lines of values, and the places the others can see. */
+const seatRows = (lines: number, places: boolean): number => Math.ceil((36 + 28 * lines + (places ? 64 : 0)) / 56)
 
-/** Plan 6.1 case A. */
+/** Splits `w` columns from `x` among things by weight, left to right, none narrower than three while there is room for that. */
+function split<T>(x: number, w: number, things: readonly T[], weight: (t: T) => number): { thing: T; x: number; w: number }[] {
+  const total = things.reduce((n, t) => n + weight(t), 0)
+  const least = Math.max(1, Math.min(3, Math.floor(w / things.length)))
+  const widths = things.map(t => Math.max(least, Math.floor((w * weight(t)) / total)))
+  // What rounding left over goes to the widest; what the minimum took too much comes off it.
+  const widest = () => widths.indexOf(Math.max(...widths))
+  for (let spare = w - widths.reduce((n, v) => n + v, 0); spare !== 0; spare -= Math.sign(spare)) widths[widest()] += Math.sign(spare)
+  let at = x
+  return things.map((thing, i) => { const cell = { thing, x: at, w: widths[i] }; at += widths[i]; return cell })
+}
+
+/**
+ * The automatic arrangement (case A). One strip across the top says whose turn it is and holds the moves. With a board:
+ * the board takes the left three quarters and all the height it can, the seats, heaps and log stand in a column beside
+ * it, shared rows and the viewer's own places lie under it. Without one: the other players sit across the top, the
+ * shared places lie centred in the middle, and the viewer's own places run along the bottom edge between their seat and the log.
+ */
 function caseA(inv: Inventory): WidgetDef[] {
   const out: WidgetDef[] = []
-  const rect = (x: number, y: number, w: number, h: number): WidgetRect => ({ x, y, w, h })
-  const add = (id: string, s: Sized, wide: WidgetRect) => { out.push({ id, type: s.type, ...(s.of !== undefined ? { of: s.of } : {}), ...(s.seat ? { seat: s.seat } : {}), wide }) }
   const idOf = makeIds()
-
-  add('title', { type: 'title' }, rect(1, 1, 8, 2))
-  add('turn', { type: 'turn' }, rect(9, 1, inv.timers ? 12 : 16, TURN_ROWS))
-  if (inv.timers) add('clock', { type: 'clock' }, rect(21, 1, 4, 2))
-  let top = TURN_ROWS + 1
-  if (inv.globals.length > 0) { add('values', { type: 'values' }, rect(1, top, WIDE_COLUMNS, 2)); top += 2 }
-
-  let left = top
-  let right = top
-  const counted: { type: WidgetType; id: string }[] = []
-  for (const b of inv.boards) {
-    if (b.display === 'count') { counted.push({ type: 'board', id: b.id }); continue }
-    const h = heightFor('board', 16, { aspect: b.aspect })
-    add(idOf(b.id), { type: 'board', of: b.id }, rect(1, left, 16, h))
-    left += h
-    // A board each player has: mine is the big one, the others' stand beside it, each under its player's name.
-    if (b.others) {
-      const each = heightFor('board', 8, { aspect: b.aspect }) + 2
-      add(idOf(`${b.id}-others`), { type: 'board', of: b.id, seat: 'others' }, rect(17, right, 8, each * b.others))
-      right += each * b.others
-    }
+  const put = (id: string, type: WidgetType, x: number, y: number, w: number, h: number, extra: Partial<WidgetDef> = {}) => { out.push({ id, type, ...extra, wide: { x, y, w, h } }) }
+  const others = Math.max(0, inv.maxPlayers - 1)
+  const boards = inv.boards.filter(b => b.display !== 'count')
+  const counted = [...inv.boards.filter(b => b.display === 'count').map(b => ({ type: 'board' as const, id: b.id })), ...inv.zones.filter(z => z.display === 'count').map(z => ({ type: 'zone' as const, id: z.id }))]
+  const piles = inv.zones.filter(isPileLike)
+  const rows = inv.zones.filter(z => z.display !== 'count' && !isPileLike(z))
+  const mine = inv.playerPlaces
+  const open = mine.some(p => p.open)
+  const valueRows = Math.min(2, Math.ceil(inv.globals.length / 2))
+  const countRows = Math.ceil(counted.length / 2)
+  const own = (x: number, y: number, w: number, h: number) => {
+    for (const c of split(x, w, mine, p => (p.layout === 'pile' ? 1 : 3))) put(idOf(c.thing.id), 'zone', c.x, y, c.w, h, { of: c.thing.id, seat: 'me' })
   }
-  // Zones in definition order. Neighbouring pile-like zones (decks, discards) share a row, 4 wide each (4 to a row);
-  // rows, fans and grids of pieces take the full 16, or what the piles before them leave of it (8 or more).
-  let pileX = 1
-  let pileRow = false
-  for (const z of inv.zones) {
-    if (z.display === 'count') { counted.push({ type: 'zone', id: z.id }); continue }
-    if (isPileLike(z)) {
-      if (pileRow && pileX > 13) { left += PILE_ROWS; pileX = 1 }
-      add(idOf(z.id), { type: 'zone', of: z.id }, rect(pileX, left, PILE_W, PILE_ROWS))
-      pileX += PILE_W
-      pileRow = true
-      continue
-    }
-    if (pileRow && pileX <= 9) {
-      // A row of pieces next to the piles takes the rest of the 16 columns (8 or more), so no gap is left beside them.
-      add(idOf(z.id), { type: 'zone', of: z.id }, rect(pileX, left, 17 - pileX, 5))
-      left += 5
-      pileRow = false
-      pileX = 1
-      continue
-    }
-    if (pileRow) { left += PILE_ROWS; pileRow = false; pileX = 1 }
-    add(idOf(z.id), { type: 'zone', of: z.id }, rect(1, left, 16, 5))
-    left += 5
+  /** Values, counted things and the log in a column from `y` down to `end`. */
+  const aside = (x: number, w: number, y: number, end: number) => {
+    if (valueRows) { put('values', 'values', x, y, w, valueRows); y += valueRows }
+    const half = Math.floor(w / 2)
+    counted.forEach((c, i) => put(idOf(c.id), c.type, x + half * (i % 2), y + Math.floor(i / 2), half, 1, { of: c.id }))
+    y += countRows
+    put('log', 'log', x, y, w, Math.max(2, end - y + 1))
   }
-  // Piles that are the last zones and leave 8 or more columns: `actions` takes that space (draw, pass: what you do with a pile).
-  const actionsBeside = pileRow && pileX <= 9
-  const besideX = pileX
-  const besideY = left
-  if (pileRow) left += PILE_ROWS
-  const meH = 7
-  const actionsH = actionsBeside ? 0 : 4
 
-  counted.forEach((c, i) => {
-    if (i % 2 === 0 && i > 0) right += 2
-    add(idOf(c.id), { type: c.type, of: c.id }, rect(i % 2 === 0 ? 17 : 21, right, 4, 2))
+  put('actions', 'actions', 1, 1, inv.timers ? 20 : 24, 1)
+  if (inv.timers) put('clock', 'clock', 21, 1, 4, 1)
+
+  if (boards.length > 0) {
+    // How tall everything beside and under the board is decides how tall the board can be; how wide the board then
+    // is (from its shape) decides where the column beside it starts, so no dead band is left next to a square board.
+    const meRows = seatRows(inv.seatLines, false)
+    const seats = others * seatRows(inv.seatLines, open)
+    const mats = boards.reduce((n, b) => n + 3 * (b.others ?? 0), 0)
+    const heaps = 3 * Math.ceil(piles.length / 2)
+    const hand = mine.length ? 3 : 0
+    const under = rows.length * 2
+    const end = Math.max(SCREEN_ROWS, 1 + 8 + under + hand, 1 + meRows + seats + mats + heaps + valueRows + countRows + 2)
+    const tall = end - 1 - under - hand
+    const shape = boards.reduce((n, b) => n + b.aspect, 0)
+    const main = Math.min(18, Math.max(12, Math.ceil(tall * shape) + 1))
+    const w = Math.min(8, 24 - main)
+    const left = 1 + Math.floor((24 - main - w) / 2)
+    const x = left + main
+    let side = 2
+    put('me', 'me', x, side, w, meRows)
+    side += meRows
+    if (others) { put('players', 'players', x, side, w, seats); side += seats }
+    for (const b of boards) if (b.others) { put(idOf(`${b.id}-others`), 'board', x, side, w, 3 * b.others, { of: b.id, seat: 'others' }); side += 3 * b.others }
+    const heapW = Math.floor(w / 2)
+    piles.forEach((z, i) => put(idOf(z.id), 'zone', x + heapW * (i % 2), side + 3 * Math.floor(i / 2), heapW, 3, { of: z.id }))
+    side += heaps
+    for (const c of split(left, main, boards, b => b.aspect)) put(idOf(c.thing.id), 'board', c.x, 2, c.w, tall, { of: c.thing.id })
+    rows.forEach((z, i) => put(idOf(z.id), 'zone', left, 2 + tall + 2 * i, main, 2, { of: z.id }))
+    if (hand) own(left, end - hand + 1, main, hand)
+    aside(x, w, side, end)
+    return out
+  }
+
+  const seats = others === 0 ? 0 : others === 1 ? 2 : seatRows(inv.seatLines, open)
+  if (others) put('players', 'players', 1, 2, 24, seats)
+  const shared = inv.zones.filter(z => z.display !== 'count')
+  const bottom = Math.max(mine.length ? 4 : 2, valueRows + countRows + 2)
+  const middle = shared.length ? Math.max(4, SCREEN_ROWS - 1 - seats - bottom) : 0
+  const low = shared.length ? bottom : SCREEN_ROWS - 1 - seats
+  // Shared places in the order the game lists them, centred as a group: a heap is four wide, rows share what is left.
+  const rowW = rows.length ? Math.min(14, Math.max(4, Math.floor((24 - 4 * piles.length) / rows.length))) : 0
+  const widths = shared.map(z => (isPileLike(z) ? 4 : rowW))
+  let x = 1 + Math.max(0, Math.floor((24 - widths.reduce((n, w) => n + w, 0)) / 2))
+  let y = 2 + seats
+  shared.forEach((z, i) => {
+    if (x + widths[i] - 1 > 24) { x = 1; y += middle }
+    put(idOf(z.id), 'zone', x, y, widths[i], middle, { of: z.id })
+    x += widths[i]
   })
-  if (counted.length > 0) right += 2
-  const playersAt = right
-  const playersH = 10
-  if (inv.maxPlayers > 1) right += playersH
-  const logAt = right
-  const logH = 8
-
-  add('me', { type: 'me' }, rect(1, left, 16, meH))
-  if (actionsBeside) add('actions', { type: 'actions' }, rect(besideX, besideY, 17 - besideX, PILE_ROWS))
-  else add('actions', { type: 'actions' }, rect(1, left + meH, 16, actionsH))
-  if (inv.maxPlayers > 1) add('players', { type: 'players' }, rect(17, playersAt, 8, playersH))
-  add('log', { type: 'log' }, rect(17, logAt, 8, logH))
+  y += middle
+  put('me', 'me', 1, y, mine.length ? 6 : 18, low)
+  if (mine.length) own(7, y, 12, low)
+  aside(19, 6, y, y + low - 1)
   return out
 }
 

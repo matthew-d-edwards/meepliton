@@ -43,18 +43,17 @@ export function BoardWidget(p: WidgetProps) {
   }
   return (
     <WidgetFrame {...p} name={label} region mine={seat !== 'others'} actionable={seats.some(x => x.actionable)} heading={typeof def.label === 'string' ? def.label : undefined}>
-      <Seats m={m} label={label} solo={false} fit seats={seats.map(x => ({ pl: x.pl, own: x.own, body: <Fit className={css.boardFit}>{x.node}</Fit> }))} cards="rows" />
+      <Seats m={m} label={label} solo={false} fit seats={seats.map(x => ({ pl: x.pl, own: x.own, body: <Fit className={css.boardFit}>{x.node}</Fit> }))} />
     </WidgetFrame>
   )
 }
 
 /** One panel for each seat, or the one body bare when it is only mine. Shared by per-player zones and per-player boards. */
-function Seats({ m, label, solo, seats, cards, fit = false }: { m: TableModel; label: string; solo: boolean; /** Each body fits its own share of the box (boards) instead of scrolling. */ fit?: boolean; seats: { pl: PlayerView; own: boolean; body: ReactNode }[]; cards: 'solo' | 'rows' }) {
-  const inner = (
-      <div className={solo ? undefined : fit ? css.boardSeats : css.seats}>
+function Seats({ m, label, solo, seats, fit = false }: { m: TableModel; label: string; solo: boolean; /** Each body fits its own share of the box (boards) instead of scrolling. */ fit?: boolean; seats: { pl: PlayerView; own: boolean; body: ReactNode }[] }) {
+  const inner = solo ? seats[0]?.body : (
+      <div className={fit ? css.boardSeats : css.seats}>
         {seats.map(({ pl, own, body }) => {
           const st = playerStatus(m, pl)
-          if (solo) return <div key={pl.id}>{body}</div>
           return (
             <section key={pl.id} className={`${styles.panel} ${st.isCurrent ? styles.panelActive : ''}`} aria-label={own ? `You, ${pl.name}` : pl.name} aria-current={st.isCurrent ? 'true' : undefined}>
               <div className={styles.panelHead}>
@@ -67,7 +66,7 @@ function Seats({ m, label, solo, seats, cards, fit = false }: { m: TableModel; l
         })}
       </div>
   )
-  return fit ? inner : <Scroll label={label} cards={cards}>{inner}</Scroll>
+  return fit ? inner : <Scroll label={label} pieces={solo}>{inner}</Scroll>
 }
 
 /** How a player is doing at the table: the tags an opponent's panel shows. */
@@ -92,7 +91,7 @@ export function ZoneWidget(p: WidgetProps) {
     if (!block) return null
     return (
       <WidgetFrame {...p} name={typeof def.label === 'string' ? def.label : block.label} region={false} actionable={block.actionable}>
-        <Scroll label={block.label} cards={m.view.zones.find(z => z.id === of)?.layout === 'pile' ? 'solo' : 'rows'}>{block.node}</Scroll>
+        <Scroll label={block.label} pieces>{block.node}</Scroll>
       </WidgetFrame>
     )
   }
@@ -108,7 +107,7 @@ export function ZoneWidget(p: WidgetProps) {
   const label = typeof def.label === 'string' ? def.label : players[0].zone.label
   return (
     <WidgetFrame {...p} name={label} region={!solo} mine={seat !== 'others'} actionable={actionable} heading={!solo && typeof def.label === 'string' ? def.label : undefined}>
-      <Seats m={m} label={label} solo={solo} cards={solo ? 'solo' : 'rows'} seats={players.map(({ pl, zone, own }) => ({ pl, own, body: <ZoneView zone={zone} {...(own ? m.myZoneProps : m.zoneProps)} /> }))} />
+      <Seats m={m} label={label} solo={solo} seats={players.map(({ pl, zone, own }) => ({ pl, own, body: <ZoneView zone={zone} {...(own ? m.myZoneProps : m.zoneProps)} /> }))} />
     </WidgetFrame>
   )
 }
@@ -125,7 +124,7 @@ export function TabsWidget(p: WidgetProps) {
   const actionable = members.some(x => x.block.actionable)
   return (
     <WidgetFrame {...p} name={label} actionable={actionable}>
-      <Scroll label={label} cards="rows"><GroupBlock label={label} members={members} tabs othersActionable={false} /></Scroll>
+      <Scroll label={label}><GroupBlock label={label} members={members} tabs othersActionable={false} /></Scroll>
     </WidgetFrame>
   )
 }

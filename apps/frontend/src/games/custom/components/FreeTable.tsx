@@ -3,11 +3,11 @@ import type { KeyboardEvent, MouseEvent } from 'react'
 import styles from '../styles.module.css'
 import free from './free.module.css'
 import { buildBlocks } from '../widgets/blocks'
-import { BlocksContext, ClaimContext, FlowContext, ModelContext, claimedBy } from '../widgets/context'
+import { BlocksContext, ClaimContext, ModelContext, claimedBy } from '../widgets/context'
+import { StripContext } from '../widgets/context'
 import type { LiveWidget } from '../widgets/context'
+import { SCREEN_ROWS } from '../widgets/derive'
 import { coverOf } from '../widgets/cover'
-import { phoneSpans, planFlow } from '../widgets/flow'
-import type { FlowSize } from '../widgets/flow'
 import { layoutForStage } from '../widgets/grid'
 import type { LayoutName } from '../widgets/grid'
 import { WIDGET_COMPONENTS } from '../widgets'
@@ -19,7 +19,10 @@ import type { TableModel } from '../useTableModel'
 import { TableSettingsButton } from './TableSettingsButton'
 import { Tray } from './Tray'
 
-/** The stage's width decides the layout: phone grid under 43.75rem, wide grid from there. */
+/**
+ * The stage's width decides the layout: phone grid under 43.75rem, wide grid from there. On a page of its own the wide
+ * grid also fits a screenful of rows into the window's height (`--room-h`), so a table is seen whole.
+ */
 function useStageLayout() {
   const ref = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<LayoutName>(() => (typeof window === 'undefined' ? 'wide' : layoutForStage(window.innerWidth)))
@@ -30,6 +33,8 @@ function useStageLayout() {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       const w = el.clientWidth
       if (w > 0) setLayout(layoutForStage(w, rem))
+      if (el.closest('[data-embedded]')) el.style.removeProperty('--room-h')
+      else el.style.setProperty('--room-h', `${Math.max(320, window.innerHeight - (el.getBoundingClientRect().top + window.scrollY) - 8)}px`)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -68,11 +73,7 @@ export function FreeTable({ model: m, table }: Props) {
     () => resolveLayout(list, layout, { sizeOf: table.sizeOf, phonePreferred: table.phonePreferred }).placed,
     [list, layout, table.sizeOf, table.phonePreferred],
   )
-  // Plan 4.6: a derived table, and the automatic phone layout of any table, hugs its content instead of filling drawn boxes.
-  const flowing = layout === 'phone' ? !list.some(w => w.phone !== undefined) : table.derived === true
   const ordered = useMemo(() => readingOrder(placed), [placed])
-  const plan = useMemo(() => (flowing && layout === 'wide' ? planFlow(ordered, table.inventory) : null), [flowing, layout, ordered, table.inventory])
-  const spans = useMemo(() => (flowing && layout === 'phone' ? phoneSpans(ordered.map(o => o.rect.w)) : null), [flowing, layout, ordered])
   const claims = useMemo(() => claimedBy(placed.map(p => p.widget)), [placed])
   const cover = useMemo(() => coverOf(placed), [placed])
   const blocks = buildBlocks(m)
@@ -95,14 +96,18 @@ export function FreeTable({ model: m, table }: Props) {
     if (!focusIn('[data-seat="me"]')) focusIn('[data-widget]')
   }
 
-  const draw = (o: Placed & { ariaHidden: boolean }, extra: { span?: number; size?: FlowSize } = {}) => {
+  const draw = (o: Placed & { ariaHidden: boolean }) => {
     const C = WIDGET_COMPONENTS[o.widget.type]
-    return C ? <C key={o.widget.id} def={o.widget as LiveWidget} place={{ rect: o.rect, ariaHidden: o.ariaHidden, layout, flow: flowing, ...extra }} /> : null
+    return C ? <C key={o.widget.id} def={o.widget as LiveWidget} place={{ rect: o.rect, ariaHidden: o.ariaHidden, layout }} /> : null
   }
-  const lane = (name: 'head' | 'main' | 'side') => {
-    const items = plan?.[name] ?? []
-    return items.length === 0 ? null : <div className={free[`lane_${name}`]} data-lane={name}>{items.map(f => draw(f.item, { size: f.size }))}</div>
-  }
+  const rows = Math.max(SCREEN_ROWS, ...placed.map(p => p.rect.y + p.rect.h - 1))
+  // The gear rides in the strip of moves; a table without one keeps it above the grid.
+  const gear = m.me && !m.gameOver && !m.bare ? (
+    <TableSettingsButton askFirst={m.askFirst} onAskFirst={m.setAskFirst} shortcuts={m.shortcutsOn} onShortcuts={m.setShortcutsOn} legal={m.ordinary} canTakeBack={m.takeBackKey !== null} />
+  ) : null
+  const inStrip = placed.some(p => p.widget.type === 'actions')
+  const turnShown = placed.some(p => p.widget.type === 'turn')
+  const strip = useMemo(() => ({ gear: inStrip ? gear : null, turn: !turnShown }), [inStrip, turnShown, gear]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <ModelContext.Provider value={m}>
@@ -113,32 +118,13 @@ export function FreeTable({ model: m, table }: Props) {
             <a href="#actions" className={styles.skipLink} onClick={toActions}>Skip to actions</a>
             <a href="#hand" className={styles.skipLink} onClick={toHand}>Skip to your pieces</a>
           </div>
-          {m.me && !m.gameOver && !m.bare && (
-            <TableSettingsButton
-              askFirst={m.askFirst}
-              onAskFirst={m.setAskFirst}
-              shortcuts={m.shortcutsOn}
-              onShortcuts={m.setShortcutsOn}
-              legal={m.ordinary}
-              canTakeBack={m.takeBackKey !== null}
-            />
-          )}
+          {!inStrip && gear}
         </div>
-        <FlowContext.Provider value={flowing}>
+        <StripContext.Provider value={strip}>
           <div className={free.stage} ref={ref}>
-            {plan ? (
-              <div className={free.flowWide} data-layout={layout} data-flow="true" data-solo={plan.main.length === 0 ? 'true' : undefined}>
-                {lane('head')}
-                {lane('main')}
-                {lane('side')}
-              </div>
-            ) : (
-              <div className={free.grid} data-layout={layout} data-flow={flowing ? 'true' : undefined}>
-                {ordered.map((o, i) => draw(o, spans ? { span: spans[i], size: o.widget.type === 'title' ? 'caption' : spans[i] === 4 || (o.widget.type === 'zone' && o.rect.w <= 4) ? 'pile' : 'row' } : {}))}
-              </div>
-            )}
+            <div className={free.grid} data-layout={layout} style={{ ['--rows' as string]: rows }}>{ordered.map(draw)}</div>
           </div>
-        </FlowContext.Provider>
+        </StripContext.Provider>
         <Tray model={m} blocks={blocks} cover={cover} />
         </ClaimContext.Provider>
       </BlocksContext.Provider>

@@ -14,13 +14,28 @@ interface Props extends ZoneProps {
   zones: ZoneModel[]
   /** `table.playerPanel`: names of values and zones, in the order to draw them. Unlisted ones follow. */
   order?: string[] | null
+  /** In a seat: pieces the viewer is not shown are a few small backs and their number, in the value row. */
+  held?: boolean
+}
+
+/** Pieces held face down: up to five small backs, and how many there are. */
+function Held({ zone }: { zone: ZoneModel }) {
+  const n = zone.count ?? 0
+  return (
+    <li className={`${styles.chip} ${styles.held}`}>
+      <RichText text={zone.label} />
+      <span className={styles.heldBacks} aria-hidden="true">{Array.from({ length: Math.min(n, 5) }, (_, i) => <span key={i} />)}</span>
+      {zone.count !== null && <span>{n}</span>}
+    </li>
+  )
 }
 
 /** The values and zones of one player. Counted zones sit in the value row; `order` rearranges everything. */
-export function PlayerBody({ vars, zones, order, ...zoneProps }: Props) {
+export function PlayerBody({ vars, zones, order, held = false, ...zoneProps }: Props) {
+  const faceDown = (z: ZoneModel): boolean => held && z.cards === null && z.count !== 0
   const entries: Entry[] = [
     ...vars.map(v => ({ name: v.id, chip: true, node: <li key={`v|${v.id}`} className={styles.chip}><RichText text={v.label} />: <VarValue v={v} /></li> })),
-    ...zones.map((z): Entry => z.display === 'count'
+    ...zones.map((z): Entry => faceDown(z) ? { name: z.id, chip: true, node: <Held key={`z|${z.key}`} zone={z} /> } : z.display === 'count'
       ? { name: z.id, chip: true, node: <li key={`z|${z.key}`} className={styles.chip}><CountChip label={z.label} count={z.count} bare /></li> }
       : { name: z.id, chip: false, node: <ZoneView key={z.key} zone={z} {...zoneProps} /> }),
   ]

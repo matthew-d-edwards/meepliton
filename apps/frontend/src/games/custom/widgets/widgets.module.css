@@ -50,53 +50,24 @@
   letter-spacing: .5px; color: var(--g-text);
 }
 
-/* Derived tables (plan 4.6): a widget is as tall as its content. Wide: it sits in a lane and shares the line by `data-size`.
-   Phone: it spans 4 or 8 of the 8 columns. Nothing is fitted to a box, so nothing is clipped; a very long hand, log or player list scrolls past a cap. */
-.widget[data-flow='true'] { grid-column: span var(--span, 8); grid-row: auto; flex: 1 1 100%; }
-.widget[data-flow='true'][data-size='pile'] { flex: 1 1 9rem; }
-.widget[data-flow='true'][data-size='chip'] { flex: 0 1 auto; }
-.widget[data-flow='true'][data-size='caption'] { padding-bottom: 0; }
-.widget[data-flow='true'][data-size='caption'] h2 { font-size: .8rem; letter-spacing: 2px; text-transform: uppercase; color: var(--g-text); }
-.widget[data-flow='true'] .fit { container-type: normal; overflow: visible; --fit-h: max(18rem, 100vh - 21rem); }
-.widget[data-flow='true'] .scroll { overflow: auto; max-height: min(36rem, 70vh); }
-.widget[data-flow='true'] .cardsBox { container-type: normal; --piece-art: calc(var(--space-12) * 2.2); }
-.widget[data-flow='true'] .cardsBox[data-cards='solo'] { --piece-art: calc(var(--space-12) * 2.5); }
-.widget[data-flow='true'][data-widget='log'] ol { max-height: 14rem; }
-/* The other players are never cut: the page grows instead (a handful of panels at most). */
-.widget[data-flow='true'][data-widget='players'] .scroll { max-height: none; overflow: visible; }
-.widget[data-flow='true'][data-size='pile'] .scroll { display: flex; justify-content: center; }
-.widget[data-flow='true'][data-size='pile'] .scroll section { align-items: center; text-align: center; }
-/* What you do sits against what you hold. */
-.widget[data-flow='true'][data-widget='me'] { padding-bottom: 0; }
-@media (max-width: 699px) {
-  .widget[data-flow='true'] .cardsBox { --piece-art: calc(var(--space-12) * 1.7); }
-  .widget[data-flow='true'] .cardsBox[data-cards='solo'] { --piece-art: calc(var(--space-12) * 1.9); }
-  /* Two heaps share a phone row, each in half the width: keep a big card (a round one scales up) inside it. */
-  .widget[data-flow='true'][data-span='4'] .cardsBox { --piece-art: calc(var(--space-12) * 1.2); }
-}
-
 /* What is inside a box fits it or scrolls in it; a widget never grows its row and never overlaps a neighbour. */
 .content { flex: 1 1 auto; min-width: 0; min-height: 0; }
 .scroll { overflow: auto; overscroll-behavior: contain; }
 .scroll:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: -2px; box-shadow: inset 0 0 0 4px var(--g-ring-a); }
-.cardsBox {
-  container-type: size;
-  --piece-art: min(calc(var(--space-12) * 2.7), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 2.1)));
-}
-.cardsBox[data-cards='solo'] { --piece-art: min(calc(var(--space-12) * 2.7), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 1.15))); }
-@media (max-width: 699px) {
-  .cardsBox { --piece-art: min(calc(var(--space-12) * 2.3), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 2.1))); }
-  .cardsBox[data-cards='solo'] { --piece-art: min(calc(var(--space-12) * 2.3), max(calc(var(--space-12) * 1.3), calc((100cqh - 4rem) / 1.15))); }
-}
+/* A box that holds one place: the place stands centred, and its pieces are sized to the box. */
+.placeBox { display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; }
+.placeBox > * { flex: 0 0 auto; }
+.placeBox > p { flex: 1 1 auto; align-self: stretch; }
+.placeBox > section { max-height: 100%; }
 .fit { overflow: hidden; --board-max: 100rem; --fit-h: 100cqh; container-type: size; }
 .center { display: flex; align-items: center; }
 .fit[data-scroll='true'] { overflow: auto; overscroll-behavior: contain; }
 .boardFit { display: flex; justify-content: center; align-items: flex-start; }
 .boardFit > * { min-width: 0; width: 100%; }
 
-.turn { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; }
-.turnBlock { flex: 1 1 10rem; }
-.turnStatus, .turnRound { flex: 1 0 100%; }
+.turn { display: flex; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; flex: 0 1 auto; }
+.turnBlock { flex: 0 1 auto; min-width: 0; }
+.turnStatus { flex: 0 1 auto; min-width: 0; }
 .stats { gap: var(--space-2); --stat-min: 0px; --stat-pad: var(--space-1) var(--space-3); --stat-font: 1.1rem; }
 .stats > li { flex-direction: row; align-items: baseline; gap: var(--space-1); }
 .text { margin: 0; font-family: var(--g-f-body); font-size: .95rem; line-height: 1.35; color: var(--g-text); overflow-wrap: anywhere; }
@@ -110,18 +81,12 @@
 .boardSeats { display: flex; gap: var(--space-2); height: 100%; min-width: 0; }
 .boardSeats > * { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .boardSeats .fit { flex: 1 1 0; min-height: 0; }
-.widget[data-flow='true'] .boardSeats { flex-wrap: wrap; height: auto; }
-.widget[data-flow='true'] .boardSeats > * { flex-basis: 14rem; }
-.widget[data-flow='true'] .boardSeats .fit { flex: none; }
 .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
-.playerList { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: var(--space-2); align-items: start; }
-.playerList > * { min-width: 0; }
-.meWidget { --piece-base: calc(var(--space-12) * 1.6); }
-.playersWidget { --piece-base: calc(var(--space-12) * 1.2); }
 
 /* The action area: its box is the widget's; taller content pops out below it (never past 70% of the screen). */
-.actionsBox { position: relative; overflow: visible; }
-.actionsPanel { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.actionsBox { position: relative; overflow: visible; align-self: stretch; }
+.actionsPanel { height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; }
+.actionsPanel[data-pop='true'], .actionsPanel[data-form='true'] { display: block; overflow: auto; overscroll-behavior: contain; padding: var(--space-2); }
 .actionsPanel[data-pop='true'] {
   position: absolute; top: 0; left: 0; right: 0; height: auto; max-height: 70vh; z-index: 6;
   background: var(--g-raised); border: 1px solid var(--g-edge-strong); border-radius: var(--radius-lg);
@@ -137,8 +102,7 @@
 @media (max-width: 43.7rem) {
   .actionsPanel[data-form='true'] { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-height: 90vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 }
-.actionsFlow { display: flow-root; }
-.actionsFlow > * + * { margin-top: var(--space-2); }
+.actionsFlow { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); min-width: 0; }
 
 /* Tabs (moved here from the old layout): a tab list over panels. */
 .tabs { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }

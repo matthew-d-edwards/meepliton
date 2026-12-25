@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode, Ref } from 'react'
 import css from './widgets.module.css'
 import { fitOf } from './inventory'
 import type { WidgetProps } from './context'
-import { useFlow } from './context'
+import { applyFit } from './fitPieces'
 
 /** Default frame by type: most things sit plain on the table (they draw their own plate where they need one); the turn line and tabs get a panel. */
 const PANEL = new Set(['turn', 'tabs'])
@@ -30,7 +30,7 @@ interface FrameProps extends WidgetProps {
 /** One rectangle on the table grid: position from custom properties, panel or plain, scrolling or fitting. */
 export function WidgetFrame({ def, place, name, heading, region = true, actionable = false, mine = false, hug = false, raised = false, className = '', frameRef, children }: FrameProps) {
   const { rect } = place
-  const vars = { '--x': rect.x, '--y': rect.y, '--w': rect.w, '--h': rect.h, ...(place.span !== undefined ? { '--span': place.span } : {}) } as CSSProperties
+  const vars = { '--x': rect.x, '--y': rect.y, '--w': rect.w, '--h': rect.h } as CSSProperties
   const frame = def.frame ?? (PANEL.has(def.type) ? 'panel' : 'plain')
   const Tag = region ? 'section' : 'div'
   return (
@@ -50,9 +50,6 @@ export function WidgetFrame({ def, place, name, heading, region = true, actionab
       data-seat={mine ? 'me' : undefined}
       data-raised={raised ? 'true' : undefined}
       data-hug={hug ? 'true' : undefined}
-      data-flow={place.flow ? 'true' : undefined}
-      data-size={place.flow ? place.size : undefined}
-      data-span={place.flow ? place.span : undefined}
     >
       <div className={css.box}>
         {heading !== undefined && heading !== null && <h3 className={css.heading}>{heading}</h3>}
@@ -63,32 +60,32 @@ export function WidgetFrame({ def, place, name, heading, region = true, actionab
   )
 }
 
-/** Content that scrolls inside its box; it becomes a labelled tab stop only when something is out of view. */
 /**
- * `cards`: the box holds pictured pieces, so they are sized to its height (a short box shows smaller pictures instead of
- * clipping them). `solo` means one row is all that is expected (a pile, a hand), so they stay larger.
+ * Content that scrolls inside its box; it becomes a labelled tab stop only when something is out of view.
+ * `pieces`: the box holds a place, so its pieces are sized to the room there is (see fitPieces).
  */
-export function Scroll({ label, className = '', cards, children }: { label: string; className?: string; cards?: 'solo' | 'rows'; children: ReactNode }) {
+export function Scroll({ label, className = '', pieces = false, children }: { label: string; className?: string; pieces?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState(false)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const measure = () => setOver(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+    const measure = () => {
+      if (pieces) applyFit(el)
+      setOver(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+    }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(measure)
     ro.observe(el)
-    for (const c of Array.from(el.children)) ro.observe(c)
     const mo = new MutationObserver(measure)
     mo.observe(el, { childList: true, subtree: true, characterData: true })
     return () => { ro.disconnect(); mo.disconnect() }
-  }, [])
+  }, [pieces])
   return (
     <div
       ref={ref}
-      className={`${css.content} ${css.scroll} ${cards ? css.cardsBox : ''} ${className}`}
-      data-cards={cards}
+      className={`${css.content} ${css.scroll} ${pieces ? css.placeBox : ''} ${className}`}
       tabIndex={over ? 0 : undefined}
       role={over ? 'group' : undefined}
       aria-label={over ? `${label}, scrollable` : undefined}
@@ -104,10 +101,9 @@ export function Scroll({ label, className = '', cards, children }: { label: stri
  */
 export function Fit({ className = '', children }: { className?: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
-  const flow = useFlow()
   useLayoutEffect(() => {
     const el = ref.current
-    if (!el || flow) return
+    if (!el) return
     const apply = () => {
       const sec = el.firstElementChild
       const box = sec?.querySelector('[style*="--aspect"]')
@@ -126,6 +122,6 @@ export function Fit({ className = '', children }: { className?: string; children
     const sec = el.firstElementChild
     if (sec) ro.observe(sec)
     return () => ro.disconnect()
-  }, [flow])
+  }, [])
   return <div ref={ref} className={`${css.content} ${css.fit} ${className}`}>{children}</div>
 }

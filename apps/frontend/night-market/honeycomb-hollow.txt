@@ -1,0 +1,108 @@
+# honeycomb-hollow: section 18 table (case B)
+
+WIDE (24 columns, 32 rows; # = overlap)
+      1  2  3  4  5  6  7  8  9  0  1  2  3  4  5  6  7  8  9  0  1  2  3  4
+  1  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  B  B  B  B  B  B  B  B 
+  2  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  B  B  B  B  B  B  B  B 
+  3  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  C  C  C  C  C  C  C  C 
+  4  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  C  C  C  C  C  C  C  C 
+  5  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  C  C  C  C  C  C  C  C 
+  6  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  E  E  E  E  E  E  E  E 
+  7  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  E  E  E  E  E  E  E  E 
+  8  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  E  E  E  E  E  E  E  E 
+  9  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  F  F  F  F  G  G  G  G 
+ 10  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  F  F  F  F  G  G  G  G 
+ 11  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  J  J  J  J  J  J  J  J 
+ 12  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  J  J  J  J  J  J  J  J 
+ 13  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  D  J  J  J  J  J  J  J  J 
+ 14  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 15  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 16  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 17  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 18  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 19  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 20  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  H  J  J  J  J  J  J  J  J 
+ 21  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  .  .  .  .  .  .  .  . 
+ 22  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  .  .  .  .  .  .  .  . 
+ 23  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  .  .  .  .  .  .  .  . 
+ 24  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  I  .  .  .  .  .  .  .  . 
+ 25  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 26  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 27  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 28  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 29  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 30  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 31  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+ 32  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K  K 
+
+A board (zone board) x1 y1 16x5
+B title (title) x17 y1 8x2
+C turn (turn) x17 y3 8x3
+D market (tabs) x1 y6 16x8
+E fair (board fair) x17 y6 8x3
+F cellar (zone cellar) x17 y9 4x2
+G stall (zone stall) x21 y9 4x2
+H me (me) x1 y14 16x7
+I actions (actions) x1 y21 16x4
+J players (players) x17 y11 8x10
+K log (log) x1 y25 24x8
+
+PHONE (8 columns, 45 rows; # = overlap)
+      1  2  3  4  5  6  7  8
+  1  B  B  B  B  .  .  .  . 
+  2  B  B  B  B  .  .  .  . 
+  3  C  C  C  C  C  C  C  C 
+  4  C  C  C  C  C  C  C  C 
+  5  C  C  C  C  C  C  C  C 
+  6  C  C  C  C  C  C  C  C 
+  7  A  A  A  A  A  A  A  A 
+  8  A  A  A  A  A  A  A  A 
+  9  A  A  A  A  A  A  A  A 
+ 10  A  A  A  A  A  A  A  A 
+ 11  H  H  H  H  H  H  H  H 
+ 12  H  H  H  H  H  H  H  H 
+ 13  H  H  H  H  H  H  H  H 
+ 14  H  H  H  H  H  H  H  H 
+ 15  H  H  H  H  H  H  H  H 
+ 16  I  I  I  I  I  I  I  I 
+ 17  I  I  I  I  I  I  I  I 
+ 18  I  I  I  I  I  I  I  I 
+ 19  D  D  D  D  D  D  D  D 
+ 20  D  D  D  D  D  D  D  D 
+ 21  D  D  D  D  D  D  D  D 
+ 22  D  D  D  D  D  D  D  D 
+ 23  D  D  D  D  D  D  D  D 
+ 24  D  D  D  D  D  D  D  D 
+ 25  E  E  E  E  E  E  E  E 
+ 26  E  E  E  E  E  E  E  E 
+ 27  E  E  E  E  E  E  E  E 
+ 28  E  E  E  E  E  E  E  E 
+ 29  E  E  E  E  E  E  E  E 
+ 30  F  F  F  F  G  G  G  G 
+ 31  F  F  F  F  G  G  G  G 
+ 32  J  J  J  J  J  J  J  J 
+ 33  J  J  J  J  J  J  J  J 
+ 34  J  J  J  J  J  J  J  J 
+ 35  J  J  J  J  J  J  J  J 
+ 36  J  J  J  J  J  J  J  J 
+ 37  J  J  J  J  J  J  J  J 
+ 38  J  J  J  J  J  J  J  J 
+ 39  J  J  J  J  J  J  J  J 
+ 40  K  K  K  K  K  K  K  K 
+ 41  K  K  K  K  K  K  K  K 
+ 42  K  K  K  K  K  K  K  K 
+ 43  K  K  K  K  K  K  K  K 
+ 44  K  K  K  K  K  K  K  K 
+ 45  K  K  K  K  K  K  K  K 
+
+A board (zone board) x1 y7 8x4
+B title (title) x1 y1 4x2
+C turn (turn) x1 y3 8x4
+D market (tabs) x1 y19 8x6
+E fair (board fair) x1 y25 8x5
+F cellar (zone cellar) x1 y30 4x2
+G stall (zone stall) x5 y30 4x2
+H me (me) x1 y11 8x5
+I actions (actions) x1 y16 8x3
+J players (players) x1 y32 8x8
+K log (log) x1 y40 8x6

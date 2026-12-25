@@ -1,0 +1,62 @@
+# tidepools: no table (case A)
+
+WIDE (24 columns, 14 rows; # = overlap)
+      1  2  3  4  5  6  7  8  9  0  1  2  3  4  5  6  7  8  9  0  1  2  3  4
+  1  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A 
+  2  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  B  B  B  B  B  B  B  B  . 
+  3  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  C  C  C  C  C  C  C  C  . 
+  4  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  C  C  C  C  C  C  C  C  . 
+  5  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  C  C  C  C  C  C  C  C  . 
+  6  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  C  C  C  C  C  C  C  C  . 
+  7  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  C  C  C  C  C  C  C  C  . 
+  8  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  C  C  C  C  C  C  C  C  . 
+  9  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  D  D  D  D  .  .  .  .  . 
+ 10  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  D  D  D  D  .  .  .  .  . 
+ 11  E  E  E  E  E  E  E  E  E  E  E  E  E  E  E  D  D  D  D  .  .  .  .  . 
+ 12  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F  G  G  G  G  G  G  G  G  . 
+ 13  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F  G  G  G  G  G  G  G  G  . 
+ 14  F  F  F  F  F  F  F  F  F  F  F  F  F  F  F  G  G  G  G  G  G  G  G  . 
+
+A actions (actions) x1 y1 24x1
+B me (me) x16 y2 8x1
+C players (players) x16 y3 8x6
+D shore (zone shore) x16 y9 4x3
+E pool (board pool) x1 y2 15x10
+F supply (zone supply seat me) x1 y12 15x3
+G log (log) x16 y12 8x3
+
+PHONE (8 columns, 25 rows; # = overlap)
+      1  2  3  4  5  6  7  8
+  1  E  E  E  E  E  E  E  E 
+  2  E  E  E  E  E  E  E  E 
+  3  E  E  E  E  E  E  E  E 
+  4  E  E  E  E  E  E  E  E 
+  5  E  E  E  E  E  E  E  E 
+  6  E  E  E  E  E  E  E  E 
+  7  E  E  E  E  E  E  E  E 
+  8  D  D  D  D  .  .  .  . 
+  9  D  D  D  D  .  .  .  . 
+ 10  D  D  D  D  .  .  .  . 
+ 11  F  F  F  F  F  F  F  F 
+ 12  F  F  F  F  F  F  F  F 
+ 13  F  F  F  F  F  F  F  F 
+ 14  B  B  B  B  .  .  .  . 
+ 15  A  A  A  A  A  A  A  A 
+ 16  A  A  A  A  A  A  A  A 
+ 17  A  A  A  A  A  A  A  A 
+ 18  C  C  C  C  C  C  C  C 
+ 19  C  C  C  C  C  C  C  C 
+ 20  C  C  C  C  C  C  C  C 
+ 21  C  C  C  C  C  C  C  C 
+ 22  C  C  C  C  C  C  C  C 
+ 23  G  G  G  G  .  .  .  . 
+ 24  G  G  G  G  .  .  .  . 
+ 25  G  G  G  G  .  .  .  . 
+
+A actions (actions) x1 y15 8x3
+B me (me) x1 y14 4x1
+C players (players) x1 y18 8x5
+D shore (zone shore) x1 y8 4x3
+E pool (board pool) x1 y1 8x7
+F supply (zone supply seat me) x1 y11 8x3
+G log (log) x1 y23 4x3

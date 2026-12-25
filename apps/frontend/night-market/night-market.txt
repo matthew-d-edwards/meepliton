@@ -1,0 +1,69 @@
+# night-market: no table (case A)
+
+WIDE (24 columns, 14 rows; # = overlap)
+      1  2  3  4  5  6  7  8  9  0  1  2  3  4  5  6  7  8  9  0  1  2  3  4
+  1  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A 
+  2  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B 
+  3  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B 
+  4  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B  B 
+  5  .  .  .  .  .  .  .  .  .  .  C  C  C  C  .  .  .  .  .  .  .  .  .  . 
+  6  .  .  .  .  .  .  .  .  .  .  C  C  C  C  .  .  .  .  .  .  .  .  .  . 
+  7  .  .  .  .  .  .  .  .  .  .  C  C  C  C  .  .  .  .  .  .  .  .  .  . 
+  8  .  .  .  .  .  .  .  .  .  .  C  C  C  C  .  .  .  .  .  .  .  .  .  . 
+  9  .  .  .  .  .  .  .  .  .  .  C  C  C  C  .  .  .  .  .  .  .  .  .  . 
+ 10  .  .  .  .  .  .  .  .  .  .  C  C  C  C  .  .  .  .  .  .  .  .  .  . 
+ 11  D  D  D  D  D  D  E  E  E  E  F  F  F  F  G  G  G  G  #  I  I  I  I  I 
+ 12  D  D  D  D  D  D  E  E  E  E  F  F  F  F  G  G  G  G  #  J  J  J  J  J 
+ 13  D  D  D  D  D  D  E  E  E  E  F  F  F  F  G  G  G  G  #  J  J  J  J  J 
+ 14  D  D  D  D  D  D  E  E  E  E  F  F  F  F  G  G  G  G  #  J  J  J  J  J 
+
+A actions (actions) x1 y1 24x1
+B players (players) x1 y2 24x3
+C deck (zone deck) x11 y5 4x6
+D me (me) x1 y11 6x4
+E hand (zone hand seat me) x7 y11 4x4
+F stall (zone stall seat me) x11 y11 4x4
+G lanterns (zone lanterns seat me) x15 y11 4x4
+H passing (zone passing seat me) x19 y11 1x4
+I values (values) x19 y11 6x1
+J log (log) x19 y12 6x3
+
+PHONE (8 columns, 26 rows; # = overlap)
+      1  2  3  4  5  6  7  8
+  1  I  I  I  I  C  C  C  C 
+  2  .  .  .  .  C  C  C  C 
+  3  .  .  .  .  C  C  C  C 
+  4  .  .  .  .  C  C  C  C 
+  5  .  .  .  .  C  C  C  C 
+  6  .  .  .  .  C  C  C  C 
+  7  E  E  E  E  F  F  F  F 
+  8  E  E  E  E  F  F  F  F 
+  9  E  E  E  E  F  F  F  F 
+ 10  E  E  E  E  F  F  F  F 
+ 11  G  G  G  G  H  H  H  H 
+ 12  G  G  G  G  H  H  H  H 
+ 13  G  G  G  G  H  H  H  H 
+ 14  G  G  G  G  H  H  H  H 
+ 15  D  D  D  D  D  D  D  D 
+ 16  D  D  D  D  D  D  D  D 
+ 17  D  D  D  D  D  D  D  D 
+ 18  A  A  A  A  A  A  A  A 
+ 19  A  A  A  A  A  A  A  A 
+ 20  A  A  A  A  A  A  A  A 
+ 21  B  B  B  B  B  B  B  B 
+ 22  B  B  B  B  B  B  B  B 
+ 23  B  B  B  B  B  B  B  B 
+ 24  J  J  J  J  .  .  .  . 
+ 25  J  J  J  J  .  .  .  . 
+ 26  J  J  J  J  .  .  .  . 
+
+A actions (actions) x1 y18 8x3
+B players (players) x1 y21 8x3
+C deck (zone deck) x5 y1 4x6
+D me (me) x1 y15 8x3
+E hand (zone hand seat me) x1 y7 4x4
+F stall (zone stall seat me) x5 y7 4x4
+G lanterns (zone lanterns seat me) x1 y11 4x4
+H passing (zone passing seat me) x5 y11 4x4
+I values (values) x1 y1 4x1
+J log (log) x1 y24 4x3

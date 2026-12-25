@@ -2,17 +2,13 @@ import { createContext, useContext } from 'react'
 import type { ReactNode } from 'react'
 import type { ImageRef, WidgetDef, WidgetRect } from '../../../engine/types'
 import type { TableModel } from '../useTableModel'
-import type { FlowSize } from './flow'
 import type { LayoutName } from './grid'
 
 /** A widget as the table draws it: the definition, plus the view's picture reference when it is a picture. */
 export type LiveWidget = WidgetDef & { imageRef?: ImageRef }
 
-/**
- * Where a widget sits in the active layout. `flow` (plan 4.6): the table is a derived one, so the widget is as tall as its
- * content and `rect` is only its place in the order; `span` is its width in phone columns, `size` how it shares a line.
- */
-export interface Place { rect: WidgetRect; ariaHidden: boolean; layout: LayoutName; flow?: boolean; span?: number; size?: FlowSize }
+/** Where a widget sits in the active layout. */
+export interface Place { rect: WidgetRect; ariaHidden: boolean; layout: LayoutName }
 
 export interface WidgetProps { def: LiveWidget; place: Place }
 
@@ -28,9 +24,9 @@ export interface Blocks {
   zones: ReadonlyMap<string, Block>
 }
 
-/** True inside a derived (hugging) table: nothing is fitted to a box, so measuring a box is pointless. */
-export const FlowContext = createContext(false)
-export const useFlow = (): boolean => useContext(FlowContext)
+/** What the strip of moves holds besides the moves: the settings gear, and the turn line when no widget of its own shows it. */
+export interface Strip { gear: ReactNode; turn: boolean }
+export const StripContext = createContext<Strip>({ gear: null, turn: false })
 /**
  * Per-player places and values that have a widget of their own on the table in this layout. The You and Players widgets
  * leave them out (a hand is drawn once), unless their `show` list names them on purpose (contract 23.1: `show` orders and

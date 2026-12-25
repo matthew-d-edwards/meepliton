@@ -6,7 +6,7 @@ import type { Inventory } from './inventory'
 import type { Placed } from './order'
 
 export const inv = (o: Partial<Inventory> = {}): Inventory => ({
-  boards: [], zones: [], playerZones: [], playerVars: [], globals: [], timers: false, prompts: false, undo: false,
+  boards: [], zones: [], playerZones: [], playerPlaces: [], seatLines: 1, playerVars: [], globals: [], timers: false, prompts: false, undo: false,
   endTurn: false, maxPlayers: 2, table: null, ...o,
 })
 

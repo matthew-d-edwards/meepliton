@@ -12,12 +12,13 @@ describe('the free table, rendered', () => {
     const view = crazyEights
     const out = html(view, FIXTURE_ME)
     const types = [...out.matchAll(/data-widget="(\w+)"/g)].map(m => m[1])
-    expect(types).toContain('title')
-    expect(types).toContain('turn')
+    expect(types).not.toContain('title')
+    expect(types).not.toContain('turn')
     expect(types).toContain('me')
-    expect(types).toContain('actions')
     expect(types).toContain('log')
-    expect(types.indexOf('title')).toBeLessThan(types.indexOf('me'))
+    // The strip of moves comes first and says whose turn it is.
+    expect(types[0]).toBe('actions')
+    expect(out).toMatch(/data-widget="actions"[\s\S]*?turn[\s\S]*?data-widget="players"/)
   })
   it('draws only what the layout names (plus shared places it forgot, so nothing on the table is lost)', () => {
     const view: CustomView = { ...crazyEights, table: { areas: [], phone: null, playerPanel: null, groups: [], widgets: [{ id: 'l', type: 'log', wide: { x: 1, y: 1, w: 8, h: 8 } }] } }

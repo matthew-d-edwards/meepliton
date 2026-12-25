@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import styles from '../styles.module.css'
 import css from './widgets.module.css'
@@ -11,7 +11,8 @@ import { RichText } from '../richText'
 import { END_TURN, UNDO } from '../prompts'
 import type { TableModel } from '../useTableModel'
 import { WidgetFrame } from './WidgetFrame'
-import { useModel } from './context'
+import { StripContext, useModel } from './context'
+import { TurnLine } from './Header'
 import type { WidgetProps } from './context'
 
 /** What the action area holds right now (section 4.3 order): the result, a "Do this?", a question, the actions, or a line of waiting. */
@@ -49,10 +50,10 @@ export function needsActions(m: TableModel, kind: FooterKind, covered: Covered =
   return false
 }
 
-interface BodyProps { m: TableModel; kind: FooterKind; covered?: Covered }
+interface BodyProps { m: TableModel; kind: FooterKind; covered?: Covered; /** The turn line stands beside this: a plain "waiting for" would say it twice. */ quiet?: boolean }
 
 /** The action area's content, shared by the `actions` widget and the tray. */
-export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
+export function ActionsBody({ m, kind, covered = NONE, quiet = false }: BodyProps): ReactNode {
   const { view, ask, prompt, prompts, picker, targetIx, cancelPick, firstChoice, promptClock, clockState, answer, answerAsk, openPromptForm, table, nameOf, me, nActive, simultaneous, waitingLine, waitingFor, hasEndTurn, gameOver, targetNoun, selectedLabel, shortcutsOn } = m
   const turnControls = !gameOver && !ask
     ? <TurnControls undo={covered.has(UNDO) || m.sideOnly ? null : view.undo} endTurn={!prompt && hasEndTurn && !covered.has(END_TURN)} onUndo={m.takeBack} onEndTurn={m.endTurn} />
@@ -134,7 +135,7 @@ export function ActionsBody({ m, kind, covered = NONE }: BodyProps): ReactNode {
     case 'idle':
       return <p className={styles.waiting}>No moves available. The game will continue when others act.</p>
     case 'waiting': {
-      if (!me) return null
+      if (!me || (quiet && !waitingLine)) return null
       const who = simultaneous || nActive > 1 ? 'other players' : view.currentPlayerId ? nameOf(view.currentPlayerId) : 'other players'
       return <p className={styles.waiting}>{waitingLine ?? `Waiting for ${who}...`}</p>
     }
@@ -180,21 +181,26 @@ export function ActionsWidget(p: WidgetProps) {
     const r = el.getBoundingClientRect()
     if (r.bottom > window.innerHeight || r.top < 0) el.scrollIntoView({ block: 'nearest' })
   }, [pop, kind])
+  const strip = useContext(StripContext)
   return (
     <WidgetFrame {...p} name="Actions" region={false} raised={pop || m.picker.form !== null} className={css.actionsWidget}>
-      <div className={`${css.content} ${css.actionsBox}`} ref={boxRef}>
-        <div
-          className={`${styles.footerRegion} ${css.actionsPanel}`}
-          data-pop={pop ? 'true' : undefined}
-          data-form={m.picker.form !== null ? 'true' : undefined}
-          ref={m.actionsRef}
-          tabIndex={-1}
-          role="group"
-          aria-label="Actions"
-          data-skip="actions"
-        >
-          <div ref={flowRef} className={css.actionsFlow}>{ActionsBody({ m, kind })}</div>
+      <div className={styles.strip} data-turn={m.yourTurn ? 'mine' : undefined}>
+        {strip.turn && <TurnLine />}
+        <div className={`${css.content} ${css.actionsBox}`} ref={boxRef}>
+          <div
+            className={`${styles.footerRegion} ${css.actionsPanel}`}
+            data-pop={pop ? 'true' : undefined}
+            data-form={m.picker.form !== null ? 'true' : undefined}
+            ref={m.actionsRef}
+            tabIndex={-1}
+            role="group"
+            aria-label="Actions"
+            data-skip="actions"
+          >
+            <div ref={flowRef} className={css.actionsFlow}>{ActionsBody({ m, kind, quiet: strip.turn })}</div>
+          </div>
         </div>
+        {strip.gear}
       </div>
     </WidgetFrame>
   )

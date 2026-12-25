@@ -36,6 +36,8 @@ interface Props {
   onPick: (id: string) => void
   /** For seat colours and names on link values (section 25); absent = none shown. */
   players?: readonly PlayerView[]
+  /** Only looked at (another player's board with nothing to choose on it): drawn whole at any size, with no zoom. */
+  mini?: boolean
 }
 
 const NO_PLAYERS: readonly PlayerView[] = []
@@ -269,7 +271,7 @@ type Item =
   | { kind: 'space'; x: number; y: number; space: SpaceView }
   | { kind: 'link'; x: number; y: number; geo: LinkGeometry }
 
-export function BoardView({ board: raw, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS }: Props) {
+export function BoardView({ board: raw, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS, mini = false }: Props) {
   // Where the spaces lie on the board's picture (section 41.1): the generated or hand-placed layout, scaled into the picture's area.
   const area = art?.image ? art.area : undefined
   const source = useMemo(() => {
@@ -331,7 +333,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const geos = layoutLinks(board, spaceBy, aspect)
   // The board is fitted to its area by default. It only scrolls when fitting would draw spaces smaller than FLOOR.
   // A frame that fits its boards draws one of up to a hundred spaces whole, however narrow.
-  const minW = table.fit && board.spaces.length <= 100 ? 0 : planeMinWidth(board, growing || (viewW > 0 && viewW < PHONE_W) ? MIN_TAP : FLOOR, rect)
+  const minW = (table.fit || mini) && board.spaces.length <= 100 ? 0 : planeMinWidth(board, growing || (viewW > 0 && viewW < PHONE_W) ? MIN_TAP : FLOOR, rect)
   const scaled = viewW > 0 && minW > viewW
   // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
   const showZoom = scaled || zoom > 1

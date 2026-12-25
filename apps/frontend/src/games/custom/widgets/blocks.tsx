@@ -23,7 +23,7 @@ export function buildBlocks(m: TableModel): Blocks {
       actionable,
       node: mode === 'count'
         ? <CountChip label={b.label} count={boardCount(b)} />
-        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct && !ask ? picker.actionNames : NO_NAMES} onPick={picker.pick} players={view.players} />,
+        : <BoardView board={b} art={view.style.boards[b.id]} selectable={pickSel} selectedIds={picker.selectedIds} actionNames={canAct && !ask ? picker.actionNames : NO_NAMES} onPick={picker.pick} players={view.players} mini={b.owner != null && b.owner !== m.me?.id && !actionable} />,
     })
   }
   // By id, the viewer's own copy of a per-player board (a spectator sees the first).

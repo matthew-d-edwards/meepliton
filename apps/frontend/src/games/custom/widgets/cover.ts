@@ -6,7 +6,7 @@ import type { Placed } from './order'
 export interface Cover {
   /** An `actions` widget is drawn in this layout. */
   actions: boolean
-  /** A `turn` widget is drawn in this layout. */
+  /** Whose turn it is is said in this layout: by a `turn` widget, or by the strip of moves. */
   turn: boolean
   /** Action types (and `$undo` / `$endTurn`) that a `button` widget gives a button for. */
   buttons: ReadonlySet<string>
@@ -28,7 +28,7 @@ export function coverOf(placed: readonly Placed[]): Cover {
   const seatOf = (w: WidgetDef) => w.seat ?? 'me'
   return {
     actions: defs.some(w => w.type === 'actions'),
-    turn: defs.some(w => w.type === 'turn'),
+    turn: defs.some(w => w.type === 'turn' || w.type === 'actions'),
     buttons: new Set(defs.flatMap(w => (w.type === 'button' && w.of ? [w.of] : []))),
     shared: id => defs.some(w => ((w.type === 'board' || w.type === 'zone') && w.of === id) || (w.type === 'tabs' && (w.show ?? []).includes(id))),
     mine: id => defs.some(w => w.type === 'me' ? shows(w, id) : w.type === 'zone' && w.of === id && seatOf(w) !== 'others'),

@@ -1,0 +1,66 @@
+# magpie: no table (case A)
+
+WIDE (24 columns, 14 rows; # = overlap)
+      1  2  3  4  5  6  7  8  9  0  1  2  3  4  5  6  7  8  9  0  1  2  3  4
+  1  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  A  B  B  B  B 
+  2  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C 
+  3  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C 
+  4  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C  C 
+  5  .  .  .  .  .  .  .  .  D  D  D  D  E  E  E  E  .  .  .  .  .  .  .  . 
+  6  .  .  .  .  .  .  .  .  D  D  D  D  E  E  E  E  .  .  .  .  .  .  .  . 
+  7  .  .  .  .  .  .  .  .  D  D  D  D  E  E  E  E  .  .  .  .  .  .  .  . 
+  8  .  .  .  .  .  .  .  .  D  D  D  D  E  E  E  E  .  .  .  .  .  .  .  . 
+  9  .  .  .  .  .  .  .  .  D  D  D  D  E  E  E  E  .  .  .  .  .  .  .  . 
+ 10  .  .  .  .  .  .  .  .  D  D  D  D  E  E  E  E  .  .  .  .  .  .  .  . 
+ 11  F  F  F  F  F  F  G  G  G  G  G  G  G  G  G  G  G  G  H  H  H  H  H  H 
+ 12  F  F  F  F  F  F  G  G  G  G  G  G  G  G  G  G  G  G  H  H  H  H  H  H 
+ 13  F  F  F  F  F  F  G  G  G  G  G  G  G  G  G  G  G  G  H  H  H  H  H  H 
+ 14  F  F  F  F  F  F  G  G  G  G  G  G  G  G  G  G  G  G  H  H  H  H  H  H 
+
+A actions (actions) x1 y1 20x1
+B clock (clock) x21 y1 4x1
+C players (players) x1 y2 24x3
+D deck (zone deck) x9 y5 4x6
+E centre (zone centre) x13 y5 4x6
+F me (me) x1 y11 6x4
+G nest (zone nest seat me) x7 y11 12x4
+H log (log) x19 y11 6x4
+
+PHONE (8 columns, 27 rows; # = overlap)
+      1  2  3  4  5  6  7  8
+  1  B  B  B  B  D  D  D  D 
+  2  .  .  .  .  D  D  D  D 
+  3  .  .  .  .  D  D  D  D 
+  4  .  .  .  .  D  D  D  D 
+  5  .  .  .  .  D  D  D  D 
+  6  .  .  .  .  D  D  D  D 
+  7  E  E  E  E  .  .  .  . 
+  8  E  E  E  E  .  .  .  . 
+  9  E  E  E  E  .  .  .  . 
+ 10  E  E  E  E  .  .  .  . 
+ 11  E  E  E  E  .  .  .  . 
+ 12  E  E  E  E  .  .  .  . 
+ 13  G  G  G  G  G  G  G  G 
+ 14  G  G  G  G  G  G  G  G 
+ 15  G  G  G  G  G  G  G  G 
+ 16  F  F  F  F  F  F  F  F 
+ 17  F  F  F  F  F  F  F  F 
+ 18  F  F  F  F  F  F  F  F 
+ 19  A  A  A  A  A  A  A  A 
+ 20  A  A  A  A  A  A  A  A 
+ 21  A  A  A  A  A  A  A  A 
+ 22  C  C  C  C  C  C  C  C 
+ 23  C  C  C  C  C  C  C  C 
+ 24  C  C  C  C  C  C  C  C 
+ 25  H  H  H  H  H  H  H  H 
+ 26  H  H  H  H  H  H  H  H 
+ 27  H  H  H  H  H  H  H  H 
+
+A actions (actions) x1 y19 8x3
+B clock (clock) x1 y1 4x1
+C players (players) x1 y22 8x3
+D deck (zone deck) x5 y1 4x6
+E centre (zone centre) x1 y7 4x6
+F me (me) x1 y16 8x3
+G nest (zone nest seat me) x1 y13 8x3
+H log (log) x1 y25 8x3

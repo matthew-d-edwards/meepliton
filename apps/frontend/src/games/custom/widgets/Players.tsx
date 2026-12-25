@@ -1,7 +1,7 @@
 import type { PlayerView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import css from './widgets.module.css'
-import { MyArea, OpponentPanel } from '../components/PlayerPanels'
+import { Seat } from '../components/PlayerPanels'
 import { actionableIn } from './blocks'
 import { Scroll, WidgetFrame } from './WidgetFrame'
 import { useClaims, useModel } from './context'
@@ -22,9 +22,9 @@ export function MeWidget(p: WidgetProps) {
   const me = m.withShownVars(m.me)
   const own = me.vars.some(v => !left(v.id)) ? { ...me, vars: me.vars.filter(v => left(v.id)) } : me
   return (
-    <WidgetFrame {...p} name={`You, ${m.me.name}`} region={false} hug mine actionable={actionableIn(m, mine)} className={css.meWidget}>
-      <Scroll label="Your area">
-        <MyArea me={own} zones={mine} order={p.def.show ?? null} {...m.myZoneProps} />
+    <WidgetFrame {...p} name={`You, ${m.me.name}`} region={false} mine actionable={actionableIn(m, mine)} className={css.meWidget}>
+      <Scroll label="Your area" className={styles.seatsBox}>
+        <div className={styles.seats}><Seat own player={own} zones={mine} order={p.def.show ?? null} isCurrent={playerStatus(m, m.me).isCurrent} {...m.myZoneProps} /></div>
       </Scroll>
     </WidgetFrame>
   )
@@ -44,7 +44,7 @@ export function PlayersWidget(p: WidgetProps) {
     const zones = zonesOf(pl.id)
     const shown = pl.vars.some(v => !left(v.id)) ? { ...pl, vars: pl.vars.filter(v => left(v.id)) } : pl
     return (
-      <OpponentPanel key={pl.id} player={shown} order={p.def.show ?? null} zones={zones.length ? zones : NO_ZONES} isCurrent={st.isCurrent} turnTag={st.turnTag === 'Taking turn' ? undefined : st.turnTag} isTeammate={st.isTeammate} {...m.zoneProps} />
+      <Seat key={pl.id} player={shown} order={p.def.show ?? null} zones={zones.length ? zones : NO_ZONES} isCurrent={st.isCurrent} turnTag={st.turnTag} isTeammate={st.isTeammate} {...m.zoneProps} />
     )
   }
   let list: JSX.Element
@@ -53,15 +53,15 @@ export function PlayersWidget(p: WidgetProps) {
     const others = opponents.filter(o => o.team !== myTeam)
     list = (
       <>
-        {mates.length > 0 && <div className={styles.teamGroup}><h4 className={styles.groupHeading}>Your team</h4>{mates.map(panel)}</div>}
-        {others.length > 0 && <div className={styles.teamGroup}><h4 className={styles.groupHeading}>Opposing team</h4>{others.map(panel)}</div>}
+        {mates.length > 0 && <div className={styles.teamGroup} data-team=""><h4 className={styles.groupHeading}>Your team</h4>{mates.map(panel)}</div>}
+        {others.length > 0 && <div className={styles.teamGroup} data-team=""><h4 className={styles.groupHeading}>Opposing team</h4>{others.map(panel)}</div>}
       </>
     )
   } else list = <>{opponents.map(panel)}</>
   const actionable = opponents.some(o => actionableIn(m, zonesOf(o.id)))
   return (
-    <WidgetFrame {...p} name={typeof p.def.label === 'string' ? p.def.label : 'Players'} actionable={actionable} hug className={css.playersWidget}>
-      <Scroll label="Players"><div className={css.playerList}>{list}</div></Scroll>
+    <WidgetFrame {...p} name={typeof p.def.label === 'string' ? p.def.label : 'Players'} actionable={actionable} className={css.playersWidget}>
+      <Scroll label="Players" className={styles.seatsBox}><div className={styles.seats}>{list}</div></Scroll>
     </WidgetFrame>
   )
 }

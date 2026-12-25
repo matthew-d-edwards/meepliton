@@ -32,11 +32,11 @@ describe('the example games', () => {
     it('is deterministic', () => {
       expect(deriveTable(inventoryFromDefinition(def))).toEqual(derived)
     })
-    it('shows everything: every drawn board and shared zone is a widget (or in tabs), plus me, actions, turn, title, log', () => {
+    it('shows everything: every drawn board and shared zone is a widget (or in tabs), plus me, actions and the log', () => {
       const shown = new Set(derived.widgets.flatMap(w => [w.of, ...(w.show ?? [])]))
       for (const t of [...inv.boards, ...inv.zones]) expect(shown.has(t.id), `${id}: ${t.id}`).toBe(true)
       const types = new Set(derived.widgets.map(w => w.type))
-      for (const t of ['me', 'actions', 'turn', 'title', 'log']) expect(types.has(t), t).toBe(true)
+      for (const t of ['me', 'actions', 'log']) expect(types.has(t), t).toBe(true)
     })
     it('the phone layout shows every wide widget and reads in the order it is drawn', () => {
       expect(phone.placed.map(p => p.widget.id).sort()).toEqual(wide.placed.map(p => p.widget.id).sort())
@@ -52,13 +52,6 @@ describe('the example games', () => {
       expect(idx('turn')).toBeLessThan(Math.max(at(w => w.type === 'board' || w.type === 'zone' || w.type === 'tabs'), 1))
       for (const [a, b] of [['me', 'actions'], ['actions', 'players'], ['players', 'log']] as const) if (idx(a) >= 0 && idx(b) >= 0) expect(idx(a), `${a} before ${b}`).toBeLessThan(idx(b))
       if (idx('me') >= 0) expect(lastShared).toBeLessThan(idx('me'))
-    })
-    it('case A: pile-like zones are a card wide, never a full-width slab', () => {
-      if (def.table) return
-      for (const z of inv.zones.filter(z => z.layout === 'pile' && z.display !== 'count')) {
-        const w = derived.widgets.find(x => x.of === z.id)!
-        expect(w.wide).toMatchObject({ w: 4, h: 5 })
-      }
     })
     it('writes no phone keys (the phone layout stays derived)', () => {
       expect(derived.widgets.some(w => w.phone !== undefined)).toBe(false)
