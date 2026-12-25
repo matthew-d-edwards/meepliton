@@ -11,9 +11,10 @@ internal sealed record SpaceDef(
     IReadOnlyDictionary<string, object?>? StateInitial = null);
 
 /// <summary>The <c>view.space</c> expressions of a board; <c>space</c> is bound in each. They override the space's own look.</summary>
-internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, CompiledExpr? Label)
+/// <param name="Name">What is written on the board for the space, when that is less than <paramref name="Label"/> says (format reference 41.2).</param>
+internal sealed record SpaceLook(CompiledExpr? Color, CompiledExpr? Image, CompiledExpr? Label, CompiledExpr? Name = null)
 {
-    public IEnumerable<CompiledExpr> Expressions => new[] { Color, Image, Label }.OfType<CompiledExpr>();
+    public IEnumerable<CompiledExpr> Expressions => new[] { Color, Image, Label, Name }.OfType<CompiledExpr>();
 }
 
 /// <summary>A link between two spaces. It is a place too when the board or the link says so.</summary>

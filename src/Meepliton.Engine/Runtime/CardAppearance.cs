@@ -182,6 +182,10 @@ internal sealed partial class CardAppearance
         return (label, color, image);
     }
 
+    /// <summary>What is written on the board for a space, when the board's <c>view.space.name</c> gives something other than its label.</summary>
+    public string? NameOfSpace(BoardDef board, SpaceDef space, string label) =>
+        board.Look?.Name is { } name && Evaluate(name, "space", new ZoneRef(board.KeyOf(space))) is { } n && Values.Str(n) is var text && text != label ? text : null;
+
     /// <summary>The picture a value names (<c>name</c> or <c>sheet#cell</c>), or null when it names none that exists.</summary>
     public ImageRef? Image(object? value) => value is string text ? Images.Resolve(_model.AssetByName, text) : null;
 

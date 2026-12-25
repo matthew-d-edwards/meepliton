@@ -35,7 +35,7 @@ export function segment(a: Pick<SpaceView, 'x' | 'y'>, b: Pick<SpaceView, 'x' | 
 
 /** "side between corner 1, 2 and corner 2, 3" and "link A to B": what a link is called aloud. */
 export function linkSpeech(kind: string, from: string, to: string): string {
-  return kind === 'side' ? `side between ${from} and ${to}` : `${kind !== 'link' ? `${kind} ` : ''}link ${from} to ${to}`
+  return kind === 'side' ? `side between ${from} and ${to}` : `${from} to ${to}${kind !== 'link' ? `, ${kind}` : ''}`
 }
 
 export interface LinkValues {

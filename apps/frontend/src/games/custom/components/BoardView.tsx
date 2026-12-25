@@ -12,7 +12,7 @@ import { RichText, spoken } from '../richText'
 import { GameImage } from './GameImage'
 import { onKey, partKey, walk } from '../targets'
 import { useTable } from '../TableContext'
-import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
+import { DetailText, InfoMark, aboutItem, pictured, useAbout } from './Detail'
 import type { AboutItem } from './Detail'
 import { MIN_TAP, PLANE, contentFrame, fitSpaces, isPlane, isPoint, linkSpeech, linkValues, unionFrame, uprightAngle } from '../boardGeometry'
 import type { Frame } from '../boardGeometry'
@@ -78,6 +78,9 @@ export function stateWords(of: Pick<SpaceView, 'state' | 'stateLabels'>, players
   return linkValues(of, players).words
 }
 
+/** What is written on the board for a space: its name where the game gives one, else everything it says. */
+const written = (sp: Pick<RawSpace, 'label' | 'name'> | undefined): string | undefined => sp?.name ?? sp?.label
+
 function contents(cards: CardView[], count?: number | null): string {
   if (cards.length === 0) return count ? `${count} ${count === 1 ? 'piece' : 'pieces'}, face down` : 'empty'
   const top = cards[cards.length - 1]
@@ -97,12 +100,12 @@ function skipText(label: string): string {
 }
 
 /** The first piece on a place (top first, then what it carries) that has a detail. */
-function aboutOn(cards: CardView[]): AboutItem | null {
+function aboutOn(cards: CardView[]): (AboutItem & { quiet?: boolean }) | null {
   const top = cards[cards.length - 1]
   if (!top) return null
   for (const c of [top, ...(top.on ?? [])]) {
     const i = aboutItem(c, describeCard(c))
-    if (i) return i
+    if (i) return pictured(c) ? { ...i, quiet: true } : i
   }
   return null
 }
@@ -258,7 +261,14 @@ type Item =
   | { kind: 'link'; x: number; y: number; geo: LinkGeometry }
 
 export function BoardView({ board: raw, art, selectable, selectedIds, actionNames, onPick, players = NO_PLAYERS }: Props) {
-  const source = useMemo(() => opened(raw), [raw])
+  // Where the spaces lie on the board's picture (section 41.1): the generated or hand-placed layout, scaled into the picture's area.
+  const area = art?.image ? art.area : undefined
+  const source = useMemo(() => {
+    const b = opened(raw)
+    if (!area) return b
+    const [ax, ay, aw, ah] = area
+    return { ...b, spaces: b.spaces.map(sp => ({ ...sp, x: ax + (sp.x * aw) / 100, y: ay + (sp.y * ah) / 100, w: (sp.w * aw) / 100, h: (sp.h * ah) / 100 })) }
+  }, [raw, area])
   const headingId = useId()
   const endId = useId()
   const endRef = useRef<HTMLSpanElement>(null)
@@ -301,6 +311,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   const showGrid = art?.showGrid ?? true
   const showLinks = art?.showLinks !== false
   const showLabels = art?.showLabels !== false
+  const labelAt = art?.labelAt ?? 'below'
+  const shape = art?.shape ?? 'filled'
   const hideSpaces = art?.showSpaces === 'never' || art?.showSpaces === 'hover'
   const boxAspect = board.aspect > 0 ? board.aspect : 1
   const rect = image ? pictureRect(boxAspect, picRatio, art?.fit === 'cover' ? 'cover' : 'contain') : WHOLE
@@ -340,7 +352,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   // Read and tabbed row by row; a loop keeps the order it goes round in.
   if (!board.loop) items.sort((p, q) => Math.floor(p.y / ROW_BUCKET) - Math.floor(q.y / ROW_BUCKET) || p.x - q.x)
 
-  const spaceLabel = (id: string) => spoken(spaceBy.get(id)?.label ?? '') || id
+  const spaceLabel = (id: string) => spoken(written(spaceBy.get(id)) ?? '') || id
   const linkName = (l: LinkView) => {
     const vals = linkValues(l, players).words
     return `${l.color && PALETTE.has(l.color) ? `${l.color} ` : ''}${linkSpeech(l.kind, spaceLabel(l.from), spaceLabel(l.to))}${l.label ? `, ${spoken(l.label)}` : ''}${vals ? `, ${vals}` : ''}`
@@ -375,7 +387,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   }, [openKey, open])
   const openPanel = (key: string, el: HTMLElement) => { opener.current = el; setOpenKey(cur => (cur === key ? null : key)) }
 
-  const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid ? '' : styles.planeBare].join(' ')
+  const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid && shape !== 'none' && art?.frame !== false ? '' : styles.planeBare].join(' ')
   const planeVars = { '--aspect': boxAspect, '--z': zoom, '--minw': `${minW}px`, ...(image ? { '--board-max': '60rem' } : {}) } as CSSProperties
   const layerStyle: CSSProperties = { left: `${rect.l}%`, top: `${rect.t}%`, width: `${rect.w}%`, height: `${rect.h}%` }
   const drawn = geos.filter(g => g.link.drawn)
@@ -387,7 +399,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
 
   return (
     <section className={`${styles.zone} ${styles.boardZone}`} aria-labelledby={headingId}>
-      <h3 id={headingId} className={styles.zoneHeading}><RichText text={board.label} /></h3>
+      <h3 id={headingId} className={art?.title === false ? 'sr-only' : styles.zoneHeading}><RichText text={board.label} /></h3>
       {board.spaces.length > SKIP_OVER && (
         <a href={`#${endId}`} className={styles.skipLink} onClick={e => { e.preventDefault(); endRef.current?.focus() }}>{skipText(board.label)}</a>
       )}
@@ -401,7 +413,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
       )}
       <div className={styles.boardBox} style={planeVars}>
         <div className={styles.boardScroll} ref={scroller} data-points={board.spaces.some(isPoint) ? 'true' : undefined} tabIndex={scaled || zoom > 1 ? 0 : undefined} role={scaled || zoom > 1 ? 'region' : undefined} aria-label={scaled || zoom > 1 ? `${board.label}, scrollable` : undefined}>
-        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-grow={growing ? 'true' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
+        <div className={planeCls} role="group" aria-labelledby={headingId} data-spaces={hideSpaces ? 'hidden' : undefined} data-shape={shape === 'filled' ? undefined : shape} data-label-at={labelAt === 'below' ? undefined : labelAt} data-grow={growing ? 'true' : undefined} data-crop={rect.w > 100 || rect.h > 100 ? 'true' : undefined}>
           <div className={styles.picture} style={layerStyle}>
           {image && <GameImage className={styles.boardArt} image={image} alt="" decorative fit="fill" eager onFail={() => setFailedImage(refKey(image))} />}
           {[false, true].map(over => {
@@ -450,7 +462,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
               <span key={`owner|${g.link.id}|${g.link.from}|${g.link.to}`} className={`${styles.ownerMark} ${styles.linkOwner}`} style={{ '--x': g.mx, '--y': g.my } as CSSProperties} aria-hidden="true">{(players.find(p => p.id === ownerId)?.seat ?? 0) + 1}</span>
             )
           })}
-          {board.loop && <span className={styles.loopArrow} aria-hidden="true">{'\u21bb'}</span>}
+          {board.loop && !image && <span className={styles.loopArrow} aria-hidden="true">{'\u21bb'}</span>}
           {board.loop && <span className="sr-only">The spaces go round clockwise.</span>}
           <ul className={styles.items}>
             {items.map(item => {
@@ -488,10 +500,10 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const joinsId = joins ? `${endId}-l-${sp.key.replace(/\s+/g, '_')}` : undefined
                 const desc = [about_, joinsId].filter(Boolean).join(' ') || undefined
                 return (
-                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...about.on(info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
+                  <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...about.on(info?.quiet ? null : info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
                     <span className={styles.shape} />
                     {toImageRef(sp.image) && <SpaceArt image={sp.image} />}
-                    {showLabels && !showNames && !isPoint(sp) && sp.label && !DEFAULT_LABEL.test(sp.label) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={sp.label} /></span>}
+                    {showLabels && !showNames && !isPoint(sp) && written(sp) && !DEFAULT_LABEL.test(written(sp)!) && <span className={styles.spaceLabel} aria-hidden="true"><RichText text={written(sp)!} /></span>}
                     {/* What the space holds in play, as on a piece: the seat of the player it names, and its numbers. */}
                     {held.ownerId !== null && <span className={styles.ownerMark} aria-hidden="true">{(players.find(p => p.id === held.ownerId)?.seat ?? 0) + 1}</span>}
                     {held.chip !== null && <span className={styles.stateMark} aria-hidden="true">{held.chip}</span>}
@@ -506,7 +518,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                         ? tells && <span className="sr-only">{name}{joins && `. ${joins}`}</span>
                         : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} title={name} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
                     {joins && <span id={joinsId} hidden>{joins}</span>}
-                    {info && <><InfoMark /><DetailText id={about_ ?? ''} item={info} /></>}
+                    {info && <>{!info.quiet && <InfoMark />}<DetailText id={about_ ?? ''} item={info} /></>}
                     {/* The reason just asked of this space or a piece on it, where it was asked. */}
                     {table.said && (table.said.id === sp.key || sp.cards.some(c => c.id === table.said!.id)) && <span className={styles.why} data-below={sp.y < 50 || undefined} aria-hidden="true">{table.said.text}</span>}
                   </li>
@@ -550,8 +562,8 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
           {/* Names sit in a layer of their own above every space, so a neighbour never covers one; they wrap and stay inside the picture. */}
           {showNames && (
             <ul className={styles.tags} aria-hidden="true">
-              {board.spaces.filter(sp => sp.label && !isPoint(sp)).map(sp => (
-                <li key={sp.key} className={styles.tag} data-above={sp.y + sp.h / 2 > 86 ? 'true' : undefined} style={{ '--x': sp.x, '--y': sp.y, '--h': sp.h, '--n': Math.min(spoken(sp.label).length, 40) } as CSSProperties}><RichText text={sp.label} /></li>
+              {board.spaces.filter(sp => written(sp) && !isPoint(sp)).map(sp => (
+                <li key={sp.key} className={styles.tag} data-above={labelAt === 'above' || (labelAt === 'below' && sp.y + sp.h / 2 > 86) ? 'true' : undefined} data-center={labelAt === 'center' || undefined} style={{ '--x': sp.x, '--y': sp.y, '--h': sp.h, '--n': Math.min(spoken(written(sp)!).length, 40) } as CSSProperties}><RichText text={written(sp)!} /></li>
               ))}
             </ul>
           )}

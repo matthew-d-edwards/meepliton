@@ -13,6 +13,27 @@ internal sealed partial class DefinitionLoader
     private static readonly string[] ThemeWords = ["font", "pattern", "backPattern"];
     private static readonly string[] Fits = ["contain", "cover"];
     private static readonly string[] SpaceVisibility = ["always", "hover", "never"];
+    private static readonly string[] SpaceShapes = ["filled", "outline", "round", "none"];
+    private static readonly string[] LabelPlaces = ["below", "above", "center"];
+
+    /// <summary><c>area</c>: four numbers, x, y, width and height in percent of the picture; the spaces are laid inside it.</summary>
+    private IReadOnlyList<double>? Area(JsonElement el, string path)
+    {
+        if (!el.TryGetProperty("area", out var a) || a.ValueKind == JsonValueKind.Null) return null;
+        var apath = path + ".area";
+        if (a.ValueKind != JsonValueKind.Array || a.GetArrayLength() != 4 || a.EnumerateArray().Any(n => n.ValueKind != JsonValueKind.Number))
+        {
+            _bag.Error(apath, "'area' must be four numbers: x, y, width and height, in percent of the picture.");
+            return null;
+        }
+        var v = a.EnumerateArray().Select(n => n.GetDouble()).ToList();
+        if (v[0] < -100 || v[1] < -100 || v[0] > 100 || v[1] > 100 || v[2] < 5 || v[3] < 5 || v[2] > 300 || v[3] > 300)
+        {
+            _bag.Error(apath, "'area' must start between -100 and 100 and be 5 to 300 wide and high.");
+            return null;
+        }
+        return v;
+    }
 
     [GeneratedRegex("^[a-z0-9_-]{1,40}$")]
     private static partial Regex AssetNamePattern();
@@ -197,11 +218,13 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(bpath, "Each board style must be an object.");
                 continue;
             }
-            WarnUnknown(entry.Value, bpath, "image", "showGrid", "fit", "showSpaces", "showLinks", "showLabels");
+            WarnUnknown(entry.Value, bpath, "image", "showGrid", "fit", "showSpaces", "showLinks", "showLabels", "shape", "labelAt", "area", "frame", "title");
             result.Add((entry.Name, new BoardStyle(
                 ImageLiteral(entry.Value, "image", bpath), OptBool(entry.Value, "showGrid", bpath, true), Choice(entry.Value, "fit", bpath, Fits, "contain"),
                 Choice(entry.Value, "showSpaces", bpath, SpaceVisibility, "always"), OptBool(entry.Value, "showLinks", bpath, true),
-                OptBool(entry.Value, "showLabels", bpath, true))));
+                OptBool(entry.Value, "showLabels", bpath, true), Choice(entry.Value, "shape", bpath, SpaceShapes, "filled"),
+                Choice(entry.Value, "labelAt", bpath, LabelPlaces, "below"), Area(entry.Value, bpath),
+                OptBool(entry.Value, "frame", bpath, true), OptBool(entry.Value, "title", bpath, true))));
         }
         return result;
     }
@@ -226,8 +249,9 @@ internal sealed partial class DefinitionLoader
                 _bag.Error(zpath, "Each zone style must be an object like { \"image\": \"player-mat\" }.");
                 continue;
             }
-            WarnUnknown(entry.Value, zpath, "image", "fit");
-            result.Add((entry.Name, new ZoneStyle(ImageLiteral(entry.Value, "image", zpath), Choice(entry.Value, "fit", zpath, Fits, "contain"))));
+            WarnUnknown(entry.Value, zpath, "image", "fit", "frame", "title");
+            result.Add((entry.Name, new ZoneStyle(ImageLiteral(entry.Value, "image", zpath), Choice(entry.Value, "fit", zpath, Fits, "contain"),
+                OptBool(entry.Value, "frame", zpath, false), OptBool(entry.Value, "title", zpath, true))));
         }
         return result;
     }

@@ -441,7 +441,7 @@ internal sealed partial class DefinitionLoader
             if (compute is not null) decl = null;
             if (id is not null)
                 vars.Add(new VarDef(id, whose, compute is null ? initial : null, OptString(el, "label", path, id),
-                    OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none"], "value"),
+                    OptBool(el, "show", path, false), compute, visibility, Choice(el, "display", path, ["value", "none", "die", "track", "tokens"], "value"),
                     ImageLiteral(el, "icon", path), decl ?? PropertyDecl.Plain(id, compute is null ? initial : null)));
         }
         return vars;

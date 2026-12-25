@@ -7,7 +7,7 @@ import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, 
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
 import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
-import { writtenLooks, type KindLook } from './looks'
+import { writtenLooks, writtenSpaces, type KindLook, type SpacesLook } from './looks'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
@@ -24,7 +24,7 @@ export type RulesetRef = string
 export interface Studio {
   v: 1
   /** `look`: the shape, size, back and face of a kind of piece, where its designer chose them. */
-  kinds: Record<string, { name: string; columns: Column[]; look?: KindLook }>
+  kinds: Record<string, { name: string; columns: Column[]; look?: KindLook; /** Of a board: how its spaces show what they have. */ spaces?: SpacesLook }>
   rulesets: Record<RulesetRef, { on: string; as: 'method' | 'ruleset' | 'event' | 'named'; name?: string; event?: EventName }>
   /** The asks (`<action>.<ask>`) that offer the values of a list property, and which. */
   lists?: Record<string, { id: string; kind?: string }>
@@ -53,7 +53,7 @@ export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: stri
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
  *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
  *  that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; /** A list that may hold nothing yet: the engine has '' among its values. */ empty?: boolean; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean }
+export interface Prop { id: string; name: string; type: T; values?: string[]; /** A list that may hold nothing yet: the engine has '' among its values. */ empty?: boolean; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean; /** How a shown number is drawn: a die, a track, tokens; absent for its figure. */ as?: 'die' | 'track' | 'tokens'; /** The picture drawn beside it, or as each token. */ icon?: string }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -75,9 +75,10 @@ const TO_ENGINE: Partial<Record<T, VarDef['type']>> = { yesno: 'toggle', list: '
 function propOf(v: VarDef | ValueDef): Prop {
   const type = FROM_ENGINE[v.type ?? ''] ?? ((v.type as T | undefined) ?? (typeof v.initial === 'boolean' ? 'yesno' : typeof v.initial === 'string' ? 'text' : 'number'))
   const { compute, visibility } = v as VarDef
-  const { min, max } = v as VarDef
+  const { min, max, display, icon } = v as VarDef
   return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), show: 'show' in v && v.show === true,
-    ...(v.values ? { values: v.values.map(String).filter(x => x !== ''), ...(v.values.includes('') ? { empty: true } : {}) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}), ...((v as ValueDef).on === 'link' ? { link: true } : {}) }
+    ...(v.values ? { values: v.values.map(String).filter(x => x !== ''), ...(v.values.includes('') ? { empty: true } : {}) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}), ...((v as ValueDef).on === 'link' ? { link: true } : {}),
+    ...(display === 'die' || display === 'track' || display === 'tokens' ? { as: display } : {}), ...(icon ? { icon } : {}) }
 }
 
 /** The kinds of piece, the places and the boards: each has an id, and may have values of its own. */
@@ -381,7 +382,7 @@ export function sync(def0: Def): Def {
   })
   // A link a method picks is clicked on the table like a space, so it is a place there.
   const picked = new Set(def.actions.map(a => targetOf(a)).filter(t => t?.links).map(t => t!.board))
-  const drawn = def.boards?.map(({ linkPlaces: _was, ...b }) => ({ ...look(b, properties(def, { on: 'place', id: b.id })), ...(picked.has(b.id) ? { linkPlaces: true } : {}) }))
+  const drawn = def.boards?.map(({ linkPlaces: _was, ...b }) => ({ ...look(b, properties(def, { on: 'place', id: b.id }), writtenSpaces(def, b.id)), ...(picked.has(b.id) ? { linkPlaces: true } : {}) }))
   const { link: _link, ...view } = def.view ?? {}
   const link = linkLook(boards(def).flatMap(b => properties(def, { on: 'place', id: b.id })), boards(def).some(b => b.links?.some(l => l.label)))
   return withHelpers({ ...def, actions, phases, view: { ...view, card, ...(link ? { link } : {}) }, ...(drawn ? { boards: drawn } : {}) })
@@ -597,15 +598,16 @@ export function addSides(def: Def, { kind, sides }: { kind: string; sides: strin
   return next
 }
 
-export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; of?: string; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean }): Def {
+export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; of?: string; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean; as?: Prop['as'] | null; icon?: string | null }): Def {
   const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
-  const { name, type, of, start, worked, own, min, max, ...rest } = to
+  const { name, type, of, start, worked, own, min, max, as, icon, ...rest } = to
   // A number may be kept from … to …; no other type has limits.
   const limits = (now: { min?: number; max?: number }) => (type !== undefined && type !== 'number' ? { min: undefined, max: undefined }
     : { min: min === undefined ? now.min : min ?? undefined, max: max === undefined ? now.max : max ?? undefined })
   if (kind === undefined || !isColumn(def, kind, id)) {
     const more = { ...rest, ...(name === undefined ? {} : { label: name }), ...(type === undefined ? {} : { type: TO_ENGINE[type] ?? (type as VarDef['type']), kind: of }),
-      ...(own === undefined ? {} : { visibility: own ? 'owner' : undefined }), ...(worked === undefined ? {} : { compute: worked }) }
+      ...(own === undefined ? {} : { visibility: own ? 'owner' : undefined }), ...(worked === undefined ? {} : { compute: worked }),
+      ...(as === undefined ? {} : { display: as ?? undefined }), ...(icon === undefined ? {} : { icon: icon ?? undefined }) }
     // A worked-out value has no start: what would be its start is what it is until something is chosen.
     const starts = (v: object) => (!('start' in to) ? {} : 'compute' in v ? { compute: lit(start ?? null) } : { initial: start })
     const changed = <X extends ValueDef>(v: X): X => {
@@ -1048,7 +1050,20 @@ export function drawBoard(def: Def, { id, spaces, links }: { id: string; spaces:
   const drawn = links.filter(l => spaces.includes(l.from) && spaces.includes(l.to))
   const differ = drawn.some(l => l.props.cost !== 1)
   const kept = drawn.map(({ label: _label, ...l }): MapLink => (differ ? { ...l, label: String(l.props.cost) } : l))
-  return reshape(def, { ...was, spaces: around(spaces).map(s => ({ ...s, props: was.spaces?.find(o => o.id === s.id)?.props ?? {} })), links: kept })
+  // A space keeps its name, and where it stands once someone has put it somewhere; the others stand in a circle, a new one among them.
+  const stood = new Map(around(spaceIds(was)).map(s => [s.id, s]))
+  const old = (space: string) => was.spaces?.find(o => o.id === space)
+  const put = (space: string) => { const o = old(space), c = stood.get(space); return o && c && (o.x !== c.x || o.y !== c.y) ? { x: o.x, y: o.y } : {} }
+  const named = (space: string) => { const o = old(space), c = stood.get(space); return o?.label && o.label !== c?.label ? { label: o.label } : {} }
+  return reshape(def, { ...was, spaces: around(spaces).map(s => ({ ...s, ...named(s.id), ...put(s.id), props: old(s.id)?.props ?? {} })), links: kept })
+}
+
+/** Where a space of a drawn board stands (percent across and down its picture), and what it is called; a name of '' is its number again. */
+export function placeSpace(def: Def, { id, space, x, y, name }: { id: string; space: string; x?: number; y?: number; name?: string }): Def {
+  const pin = (n: number) => Math.round(Math.min(100, Math.max(0, n)) * 10) / 10
+  return sync({ ...def, boards: boards(def).map(b => (b.id !== id ? b : { ...b, spaces: b.spaces?.map((s, i) => (s.id !== space ? s : {
+    ...s, ...(x === undefined ? {} : { x: pin(x) }), ...(y === undefined ? {} : { y: pin(y) }), ...(name === undefined ? {} : { label: name.trim().slice(0, 40) || String(i + 1) }),
+  })) })) })
 }
 
 /** Puts a value on spaces of a board. */

@@ -199,8 +199,8 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const compact = (!cards?.length || visibility === 'top' || stacked) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
-    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} aria-labelledby={headingId} {...dropAttrs}>
-      <h3 id={headingId} className={styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
+    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} data-frame={zoneArt[zone.id]?.frame || undefined} aria-labelledby={headingId} {...dropAttrs}>
+      <h3 id={headingId} className={zoneArt[zone.id]?.title === false && !dropOk ? 'sr-only' : styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
       {stateText && <p className={styles.zoneState}>{stateText}</p>}
       {mat
         ? (

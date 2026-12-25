@@ -181,10 +181,10 @@ internal sealed partial class DefinitionLoader
         WarnUnknown(v, vpath, "space");
         if (!v.TryGetProperty("space", out var sp) || sp.ValueKind != JsonValueKind.Object) return null;
         var spath = Join(vpath, "space");
-        WarnUnknown(sp, spath, "color", "image", "label");
+        WarnUnknown(sp, spath, "color", "image", "label", "name");
         var look = new SpaceLook(
             LoadExprProp(sp, "color", spath, required: false), LoadExprProp(sp, "image", spath, required: false),
-            LoadExprProp(sp, "label", spath, required: false));
+            LoadExprProp(sp, "label", spath, required: false), LoadExprProp(sp, "name", spath, required: false));
         return look.Expressions.Any() ? look : null;
     }
 

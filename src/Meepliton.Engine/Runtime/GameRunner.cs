@@ -82,6 +82,7 @@ internal static class GameRunner
             if (work.SearchCuts > cutsBefore)
                 sink?.Add("finish", "searchCut", $"longestTrail() stopped at its bound of {limits.MaxSearchSteps.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} search steps {work.SearchCuts - cutsBefore} time(s) and gave the best trail it had found.");
             if (rejection is not null) return Reject(rejection, sink);
+            if (!cycle.OnlyAsked && !game.WritesLog) Undo.Say(game.Model, state, work, playerId, request);
             if (cycle.ClockFired) work.Undo = null; // a timer fired on the way: nothing before it can be taken back
             else Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked, cycle.ReadHidden);
             work.Watch = null;

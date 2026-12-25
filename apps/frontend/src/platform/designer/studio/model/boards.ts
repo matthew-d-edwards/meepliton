@@ -49,6 +49,9 @@ export const spaceIds = (b: StudioBoard): string[] => {
 
 /** What a space is called where it is chosen or painted. */
 export const spaceName = (b: StudioBoard, id: string): string => {
+  // A space drawn by hand is called what its designer named it; until then it has its number.
+  const own = b.generate ? undefined : b.spaces?.find(s => s.id === id)?.label
+  if (own && !/^\d+$/.test(own)) return own
   const [row, col] = id.split(',').map(Number)
   return col === undefined ? `space ${spaceIds(b).indexOf(id) + 1}` : `row ${row! + 1}, column ${col + 1}`
 }
@@ -128,7 +131,7 @@ const TINTS = ['#6b4e2e', '#2f5d8a', '#3f6b3a', '#7a3d6b', '#8a6d1f', '#5a5a66']
 const pick = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
 
 /** How a space or a link is drawn from what it has: its words, a tint, and the seat colour of a player it remembers. */
-function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null, named = false): { label: Expr; color?: Expr } | undefined {
+function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null, named = false, quiet: ReadonlySet<string> = new Set()): { label: Expr; color?: Expr; name?: Expr } | undefined {
   // A remembered piece or place is an id, not something to write on a square.
   const props = all.filter(p => !!p.link === (of === 'link') && !['piece', 'place'].includes(p.type) && (p.worked === undefined || p.show) && (p.type !== 'player' || p.show))
   if (!props.length) return undefined
@@ -142,17 +145,45 @@ function drawn(of: 'space' | 'link', all: Prop[], had: Expr | null, named = fals
     // Every board's links are drawn by one look, so a link is asked only for what it has.
     return of === 'link' && p.type !== 'yesno' ? pick(bin('==', value(p.id), null), lit(''), asWords(p, value(p.id), ' ')) : asWords({ ...p, ...(of === 'link' ? { worked: p.worked ?? true } : {}) }, value(p.id), ' ')
   })
-  const text = words.reduce((all, w) => bin('+', all, w), had === null ? words.shift()! : had)
-  const color = tints.reduceRight<Expr>((rest, [test, c]) => pick(test, c, rest), null)
+  const joined = (list: Expr[]) => list.slice(1).reduce((all, w) => bin('+', all, w), list[0]!)
   // A space drawn by hand keeps its name in front of what it has: only the name tells two such spaces apart.
-  return { label: had === null ? (named ? bin('+', bin('+', value('label'), lit(' ')), text) : pick(bin('==', text, lit('')), value('label'), text)) : text, ...(tints.length ? { color } : {}) }
+  const said = (list: Expr[]): Expr => (!list.length ? value('label') : named ? bin('+', bin('+', value('label'), lit(' ')), joined(list)) : pick(bin('==', joined(list), lit('')), value('label'), joined(list)))
+  const color = tints.reduceRight<Expr>((rest, [test, c]) => pick(test, c, rest), null)
+  const written = words.filter((_, i) => !quiet.has(props[i]!.id))
+  return { label: had === null ? said(words) : words.reduce((all, w) => bin('+', all, w), had), ...(tints.length ? { color } : {}), ...(had === null && written.length < words.length ? { name: said(written) } : {}) }
 }
 
-/** A board with its spaces drawn from what they have. */
-export function look(b: StudioBoard, all: Prop[]): StudioBoard {
+/** A board with its spaces drawn from what they have: `quiet` properties are said but not written, and `image` is each space's picture. */
+export function look(b: StudioBoard, all: Prop[], { quiet, image }: { quiet?: ReadonlySet<string>; image?: Expr } = {}): StudioBoard {
   const { view: _view, ...board } = b
-  const space = drawn('space', all, null, !b.generate)
-  return space ? { ...board, view: { space } } : board
+  const space = drawn('space', all, null, !b.generate, quiet)
+  return space || image ? { ...board, view: { space: { ...space, ...(image ? { image } : {}) } } } : board
+}
+
+/** Where a board's spaces lie and how big each is, in percent of the board: the engine's own layout (format reference 7, 12.1). */
+export function laidOut(b: StudioBoard): { id: string; x: number; y: number; w: number; h: number }[] {
+  const g = b.generate
+  const ids = spaceIds(b)
+  if (!g) return (b.spaces ?? []).map(s => ({ id: s.id, x: s.x ?? 50, y: s.y ?? 50, w: s.w ?? 12, h: s.h ?? 12 }))
+  if (g.kind === 'track') {
+    const side = Math.min(22, 270 / g.count)
+    const [w, h] = [side / 1.6, side]
+    return ids.map((id, i) => { const a = Math.PI / 2 + (2 * Math.PI * i) / g.count; return { id, x: 50 + (50 - w / 2 - 1) * Math.cos(a), y: 50 + (50 - h / 2 - 1) * Math.sin(a), w, h } })
+  }
+  if (g.kind === 'hex') {
+    const high = 1.1547005383792515, step = 0.75 * high
+    const [tw, th] = [g.cols + 0.5, step * (g.rows - 1) + high]
+    return ids.map((id, i) => { const [r, c] = [Math.floor(i / g.cols), i % g.cols]; return { id, x: ((c + 0.5 + (r % 2 ? 0.5 : 0)) / tw) * 100, y: ((high / 2 + r * step) / th) * 100, w: 100 / tw, h: (high / th) * 100 } })
+  }
+  return ids.map((id, i) => { const [r, c] = [Math.floor(i / g.cols), i % g.cols]; return { id, x: ((c + 0.5) / g.cols) * 100, y: ((r + 0.5) / g.rows) * 100, w: 100 / g.cols, h: 100 / g.rows } })
+}
+/** Width over height of a board with no picture. */
+export function shapeAspect(b: StudioBoard): number {
+  const g = b.generate
+  if (!g) return (b as { aspect?: number }).aspect ?? 1.5
+  if (g.kind === 'track') return 1.6
+  if (g.kind === 'hex') return (g.cols + 0.5) / (0.75 * 1.1547005383792515 * (g.rows - 1) + 1.1547005383792515)
+  return g.cols / g.rows
 }
 
 /** How links are drawn, on whichever board: what one costs (once links differ in it), then what it has. */

@@ -9,6 +9,12 @@ export interface AboutItem { name: string; detail: string }
 
 export const aboutKey = (i: AboutItem) => `${i.name}\u0000${i.detail}`
 
+/**
+ * A piece whose face is a picture is its own account of what it has: its detail is kept as the picture's text alternative
+ * and not written out beside it (a turned tile would otherwise list every side its picture already shows).
+ */
+export const pictured = (card: CardView | undefined): boolean => card?.shows?.some(s => s.at === 'face' && s.as === 'image' && s.image) ?? false
+
 /** The piece's name and detail, or null when it has no detail. `name` is passed in (describeCard lives in Cards). */
 export function aboutItem(card: CardView | undefined, name: string): AboutItem | null {
   // A detail written as lines reads as one here.

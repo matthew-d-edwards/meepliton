@@ -3,7 +3,7 @@ import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
 import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS } from './model/boards'
-import { cell, drawBoard, kindName, paint, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
+import { cell, drawBoard, kindName, paint, placeSpace, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
 import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
@@ -190,7 +190,10 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
           </span>
           <ul className="st-links" data-list="">
             {ids.map(space => (
-              <li key={space} className="st-row">{spaceName(board, space)}
+              <li key={space} className="st-row">
+                <input type="text" className="st-name" aria-label={`Name of ${spaceName(board, space)}`} placeholder={`space ${ids.indexOf(space) + 1}`} maxLength={40}
+                  value={/^\d+$/.test(board.spaces?.find(s => s.id === space)?.label ?? '') ? '' : board.spaces?.find(s => s.id === space)?.label ?? ''}
+                  onChange={e => commit('Name space', placeSpace(def, { id, space, name: e.target.value }), true)} />
                 <button type="button" className="st-icon" data-del="space" aria-label={`Delete ${spaceName(board, space)}`} disabled={ids.length < 2} onClick={() => draw(ids.filter(i => i !== space), links)}>×</button>
               </li>
             ))}

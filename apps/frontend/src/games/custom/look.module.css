@@ -66,3 +66,40 @@
 .shows[data-compact] .shownImg { width: 86%; height: 86%; flex: none; }
 .shows[data-compact='corner'] { --bd: min(42cqw, 42cqh); }
 .shows[data-compact='corner'] .band { align-items: flex-end; justify-content: flex-end; flex-direction: row; padding: 9cqw; }
+
+/* ── A value drawn as a thing (format reference, 41.3): a die, a track, a row of tokens. Sized in em, so it follows the text it sits in. */
+.die {
+  display: inline-grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; box-sizing: border-box;
+  width: 2.3em; aspect-ratio: 1; padding: .3em; vertical-align: middle; border-radius: 22%;
+  background: linear-gradient(145deg, #fffdf8, #e6e0d2); color: #1d1a16;
+  box-shadow: inset 0 -.14em 0 rgba(0, 0, 0, .18), inset 0 .1em 0 rgba(255, 255, 255, .9), 0 .12em .2em rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 0, 0, .35);
+}
+.dot { width: .4em; aspect-ratio: 1; border-radius: 50%; background: currentColor; box-shadow: inset 0 .06em .06em rgba(0, 0, 0, .5), 0 .04em 0 rgba(255, 255, 255, .7); }
+.dieFigure { grid-area: 1 / 1 / 4 / 4; font-weight: 800; font-size: 1.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.track {
+  display: inline-grid; grid-template-columns: repeat(var(--steps), minmax(0, 1.5em)); gap: 2px; vertical-align: middle; max-width: 100%;
+  padding: 3px; border-radius: .5em; background: color-mix(in srgb, var(--g-text) 14%, transparent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .3);
+  font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
+}
+.step {
+  display: grid; place-items: center; min-width: 0; height: 1.5em; border-radius: .3em; overflow: hidden;
+  background: color-mix(in srgb, var(--g-text) 10%, var(--g-raised)); color: color-mix(in srgb, var(--g-text) 80%, transparent); font-size: .82em;
+}
+.step[data-passed] { background: color-mix(in srgb, var(--g-accent) 45%, var(--g-raised)); color: var(--g-text); }
+/* Where the value stands: the accent, a ring and the figure, so it is not told by colour alone. */
+.step[data-at] { background: var(--g-accent); color: var(--g-on-accent, #000); box-shadow: 0 0 0 2px var(--g-text), 0 2px 3px rgba(0, 0, 0, .4); border-radius: 50%; font-size: 1em; z-index: 1; overflow: visible; }
+
+.tokens { display: inline-flex; align-items: center; vertical-align: middle; padding-right: .2em; }
+.tokens > * { flex: 0 0 auto; width: 1.25em; height: 1.25em; margin-right: -.5em; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
+.tokens > :last-child { margin-right: 0; }
+.token { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #e0ac2b 55%, #a8770f); box-shadow: inset 0 0 0 1.5px #7a5a0c, inset 0 -2px 0 rgba(0, 0, 0, .2); }
+.tokenArt { display: inline-block; object-fit: contain; }
+.tokenCount { margin-left: .35em; font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .die { animation: tumble .5s cubic-bezier(.2, .9, .3, 1.2); }
+  .step[data-at] { animation: arrive .3s ease-out; }
+  @keyframes tumble { 0% { transform: rotate(-200deg) scale(.6); } 60% { transform: rotate(14deg) scale(1.12); } 100% { transform: none; } }
+  @keyframes arrive { from { transform: scale(1.6); } to { transform: none; } }
+}

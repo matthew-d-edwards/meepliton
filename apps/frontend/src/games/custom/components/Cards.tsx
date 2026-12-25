@@ -11,7 +11,7 @@ import { useTable } from '../TableContext'
 import { partKey } from '../targets'
 import { fitLabel, LINE_HEIGHT } from '../labelFit'
 import type { Measure } from '../labelFit'
-import { DetailText, InfoMark, aboutItem, useAbout } from './Detail'
+import { DetailText, InfoMark, aboutItem, pictured, useAbout } from './Detail'
 import { Shows, faceColor, faceImage } from './Shows'
 
 /** How much bigger or smaller than the zone's base size a piece is drawn (`CardView.size`). */
@@ -267,6 +267,7 @@ export function Piece({ card, size, where, interactiveParts = false, owner }: Pi
   return (
     <span
       className={styles.piece}
+      data-piece={card.id}
       data-size={size}
       data-shape={card.shape}
       data-parts={parts.length > 0 && size !== 'fit' ? 'true' : undefined}
@@ -375,10 +376,11 @@ export function CardFace({ card, zoneLabel, selectable, selected, dimmed, onPick
   const nameEl = withName ? <span className={styles.nodeName}>{name}</span> : null
   const where = owner === null ? name : t.whose(owner)
   const about = aboutItem(card, name)
-  const aboutProps = useAbout().on(about)
+  const quiet = pictured(card)
+  const aboutProps = useAbout().on(quiet ? null : about)
   const descId = `${useId()}-d`
   const desc = about ? descId : undefined
-  const aboutEls = about ? <><InfoMark /><DetailText id={descId} item={about} /></> : null
+  const aboutEls = about ? <>{!quiet && <InfoMark />}<DetailText id={descId} item={about} /></> : null
   const tapParts = size === 'hand' && (card.parts ?? []).some(p => t.selectable.has(partKey(p.value)) || t.selectedIds.has(partKey(p.value)))
   if (tapParts) {
     return (

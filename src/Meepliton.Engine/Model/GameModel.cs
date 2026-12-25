@@ -60,11 +60,17 @@ internal sealed record AssetDef(string Name, string Id, SheetDef? Sheet = null, 
 
 /// <param name="Fit">"contain" or "cover".</param>
 /// <param name="ShowSpaces">"always", "hover" or "never".</param>
+/// <param name="Shape">How each space is drawn: "filled", "outline", "round" or "none" (format reference 41.1).</param>
+/// <param name="LabelAt">Where a space's words go: "below", "above" or "center".</param>
+/// <param name="Area">The part of the picture the spaces are laid in, as x, y, width and height in percent; null for all of it.</param>
+/// <param name="Frame">Whether the place is drawn in a frame, and <paramref name="Title"/> whether its name is written.</param>
 internal sealed record BoardStyle(
-    string? Image, bool ShowGrid, string Fit = "contain", string ShowSpaces = "always", bool ShowLinks = true, bool ShowLabels = true);
+    string? Image, bool ShowGrid, string Fit = "contain", string ShowSpaces = "always", bool ShowLinks = true, bool ShowLabels = true,
+    string Shape = "filled", string LabelAt = "below", IReadOnlyList<double>? Area = null, bool Frame = true, bool Title = true);
 
 /// <summary>A picture laid under the pieces of a zone (a player mat, a market board).</summary>
-internal sealed record ZoneStyle(string? Image, string Fit = "contain");
+/// <param name="Frame">Whether a tray is drawn round the place, and <paramref name="Title"/> whether its name is written.</param>
+internal sealed record ZoneStyle(string? Image, string Fit = "contain", bool Frame = false, bool Title = true);
 
 /// <summary>Presentation only: theme colours, font and art. Image fields hold asset names, or sheet cells written <c>sheet#cell</c>.</summary>
 /// <param name="Icons">Words that <c>:word:</c> stands for in text, with the image each is drawn as.</param>

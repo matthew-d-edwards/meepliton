@@ -32,9 +32,13 @@ function eachPicture(def: Def, swap: (name: string, where: string) => string | u
     ...s,
     backgroundImage: one(s.backgroundImage, 'the table'), cover: one(s.cover, 'the cover'), cardBackImage: one(s.cardBackImage, 'the backs'),
     ...(s.boards ? { boards: Object.fromEntries(Object.entries(s.boards).map(([id, b]) => [id, drop({ ...b, image: one(b.image, id) })])) } : {}),
-    ...(s.zones ? { zones: Object.fromEntries(Object.entries(s.zones).map(([id, z]) => [id, drop({ ...z, image: one(z.image, id) })]).filter(([, z]) => (z as { image?: string }).image !== undefined)) } : {}),
+    ...(s.zones ? { zones: Object.fromEntries(Object.entries(s.zones).map(([id, z]) => [id, drop({ ...z, image: one(z.image, id) })]).filter(([, z]) => Object.keys(z as object).length > 0)) } : {}),
   })
   const kinds = Object.fromEntries(kindsOf(def).map(([id, k]) => {
+    if (k.spaces?.picture?.pictures) {
+      const pictures = Object.fromEntries(Object.entries(k.spaces.picture.pictures).map(([v, n]) => [v, swap(n, k.name)]).filter(([, n]) => n !== undefined)) as Record<string, string>
+      return [id, { ...k, spaces: { ...k.spaces, picture: { of: k.spaces.picture.of, ...(Object.keys(pictures).length ? { pictures } : {}) } } }]
+    }
     if (!k.look) return [id, k]
     const where = k.name
     const map = (m: Record<string, string> | undefined) => (m ? Object.fromEntries(Object.entries(m).map(([v, n]) => [v, swap(n, where)]).filter(([, n]) => n !== undefined)) as Record<string, string> : undefined)
@@ -43,7 +47,8 @@ function eachPicture(def: Def, swap: (name: string, where: string) => string | u
     return [id, { ...k, look: drop({ ...k.look, back: one(k.look.back, where), ...(shows ? { shows } : {}) }) }]
   }))
   const { style: _was, ...rest } = def
-  return withStudio(Object.keys(style).length ? { ...rest, style } : rest, { kinds })
+  const vars = def.vars.map(v => { if (v.icon === undefined) return v; const { icon: _icon, ...bare } = v; const to = swap(v.icon, v.label ?? v.id); return to === undefined ? bare : { ...bare, icon: to } })
+  return withStudio({ ...(Object.keys(style).length ? { ...rest, style } : rest), vars }, { kinds })
 }
 
 /** Where a picture is used, by name of the thing. */
@@ -112,9 +117,9 @@ export const setPictures = (def: Def, to: { backgroundImage?: string | null; cov
 /** A board's picture and whether its spaces and lines are drawn over it. */
 export const setBoardLook = (def: Def, { id, ...to }: { id: string } & { [K in keyof BoardStyleDef]?: BoardStyleDef[K] | null }): Def =>
   withStyle(def, put(def.style, { boards: put(def.style?.boards, { [id]: put(def.style?.boards?.[id], to) }) }))
-/** The picture under a place's pieces. */
-export const setMat = (def: Def, { id, image }: { id: string; image: string | null }): Def =>
-  withStyle(def, put(def.style, { zones: put(def.style?.zones, { [id]: image ? { ...def.style?.zones?.[id], image } : undefined }) }))
+/** A place's look: the picture under its pieces, a tray round it, and whether its name is written. */
+export const setPlaceLook = (def: Def, { id, ...to }: { id: string; image?: string | null; frame?: boolean | null; title?: boolean | null }): Def =>
+  withStyle(def, put(def.style, { zones: put(def.style?.zones, { [id]: put(def.style?.zones?.[id], to) }) }))
 /** The picture under a place or a board, whichever it is. */
 export const matOf = (def: Def, id: string): string | undefined => (isBoard(def, id) ? def.style?.boards?.[id]?.image : def.style?.zones?.[id]?.image)
 export const setDescription = (def: Def, words: string): Def => {
@@ -305,4 +310,43 @@ export function writtenLooks(def: Def): Pick<CardLook, 'shape' | 'size' | 'back'
     ...(backs.some(b => b !== null) ? { back: chain(k => lit(backs[kinds.indexOf(k)]!)) } : {}),
     ...(shows.length ? { shows } : {}),
   }
+}
+
+// ── a board's spaces ─────────────────────────────────────────────────────
+
+/** How a board's spaces show what they have: `quiet` properties are not written on the board, and one may pick each space's picture. */
+export interface SpacesLook { quiet?: string[]; picture?: { of: string; pictures?: Record<string, string> } }
+export const spacesLookOf = (def: Def, board: string): SpacesLook => studioOf(def).kinds[board]?.spaces ?? {}
+/** The properties of a board's spaces that can be written, pictured or left off the board. */
+export const spaceShowable = (def: Def, board: string): Prop[] => properties(def, { on: 'place', id: board }).filter(p => !p.link && !['piece', 'place', 'player'].includes(p.type) && (p.worked === undefined || p.show))
+/** How one property of a board's spaces is shown: written (the usual), as each space's picture, or not at all. */
+export function setSpaceShown(def: Def, { board, prop, as }: { board: string; prop: string; as: 'words' | 'picture' | 'none' }): Def {
+  const k = studioOf(def).kinds[board]
+  if (!k) return def
+  const was = k.spaces ?? {}
+  const quiet = [...new Set([...(was.quiet ?? []).filter(q => q !== prop), ...(as === 'words' ? [] : [prop])])]
+  const picture = as === 'picture' ? (was.picture?.of === prop ? was.picture : { of: prop }) : was.picture?.of === prop ? undefined : was.picture
+  const spaces = put<SpacesLook>(undefined, { quiet: quiet.length ? quiet : undefined, picture })
+  const { spaces: _was, ...bare } = k
+  return sync(withStudio(def, { kinds: { ...studioOf(def).kinds, [board]: spaces ? { ...bare, spaces } : bare } }))
+}
+/** The picture a value of the pictured property stands for; null goes back to the one named after the value. */
+export function setSpacePicture(def: Def, { board, value, picture }: { board: string; value: string; picture: string | null }): Def {
+  const k = studioOf(def).kinds[board]
+  if (!k?.spaces?.picture) return def
+  const { [value]: _was, ...rest } = k.spaces.picture.pictures ?? {}
+  const pictures = picture === null ? rest : { ...rest, [value]: picture }
+  return sync(withStudio(def, { kinds: { ...studioOf(def).kinds, [board]: { ...k, spaces: { ...k.spaces, picture: { of: k.spaces.picture.of, ...(Object.keys(pictures).length ? { pictures } : {}) } } } } }))
+}
+/** The picture each value of the pictured property is drawn as. */
+export function spacePictures(def: Def, board: string): [Scalar, string | undefined][] {
+  const look = spacesLookOf(def, board).picture
+  const p = look && spaceShowable(def, board).find(x => x.id === look.of)
+  return p ? picturesFor(def, board, p, look) : []
+}
+/** What `sync` writes for a board's spaces. */
+export function writtenSpaces(def: Def, board: string): { quiet: ReadonlySet<string>; image?: Expr } {
+  const look = spacesLookOf(def, board)
+  const image = look.picture ? lookup(get(ref('space'), look.picture.of), spacePictures(def, board)) : null
+  return { quiet: new Set(look.quiet ?? []), ...(image ? { image } : {}) }
 }

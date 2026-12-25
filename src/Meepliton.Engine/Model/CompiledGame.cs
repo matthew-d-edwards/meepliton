@@ -21,6 +21,10 @@ public sealed class CompiledGame
 
     internal GameModel Model { get; }
 
+    private bool? _writesLog;
+    /// <summary>True when a rule of the game writes in the log itself; such a game's log is left to it (format reference 41.4).</summary>
+    internal bool WritesLog => _writesLog ??= NormalizedBytes.AsSpan().IndexOf("\"op\":\"do\",\"fn\":\"log\""u8) >= 0;
+
     /// <summary>
     /// The same game keeping <paramref name="stored"/> as its definition: a saved game hands its definition on exactly as it was
     /// stored, even if a later build would write it out differently.

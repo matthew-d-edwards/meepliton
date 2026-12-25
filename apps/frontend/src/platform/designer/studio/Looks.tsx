@@ -4,12 +4,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PieceSize, ShowAs, ShowAt, ThemeDef } from '../../../engine/types'
 import { assetUrl, refreshAsset } from '../../../games/custom/images'
 import { HeldSelect } from '../HeldSelect'
-import { isBoard } from './model/boards'
+import { boardAt, isBoard, laidOut, placeName, shapeAspect, spaceName } from './model/boards'
+import { NumberInput } from './Pick'
 import {
   addAsset, assetsOf, coloursFor, FIXED, FONTS, lookOf, matOf, OWNER, PATTERNS, picturesFor, pictureUses, PLACES, PRESETS, removeAsset, renameAsset, resizeAsset, ROW, rowPictures,
-  setBoardLook, setDescription, setLook, setMat, setPictures, setTheme, shapeOf, SHAPES, showable, showsOf, SIZES, slug, valuesFor, WAYS, type ShapeName, type Shown,
+  setBoardLook, setDescription, setLook, setPlaceLook, setPictures, setSpacePicture, setSpaceShown, setTheme, spacePictures, spaceShowable, spacesLookOf, shapeOf, SHAPES, showable, showsOf, SIZES, slug, valuesFor, WAYS, type ShapeName, type Shown,
 } from './model/looks'
-import { kindName, type Def } from './model/objects'
+import { kindName, placeSpace, type Def } from './model/objects'
 
 interface Props { def: Def; gameId: string; commit: (label: string, next: Def, coalesce?: boolean) => void; onNote: (words: string) => void }
 
@@ -301,22 +302,112 @@ function Each({ label, pairs }: { label: string; pairs: [string, string, ReactNo
 
 // ── a place ──────────────────────────────────────────────────────────────
 
+const SPACE_SHAPES = [['filled', 'Filled'], ['outline', 'Outline'], ['round', 'Round'], ['none', 'None']] as const
+const WORDS_AT = [['below', 'below'], ['above', 'above'], ['center', 'in the middle'], ['off', 'not written']] as const
+const SHOWN_AS = [['words', 'words'], ['picture', 'a picture'], ['none', 'nothing']] as const
+
+/**
+ * A board's picture with its spaces over it. A space drawn by hand is dragged onto its spot, or moved with the arrow keys
+ * (Shift for bigger steps); a board the engine lays out is fitted as a whole: where its spaces start and how much of the picture they take.
+ */
+function Align({ def, id, commit }: Pick<Props, 'def' | 'commit'> & { id: string }) {
+  const board = boardAt(def, id)!
+  const style = def.style?.boards?.[id]
+  const asset = assetsOf(def).find(a => a.name === style?.image)
+  const frame = useRef<HTMLDivElement>(null)
+  const [held, setHeld] = useState<{ space: string; x: number; y: number } | null>(null)
+  if (!asset) return null
+  const [ax, ay, aw, ah] = style?.area ?? [0, 0, 100, 100]
+  const hand = !board.generate
+  const aspect = asset.width && asset.height ? asset.width / asset.height : shapeAspect(board)
+  const spots = laidOut(board).map(s => (held?.space === s.id ? { ...s, x: held.x, y: held.y } : s))
+  const at = (e: { clientX: number; clientY: number }) => {
+    const r = frame.current!.getBoundingClientRect()
+    const pin = (n: number) => Math.min(100, Math.max(0, Math.round(n * 10) / 10))
+    return { x: pin((((e.clientX - r.left) / r.width) * 100 - ax) / (aw / 100)), y: pin((((e.clientY - r.top) / r.height) * 100 - ay) / (ah / 100)) }
+  }
+  const area = (i: number, n: number) => { const next = [ax, ay, aw, ah] as [number, number, number, number]; next[i] = n; commit('Fit', setBoardLook(def, { id, area: next.join() === '0,0,100,100' ? null : next }), true) }
+  return (
+    <div className="st-align-wrap">
+      <div className="st-align" ref={frame} style={{ aspectRatio: String(aspect) }} role="group" aria-label={`${placeName(def, id)} over its picture`}>
+        <img src={assetUrl(asset.id)} alt="" draggable={false} />
+        {spots.map(s => {
+          const name = spaceName(board, s.id)
+          const box = { left: `${ax + (s.x * aw) / 100}%`, top: `${ay + (s.y * ah) / 100}%`, width: `${(s.w * aw) / 100}%`, height: `${(s.h * ah) / 100}%` }
+          if (!hand) return <span key={s.id} className="st-align-spot" style={box} aria-hidden="true">{name.replace('space ', '').replace(/row (\d+), column (\d+)/, '$1·$2')}</span>
+          return (
+            <button type="button" key={s.id} className="st-align-spot" data-held={held?.space === s.id || undefined} style={box}
+              aria-label={`${name}, ${Math.round(s.x)} across, ${Math.round(s.y)} down. Drag it, or use the arrow keys`}
+              onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); setHeld({ space: s.id, x: s.x, y: s.y }) }}
+              onPointerMove={e => { if (held?.space === s.id) setHeld({ space: s.id, ...at(e) }) }}
+              onPointerUp={() => { if (held?.space === s.id) { if (held.x !== laidOut(board).find(o => o.id === s.id)!.x || held.y !== laidOut(board).find(o => o.id === s.id)!.y) commit('Place space', placeSpace(def, { id, space: s.id, x: held.x, y: held.y })); setHeld(null) } }}
+              onPointerCancel={() => setHeld(null)}
+              onKeyDown={e => {
+                const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
+                if (!step) return
+                e.preventDefault()
+                const by = e.shiftKey ? 5 : 1
+                commit('Place space', placeSpace(def, { id, space: s.id, x: s.x + step[0] * by, y: s.y + step[1] * by }), true)
+              }}>
+              {name.replace('space ', '')}
+            </button>
+          )
+        })}
+      </div>
+      {!hand && (
+        <span className="st-row st-word" role="group" aria-label="Where the spaces lie on the picture">Spaces start
+          <NumberInput label="Spaces start, percent across" min={-100} value={ax} onCommit={n => area(0, Math.min(100, n))} />% across,
+          <NumberInput label="Spaces start, percent down" min={-100} value={ay} onCommit={n => area(1, Math.min(100, n))} />% down, and take
+          <NumberInput label="Spaces width, percent" min={5} value={aw} onCommit={n => area(2, Math.min(300, n))} />% of the width,
+          <NumberInput label="Spaces height, percent" min={5} value={ah} onCommit={n => area(3, Math.min(300, n))} />% of the height
+        </span>
+      )}
+    </div>
+  )
+}
+
 export function PlaceLook(p: Props & { id: string }) {
   const { def, id, commit } = p
   const board = isBoard(def, id)
   const style = def.style?.boards?.[id]
+  const tray = def.style?.zones?.[id]
+  const look = board ? setBoardLook : setPlaceLook
+  const props = board ? spaceShowable(def, id) : []
+  const spaces = spacesLookOf(def, id)
+  const shownAs = (prop: string) => (spaces.picture?.of === prop ? 'picture' : spaces.quiet?.includes(prop) ? 'none' : 'words')
   return (
     <div role="group" aria-label="Look" className="st-facts">
       <h3>Look</h3>
       <span className="st-row st-word">Picture under it
-        <PicturePick {...p} label="Picture under it" value={matOf(def, id)} onPick={(image, from) => commit('Picture', board ? setBoardLook(from, { id, image }) : setMat(from, { id, image }))} />
+        <PicturePick {...p} label="Picture under it" value={matOf(def, id)} onPick={(image, from) => commit('Picture', look(from, { id, image }))} />
+        <label className="st-word"><input type="checkbox" checked={board ? style?.frame !== false : tray?.frame === true} onChange={e => commit('Frame', look(def, { id, frame: e.target.checked === board ? null : e.target.checked }))} /> In a frame</label>
+        <label className="st-word"><input type="checkbox" checked={(board ? style?.title : tray?.title) !== false} onChange={e => commit('Name', look(def, { id, title: e.target.checked ? null : false }))} /> Write its name</label>
       </span>
       {board && (
-        <label className="st-word"><input type="checkbox" checked={style?.showGrid !== false} onChange={e => commit('Squares', setBoardLook(def, { id, showGrid: e.target.checked ? null : false }))} /> Draw its spaces</label>
+        <span className="st-row">
+          <Select label="Its spaces are drawn" value={style?.shape ?? 'filled'} options={SPACE_SHAPES} onPick={shape => commit('Spaces', setBoardLook(def, { id, shape: shape === 'filled' ? null : shape }))} />
+          <Select label="Their words go" value={style?.showLabels === false ? 'off' : style?.labelAt ?? 'below'} options={WORDS_AT}
+            onPick={at => commit('Words', setBoardLook(def, { id, showLabels: at === 'off' ? false : null, labelAt: at === 'off' || at === 'below' ? null : at }))} />
+        </span>
       )}
-      {board && (
-        <label className="st-word"><input type="checkbox" checked={style?.showLabels !== false} onChange={e => commit('Labels', setBoardLook(def, { id, showLabels: e.target.checked ? null : false }))} /> Write what its spaces say</label>
+      {props.length > 0 && (
+        <>
+          <h4 className="st-sub">Its spaces show</h4>
+          <ul className="st-behaviours">
+            {props.map(prop => (
+              <li key={prop.id} className="st-behaviour st-row st-word">{prop.name} as
+                <HeldSelect aria-label={`${prop.name} is shown as`} value={shownAs(prop.id)} onPick={as => commit('Spaces show', setSpaceShown(def, { board: id, prop: prop.id, as: as as 'words' | 'picture' | 'none' }))}>
+                  {SHOWN_AS.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+                </HeldSelect>
+                {spaces.picture?.of === prop.id && (
+                  <Each label={prop.name} pairs={spacePictures(def, id).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, from) => commit('Spaces show', setSpacePicture(from, { board: id, value: String(v), picture }))} />])} />
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
+      {board && <Align def={def} id={id} commit={commit} />}
     </div>
   )
 }

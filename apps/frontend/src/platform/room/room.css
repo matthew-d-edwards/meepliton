@@ -507,3 +507,12 @@ html:has(.room-subnav) { scroll-padding-top: calc(var(--header-h) + 40px + var(-
   color: var(--text-muted);
   text-align: center;
 }
+
+/* ── A GAME THAT BRINGS ITS OWN LOOK ── the bars around the table wear the game's colours (set as --t-* on .room-themed). */
+.room-themed .room-page { background: var(--t-bg, var(--surface-base)); }
+.room-themed .room-subnav { background: var(--t-surface, var(--t-bg)); border-bottom-color: color-mix(in srgb, var(--t-text) 25%, transparent); }
+.room-themed .room-subnav__title { color: var(--t-text); font-family: var(--t-font, var(--font-display)); font-size: .85rem; }
+.room-themed .room-subnav__back { color: var(--t-text); }
+.room-themed .room-subnav__back:hover { color: var(--t-text); text-decoration: underline; }
+.room-themed .room-subnav__back:focus-visible { outline: 2px solid var(--t-text); outline-offset: 2px; }
+.room-themed .room-subnav__code { color: var(--t-text); }

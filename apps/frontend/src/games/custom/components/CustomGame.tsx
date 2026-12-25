@@ -11,6 +11,7 @@ import { AboutProvider, AboutStrip } from './Detail'
 import { useTableModel } from '../useTableModel'
 import type { Rejection, TableModelInput } from '../useTableModel'
 import { useWidgets } from '../widgets/useWidgets'
+import { useMotion } from '../motion'
 
 export type { Rejection }
 
@@ -46,6 +47,7 @@ function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut
   const m = useTableModel({ view, myPlayerId, dispatch, rejection, bare, ruledOut })
   const widgets = useWidgets(view)
   const { theme, artCtx, table, drag, eventText, clockState, about, aboutAll, setAboutDock, stageRef } = m
+  useMotion(stageRef, view)
   const aboutEl = aboutAll.length > 0 ? <AboutStrip shown={about.shown} all={aboutAll} /> : null
   return (
     <StyleContext.Provider value={artCtx}>

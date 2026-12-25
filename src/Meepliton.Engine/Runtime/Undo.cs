@@ -121,6 +121,31 @@ internal static class Undo
         after.Undo = new UndoLog(player, marks);
     }
 
+    /// <summary>
+    /// A move that wrote nothing in the log gets one line: who did it, the action's name and the pieces and places chosen for it
+    /// ("Bob: Plant, Carrot"). It is written for someone who sees only what everyone sees: a piece that is hidden after the move is
+    /// not named, numbers and typed text are left out, and a phase where everyone chooses at once says only that the player chose.
+    /// </summary>
+    public static void Say(GameModel model, GameState before, GameState after, string player, ActionRequest request)
+    {
+        if (after.LogTotal != before.LogTotal || IsDeclined(before, request) || !after.PlayerById.TryGetValue(player, out var who)) return;
+        if (ActionOf(model, before, request) is not { } action) return;
+        var held = request.Type == EvaluationCycle.AnswerAction ? before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string)?.Held : null;
+        var parameters = held?.Params ?? request.Params;
+        var words = new List<string>();
+        if (!(model.PhaseById.TryGetValue(before.Phase, out var phase) && phase.Simultaneous))
+        {
+            var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), "");
+            var hidden = new HiddenIds(model, after, "");
+            foreach (var p in action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name)))
+            {
+                var chosen = parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]];
+                words.AddRange(chosen.Where(c => c is string s && !hidden.IsHiddenPiece(s)).Select(c => Words(model, after, hidden, look, c)).Where(w => w.Length > 0));
+            }
+        }
+        after.AddLog(words.Count == 0 ? $"{who.Name}: {action.Label}" : $"{who.Name}: {action.Label}, {string.Join(", ", words.Take(6))}");
+    }
+
     /// <summary>"No" to a confirmation changes nothing.</summary>
     private static bool IsDeclined(GameState before, ActionRequest request) =>
         request.Type == EvaluationCycle.AnswerAction && request.Params.GetValueOrDefault("choice") as string == "no"

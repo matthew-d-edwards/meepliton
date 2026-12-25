@@ -10,6 +10,8 @@ import { WhenPick } from './Settings'
 import { focusAdded } from './focus'
 import { NumberInput } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
+import { HeldSelect } from '../HeldSelect'
+import { PicturePick } from './Looks'
 
 interface Props {
   def: Def
@@ -24,9 +26,14 @@ interface Props {
   /** The ruleset that is open, and what shows how a worked-out value is found. */
   open: RulesetRef | null
   working: (at: RulesetRef) => ReactNode
+  gameId: string
+  onNote: (words: string) => void
 }
 
-export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, open, working }: Props) {
+/** How a number of the game or a player is drawn on the table. */
+const DRAWN: [string, string][] = [['no', 'no'], ['value', 'a number'], ['die', 'a die'], ['track', 'a track'], ['tokens', 'tokens']]
+
+export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, open, working, gameId, onNote }: Props) {
   const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
   const board = object.on === 'place' && isBoard(def, object.id)
@@ -41,7 +48,17 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
       onChange={e => commit('Rename', rename(def, { target: target(p), name: e.target.value }), kind === undefined)} />
   )
   const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} of={p.of} remembers={!p.fixed} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
-  const shown = (p: Prop) => <input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} />
+  const shown = (p: Prop) => p.type === 'number' && kind === undefined ? (
+    <span className="st-row">
+      <HeldSelect aria-label={`${p.name} on the table`} value={!p.show ? 'no' : p.as ?? 'value'}
+        onPick={v => commit('Show', updateProperty(def, { ...target(p), show: v !== 'no', ...(v === 'no' ? {} : { as: v === 'value' ? null : v as Prop['as'] }) }))}>
+        {DRAWN.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+      </HeldSelect>
+      {p.show && (p.as === undefined || p.as === 'tokens') && (
+        <PicturePick def={def} gameId={gameId} commit={commit} onNote={onNote} label={`Picture of ${p.name}`} value={p.icon} onPick={(icon, from) => commit('Picture', updateProperty(from, { ...target(p), icon }))} />
+      )}
+    </span>
+  ) : <input type="checkbox" aria-label={`Show ${p.name} on the table`} checked={p.show} onChange={e => commit('Show', updateProperty(def, { ...target(p), show: e.target.checked }))} />
   const limit = (p: Prop, to: { min?: number | null; max?: number | null }) => commit('Limit', updateProperty(def, { ...target(p), ...to }))
   /** What a number is kept to (one that changes) or meant to be within (one typed for each piece). */
   const limits = (p: Prop) => p.type === 'number' && (

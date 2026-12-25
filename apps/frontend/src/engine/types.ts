@@ -290,12 +290,27 @@ export interface StyleDef {
   /** Section 19.3: `:word:` in text is drawn as this picture (`name` or `name#cell`). */
   icons?: Record<string, string>
   /** Section 19.4: a mat picture behind a place. */
-  zones?: Record<string, { image?: string; fit?: PictureFit }>
+  zones?: Record<string, { image?: string; fit?: PictureFit; frame?: boolean; title?: boolean }>
   /** Section 40.4: the picture the game is listed with (an asset name). */
   cover?: string
 }
 
+/** Section 41.1: how each space of a board is drawn. Default filled. */
+export type SpaceShape = 'filled' | 'outline' | 'round' | 'none'
+/** Where a space's words go. Default below. */
+export type LabelAt = 'below' | 'above' | 'center'
+/** The part of a board's picture its spaces are laid in: x, y, width, height in percent. */
+export type Area = [number, number, number, number]
+/** Section 41.3: how a value is drawn: its number, a die face, a marker on a track, that many tokens, or not at all. */
+export type ValueDisplay = 'value' | 'none' | 'die' | 'track' | 'tokens'
+
 export interface BoardStyleDef {
+  shape?: SpaceShape
+  labelAt?: LabelAt
+  area?: Area
+  /** Default true: the place is drawn in a frame, and its name is written. */
+  frame?: boolean
+  title?: boolean
   image?: string
   showGrid?: boolean
   fit?: PictureFit
@@ -467,7 +482,7 @@ export interface VarDef extends PropertyDecl {
   label?: string
   show?: boolean
   /** Section 18.1: `none` keeps the value in the game but does not draw it. */
-  display?: 'value' | 'none'
+  display?: ValueDisplay
   /** Section 19.3: a picture drawn beside the number (`name` or `name#cell`). */
   icon?: string
   /** Section 16.2 */
@@ -634,7 +649,7 @@ export type PieceShape = 'card' | 'wide' | 'square' | 'tile' | 'disc' | 'token' 
 export type ThemePattern = 'plain' | 'felt' | 'linen' | 'wood' | 'paper' | 'slate' | 'dots' | 'stripes' | 'diamonds' | 'weave'
 export type PictureFit = 'contain' | 'cover'
 
-export interface VarView { id: string; label: string; value: Json; display?: 'value' | 'none'; /** Section 19.3: drawn beside the number. */ icon?: ImageRef; /** Section 21.1: the words for the current value of a declared choice. */ valueLabel?: string }
+export interface VarView { id: string; label: string; value: Json; display?: ValueDisplay; /** The most it can be, for a track. */ max?: number; /** Section 19.3: drawn beside the number. */ icon?: ImageRef; /** Section 21.1: the words for the current value of a declared choice. */ valueLabel?: string }
 
 export interface PlayerView {
   id: string
@@ -691,6 +706,8 @@ export interface SpaceView {
   key: string
   id: string
   label: string
+  /** Section 41.2: what is written on the board for it, when that is less than `label` says. */
+  name?: string
   /** Percentages of the board's box; x,y is the centre. */
   x: number
   y: number
@@ -800,9 +817,14 @@ export interface BoardStyleView {
   showLinks?: boolean
   /** Default true. */
   showLabels?: boolean
+  shape?: SpaceShape
+  labelAt?: LabelAt
+  area?: Area
+  frame?: boolean
+  title?: boolean
 }
 
-export interface ZoneStyleView { image: ImageRef | null; fit?: PictureFit }
+export interface ZoneStyleView { image: ImageRef | null; fit?: PictureFit; frame?: boolean; title?: boolean }
 
 export interface LegalAction {
   type: string

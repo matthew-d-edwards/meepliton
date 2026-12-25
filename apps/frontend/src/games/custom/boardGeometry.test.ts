@@ -36,10 +36,10 @@ describe('tap targets', () => {
 })
 
 describe('what a link is called aloud', () => {
-  it('names a side by its two corners and any other link as before', () => {
+  it('names a side by its two corners and any other link by its two ends', () => {
     expect(linkSpeech('side', 'corner 1, 2', 'corner 2, 3')).toBe('side between corner 1, 2 and corner 2, 3')
-    expect(linkSpeech('link', 'A', 'B')).toBe('link A to B')
-    expect(linkSpeech('road', 'A', 'B')).toBe('road link A to B')
+    expect(linkSpeech('link', 'A', 'B')).toBe('A to B')
+    expect(linkSpeech('road', 'A', 'B')).toBe('A to B, road')
   })
 })
 

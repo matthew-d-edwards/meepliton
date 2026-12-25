@@ -113,3 +113,11 @@ export function stageTheme(style: StyleView): StageTheme {
   return { has: has.join(' '), vars: out as CSSProperties, bgCell: bgRef?.cell ? bgRef : null,
     ...(t.pattern && t.pattern !== 'plain' ? { pattern: t.pattern } : {}), ...(t.backPattern && t.backPattern !== 'plain' ? { backPattern: t.backPattern } : {}) }
 }
+
+/** The game's colours and typeface for the bars the room draws around its table; null when the game gives none. */
+export function roomChrome(view: unknown): CSSProperties | null {
+  const style = (view as Partial<CustomView> | null)?.style
+  if (!style?.theme) return null
+  const t = stageTheme(style)
+  return t.has.includes('bg') || t.has.includes('surface') ? t.vars : null
+}

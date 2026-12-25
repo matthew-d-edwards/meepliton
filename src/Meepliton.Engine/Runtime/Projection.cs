@@ -439,6 +439,7 @@ internal static class Projection
                 writer.WriteString("key", key);
                 writer.WriteString("id", sp.Id);
                 writer.WriteString("label", spaceLabel);
+                if (appearance.NameOfSpace(b, sp, spaceLabel) is { } written) writer.WriteString("name", written);
                 writer.WriteNumber("x", sp.X);
                 writer.WriteNumber("y", sp.Y);
                 writer.WriteNumber("w", sp.W);
@@ -512,6 +513,11 @@ internal static class Projection
                 if (bs.ShowSpaces != "always") writer.WriteString("showSpaces", bs.ShowSpaces);
                 if (!bs.ShowLinks) writer.WriteBoolean("showLinks", false);
                 if (!bs.ShowLabels) writer.WriteBoolean("showLabels", false);
+                if (bs.Shape != "filled") writer.WriteString("shape", bs.Shape);
+                if (bs.LabelAt != "below") writer.WriteString("labelAt", bs.LabelAt);
+                if (bs.Area is { } area) { writer.WriteStartArray("area"); foreach (var n in area) writer.WriteNumberValue(n); writer.WriteEndArray(); }
+                if (!bs.Frame) writer.WriteBoolean("frame", false);
+                if (!bs.Title) writer.WriteBoolean("title", false);
                 writer.WriteEndObject();
             }
             writer.WriteEndObject();
@@ -521,6 +527,8 @@ internal static class Projection
                 writer.WriteStartObject(zone);
                 ImageRef.Write(writer, "image", Asset(zs.Image));
                 if (zs.Fit != "contain") writer.WriteString("fit", zs.Fit);
+                if (zs.Frame) writer.WriteBoolean("frame", true);
+                if (!zs.Title) writer.WriteBoolean("title", false);
                 writer.WriteEndObject();
             }
             writer.WriteEndObject();
@@ -612,6 +620,8 @@ internal static class Projection
         Normalizer.WriteValue(w, hidden.Mask(value));
         if (LabelOfValue(v, value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
         if (v.Display != "value") w.WriteString("display", v.Display);
+        // A track or a row of tokens is drawn up to the most the value can be, where the game says what that is.
+        if (v.Display is "track" or "tokens" && v.Decl?.Max is { } most) w.WriteNumber("max", most);
         if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");
         w.WriteEndObject();
     }

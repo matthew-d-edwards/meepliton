@@ -8,6 +8,7 @@ import { TurnIndicator } from './TurnIndicator'
 import { RoomSubNav } from './RoomSubNav'
 import './room.css'
 import { RoomWaitingScreen, ActionRejectedToast } from '@meepliton/ui'
+import { roomChrome } from '../../games/custom/theme'
 
 interface RoomData {
   id: string
@@ -237,8 +238,13 @@ export default function RoomPage({ join }: { join?: boolean }) {
 
   const currentPlayerId = (ctx.state as Record<string, unknown> | null)?.currentPlayerId as string | null ?? null
 
+  // A Workshop game brings its own colours and typeface: the bars around its table wear them too, and the table says whose turn it is.
+  const chrome = room.gameId === 'custom' ? roomChrome(gameState) : null
+  // The raw action log is a tool for whoever runs the site, asked for in the address (?debug): players never see it.
+  const debug = room.hostId === user.id && (import.meta.env.DEV || user.isAdmin === true) && new URLSearchParams(window.location.search).has('debug')
+
   return (
-    <>
+    <div className={chrome ? 'room-themed' : undefined} style={chrome ?? undefined}>
       {subNav}
       <div className="room-page" data-game-theme={gameTheme ?? undefined}>
       {rejectedReason && !showsOwnRejections && (
@@ -247,8 +253,8 @@ export default function RoomPage({ join }: { join?: boolean }) {
           onDismiss={dismissRejection}
         />
       )}
-      <TurnIndicator currentPlayerId={currentPlayerId} players={players} myPlayerId={user.id} />
-      {room.hostId === user.id && (
+      {!chrome && <TurnIndicator currentPlayerId={currentPlayerId} players={players} myPlayerId={user.id} />}
+      {debug && (
         <div className="action-log-debug">
           <button
             className="action-log-debug__toggle"
@@ -297,7 +303,7 @@ export default function RoomPage({ join }: { join?: boolean }) {
       )}
       <GameLoader load={loadGame} ctx={gameProps} onThemeLoaded={setGameTheme} />
       </div>
-    </>
+    </div>
   )
 }
 

@@ -345,6 +345,11 @@ internal static partial class Normalizer
                 if (bs.ShowSpaces != "always") w.WriteString("showSpaces", bs.ShowSpaces);
                 if (!bs.ShowLinks) w.WriteBoolean("showLinks", false);
                 if (!bs.ShowLabels) w.WriteBoolean("showLabels", false);
+                if (bs.Shape != "filled") w.WriteString("shape", bs.Shape);
+                if (bs.LabelAt != "below") w.WriteString("labelAt", bs.LabelAt);
+                if (bs.Area is { } area) { w.WriteStartArray("area"); foreach (var n in area) w.WriteNumberValue(n); w.WriteEndArray(); }
+                if (!bs.Frame) w.WriteBoolean("frame", false);
+                if (!bs.Title) w.WriteBoolean("title", false);
                 w.WriteEndObject();
             }
             w.WriteEndObject();
@@ -357,6 +362,8 @@ internal static partial class Normalizer
                 w.WriteStartObject(zone);
                 if (zs.Image is not null) w.WriteString("image", zs.Image);
                 if (zs.Fit != "contain") w.WriteString("fit", zs.Fit);
+                if (zs.Frame) w.WriteBoolean("frame", true);
+                if (!zs.Title) w.WriteBoolean("title", false);
                 w.WriteEndObject();
             }
             w.WriteEndObject();
@@ -425,7 +432,7 @@ internal static partial class Normalizer
         if (b.Look is { } look)
         {
             w.WriteStartObject("view");
-            WriteLooks(w, "space", [("color", look.Color), ("image", look.Image), ("label", look.Label)]);
+            WriteLooks(w, "space", [("color", look.Color), ("image", look.Image), ("label", look.Label), ("name", look.Name)]);
             w.WriteEndObject();
         }
         w.WriteStartArray("links");
