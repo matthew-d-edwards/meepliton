@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { addEvent, eventChoices } from './model/events'
 import {
-  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
+  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, drawBoard, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
   updateProperty, type Def, type ObjRef,
 } from './model/objects'
 import { addOption, setOption, setWhen } from './model/settings'
@@ -237,4 +237,86 @@ function pairs(): Def {
 
 describe('Pairs: partners opposite and a score they share', () => {
   it('is the recorded definition', () => pinned('pairs', pairs()))
+})
+
+// Patch: the land is made by laying tiles next to those already there, edges matching; a worker settles on a shrine.
+function patch(): Def {
+  let def = setPlayers(blank('Patch'), { min: 2, max: 4 })
+  def = addBoard(def, { name: 'Land', shape: 'square', count: 0, rows: 5, cols: 5 })
+  def = addProperty(def, { kind: 'land', name: 'First', type: 'yesno' })
+  def = paint(def, { board: 'land', prop: 'first', value: true, on: ['2,2'] })
+  def = addKind(def, { name: 'Tile' })
+  for (const name of ['Up', 'Down', 'Left', 'Right']) def = addProperty(def, { kind: 'tile', name, type: 'list', values: ['Road', 'Field'] })
+  def = addProperty(def, { kind: 'tile', name: 'Shrine', type: 'yesno' })
+  const edge = (n: number) => (n % 2 ? 'Road' : 'Field')
+  def = setRows(def, { kind: 'tile', rows: Array.from({ length: 21 }, (_, i) => ({ up: edge(i), down: edge(i >> 1), left: edge(i >> 2), right: edge(i >> 3), shrine: i % 3 === 0 })) })
+  def = addPlace(def, { name: 'Stack', each: false, sees: 'nobody', startsWith: 'tile' })
+  def = addPlace(def, { name: 'Row', each: false, sees: 'everyone', layout: 'row' })
+  def = addPlace(def, { name: 'Bin', each: false, sees: 'everyone' })
+  def = addKind(def, { name: 'Worker' })
+  def = addPlace(def, { name: 'Camp', each: true, sees: 'everyone', layout: 'row' })
+  def = startIn(def, { kind: 'worker', place: 'camp', each: true })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addRuleset(def, { name: 'Next' })
+  def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Lay', from: 'row' })
+  def = (setPick(def, { method: 'lay', pick: 'target', place: 'land' }) as { def: Def }).def
+  def = addMethod(def, { on: { on: 'piece', id: 'worker' }, name: 'Settle', from: 'camp' })
+  def = (setPick(def, { method: 'settle', pick: 'target', place: 'land' }) as { def: Def }).def
+  def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Toss', from: 'row' })
+  if (process.env['SHOW']) console.log(JSON.stringify(def.components.map(c => [c.id, c.zone, c.items?.length, c.scope])))
+  const ways = ['up', 'down', 'left', 'right']
+  const beside = ways.map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')
+  def = rules(def, 'where.lay', `A space where there is no Tile on the chosen space and (${beside})`)
+  def = rules(def, 'where.settle', 'A space where there is a Tile on the chosen space where Shrine is yes and there is no Worker on the chosen space')
+  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land where First is yes', 'Move the top of Stack to each space'], 'Move the top 3 of Stack to Row')
+  def = rules(def, 'procedures.next',
+    'If the number of Tiles in Stack > 0 → Move the top of Stack to Row',
+    'If there is no Tile in Row → End the game, whoever has the most Score (ties share) wins',
+    'End the turn')
+  const facing: Record<string, string> = { up: 'Down', down: 'Up', left: 'Right', right: 'Left' }
+  def = rules(def, 'actions.lay',
+    ...ways.map(w => `If there is a Tile on the space 1 ${w} from the chosen space where ${facing[w]} is not this Tile's ${w[0]!.toUpperCase()}${w.slice(1)} → Refuse “Edges differ”`),
+    'Move this Tile to the chosen space',
+    'Add 1 to my Score',
+    'Run “Next”')
+  def = rules(def, 'actions.toss', 'Move this Tile to Bin', 'Run “Next”')
+  def = rules(def, 'actions.settle', 'Move this Worker to the chosen space', 'Add 3 to my Score', 'End the turn')
+  return def
+}
+
+describe('Patch: a land laid tile by tile, edges matching, and a worker on a tile', () => {
+  it('is the recorded definition', () => pinned('patch', patch()))
+})
+
+// Reach: towns on a drawn map. Going along a link costs its number; the town reached is yours; the biggest joined group wins.
+function reach(): Def {
+  let def = setPlayers(blank('Reach'), { min: 2, max: 3 })
+  def = addBoard(def, { name: 'Map', shape: 'map', count: 0, rows: 0, cols: 0 })
+  const towns = Array.from({ length: 9 }, (_, i) => `s${i + 1}`)
+  const link = (a: number, b: number, cost: number) => ({ from: `s${a}`, to: `s${b}`, props: { cost } })
+  def = drawBoard(def, { id: 'map', spaces: towns, links: [link(1, 2, 1), link(2, 3, 2), link(3, 4, 1), link(4, 5, 3), link(5, 6, 1), link(6, 7, 2), link(7, 8, 1), link(8, 9, 2), link(9, 1, 1), link(2, 6, 2), link(4, 8, 2)] }).def
+  def = addProperty(def, { kind: 'map', name: 'Holder', type: 'player' })
+  def = addKind(def, { name: 'Cart' })
+  def = startIn(def, { kind: 'cart', place: 'map', each: true })
+  def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 4 })
+  def = addProperty(def, { on: 'player', name: 'Land', type: 'number', worked: true })
+  def = addMethod(def, { on: { on: 'piece', id: 'cart' }, name: 'Go', from: 'map' })
+  def = (setPick(def, { method: 'go', pick: 'target', place: 'map' }) as { def: Def }).def
+  def = addMethod(def, { on: { on: 'game' }, name: 'Rest' })
+  menu(def, 'actions.go')
+  def = rules(def, 'worked.player.land', 'the biggest group of spaces on Map where Holder is this player')
+  def = rules(def, 'where.go', "A space where the chosen space's Holder is nobody")
+  def = rules(def, 'actions.go',
+    "If my Coins < the steps from this Cart's space to the chosen space → Refuse “Too far”",
+    "Subtract the steps from this Cart's space to the chosen space from my Coins",
+    'Move this Cart to the chosen space',
+    "Set the chosen space's Holder to the player who did this",
+    'If there is no space on Map where Holder is nobody → End the game, whoever has the most Land (ties share) wins',
+    'Otherwise → End the turn')
+  def = rules(def, 'actions.rest', 'Add 2 to my Coins', 'End the turn')
+  return def
+}
+
+describe('Reach: a drawn map, links that cost, and the biggest joined group', () => {
+  it('is the recorded definition', () => pinned('reach', reach()))
 })

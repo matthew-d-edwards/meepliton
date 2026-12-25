@@ -141,6 +141,17 @@ export const FORMS: Form[] = [
   row('same', 'number', 'Calculations', 'the most with the same…', '[the most] {set} with the same {prop}', [SET, PROP],
     ofAll('max', (set, p) => call('count', set, lambda('y', isHole(p) ? HOLE : bin('==', each(p, 'y'), each(p)))))),
   ...([['+', '+'], ['-', '−'], ['*', '×']] as const).map(([op, sign]) => row(op, 'number', 'Calculations', sign, `{a} [${sign}] {b}`, [A, B], arithmetic(op))),
+  // Spaces that pass the filter and are joined by links are one group: an area held, a network of towns.
+  row('group', 'number', 'Places', 'the biggest group of', '[the biggest group of] {set}', [SET], {
+    write: ({ set }) => { const { base, where } = filtered(set!); const found = call('groups', base, x(where ?? true)); return { op: 'cond', if: bin('==', call('count', found), 0), then: 0, else: call('max', call('map', found, lambda('g', call('count', ref('g'))))) } },
+    read: e => {
+      const most = isNode(e) && e.op === 'cond' ? args(e.else, 'max', 1) : null
+      const sizes = most && args(most[0]!, 'map', 2)
+      const found = sizes && args(sizes[0]!, 'groups', 2)
+      const b = found && lambdaBody(found[1])
+      return found && b !== undefined ? { set: b === true ? found[0]! : withWhere(found[0]!, b) } : null
+    },
+  }),
   row('random', 'number', 'Calculations', 'a random number…', '[a random number from] {a} to {b}', [A, B], calls('random', 'a', 'b')),
   row('steps', 'number', 'Places', 'the steps between…', '[the steps from] {a} to {b}', [S('a', 'place', 'From'), S('b', 'place', 'To')], {
     write: ({ fn, a, b }) => call(String(litOf(fn!)), a!, b!),

@@ -30,6 +30,8 @@ public class StudioMechanismsTests
     [InlineData("snatch", null)]
     [InlineData("rounds", null)]
     [InlineData("pairs", null)]
+    [InlineData("patch", null)]
+    [InlineData("reach", null)]
     public void Fifty_random_games_of_each_player_count_finish(string name, string? options)
     {
         Assert.DoesNotContain(TestKit.Validate(Json(name)).Diagnostics, d => d.Severity == Diagnostic.Error);
@@ -216,5 +218,63 @@ public class StudioMechanismsTests
         }
         var winners = state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).Order().ToArray();
         Assert.Contains(string.Join(",", winners), new[] { "p1,p3", "p2,p4", "p1,p2,p3,p4" });
+    }
+
+    private static string? On(CompiledGame game, ref JsonDocument state, string player, string type, string piece, string space) =>
+        TestKit.Do(game, ref state, player, type, new Dictionary<string, object> { ["this"] = piece, ["target"] = space }).Rejection;
+
+    // ── Patch ──
+
+    [Fact]
+    public void Patch_a_tile_is_laid_beside_another_only_where_the_edges_match()
+    {
+        var state = Begin("patch", out var game);
+        // Setup put one tile on the painted space.
+        Assert.Single(TestKit.Zone(state, "land@2,2"));
+        // c1 is all field; c2 has a road on its upper edge only.
+        state = Put(state, "land@2,2", TestKit.Zone(state, "land@2,2")[0]);
+        state = Put(state, "stack", TestKit.Zone(state, "land@2,2")[0]);
+        state = Put(state, "land@2,2", "c1");
+        state = Put(state, "row", "c2");
+
+        // Below c1, its upper road would meet c1's field.
+        Assert.Equal("Edges differ", On(game, ref state, "p1", "lay", "c2", "land@3,2"));
+        // Not beside any tile: no such choice.
+        Assert.NotNull(On(game, ref state, "p1", "lay", "c2", "land@0,0"));
+        // Above c1 its lower edge is field, as c1's upper edge is.
+        Assert.Null(On(game, ref state, "p1", "lay", "c2", "land@1,2"));
+        Assert.Equal(["c2"], TestKit.Zone(state, "land@1,2"));
+        Assert.Equal(1, TestKit.PlayerVar(state, "p1", "score").GetInt32());
+
+        // c1 has a shrine and c2 has none: a worker settles on the one, once.
+        var worker = TestKit.Zone(state, "camp|p2")[0];
+        Assert.NotNull(On(game, ref state, "p2", "settle", worker, "land@1,2"));
+        Assert.Null(On(game, ref state, "p2", "settle", worker, "land@2,2"));
+        Assert.Equal(3, TestKit.PlayerVar(state, "p2", "score").GetInt32());
+        Assert.NotNull(On(game, ref state, "p1", "settle", TestKit.Zone(state, "camp|p1")[0], "land@2,2"));
+    }
+
+    // ── Reach ──
+
+    [Fact]
+    public void Reach_going_along_a_link_costs_its_number_and_the_town_is_then_held()
+    {
+        var state = Begin("reach", out var game);
+        var cart = "c1";
+        var from = state.RootElement.GetProperty("zones").EnumerateObject().First(z => z.Value.EnumerateArray().Any(x => x.GetString() == cart)).Name;
+        // Every town has one link that costs 1: s1-s2, s3-s4, s5-s6, s7-s8, s9-s1.
+        var near = new Dictionary<string, string> { ["s1"] = "s2", ["s2"] = "s1", ["s3"] = "s4", ["s4"] = "s3", ["s5"] = "s6", ["s6"] = "s5", ["s7"] = "s8", ["s8"] = "s7", ["s9"] = "s1" };
+        var to = $"map@{near[from.Split('@')[1]]}";
+
+        Assert.Null(On(game, ref state, "p1", "go", cart, to));
+        Assert.Equal(3, TestKit.PlayerVar(state, "p1", "coins").GetInt32());
+        Assert.Equal([cart], TestKit.Zone(state, to).Where(x => x == cart).ToArray());
+
+        Assert.Null(Do(game, ref state, "p2", "rest"));
+        Assert.Equal(6, TestKit.PlayerVar(state, "p2", "coins").GetInt32());
+        // A held town is no longer a choice, and with no coins every other town is too far.
+        Assert.NotNull(On(game, ref state, "p1", "go", cart, to));
+        state = TestKit.Edit(state, s => TestKit.SetPlayerVar(s, "p1", "coins", 0));
+        Assert.Equal("Too far", On(game, ref state, "p1", "go", cart, from));
     }
 }

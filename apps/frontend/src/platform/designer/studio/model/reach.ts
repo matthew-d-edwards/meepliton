@@ -552,7 +552,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
         words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }))), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
       case 'set': {
         const piece = form.gives === 'piece'
-        const has = (s: Expr) => (piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
+        const has = (s: Expr) => (form.id === 'group' ? !!boardSet(s) : piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
         return setSlot(c, v, into(name), spec.label, has, !piece, form.id === 'top' || form.id === 'bottom' ? 'of' : 'in')
       }
       case 'cond': return filterParts(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))

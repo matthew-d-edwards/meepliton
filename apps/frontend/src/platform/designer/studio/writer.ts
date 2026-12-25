@@ -4,7 +4,7 @@
 import { addEither, addElse, addIf, addTest, setStop } from './model/lineEdits'
 import { tested, unfinished, type Do, type Line } from './model/lines'
 import { linesOf, setRuleset, type Def } from './model/objects'
-import { atFor, doParts, inEach, lineWords, refuseWith, testParts, verbs, type At, type Option, type Part } from './model/reach'
+import { atFor, conditionLefts, doParts, inEach, lineWords, refuseWith, testParts, verbs, type At, type Option, type Part } from './model/reach'
 
 type Each = Extract<Do, { do: 'each' }>
 /** A line by its sentence; a For each by its head and the lines inside. */
@@ -44,6 +44,8 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
   if (line.kind === 'do') from(doParts({ def, at, line }, line.do), 0)
   else if (line.kind !== 'raw') {
     line.cond.tests.forEach((t, i) => from(testParts({ def, at }, t), i))
+    // A "where" line starts with nothing asked: its first test is chosen from what can be asked about.
+    if (!line.cond.tests.length) all(conditionLefts(def, at), 0)
     // Written from the left: a test is added once the ones before it are whole, an outcome once the line so far is.
     const whole = !lineWords(def, line, at).includes('…')
     if (line.cond.tests.length && tested(line.cond) && whole) {
@@ -137,7 +139,8 @@ export function lines(def: Def, at: At, says: Says[], given: Line[] = []): Line[
     } else if (/^Otherwise/.test(s)) {
       made = addElse(made, made.length - 1, /^Otherwise if/.test(s))
       made[made.length - 1] = to(made[made.length - 1])
-    } else made.push(to())
+    } else if (/^where\./.test(at.ref ?? '')) made.push(to({ kind: 'where', cond: { join: 'and', tests: [] } }, true))
+    else made.push(to())
   })
   return made
 }
