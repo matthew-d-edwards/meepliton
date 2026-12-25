@@ -405,7 +405,10 @@ export function setActs(def: Def, { id, acts }: { id: string; acts: Acts }): Def
 
 export const actsOf = (def: Def, id: string): Acts => {
   const p = def.phases.find(x => x.id === id)!
-  return p.mode === 'simultaneous' ? 'all' : p.active === 'current' || p.active === undefined ? 'turn' : p.active === 'all' ? 'any' : (p.active as Expr)
+  // Stored as text, or as the tree of the same words (a game saved from outside the editor).
+  const tree = p.active as { op?: string; name?: string } | undefined
+  const active = tree?.op === 'ref' ? tree.name : p.active
+  return p.mode === 'simultaneous' ? 'all' : active === 'current' || active === undefined ? 'turn' : active === 'all' ? 'any' : (p.active as Expr)
 }
 
 export function allow(def: Def, { stage, method, on }: { stage: string; method: string; on: boolean }): Def {
