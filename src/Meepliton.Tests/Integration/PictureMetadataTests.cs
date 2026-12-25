@@ -38,4 +38,35 @@ public class PictureMetadataTests
         ImageHeader.IsAnimated(clean).Should().BeFalse();
         ImageHeader.IsAnimated(TestImages.PngOf(("acTL", "12345678"), ("IDAT", "pixels"))).Should().BeTrue();
     }
+
+    [Fact]
+    public void A_second_image_behind_the_first_is_cut_off_and_every_scan_of_the_first_is_kept()
+    {
+        // Two scans (as a progressive picture has), with a stuffed FF and a restart inside, then the end and a whole second photo.
+        byte[] scans = [0xFF, 0xDA, 0, 2, (byte)'o', (byte)'n', (byte)'e', 0xFF, 0x00, 0xFF, 0xD0, 0xFF, 0xDA, 0, 2, (byte)'t', (byte)'w', (byte)'o', 0xFF, 0xD9];
+        byte[] whole = [.. TestImages.Jpeg(32, 16), .. scans];
+        ImageHeader.Clean([.. whole, .. Photo(6), .. "trailer"u8]).Should().Equal(whole);
+    }
+
+    [Fact]
+    public void A_stray_byte_before_the_metadata_does_not_keep_it()
+    {
+        var photo = Photo(1);
+        Text(ImageHeader.Clean([.. photo[..2], 0xFF, 0x01, 0x00, .. photo[2..]])).Should().NotContain("GPS-HERE");
+    }
+
+    [Fact]
+    public void A_png_ends_at_its_end_and_a_webp_at_the_length_it_gives()
+    {
+        var png = TestImages.PngOf(("IDAT", "pixels"), ("IEND", ""));
+        ImageHeader.Clean([.. png, .. TestImages.PngOf(("tEXt", "GPS-HERE"))]).Should().Equal(png);
+        ImageHeader.Clean([.. png, .. "GPS"u8]).Should().Equal(png);
+        var webp = TestImages.WebpLossy();
+        webp[4] = (byte)(webp.Length - 8);
+        Text(ImageHeader.Clean([.. webp, .. "GPS-HERE"u8])).Should().NotContain("GPS-HERE");
+    }
+
+    [Fact]
+    public void The_word_for_pixels_inside_a_note_does_not_hide_that_a_png_moves() =>
+        ImageHeader.IsAnimated(TestImages.PngOf(("tEXt", "IDAT"), ("acTL", "12345678"), ("IDAT", "pixels"))).Should().BeTrue();
 }

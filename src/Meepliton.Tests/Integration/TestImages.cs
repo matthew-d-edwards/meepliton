@@ -14,6 +14,12 @@ internal static class TestImages
         "IHDR"u8.CopyTo(data.AsSpan(12));
         BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(16), (uint)width);
         BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(20), (uint)height);
+        // The padding is a chunk of its own: bytes outside any chunk are not kept.
+        if (size >= 45)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(33), (uint)(size - 45));
+            "paDd"u8.CopyTo(data.AsSpan(37));
+        }
         return size >= 33 ? data : data[..size];
     }
 

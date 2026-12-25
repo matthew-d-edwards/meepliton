@@ -1609,7 +1609,7 @@ One uploaded image can hold many faces in a grid (a whole deck, a tile set, a se
 
 - One image: 3 MB. Images per game: 120. Total per game: 40 MB. Per owner: 200 MB.
   Pixel size at most 4096 × 4096 (checked from the header on upload, without decoding the
-  whole image). Types are still (not animated) PNG, JPEG and WebP; no SVG, no GIF. Metadata (EXIF, XMP, comments) is removed; a JPEG keeps its orientation.
+  whole image). Types are still (not animated) PNG, JPEG and WebP; no SVG, no GIF. Metadata (EXIF, XMP, comments) is removed; a JPEG keeps its orientation. A file ends where its picture does: whatever follows the first end of a JPEG, the `IEND` of a PNG or the length a WebP gives for itself is dropped.
 - Upload response and the asset list gain `width` and `height`. `PUT
   /api/designer/definitions/{id}/assets/{assetId}` replaces an image's bytes in place
   (same id and name), so art can be improved without touching the rules.

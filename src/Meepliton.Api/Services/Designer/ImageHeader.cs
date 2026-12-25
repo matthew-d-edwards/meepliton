@@ -84,15 +84,27 @@ public static class ImageHeader
     /// <summary>True for a PNG or WebP that holds more than one frame; frames have sizes of their own, which nothing here checks.</summary>
     public static bool IsAnimated(ReadOnlySpan<byte> d) => AssetService.SniffImage(d) switch
     {
-        // The chunk that makes a PNG move; its name is looked for anywhere, which errs towards refusing.
-        "image/png" => d.IndexOf("acTL"u8) >= 0 && d.IndexOf("acTL"u8) < d.IndexOf("IDAT"u8),
+        "image/png" => Animates(d),
         "image/webp" => d.Length > 20 && d[12..16].SequenceEqual("VP8X"u8) && (d[20] & 0x02) != 0,
         _ => false,
     };
 
+    /// <summary>A PNG moves when the chunk that says so stands before the pixels; names inside other chunks are just bytes.</summary>
+    private static bool Animates(ReadOnlySpan<byte> d)
+    {
+        foreach (var (start, _) in Chunks(d, png: true))
+        {
+            var name = d.Slice(start + 4, 4);
+            if (name.SequenceEqual("acTL"u8)) return true;
+            if (name.SequenceEqual("IDAT"u8)) break;
+        }
+        return false;
+    }
+
     /// <summary>
     /// The picture without what a camera or editor writes about where and how it was made (EXIF, XMP, comments). A JPEG
-    /// that needs turning keeps that one fact. What cannot be followed is left as it is.
+    /// that needs turning keeps that one fact. What follows the end of the picture (a second image, with metadata of its own)
+    /// is cut off.
     /// </summary>
     public static byte[] Clean(byte[] d) => AssetService.SniffImage(d) switch
     {
@@ -122,18 +134,20 @@ public static class ImageHeader
     {
         var kept = new MemoryStream();
         kept.Write(d, 0, 8);
-        var end = 8;
         foreach (var (start, length) in Chunks(d, png: true))
         {
-            end = start + length;
-            if (Encoding.ASCII.GetString(d, start + 4, 4) is not ("eXIf" or "tEXt" or "zTXt" or "iTXt" or "tIME")) kept.Write(d, start, length);
+            var name = Encoding.ASCII.GetString(d, start + 4, 4);
+            if (name is not ("eXIf" or "tEXt" or "zTXt" or "iTXt" or "tIME")) kept.Write(d, start, length);
+            if (name == "IEND") break;
         }
-        kept.Write(d, end, d.Length - end);
         return kept.ToArray();
     }
 
     private static byte[] CleanWebP(byte[] d)
     {
+        // Nothing past the length the file gives for itself belongs to it.
+        var said = d.Length >= 8 ? BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(4)) : 0;
+        if (said >= 4 && said + 8L < d.Length) d = d[..(int)(said + 8)];
         var kept = new MemoryStream();
         kept.Write(d, 0, 12);
         var end = 12;
@@ -152,16 +166,21 @@ public static class ImageHeader
         return result;
     }
 
+    /// <summary>Marker by marker, through every scan, to the first end of image.</summary>
     private static byte[] CleanJpeg(byte[] d)
     {
         var kept = new MemoryStream();
         kept.Write(d, 0, 2);
         var i = 2;
-        while (i + 4 <= d.Length && d[i] == 0xFF && d[i + 1] != 0xDA)
+        while (i + 1 < d.Length)
         {
             var marker = d[i + 1];
-            if (marker == 0xFF) { i++; continue; }
-            if (marker is 0x01 or (>= 0xD0 and <= 0xD8)) { kept.Write(d, i, 2); i += 2; continue; }
+            // Fill and stray bytes between segments are dropped, as a decoder passes over them.
+            if (d[i] != 0xFF || marker is 0xFF or 0x00) { i++; continue; }
+            // The end, or the start of another picture.
+            if (marker is 0xD9 or 0xD8) { kept.Write([0xFF, 0xD9]); break; }
+            if (marker is 0x01 or (>= 0xD0 and <= 0xD7)) { kept.Write(d, i, 2); i += 2; continue; }
+            if (i + 4 > d.Length) break;
             var length = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(i + 2));
             if (length < 2 || i + 2 + length > d.Length) break;
             if (marker == 0xE1 && Orientation(d.AsSpan(i + 4, length - 2)) is > 1 and <= 8 and var turn)
@@ -169,8 +188,13 @@ public static class ImageHeader
             // APP1 is EXIF and XMP, APP13 is IPTC, FE a comment.
             else if (marker is not (0xE1 or 0xED or 0xFE)) kept.Write(d, i, length + 2);
             i += 2 + length;
+            if (marker != 0xDA) continue;
+            // The scan's own bytes run to the next marker: FF followed by anything but a stuffed zero, a restart or more FF.
+            var end = i;
+            while (end < d.Length && !(d[end] == 0xFF && end + 1 < d.Length && d[end + 1] is not (0x00 or 0xFF or (>= 0xD0 and <= 0xD7)))) end++;
+            kept.Write(d, i, end - i);
+            i = end;
         }
-        kept.Write(d, i, d.Length - i);
         return kept.ToArray();
     }
 
