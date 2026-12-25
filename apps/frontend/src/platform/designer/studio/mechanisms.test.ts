@@ -238,6 +238,12 @@ function pairs(): Def {
 
 describe('Pairs: partners opposite and a score they share', () => {
   it('is the recorded definition', () => pinned('pairs', pairs()))
+  it('partners need four players', () => {
+    const def = setTeams(setPlayers(blank('T'), { min: 2, max: 3 }), true)
+    expect([def.meta.minPlayers, def.meta.maxPlayers]).toEqual([4, 4])
+    expect(setPlayers(def, { min: 2, max: 6 }).meta.minPlayers).toBe(4)
+    expect(setTeams(def, false).meta.minPlayers).toBe(4)
+  })
 })
 
 // Patch: the land is made by laying tiles next to those already there, edges matching; a worker settles on a shrine.

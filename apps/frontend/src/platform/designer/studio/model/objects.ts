@@ -886,12 +886,16 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
 
 
 /** How many may play. A player's own pieces get a start square for each. */
-export const setPlayers = (def: Def, { min, max }: { min: number; max: number }): Def =>
-  sync({ ...def, meta: { ...def.meta, minPlayers: min, maxPlayers: max } })
+/** With partners, everyone has one: four players or more. */
+export const setPlayers = (def: Def, { min, max }: { min: number; max: number }): Def => {
+  const least = def.meta.teams === 'seatParity' ? 4 : 1
+  return sync({ ...def, meta: { ...def.meta, minPlayers: Math.max(least, min), maxPlayers: Math.max(least, max) } })
+}
 
 /** Partners: the players sitting opposite each other are a team (every other seat). */
 export const hasTeams = (def: Def): boolean => def.meta.teams === 'seatParity'
-export const setTeams = (def: Def, on: boolean): Def => ({ ...def, meta: { ...def.meta, teams: on ? 'seatParity' : 'none' } })
+export const setTeams = (def: Def, on: boolean): Def =>
+  setPlayers({ ...def, meta: { ...def.meta, teams: on ? 'seatParity' : 'none' } }, { min: def.meta.minPlayers, max: def.meta.maxPlayers })
 
 // ── boards ───────────────────────────────────────────────────────────────
 
