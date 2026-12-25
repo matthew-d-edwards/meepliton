@@ -98,7 +98,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
           <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>
         </div>
       ) : lines[0]?.kind !== 'where' && <div className="st-add-line">
-        <Verbs label="+ line" choices={verbs(at, undefined, def.phases.length > 1)} onPick={o => {
+        <Verbs label="+ new line" choices={verbs(at, undefined, def.phases.length > 1)} onPick={o => {
           const made = o.apply()
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
           const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
@@ -203,7 +203,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
               {/* Ending the game always stops, so nothing can follow it. */}
               {then[then.length - 1]?.do !== 'end' && (
                 <>
-                  <Verbs label={then.length ? '+ also' : 'do…'} name={`${then.length ? '+ also' : 'do…'} what happens to ${name}`} choices={verbs(at, line, def.phases.length > 1)} onPick={o => { focusAdded(); onEdit(o.apply(line, then.length)) }} />
+                  <Verbs label={then.length ? 'then also…' : 'then…'} name={`${then.length ? 'then also…' : 'then…'} what happens to ${name}`} choices={verbs(at, line, def.phases.length > 1)} onPick={o => { focusAdded(); onEdit(o.apply(line, then.length)) }} />
                   <label className="st-row st-word st-stop">
                     <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />then stop
                   </label>

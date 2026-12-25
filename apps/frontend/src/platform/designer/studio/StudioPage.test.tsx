@@ -75,7 +75,7 @@ describe('the Studio page', () => {
       act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
     }
     add()
-    const verbs = field<HTMLSelectElement>('+ line')
+    const verbs = field<HTMLSelectElement>('+ new line')
     type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
     expect(host.textContent).toContain('Needs')
     click('Delete Go')

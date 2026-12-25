@@ -42,12 +42,12 @@ const press = (el: HTMLElement) => act(() => { el.focus(); el.click() })
 
 describe('an add list', () => {
   const picks: number[] = []
-  const show = () => act(() => root.render(<Pick label="+ line" choices={[{ words: 'Set' }, { words: 'Move' }]} onPick={i => picks.push(i)} />))
+  const show = () => act(() => root.render(<Pick label="+ new line" choices={[{ words: 'Set' }, { words: 'Move' }]} onPick={i => picks.push(i)} />))
   beforeEach(() => { picks.length = 0 })
 
   it('only looks while the arrows move, and takes the choice on Enter', () => {
     show()
-    const list = field('+ line')
+    const list = field('+ new line')
     key(list, 'ArrowDown'); change(list, 'Set')
     key(list, 'ArrowDown'); change(list, 'Move')
     expect(picks).toEqual([])
@@ -58,9 +58,9 @@ describe('an add list', () => {
 
   it('drops the choice on Escape and takes it on leaving', () => {
     show()
-    const list = field('+ line')
+    const list = field('+ new line')
     key(list, 'ArrowDown'); change(list, 'Set'); key(list, 'Escape')
-    expect(list.selectedOptions[0]!.text).toBe('+ line')
+    expect(list.selectedOptions[0]!.text).toBe('+ new line')
     act(() => list.focus())
     key(list, 'ArrowDown'); change(list, 'Move')
     act(() => list.blur())
@@ -69,7 +69,7 @@ describe('an add list', () => {
 
   it('takes a choice at once when it was not made with the arrows', () => {
     show()
-    change(field('+ line'), 'Move')
+    change(field('+ new line'), 'Move')
     expect(picks).toEqual([1])
   })
 })
@@ -87,10 +87,10 @@ describe('focus in Studio', () => {
     open()
     await method('Go')
     expect(focused().textContent).toContain('Go')
-    change(field('+ line'), 'End the turn')
+    change(field('+ new line'), 'End the turn')
     await later()
     expect(named()).toBe('Who is next')
-    change(field('+ line'), 'Set')
+    change(field('+ new line'), 'Set')
     await later()
     expect(focused().closest('li.st-line')!.getAttribute('data-words')).toContain('Set')
     press(field<HTMLButtonElement>('Delete line 1'))
@@ -98,7 +98,7 @@ describe('focus in Studio', () => {
     expect(named()).toBe('Delete line 1')
     press(field<HTMLButtonElement>('Delete line 1'))
     await later()
-    expect(focused()).toBe(field('+ line'))
+    expect(focused()).toBe(field('+ new line'))
     press(field<HTMLButtonElement>('Delete Go'))
     await later()
     expect(focused()).toBe(host.querySelector('[aria-label="New method"] input'))
@@ -107,8 +107,8 @@ describe('focus in Studio', () => {
   it('follows a moved line and says where it went', async () => {
     open()
     await method('Go')
-    change(field('+ line'), 'End the turn')
-    change(field('+ line'), 'Set')
+    change(field('+ new line'), 'End the turn')
+    change(field('+ new line'), 'Set')
     await later()
     press(field<HTMLButtonElement>('Move line 2 up'))
     await later()
@@ -142,7 +142,7 @@ describe('focus in Studio', () => {
     open()
     expect(host.querySelectorAll('[aria-live], p[role="status"]')).toHaveLength(1)
     await method('Go')
-    change(field('+ line'), 'Set')
+    change(field('+ new line'), 'Set')
     await later()
     expect(host.querySelector('p[role="status"]')!.textContent).toMatch(/^Needs /)
   })

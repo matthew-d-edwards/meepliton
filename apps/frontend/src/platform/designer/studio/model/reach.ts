@@ -177,7 +177,10 @@ export function reach(def: Def, at: At): Entry[] {
     if (at.ref !== 'setup') player('actor', 'Players')
   }
   game()
-  return out
+  // Where a piece of a kind is already spoken of ("this Seed", "its"), one pointed to ("a Seed's Colour") waits under
+  // "more…", so a value is not offered under two names.
+  const spoken = new Set(out.filter(e => e.type === 'piece' && pathOf(e.path)).map(e => e.kind))
+  return out.map(e => (e.group === 'Pieces' && !pathOf(e.path) && spoken.has(e.kind) ? { ...e, deep: true } : e))
 }
 
 /**
