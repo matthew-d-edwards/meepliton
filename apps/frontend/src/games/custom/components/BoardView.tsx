@@ -203,6 +203,9 @@ function spaceFill(color: string | null | undefined): { data: string | undefined
   return { data: SPACE_COLORS.has(color) ? color : 'plain', vars: {} }
 }
 
+/** Closer than this (percent of the board's height) two labels on lines would run into each other. */
+const LABEL_GAP = 7
+
 interface LinkGeometry {
   link: LinkView
   /** Both ends and the midpoint as percentages of the board box. */
@@ -246,6 +249,12 @@ function layoutLinks(board: OpenBoard, spaceBy: ReadonlyMap<string, SpaceView>, 
       })
     })
   }
+  // What is written on a line sits at its middle; where lines cross and their middles would meet, each moves along its own line.
+  const SHIFTS = [0.3, 0.7, 0.4, 0.6]
+  out.forEach((g, i) => {
+    const crowded = () => out.slice(0, i).some(o => Math.hypot((o.mx - g.mx) * aspect, o.my - g.my) < LABEL_GAP)
+    for (let n = 0; crowded() && n < SHIFTS.length; n++) { g.mx = g.x1 + (g.x2 - g.x1) * SHIFTS[n]!; g.my = g.y1 + (g.y2 - g.y1) * SHIFTS[n]! }
+  })
   return out
 }
 
@@ -387,7 +396,7 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   }, [openKey, open])
   const openPanel = (key: string, el: HTMLElement) => { opener.current = el; setOpenKey(cur => (cur === key ? null : key)) }
 
-  const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid && shape !== 'none' && art?.frame !== false ? '' : styles.planeBare].join(' ')
+  const planeCls = [styles.plane, image ? styles.planeImage : '', showGrid && art?.frame !== false ? '' : styles.planeBare].join(' ')
   const planeVars = { '--aspect': boxAspect, '--z': zoom, '--minw': `${minW}px`, ...(image ? { '--board-max': '60rem' } : {}) } as CSSProperties
   const layerStyle: CSSProperties = { left: `${rect.l}%`, top: `${rect.t}%`, width: `${rect.w}%`, height: `${rect.h}%` }
   const drawn = geos.filter(g => g.link.drawn)

@@ -37,7 +37,9 @@
       "type": "number",
       "initial": 0,
       "label": "Coins",
-      "show": true
+      "show": true,
+      "display": "tokens",
+      "icon": "coin"
     }
   ],
   "functions": [
@@ -551,6 +553,59 @@
                 "value": " "
               }
             }
+          },
+          "name": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "space"
+            },
+            "prop": "label"
+          },
+          "image": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "loop-1"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "loop-2"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "loop-3"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      1,
+                      2,
+                      3
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "space"
+                    },
+                    "prop": "gain"
+                  }
+                ]
+              }
+            ]
           }
         }
       }
@@ -568,7 +623,15 @@
               "name": "Gain",
               "type": "number"
             }
-          ]
+          ],
+          "spaces": {
+            "quiet": [
+              "gain"
+            ],
+            "picture": {
+              "of": "gain"
+            }
+          }
         },
         "marker": {
           "name": "Marker",
@@ -591,6 +654,26 @@
     {
       "name": "cover",
       "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "board",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "coin",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "loop-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "loop-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "loop-3",
+      "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "style": {
@@ -605,6 +688,13 @@
       "pattern": "linen",
       "backPattern": "diamonds"
     },
-    "cover": "cover"
+    "cover": "cover",
+    "boards": {
+      "loop": {
+        "image": "board",
+        "showGrid": false,
+        "title": false
+      }
+    }
   }
 }

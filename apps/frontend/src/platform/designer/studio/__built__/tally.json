@@ -501,7 +501,8 @@
       "type": "number",
       "initial": 0,
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     }
   ],
   "functions": [],
@@ -944,68 +945,6 @@
       "shows": [
         {
           "at": "face",
-          "as": "color",
-          "value": {
-            "op": "call",
-            "fn": "at",
-            "args": [
-              {
-                "op": "list",
-                "items": [
-                  {
-                    "op": "lit",
-                    "value": "#c23b33"
-                  },
-                  {
-                    "op": "lit",
-                    "value": "#2f6fc2"
-                  }
-                ]
-              },
-              {
-                "op": "call",
-                "fn": "indexOf",
-                "args": [
-                  {
-                    "op": "list",
-                    "items": [
-                      {
-                        "op": "lit",
-                        "value": "Red"
-                      },
-                      {
-                        "op": "lit",
-                        "value": "Blue"
-                      }
-                    ]
-                  },
-                  {
-                    "op": "get",
-                    "target": {
-                      "op": "ref",
-                      "name": "card"
-                    },
-                    "prop": "colour"
-                  }
-                ]
-              }
-            ]
-          }
-        },
-        {
-          "at": "top-left",
-          "as": "badge",
-          "value": {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "points"
-          }
-        },
-        {
-          "at": "center",
           "as": "image",
           "value": {
             "op": "call",
@@ -1016,11 +955,67 @@
                 "items": [
                   {
                     "op": "lit",
-                    "value": "red"
+                    "value": "card-1"
                   },
                   {
                     "op": "lit",
-                    "value": "blue"
+                    "value": "card-2"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-3"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-4"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-5"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-6"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-7"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-8"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-9"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-10"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-11"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-12"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-13"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-14"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-15"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "card-16"
                   }
                 ]
               },
@@ -1031,39 +1026,40 @@
                   {
                     "op": "list",
                     "items": [
-                      {
-                        "op": "lit",
-                        "value": "Red"
-                      },
-                      {
-                        "op": "lit",
-                        "value": "Blue"
-                      }
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6,
+                      7,
+                      8,
+                      9,
+                      10,
+                      11,
+                      12,
+                      13,
+                      14,
+                      15,
+                      16
                     ]
                   },
                   {
-                    "op": "get",
-                    "target": {
-                      "op": "ref",
-                      "name": "card"
+                    "op": "binary",
+                    "operator": "+",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "card"
+                      },
+                      "prop": "index"
                     },
-                    "prop": "colour"
+                    "right": 1
                   }
                 ]
               }
             ]
-          }
-        },
-        {
-          "at": "bottom-right",
-          "as": "badge",
-          "value": {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "points"
           }
         }
       ]
@@ -1101,23 +1097,8 @@
             "shows": [
               {
                 "at": "face",
-                "as": "color",
-                "of": "colour"
-              },
-              {
-                "at": "top-left",
-                "as": "badge",
-                "of": "points"
-              },
-              {
-                "at": "center",
                 "as": "image",
-                "of": "colour"
-              },
-              {
-                "at": "bottom-right",
-                "as": "badge",
-                "of": "points"
+                "of": "#"
               }
             ]
           }
@@ -1266,11 +1247,67 @@
       "id": "00000000-0000-0000-0000-000000000000"
     },
     {
-      "name": "red",
+      "name": "card-1",
       "id": "00000000-0000-0000-0000-000000000000"
     },
     {
-      "name": "blue",
+      "name": "card-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-3",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-4",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-5",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-6",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-7",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-8",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-9",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-10",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-11",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-12",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-13",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-14",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-15",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-16",
       "id": "00000000-0000-0000-0000-000000000000"
     }
   ],

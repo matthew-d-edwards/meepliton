@@ -151,7 +151,9 @@
       "type": "number",
       "initial": 10,
       "label": "Coins",
-      "show": true
+      "show": true,
+      "display": "tokens",
+      "icon": "coin"
     },
     {
       "id": "bid",
@@ -175,7 +177,8 @@
       "type": "number",
       "initial": 0,
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     },
     {
       "id": "round",
@@ -731,39 +734,57 @@
       },
       "shows": [
         {
-          "at": "top",
-          "as": "text",
+          "at": "face",
+          "as": "image",
           "value": {
-            "op": "lit",
-            "value": "Worth"
-          }
-        },
-        {
-          "at": "center",
-          "as": "symbols",
-          "value": {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "worth"
-          },
-          "image": {
-            "op": "lit",
-            "value": "coin"
-          }
-        },
-        {
-          "at": "bottom-right",
-          "as": "badge",
-          "value": {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "worth"
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "good-1"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "good-2"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "good-3"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "good-4"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      1,
+                      2,
+                      3,
+                      4
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "worth"
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -787,20 +808,8 @@
             "size": "l",
             "shows": [
               {
-                "at": "top",
-                "as": "text",
-                "of": "=",
-                "text": "Worth"
-              },
-              {
-                "at": "center",
-                "as": "symbols",
-                "of": "worth",
-                "symbol": "coin"
-              },
-              {
-                "at": "bottom-right",
-                "as": "badge",
+                "at": "face",
+                "as": "image",
                 "of": "worth"
               }
             ]
@@ -1162,6 +1171,22 @@
     {
       "name": "coin",
       "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "good-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "good-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "good-3",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "good-4",
+      "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "style": {
@@ -1177,6 +1202,11 @@
       "backPattern": "stripes"
     },
     "cover": "cover",
-    "cardBackImage": "back"
+    "cardBackImage": "back",
+    "zones": {
+      "market": {
+        "frame": true
+      }
+    }
   }
 }

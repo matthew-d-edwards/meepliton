@@ -75,7 +75,7 @@ export function distinctDetails(lists: readonly (readonly CardView[] | null | un
   for (const cards of lists) {
     if (!cards) continue
     walk(cards, c => {
-      const item = aboutItem(c, nameOf(c))
+      const item = pictured(c) ? null : aboutItem(c, nameOf(c))
       if (item && !seen.has(aboutKey(item))) seen.set(aboutKey(item), item)
     })
   }

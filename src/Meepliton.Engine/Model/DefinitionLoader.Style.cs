@@ -13,7 +13,7 @@ internal sealed partial class DefinitionLoader
     private static readonly string[] ThemeWords = ["font", "pattern", "backPattern"];
     private static readonly string[] Fits = ["contain", "cover"];
     private static readonly string[] SpaceVisibility = ["always", "hover", "never"];
-    private static readonly string[] SpaceShapes = ["filled", "outline", "round", "none"];
+    private static readonly string[] SpaceShapes = ["filled", "outline", "round"];
     private static readonly string[] LabelPlaces = ["below", "above", "center"];
 
     /// <summary><c>area</c>: four numbers, x, y, width and height in percent of the picture; the spaces are laid inside it.</summary>

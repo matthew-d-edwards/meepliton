@@ -385,7 +385,8 @@ export function PlaceLook(p: Props & { id: string }) {
       </span>
       {board && (
         <span className="st-row">
-          <Select label="Its spaces are drawn" value={style?.shape ?? 'filled'} options={SPACE_SHAPES} onPick={shape => commit('Spaces', setBoardLook(def, { id, shape: shape === 'filled' ? null : shape }))} />
+          <Select label="Its spaces are drawn" value={style?.showGrid === false ? 'none' : style?.shape ?? 'filled'} options={SPACE_SHAPES}
+            onPick={shape => commit('Spaces', setBoardLook(def, { id, showGrid: shape === 'none' ? false : null, shape: shape === 'filled' || shape === 'none' ? null : shape }))} />
           <Select label="Their words go" value={style?.showLabels === false ? 'off' : style?.labelAt ?? 'below'} options={WORDS_AT}
             onPick={at => commit('Words', setBoardLook(def, { id, showLabels: at === 'off' ? false : null, labelAt: at === 'off' || at === 'below' ? null : at }))} />
         </span>

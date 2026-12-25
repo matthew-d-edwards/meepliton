@@ -133,7 +133,8 @@
       "type": "number",
       "initial": 0,
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     }
   ],
   "functions": [
@@ -860,8 +861,8 @@
           }
         },
         {
-          "at": "top",
-          "as": "text",
+          "at": "face",
+          "as": "image",
           "value": {
             "op": "cond",
             "if": {
@@ -882,96 +883,59 @@
             },
             "then": null,
             "else": {
-              "op": "lit",
-              "value": "Steps"
-            }
-          }
-        },
-        {
-          "at": "center",
-          "as": "symbols",
-          "value": {
-            "op": "cond",
-            "if": {
-              "op": "binary",
-              "operator": "==",
-              "left": {
-                "op": "get",
-                "target": {
-                  "op": "ref",
-                  "name": "card"
+              "op": "call",
+              "fn": "at",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "lit",
+                      "value": "card-1"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "card-2"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "card-3"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "card-4"
+                    },
+                    {
+                      "op": "lit",
+                      "value": "card-5"
+                    }
+                  ]
                 },
-                "prop": "kind"
-              },
-              "right": {
-                "op": "lit",
-                "value": "marker"
-              }
-            },
-            "then": null,
-            "else": {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "steps"
-            }
-          },
-          "image": {
-            "op": "cond",
-            "if": {
-              "op": "binary",
-              "operator": "==",
-              "left": {
-                "op": "get",
-                "target": {
-                  "op": "ref",
-                  "name": "card"
-                },
-                "prop": "kind"
-              },
-              "right": {
-                "op": "lit",
-                "value": "marker"
-              }
-            },
-            "then": null,
-            "else": {
-              "op": "lit",
-              "value": "foot"
-            }
-          }
-        },
-        {
-          "at": "bottom-right",
-          "as": "badge",
-          "value": {
-            "op": "cond",
-            "if": {
-              "op": "binary",
-              "operator": "==",
-              "left": {
-                "op": "get",
-                "target": {
-                  "op": "ref",
-                  "name": "card"
-                },
-                "prop": "kind"
-              },
-              "right": {
-                "op": "lit",
-                "value": "marker"
-              }
-            },
-            "then": null,
-            "else": {
-              "op": "get",
-              "target": {
-                "op": "ref",
-                "name": "card"
-              },
-              "prop": "steps"
+                {
+                  "op": "call",
+                  "fn": "indexOf",
+                  "args": [
+                    {
+                      "op": "list",
+                      "items": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                      ]
+                    },
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "card"
+                      },
+                      "prop": "steps"
+                    }
+                  ]
+                }
+              ]
             }
           }
         }
@@ -1027,20 +991,8 @@
             "size": "l",
             "shows": [
               {
-                "at": "top",
-                "as": "text",
-                "of": "=",
-                "text": "Steps"
-              },
-              {
-                "at": "center",
-                "as": "symbols",
-                "of": "steps",
-                "symbol": "foot"
-              },
-              {
-                "at": "bottom-right",
-                "as": "badge",
+                "at": "face",
+                "as": "image",
                 "of": "steps"
               }
             ]
@@ -1203,7 +1155,27 @@
       "id": "00000000-0000-0000-0000-000000000000"
     },
     {
-      "name": "foot",
+      "name": "board",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-3",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-4",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "card-5",
       "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
@@ -1220,6 +1192,14 @@
       "backPattern": "dots"
     },
     "cover": "cover",
-    "cardBackImage": "back"
+    "cardBackImage": "back",
+    "boards": {
+      "path": {
+        "image": "board",
+        "showGrid": false,
+        "showLabels": false,
+        "title": false
+      }
+    }
   }
 }

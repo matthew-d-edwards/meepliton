@@ -719,12 +719,20 @@
     {
       "name": "cover",
       "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "table",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "hoard",
+      "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "style": {
     "theme": {
-      "background": "#2b3340",
-      "surface": "#39424f",
+      "background": "#1f2a33",
+      "surface": "#2c3a45",
       "text": "#eef1f5",
       "accent": "#7fd1c7",
       "cardFace": "#f3f5f7",
@@ -733,6 +741,15 @@
       "pattern": "slate",
       "backPattern": "diamonds"
     },
-    "cover": "cover"
+    "cover": "cover",
+    "backgroundImage": "table",
+    "zones": {
+      "pool": {
+        "image": "hoard"
+      },
+      "shelf": {
+        "frame": true
+      }
+    }
   }
 }

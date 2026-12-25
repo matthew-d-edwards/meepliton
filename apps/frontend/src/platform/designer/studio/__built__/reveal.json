@@ -80,7 +80,8 @@
       "type": "number",
       "initial": 0,
       "label": "Score",
-      "show": true
+      "show": true,
+      "display": "track"
     },
     {
       "id": "bid",
@@ -345,7 +346,7 @@
       },
       "size": {
         "op": "lit",
-        "value": "l"
+        "value": "xl"
       },
       "shows": [
         {
@@ -368,14 +369,61 @@
         },
         {
           "at": "center",
-          "as": "badge",
+          "as": "image",
           "value": {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "power"
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "chip-1"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "chip-2"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "chip-3"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "chip-4"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "chip-5"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      1,
+                      2,
+                      3,
+                      4,
+                      5
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "power"
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -396,7 +444,7 @@
           ],
           "look": {
             "shape": "token",
-            "size": "l",
+            "size": "xl",
             "shows": [
               {
                 "at": "face",
@@ -405,7 +453,7 @@
               },
               {
                 "at": "center",
-                "as": "badge",
+                "as": "image",
                 "of": "power"
               }
             ]
@@ -840,6 +888,26 @@
     {
       "name": "back",
       "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chip-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chip-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chip-3",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chip-4",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "chip-5",
+      "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "style": {
@@ -855,6 +923,14 @@
       "backPattern": "dots"
     },
     "cover": "cover",
-    "cardBackImage": "back"
+    "cardBackImage": "back",
+    "zones": {
+      "rack": {
+        "frame": true
+      },
+      "used": {
+        "frame": true
+      }
+    }
   }
 }

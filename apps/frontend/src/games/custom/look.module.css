@@ -78,12 +78,13 @@
 .dieFigure { grid-area: 1 / 1 / 4 / 4; font-weight: 800; font-size: 1.05em; line-height: 1; font-variant-numeric: tabular-nums; }
 
 .track {
-  display: inline-grid; grid-template-columns: repeat(var(--steps), minmax(0, 1.5em)); gap: 2px; vertical-align: middle; max-width: 100%;
+  display: inline-flex; flex-wrap: wrap; gap: 2px; vertical-align: middle; max-width: 100%;
   padding: 3px; border-radius: .5em; background: color-mix(in srgb, var(--g-text) 14%, transparent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .3);
   font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1;
 }
+/* Every step is as wide as the next: a track too long for its row turns back on itself, as a printed one does. */
 .step {
-  display: grid; place-items: center; min-width: 0; height: 1.5em; border-radius: .3em; overflow: hidden;
+  display: grid; place-items: center; flex: 0 0 1.75em; width: 1.75em; height: 1.75em; border-radius: .3em; overflow: hidden;
   background: color-mix(in srgb, var(--g-text) 10%, var(--g-raised)); color: color-mix(in srgb, var(--g-text) 80%, transparent); font-size: .82em;
 }
 .step[data-passed] { background: color-mix(in srgb, var(--g-accent) 45%, var(--g-raised)); color: var(--g-text); }
@@ -91,7 +92,7 @@
 .step[data-at] { background: var(--g-accent); color: var(--g-on-accent, #000); box-shadow: 0 0 0 2px var(--g-text), 0 2px 3px rgba(0, 0, 0, .4); border-radius: 50%; font-size: 1em; z-index: 1; overflow: visible; }
 
 .tokens { display: inline-flex; align-items: center; vertical-align: middle; padding-right: .2em; }
-.tokens > * { flex: 0 0 auto; width: 1.25em; height: 1.25em; margin-right: -.5em; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
+.tokens > * { flex: 0 0 auto; width: 1.7em; height: 1.7em; margin-right: -.7em; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .45)); }
 .tokens > :last-child { margin-right: 0; }
 .token { border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff3b8, #e0ac2b 55%, #a8770f); box-shadow: inset 0 0 0 1.5px #7a5a0c, inset 0 -2px 0 rgba(0, 0, 0, .2); }
 .tokenArt { display: inline-block; object-fit: contain; }

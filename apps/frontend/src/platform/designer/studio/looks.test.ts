@@ -1,8 +1,11 @@
 // Looks: every ready-made theme and every pinned game's theme reads at 4.5:1, and a kind's look is written as the engine's own keys.
 import { describe, expect, it } from 'vitest'
 import { DRESS } from './dressed'
-import { addAsset, FIXED, PRESETS, pictureUses, removeAsset, renameAsset, ROW, setLook, setPictures, showsOf, usual } from './model/looks'
-import { addKind, addProperty, blank, setRows, type Def } from './model/objects'
+import { addAsset, FIXED, PRESETS, pictureUses, removeAsset, renameAsset, ROW, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
+import { addKind, addProperty, blank, drawBoard, placeSpace, setRows, updateProperty, type Def } from './model/objects'
+import { laidOut, shapeAspect, spaceName } from './model/boards'
+import linesBuilt from './__built__/lines.json'
+import ringBuilt from './__built__/ring.json'
 import type { ThemeDef } from '../../../engine/types'
 
 const lum = (hex: string): number => {
@@ -89,5 +92,55 @@ describe('the game\'s pictures', () => {
     const gone = removeAsset(def, { name: 'blue-back', anyway: true })
     expect('def' in gone && gone.def.style!.cardBackImage).toBeUndefined()
     expect('def' in gone && gone.def.assets!.map(a => a.name)).toEqual(['back-2'])
+  })
+})
+
+describe('a board\'s look', () => {
+  const lines = (): Def => structuredClone(linesBuilt) as unknown as Def
+  const map = (def: Def) => def.boards!.find(b => b.id === 'map')!
+
+  it('puts a space where it is dragged and calls it what it is named; a space added later leaves both alone', () => {
+    let def = placeSpace(lines(), { id: 'map', space: 's3', x: 71.26, y: 140, name: ' Quay ' })
+    expect(map(def).spaces!.find(s => s.id === 's3')).toMatchObject({ label: 'Quay', x: 71.3, y: 100 })
+    expect(spaceName(map(def), 's3')).toBe('Quay')
+    const ids = map(def).spaces!.map(s => s.id)
+    def = drawBoard(def, { id: 'map', spaces: [...ids, 's9'], links: map(def).links ?? [] }).def
+    expect(map(def).spaces!.find(s => s.id === 's3')).toMatchObject({ label: 'Quay', x: 71.3, y: 100 })
+    expect(map(def).spaces!.find(s => s.id === 's9')!.label).toBe('9')
+    expect(placeSpace(def, { id: 'map', space: 's3', name: '' }).boards![0]!.spaces!.find(s => s.id === 's3')!.label).toBe('3')
+  })
+
+  it('a property shown as a picture or as nothing is still said, and no longer written', () => {
+    const shown = setSpaceShown(lines(), { board: 'map', prop: 'prize', as: 'picture' })
+    expect(JSON.stringify(map(shown).view!.space!.label)).toContain('prize')
+    expect(JSON.stringify(map(shown).view!.space!.name)).not.toContain('prize')
+    expect(JSON.stringify(map(shown).view!.space!.image)).toContain('map-1')
+    const none = setSpaceShown(shown, { board: 'map', prop: 'prize', as: 'none' })
+    expect(map(none).view!.space!.image).toBeUndefined()
+    expect(JSON.stringify(map(none).view!.space!.name)).not.toContain('prize')
+    const words = setSpaceShown(none, { board: 'map', prop: 'prize', as: 'words' })
+    expect(map(words).view!.space!.name).toBeUndefined()
+    expect(spacesLookOf(words, 'map')).toEqual({})
+  })
+
+  it('lays a loop out as the engine does: clockwise from the bottom, in a picture 1.6 wide to 1 high', () => {
+    const ring = structuredClone(ringBuilt) as unknown as Def
+    const spots = laidOut(ring.boards![0]!)
+    expect(spots).toHaveLength(10)
+    expect(spots[0]).toMatchObject({ id: '0', x: 50, w: 13.75, h: 22 })
+    expect(spots[0]!.y).toBeCloseTo(88)
+    expect(spots[2]!.x).toBeLessThan(50)
+    expect(shapeAspect(ring.boards![0]!)).toBe(1.6)
+  })
+
+  it('a place has a tray and a name only as its style says, and a number is drawn as it is told', () => {
+    let def = setPlaceLook(lines(), { id: 'anywhere', frame: true, title: false })
+    expect(def.style!.zones!['anywhere']).toEqual({ frame: true, title: false })
+    def = setPlaceLook(def, { id: 'anywhere', frame: null, title: null })
+    expect(def.style!.zones).toBeUndefined()
+    def = updateProperty(def, { id: 'coins', as: 'die', icon: 'coin' })
+    expect(def.vars.find(v => v.id === 'coins')).toMatchObject({ display: 'die', icon: 'coin' })
+    def = updateProperty(def, { id: 'coins', as: null, icon: null })
+    expect(def.vars.find(v => v.id === 'coins')).not.toHaveProperty('display')
   })
 })

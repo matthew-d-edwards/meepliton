@@ -120,7 +120,9 @@
       "type": "number",
       "initial": 2,
       "label": "Grain",
-      "show": true
+      "show": true,
+      "display": "tokens",
+      "icon": "grain"
     },
     {
       "id": "die",
@@ -128,7 +130,8 @@
       "type": "number",
       "initial": 0,
       "label": "Die",
-      "show": true
+      "show": true,
+      "display": "die"
     },
     {
       "id": "rolled",
@@ -158,7 +161,8 @@
         }
       },
       "label": "Price",
-      "show": true
+      "show": true,
+      "icon": "coin"
     }
   ],
   "functions": [],
@@ -561,20 +565,64 @@
           "at": "face",
           "as": "image",
           "value": {
-            "op": "lit",
-            "value": "plot"
-          }
-        },
-        {
-          "at": "center",
-          "as": "badge",
-          "value": {
-            "op": "get",
-            "target": {
-              "op": "ref",
-              "name": "card"
-            },
-            "prop": "number"
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "plot-1"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "plot-2"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "plot-3"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "plot-4"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "plot-5"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "plot-6"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      1,
+                      2,
+                      3,
+                      4,
+                      5,
+                      6
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "card"
+                    },
+                    "prop": "number"
+                  }
+                ]
+              }
+            ]
           }
         }
       ]
@@ -600,12 +648,6 @@
               {
                 "at": "face",
                 "as": "image",
-                "of": "=",
-                "picture": "plot"
-              },
-              {
-                "at": "center",
-                "as": "badge",
                 "of": "number"
               }
             ]
@@ -821,7 +863,35 @@
       "id": "00000000-0000-0000-0000-000000000000"
     },
     {
-      "name": "plot",
+      "name": "grain",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "coin",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot-2",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot-3",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot-4",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot-5",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "plot-6",
       "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
@@ -838,6 +908,11 @@
       "backPattern": "weave"
     },
     "cover": "cover",
-    "cardBackImage": "back"
+    "cardBackImage": "back",
+    "zones": {
+      "lots": {
+        "frame": true
+      }
+    }
   }
 }

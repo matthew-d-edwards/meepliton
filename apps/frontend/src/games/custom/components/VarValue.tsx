@@ -22,13 +22,11 @@ export function Die({ n }: { n: number }) {
 
 /** A track from nothing to the most the value can be, with a marker where it stands. */
 function Track({ n, max }: { n: number; max?: number }) {
-  const end = Math.max(max ?? 10, n, 1)
-  const every = end > 40 ? 10 : end > 16 ? 5 : 1
+  // With no most, the track runs to the next ten: it grows as the value does.
+  const end = Math.max(max ?? Math.ceil((n + 1) / 10) * 10, n, 1)
   return (
-    <span className={look.track} aria-hidden="true" style={{ '--steps': end + 1 } as React.CSSProperties}>
-      {Array.from({ length: end + 1 }, (_, i) => (
-        <span key={i} className={look.step} data-at={i === n || undefined} data-passed={i < n || undefined} data-mark={i % every === 0 || i === end || undefined}>{i === n || i % every === 0 || i === end ? i : ''}</span>
-      ))}
+    <span className={look.track} aria-hidden="true">
+      {Array.from({ length: end + 1 }, (_, i) => <span key={i} className={look.step} data-at={i === n || undefined} data-passed={i < n || undefined}>{i}</span>)}
     </span>
   )
 }

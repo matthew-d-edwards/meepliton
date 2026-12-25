@@ -36,7 +36,9 @@
       "type": "number",
       "initial": 3,
       "label": "Coins",
-      "show": true
+      "show": true,
+      "display": "tokens",
+      "icon": "coin"
     },
     {
       "id": "chain",
@@ -896,9 +898,9 @@
       "spaces": [
         {
           "id": "s1",
-          "label": "1",
-          "x": 50,
-          "y": 10,
+          "label": "Harbour",
+          "x": 46,
+          "y": 14,
           "w": 18,
           "h": 18,
           "props": {
@@ -907,9 +909,9 @@
         },
         {
           "id": "s2",
-          "label": "2",
-          "x": 78,
-          "y": 22,
+          "label": "Mill",
+          "x": 76,
+          "y": 13,
           "w": 18,
           "h": 18,
           "props": {
@@ -918,9 +920,9 @@
         },
         {
           "id": "s3",
-          "label": "3",
-          "x": 90,
-          "y": 50,
+          "label": "Anchor",
+          "x": 89,
+          "y": 41,
           "w": 18,
           "h": 18,
           "props": {
@@ -929,9 +931,9 @@
         },
         {
           "id": "s4",
-          "label": "4",
-          "x": 78,
-          "y": 78,
+          "label": "Beacon",
+          "x": 80,
+          "y": 72,
           "w": 18,
           "h": 18,
           "props": {
@@ -940,9 +942,9 @@
         },
         {
           "id": "s5",
-          "label": "5",
-          "x": 50,
-          "y": 90,
+          "label": "Ferry",
+          "x": 52,
+          "y": 86,
           "w": 18,
           "h": 18,
           "props": {
@@ -951,9 +953,9 @@
         },
         {
           "id": "s6",
-          "label": "6",
-          "x": 22,
-          "y": 78,
+          "label": "Dunes",
+          "x": 24,
+          "y": 83,
           "w": 18,
           "h": 18,
           "props": {
@@ -962,9 +964,9 @@
         },
         {
           "id": "s7",
-          "label": "7",
-          "x": 10,
-          "y": 50,
+          "label": "Cove",
+          "x": 12,
+          "y": 54,
           "w": 18,
           "h": 18,
           "props": {
@@ -973,9 +975,9 @@
         },
         {
           "id": "s8",
-          "label": "8",
-          "x": 22,
-          "y": 22,
+          "label": "Wharf",
+          "x": 21,
+          "y": 26,
           "w": 18,
           "h": 18,
           "props": {
@@ -1028,6 +1030,54 @@
                 "value": " "
               }
             }
+          },
+          "name": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "space"
+            },
+            "prop": "label"
+          },
+          "image": {
+            "op": "call",
+            "fn": "at",
+            "args": [
+              {
+                "op": "list",
+                "items": [
+                  {
+                    "op": "lit",
+                    "value": "map-1"
+                  },
+                  {
+                    "op": "lit",
+                    "value": "map-2"
+                  }
+                ]
+              },
+              {
+                "op": "call",
+                "fn": "indexOf",
+                "args": [
+                  {
+                    "op": "list",
+                    "items": [
+                      1,
+                      2
+                    ]
+                  },
+                  {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "space"
+                    },
+                    "prop": "prize"
+                  }
+                ]
+              }
+            ]
           }
         }
       },
@@ -1046,7 +1096,15 @@
               "name": "Prize",
               "type": "number"
             }
-          ]
+          ],
+          "spaces": {
+            "quiet": [
+              "prize"
+            ],
+            "picture": {
+              "of": "prize"
+            }
+          }
         },
         "rider": {
           "name": "Rider",
@@ -1081,6 +1139,18 @@
     {
       "name": "map",
       "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "coin",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "map-1",
+      "id": "00000000-0000-0000-0000-000000000000"
+    },
+    {
+      "name": "map-2",
+      "id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "style": {
@@ -1098,7 +1168,9 @@
     "cover": "cover",
     "boards": {
       "map": {
-        "image": "map"
+        "image": "map",
+        "showGrid": false,
+        "title": false
       }
     }
   }
