@@ -1,5 +1,5 @@
 // Studio: the objects of a game on the left, the selected one in the middle, Try it on the right (tabs on a narrow screen).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { GameDefinition } from '../../../engine/types'
 import { useDefinitionEditor } from '../useDefinitionEditor'
@@ -7,7 +7,8 @@ import { editKey, useHistory } from '../useHistory'
 import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { atFor, needs } from './model/reach'
-import { allRefs, keyOf, opensInStudio, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
+import { opened } from './model/adopt'
+import { allRefs, keyOf, remove, ruleset, rulesetName, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
@@ -60,7 +61,9 @@ function Studio({ id }: { id: string }) {
     marked.current = { at, marks }
   })
   // The studio model and the engine's type describe the same JSON; the model is stricter about `builder`.
-  const def = editor.definition as unknown as Def | null
+  const stored = editor.definition as unknown as Def | null
+  const read = useMemo(() => (stored ? opened(stored) : null), [stored])
+  const def = read ?? stored
   const { setDefinition, replaceDefinition, save, readOnly, dirty } = editor
   const { push, undo, redo } = history
   // A ruleset that is gone takes its unfinished lines with it: a new one may get its id.
@@ -118,7 +121,7 @@ function Studio({ id }: { id: string }) {
   if (editor.loadState !== 'ready' || !def)
     return <p className="dz-loading" role="status">{editor.loadState === 'loading' || editor.loadState === 'ready' ? 'Loading…' : (editor.loadError ?? 'Could not load this game.')}</p>
 
-  if (!opensInStudio(def))
+  if (!read)
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to="/designer" className="st-link">← Games</Link></p>
 
   const show = (object: ObjRef, at?: RulesetRef, move = true) => {

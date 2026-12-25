@@ -12,7 +12,7 @@ namespace Meepliton.Api.Services;
 public sealed class McpResources
 {
     [McpServerResource(UriTemplate = "meepliton://format/{section}", Name = "format_section", MimeType = "text/markdown")]
-    [Description("A section of the game format reference by number (2, 13.2, ...), or \"index\".")]
+    [Description("A section of the game format reference by number (2, 13.2, ...), \"index\", or \"build\" (how to build a game).")]
     public static string FormatSection(string section) =>
         McpDocs.FormatSection(section) ?? throw new McpException($"There is no section '{section}'. Use \"index\" to list them.");
 
@@ -41,13 +41,14 @@ public sealed class McpPrompts
         Build a Meepliton game for {players} players: {description}
 
         Work in small, checked steps:
-        1. Read get_format_section with "index", then the sections you need, and get_catalog.
+        1. Read get_format_section with "build" and follow it; get_catalog and the numbered sections say what rules can use.
         2. create_game with a name.
         3. Build the game with several small patch_game calls (use @id paths such as /actions/@playCard/effect, and "-" to append). Use dry_run first when unsure. Always pass the revision from the last answer.
-        4. validate_game, and fix every error in problems.
+        4. validate_game: fix every error in problems, and everything under editor, so the person can go on editing.
         5. simulate_games with {players} players. Dead ends, rule errors and a lopsided winsBySeat mean the rules need work.
         6. preview_actions with a few actions to see what each player sees; check the log reads well.
-        7. create_test_room and give the person the joinUrl to try it.
+        7. upload_picture for a cover, backs and a board or two, set a theme, faces and a table layout, and validate again.
+        8. create_test_room and give the person the joinUrl to try it.
         """;
 
     [McpServerPrompt(Name = "fix_game")]

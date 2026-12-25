@@ -44,7 +44,7 @@ public class McpEndToEndTests(AuthApiFactory factory) : IClassFixture<AuthApiFac
         var tools = await client.ListToolsAsync();
         tools.Select(t => t.Name).Should().BeEquivalentTo(
             "get_catalog", "get_format_section", "list_games", "get_game", "create_game", "update_game", "patch_game",
-            "delete_game", "validate_game", "parse_rule_text", "format_rule", "simulate_games", "preview_actions", "create_test_room");
+            "delete_game", "list_pictures", "upload_picture", "rename_picture", "delete_picture", "validate_game", "parse_rule_text", "format_rule", "simulate_games", "preview_actions", "create_test_room");
         tools.Single(t => t.Name == "patch_game").Description.Should().Contain("@id");
 
         // A blank game.

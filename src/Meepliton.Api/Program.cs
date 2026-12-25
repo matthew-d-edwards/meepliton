@@ -264,7 +264,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-// /mcp takes a definition (256 KB) plus the JSON-RPC envelope, and no more.
+// /mcp takes a picture or a definition plus the JSON-RPC envelope, and no more.
 app.Use(async (ctx, next) =>
 {
     if (McpRegistration.IsMcpPath(ctx.Request.Path))
@@ -273,7 +273,7 @@ app.Use(async (ctx, next) =>
         if (ctx.Request.ContentLength > cap)
         {
             ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-            await ctx.Response.WriteAsJsonAsync(new { code = "too_large", message = "The request is larger than 320 KB." });
+            await ctx.Response.WriteAsJsonAsync(new { code = "too_large", message = $"The request is larger than {cap / 1024} KB." });
             return;
         }
         var limit = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();

@@ -5,6 +5,9 @@ internal sealed class DiagnosticBag
 {
     private readonly List<Diagnostic> _items = [];
 
+    /// <summary>When set, collects each rule slot that was written as text: where it is, and its tree as JSON.</summary>
+    public Dictionary<string, string>? Trees { get; init; }
+
     public IReadOnlyList<Diagnostic> Items => _items;
     public bool HasErrors => _items.Any(d => d.Severity == Diagnostic.Error);
 

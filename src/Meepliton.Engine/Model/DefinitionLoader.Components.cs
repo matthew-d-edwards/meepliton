@@ -209,9 +209,17 @@ internal sealed partial class DefinitionLoader
 
         var text = value.GetString()!;
         var asScript = TextParser.ParseScript(text);
-        if (asScript.Value is { } statements) return new AbilityDef(name, new CompiledScript(statements, new Slot(path, text)), null);
+        if (asScript.Value is { } statements)
+        {
+            _ast.Keep(path, w => AstWriter.WriteScript(w, statements));
+            return new AbilityDef(name, new CompiledScript(statements, new Slot(path, text)), null);
+        }
         var asExpr = TextParser.ParseExpr(text);
-        if (asExpr.Value is { } node) return new AbilityDef(name, null, new CompiledExpr(node, new Slot(path, text)));
+        if (asExpr.Value is { } node)
+        {
+            _ast.Keep(path, w => AstWriter.WriteExpr(w, node));
+            return new AbilityDef(name, null, new CompiledExpr(node, new Slot(path, text)));
+        }
 
         // Neither: report the error of the form the text looks like it was meant to be.
         var error = text.Contains(';') || text.Contains('}') ? asScript.Error! : asExpr.Error!;

@@ -8,6 +8,7 @@ COPY ["src/", "."]
 # Read by the MCP tools; the project file links them from ../../docs, which is /docs here.
 COPY ["docs/specs/engine-core-format.md", "/docs/specs/engine-core-format.md"]
 COPY ["docs/designer-guide.md", "/docs/designer-guide.md"]
+COPY ["docs/mcp-guide.md", "/docs/mcp-guide.md"]
 RUN dotnet restore "Meepliton.Api/Meepliton.Api.csproj"
 RUN dotnet build  "Meepliton.Api/Meepliton.Api.csproj" -c Release -o /app/build
 

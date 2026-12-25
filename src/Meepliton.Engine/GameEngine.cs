@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
@@ -386,6 +387,53 @@ public static class GameEngine
                 throw new ArgumentException("kind must be \"expr\" or \"script\".", nameof(kind));
         }
         return text ?? throw new ArgumentException(bag.Items.FirstOrDefault()?.Message ?? "The node is not valid.", nameof(node));
+    }
+
+    /// <summary>
+    /// The definition with every rule written as text (format reference 1.4) replaced by its tree, and nothing else changed;
+    /// text that does not parse stays as it is. This is the form the editor reads.
+    /// </summary>
+    public static JsonElement AsTrees(JsonElement definition)
+    {
+        if (definition.ValueKind != JsonValueKind.Object) return definition;
+        var bag = new DiagnosticBag { Trees = [] };
+        DefinitionLoader.Load(definition, bag, EngineLimits.Default);
+        if (JsonNode.Parse(definition.GetRawText()) is not JsonObject root) return definition;
+        // "only when" is read apart from the other rules (16.2), so it is found by its name.
+        var whens = 0;
+        Whens(root);
+        if (bag.Trees!.Count == 0 && whens == 0) return definition;
+        foreach (var (path, tree) in bag.Trees)
+        {
+            // A path reads "actions[2].require[0].when".
+            var steps = path.Split(['.', '[', ']'], StringSplitOptions.RemoveEmptyEntries);
+            JsonNode? node = root;
+            for (var i = 0; node is not null && i < steps.Length - 1; i++) node = Step(node, steps[i]);
+            if (node is null || steps.Length == 0 || Step(node, steps[^1]) is null) continue;
+            if (node is JsonArray list) list[int.Parse(steps[^1])] = JsonNode.Parse(tree);
+            else node[steps[^1]] = JsonNode.Parse(tree);
+        }
+        return JsonSerializer.SerializeToElement(root);
+
+        void Whens(JsonNode? at)
+        {
+            if (at is JsonArray a) foreach (var x in a) Whens(x);
+            if (at is not JsonObject o) return;
+            foreach (var (key, child) in o.ToList())
+                if (key == "when" && child is JsonValue v && v.TryGetValue<string>(out var text) && TextParser.ParseExpr(text).Value is { } expr)
+                {
+                    o[key] = JsonNode.Parse(WriteDocument(w => AstWriter.WriteExpr(w, expr)).RootElement.GetRawText());
+                    whens++;
+                }
+                else if (key != "builder") Whens(child);
+        }
+
+        static JsonNode? Step(JsonNode node, string step) => node switch
+        {
+            JsonArray a => int.TryParse(step, out var n) && n >= 0 && n < a.Count ? a[n] : null,
+            JsonObject o => o.TryGetPropertyValue(step, out var v) ? v : null,
+            _ => null,
+        };
     }
 
     /// <summary>The catalog of every operator, built-in value, function and command.</summary>

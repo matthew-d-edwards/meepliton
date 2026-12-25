@@ -139,7 +139,7 @@ public class McpSecurityTests(AuthApiFactory baseFactory) : IClassFixture<AuthAp
     {
         var f = With(("Mcp:CallsPerMinute", "2"));
         var p = await McpTestUsers.CreateAsync(f, "apicap");
-        var big = new HttpRequestMessage(HttpMethod.Post, "/api/mcp") { Content = new StringContent(new string(' ', 330 * 1024), Encoding.UTF8, "application/json") };
+        var big = new HttpRequestMessage(HttpMethod.Post, "/api/mcp") { Content = new StringContent(new string(' ', new Meepliton.Api.Services.McpOptions().MaxRequestBytes + 1), Encoding.UTF8, "application/json") };
         (await p.Mcp.SendAsync(big)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);
 
         // Calls on /mcp and /api/mcp share one count per user.

@@ -172,6 +172,32 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     public async Task<long> OwnedBytesAsync(string ownerId, CancellationToken ct) =>
         await db.GameAssets.AsNoTracking().Where(x => x.OwnerId == ownerId).SumAsync(x => (long)x.Size, ct);
 
+    /// <summary>Gives an image another name. What the game's definition says by the old name is the caller's to change with it.</summary>
+    public async Task<IResult> RenameAssetAsync(string id, string assetId, DesignerCaller caller, string? name, CancellationToken ct)
+    {
+        var a = await access.LoadAsync(id, caller, ct);
+        if (a is null) return NotFound();
+        if (!a.CanEdit) return Forbidden("Only the owner and editors can rename art.");
+        if (name is null || !AssetName.IsMatch(name))
+            return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
+        var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
+            if (asset is null) return Results.NotFound(new { message = "Image not found." });
+            if (await db.GameAssets.AnyAsync(x => x.DefinitionId == id && x.Name == name && x.Id != assetId, ct))
+                return Conflict($"This game already has an image called \"{name}\".");
+            asset.Name = name;
+            await db.SaveChangesAsync(ct);
+            return Results.Ok(Shape(asset));
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, CancellationToken ct)
     {
         var a = await access.LoadAsync(id, caller, ct);

@@ -1,0 +1,50 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Jint;
+
+namespace Meepliton.Api.Services;
+
+/// <summary>
+/// What the editor will make of a game: the editor's own reader (the script bundled from the frontend into
+/// editor-reader.js), run here, so an assistant hears what a person opening the game would see.
+/// </summary>
+public static class EditorReader
+{
+    private static readonly Lazy<Jint.Prepared<Acornima.Ast.Script>> Code = new(() =>
+    {
+        using var source = typeof(EditorReader).Assembly.GetManifestResourceStream("editor-reader.js")!;
+        return Jint.Engine.PrepareScript(new StreamReader(source).ReadToEnd());
+    });
+
+    public static JsonNode Report(JsonElement content)
+    {
+        try
+        {
+            var js = new Jint.Engine(o => o.TimeoutInterval(TimeSpan.FromSeconds(5)).LimitMemory(128_000_000).LimitRecursion(2000));
+            js.Execute(Code.Value);
+            js.SetValue("game", content.GetRawText());
+            return JsonNode.Parse(js.Evaluate("editorReader.report(game)").AsString())!;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return new JsonObject { ["opens"] = null, ["why"] = "Could not check what the editor would show." };
+        }
+    }
+
+    /// <summary>
+    /// The editor keeps notes on a game beside it (<c>builder.studio</c>). Where a save through this connection changes what a note
+    /// was made from, the note goes, and the editor reads it back from the new game instead of writing the old one over it.
+    /// </summary>
+    public static void DropStaleNotes(JsonObject next, JsonElement was)
+    {
+        if (next["builder"]?["studio"] is not JsonObject notes) return;
+        var old = JsonNode.Parse(was.GetRawText())!;
+        // A change that says its own notes keeps them.
+        if (!JsonNode.DeepEquals(old["builder"], next["builder"])) return;
+        bool Changed(Func<JsonNode, JsonNode?> part) => !JsonNode.DeepEquals(part(old), part(next));
+        var kinds = (notes["kinds"] as JsonObject)?.Select(k => k.Value).OfType<JsonObject>().ToList() ?? [];
+        if (Changed(d => d["view"]?["card"])) kinds.ForEach(k => k.Remove("look"));
+        if (Changed(d => d["boards"])) kinds.ForEach(k => k.Remove("spaces"));
+        if (Changed(d => d["phases"])) notes.Remove("off");
+    }
+}

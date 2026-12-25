@@ -5,7 +5,8 @@ namespace Meepliton.Api.Services;
 
 /// <summary>
 /// The format reference and the designer guide, read from the files copied next to the API (see Meepliton.Api.csproj).
-/// A section is addressed by its number ("2", "13.2"); "index" lists them all and "intro" is the text before section 1.
+/// A section is addressed by its number ("2", "13.2"); "index" lists them all, "intro" is the text before section 1, and
+/// "build" is the guide to making a game through this connection (docs/mcp-guide.md).
 /// </summary>
 public static partial class McpDocs
 {
@@ -13,6 +14,10 @@ public static partial class McpDocs
     private static readonly Lazy<string> GuideText = new(() => File.ReadAllText(Locate("designer-guide.md", null)));
 
     public static string DesignerGuide => GuideText.Value;
+
+    private static readonly Lazy<string> BuildText = new(() => File.ReadAllText(Locate("mcp-guide.md", null)));
+
+    public static string BuildGuide => BuildText.Value;
 
     private sealed record Heading(int Line, int Level, string Number, string Title);
 
@@ -54,8 +59,10 @@ public static partial class McpDocs
         var headings = Headings();
         section = section.Trim().TrimEnd('.');
 
+        if (section.Equals("build", StringComparison.OrdinalIgnoreCase)) return BuildGuide;
+
         if (section.Equals("index", StringComparison.OrdinalIgnoreCase))
-            return string.Join('\n', headings.Select(h => $"{new string(' ', (h.Level - 2) * 2)}{h.Number} {h.Title}"));
+            return "build How to build a game through this connection (read this first)\n" + string.Join('\n', headings.Select(h => $"{new string(' ', (h.Level - 2) * 2)}{h.Number} {h.Title}"));
 
         if (section.Equals("intro", StringComparison.OrdinalIgnoreCase))
             return string.Join('\n', lines.Take(headings.Count > 0 ? headings[0].Line : lines.Length));

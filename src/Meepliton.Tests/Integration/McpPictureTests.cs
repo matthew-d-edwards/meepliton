@@ -1,0 +1,133 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using FluentAssertions;
+using Meepliton.Api.Data;
+using Meepliton.Api.Models;
+using Meepliton.Api.Services;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace Meepliton.Tests.Integration;
+
+/// <summary>The picture tools: what they accept, who may use them, and that a picture in use is not lost.</summary>
+public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
+{
+    private Task<McpPerson> PersonAsync() => McpTestUsers.CreateAsync(factory, "pictures");
+    private static string B64(byte[] data) => Convert.ToBase64String(data);
+
+    private static async Task<string> NewGameAsync(McpPerson p) =>
+        (await p.CallAsync("create_game", new { name = "Pictures" })).Ok().Body.GetProperty("id").GetString()!;
+
+    private static Task<McpReply> UploadAsync(McpPerson p, string id, int revision, string name, string data) =>
+        p.CallAsync("upload_picture", new { game_id = id, revision, name, data });
+
+    private int Rows(McpPerson p, string id)
+    {
+        using var scope = p.Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<PlatformDbContext>().GameAssets.Count(x => x.DefinitionId == id);
+    }
+
+    [Fact]
+    public async Task Upload_NamesThePictureInTheGame_FromBase64OrADataUrl_AndIsAudited()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "cover", B64(TestImages.Png()))).Ok().Body.GetProperty("revision").GetInt32().Should().Be(2);
+        // The declared type of a data URL is not believed: these are WebP bytes.
+        var second = (await UploadAsync(p, id, 2, "felt", "data:image/png;base64," + B64(TestImages.WebpLossy()))).Ok();
+        second.Body.GetProperty("picture").GetProperty("contentType").GetString().Should().Be("image/webp");
+
+        var list = (await p.CallAsync("list_pictures", new { game_id = id })).Ok().Body.GetProperty("pictures");
+        list.EnumerateArray().Select(x => x.GetProperty("name").GetString()).Should().Equal("cover", "felt");
+        var assets = (await p.CallAsync("get_game", new { game_id = id, paths = new[] { "/assets" } })).Ok().Body.GetProperty("content").GetProperty("/assets");
+        assets.GetArrayLength().Should().Be(2);
+
+        using var scope = p.Services.CreateScope();
+        var audit = await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().McpAudit
+            .Where(a => a.UserId == p.Id && a.Tool == "upload_picture").ToListAsync();
+        audit.Should().HaveCount(2).And.OnlyContain(a => a.Outcome == "ok" && a.DefinitionId == id && a.Units == 1);
+    }
+
+    [Fact]
+    public async Task Upload_RefusesWhatIsNotAPngJpegOrWebp_TooMuch_AndPathLikeNames()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        var svg = B64(Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"));
+        (await UploadAsync(p, id, 1, "a", svg)).Fails("invalid_input");
+        (await UploadAsync(p, id, 1, "a", "data:image/png;base64," + svg)).Fails("invalid_input");
+        (await UploadAsync(p, id, 1, "a", B64(TestImages.Gif()))).Fails("invalid_input");
+        (await UploadAsync(p, id, 1, "a", "not base64 !!")).Fails("invalid_input");
+        (await UploadAsync(p, id, 1, "a", "data:image/png,abc")).Fails("invalid_input");
+        (await UploadAsync(p, id, 1, "a", B64(TestImages.Png(AssetService.MaxAssetBytes + 1)))).Fails("too_large");
+        (await UploadAsync(p, id, 1, "a", B64(TestImages.Png(width: AssetService.MaxPixels + 1)))).Fails("invalid_input");
+        foreach (var name in new[] { "../../etc/passwd", "a/b", "a\\b", "..", "A", "x.png", "", new string('a', 41) })
+            (await UploadAsync(p, id, 1, name, B64(TestImages.Png()))).Fails("invalid_input");
+        Rows(p, id).Should().Be(0);
+        (await p.CallAsync("get_game", new { game_id = id })).Ok().Body.GetProperty("revision").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Upload_HoldsToTheEditorsQuota_AndToTheRevision()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 7, "a", B64(TestImages.Png()))).Fails("conflict");
+        Rows(p, id).Should().Be(0);
+        using (var scope = p.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            // As if the game's 40 MB were already used.
+            db.GameAssets.Add(new GameAsset { DefinitionId = id, OwnerId = p.Id, Name = "big", ContentType = "image/png", Size = AssetService.MaxAssetBytesPerGame, Data = [1], Hash = "x" });
+            await db.SaveChangesAsync();
+        }
+        (await UploadAsync(p, id, 1, "a", B64(TestImages.Png()))).Fails("conflict");
+        Rows(p, id).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AnotherPersonsGame_IsNotThere_AndAViewerCannotChangeIt()
+    {
+        var owner = await PersonAsync();
+        var other = await PersonAsync();
+        var id = await NewGameAsync(owner);
+        (await UploadAsync(owner, id, 1, "back", B64(TestImages.Png()))).Ok();
+
+        (await other.CallAsync("list_pictures", new { game_id = id })).Fails("not_found");
+        (await UploadAsync(other, id, 2, "a", B64(TestImages.Png()))).Fails("not_found");
+        (await other.CallAsync("rename_picture", new { game_id = id, revision = 2, name = "back", new_name = "b" })).Fails("not_found");
+        (await other.CallAsync("delete_picture", new { game_id = id, revision = 2, name = "back" })).Fails("not_found");
+
+        (await owner.Session.PostAsync($"/api/designer/definitions/{id}/members",
+            System.Net.Http.Json.JsonContent.Create(new { email = other.Email, role = "tester" }))).EnsureSuccessStatusCode();
+        (await UploadAsync(other, id, 2, "a", B64(TestImages.Png()))).Fails("forbidden");
+        (await other.CallAsync("delete_picture", new { game_id = id, revision = 2, name = "back" })).Fails("forbidden");
+        Rows(owner, id).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ARenamedPictureIsFollowed_AndOneInUseIsNotDeleted()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "back", B64(TestImages.Png()))).Ok();
+        (await UploadAsync(p, id, 2, "spare", B64(TestImages.Png()))).Ok();
+        (await p.CallAsync("patch_game", new { game_id = id, revision = 3, ops = new[] { new { op = "add", path = "/style", value = new JsonObject { ["cardBackImage"] = "back" } } } })).Ok();
+
+        var refused = (await p.CallAsync("delete_picture", new { game_id = id, revision = 4, name = "back" })).Fails("conflict");
+        refused.Body.GetProperty("usedIn")[0].GetString().Should().Be("style.cardBackImage");
+        (await p.CallAsync("rename_picture", new { game_id = id, revision = 4, name = "back", new_name = "spare" })).Fails("conflict");
+        (await p.CallAsync("rename_picture", new { game_id = id, revision = 4, name = "back", new_name = "../x" })).Fails("invalid_input");
+
+        (await p.CallAsync("rename_picture", new { game_id = id, revision = 4, name = "back", new_name = "rear" })).Ok();
+        var style = (await p.CallAsync("get_game", new { game_id = id, paths = new[] { "/style/cardBackImage" } })).Ok().Body;
+        style.GetProperty("content").GetProperty("/style/cardBackImage").GetString().Should().Be("rear");
+        var list = (await p.CallAsync("list_pictures", new { game_id = id })).Ok().Body.GetProperty("pictures");
+        list.EnumerateArray().Select(x => x.GetProperty("name").GetString()).Should().Equal("rear", "spare");
+
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 5, name = "spare" })).Ok();
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 6, name = "spare" })).Fails("not_found");
+        Rows(p, id).Should().Be(1);
+    }
+}

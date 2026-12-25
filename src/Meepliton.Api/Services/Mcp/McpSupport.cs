@@ -173,7 +173,7 @@ public class McpBudgets(IServiceScopeFactory scopes, IHttpContextAccessor http, 
     {
         Kind.Simulation => ["simulate_games"],
         Kind.PreviewActions => ["preview_actions"],
-        Kind.Saves => ["create_game", "update_game", "patch_game"],
+        Kind.Saves => ["create_game", "update_game", "patch_game", "upload_picture", "rename_picture", "delete_picture"],
         _ => ["create_test_room"],
     };
 

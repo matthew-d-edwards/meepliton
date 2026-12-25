@@ -113,7 +113,7 @@ public class McpAuthTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory
     public async Task OversizedBody_Gets413()
     {
         var p = await McpTestUsers.CreateAsync(factory, "big");
-        var req = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent(new string(' ', 330 * 1024), System.Text.Encoding.UTF8, "application/json") };
+        var req = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = new StringContent(new string(' ', new Meepliton.Api.Services.McpOptions().MaxRequestBytes + 1), System.Text.Encoding.UTF8, "application/json") };
         req.Headers.Accept.ParseAdd("application/json");
         req.Headers.Accept.ParseAdd("text/event-stream");
         (await p.Mcp.SendAsync(req)).StatusCode.Should().Be(HttpStatusCode.RequestEntityTooLarge);

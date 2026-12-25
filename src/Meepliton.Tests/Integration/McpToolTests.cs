@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Meepliton.Tests.Integration;
 
-/// <summary>The fourteen MCP tools, called as JSON-RPC against the test host with a personal access token.</summary>
+/// <summary>The MCP tools, called as JSON-RPC against the test host with a personal access token.</summary>
 public class McpToolTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory>
 {
     private Task<McpPerson> PersonAsync(string name) => McpTestUsers.CreateAsync(factory, name);
@@ -49,14 +49,14 @@ public class McpToolTests(AuthApiFactory factory) : IClassFixture<AuthApiFactory
     // ---------------------------------------------------------------- listing and reference
 
     [Fact]
-    public async Task ToolsList_IsExactlyTheFourteenTools()
+    public async Task ToolsList_IsExactlyTheseTools()
     {
         var p = await PersonAsync("lister");
         var (status, msg) = await McpRpc.PostAsync(p.Mcp, "tools/list", null);
         status.Should().Be(200);
         msg.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString())
             .Should().BeEquivalentTo("get_catalog", "get_format_section", "list_games", "get_game", "create_game", "update_game",
-                "patch_game", "delete_game", "validate_game", "parse_rule_text", "format_rule", "simulate_games", "preview_actions", "create_test_room");
+                "patch_game", "delete_game", "list_pictures", "upload_picture", "rename_picture", "delete_picture", "validate_game", "parse_rule_text", "format_rule", "simulate_games", "preview_actions", "create_test_room");
     }
 
     [Fact]

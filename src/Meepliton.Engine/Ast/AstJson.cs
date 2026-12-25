@@ -8,6 +8,7 @@ namespace Meepliton.Engine;
 internal sealed class AstReader(DiagnosticBag bag)
 {
     public const int MaxDepth = 120;
+    private bool _text;
 
     internal static readonly HashSet<string> BinaryOperators =
         ["+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">", ">=", "&&", "||"];
@@ -17,8 +18,11 @@ internal sealed class AstReader(DiagnosticBag bag)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
+        _text = false;
         var expr = ReadExpr(el, path, 0, allowLambda);
-        return HasNewErrors(before) ? null : expr;
+        if (HasNewErrors(before)) return null;
+        if (_text) Keep(path, w => AstWriter.WriteExpr(w, expr));
+        return expr;
     }
 
     /// <summary>Reads a script slot: a JSON string is source text, an array is a statement list.</summary>
@@ -26,8 +30,19 @@ internal sealed class AstReader(DiagnosticBag bag)
     {
         slot = new Slot(path, el.ValueKind == JsonValueKind.String ? el.GetString() : null);
         var before = bag.Items.Count;
+        _text = el.ValueKind == JsonValueKind.String;
         var script = ReadScript(el, path, 0);
-        return HasNewErrors(before) ? null : script;
+        if (HasNewErrors(before)) return null;
+        if (_text) Keep(path, w => AstWriter.WriteScript(w, script));
+        return script;
+    }
+
+    public void Keep(string path, Action<Utf8JsonWriter> write)
+    {
+        if (bag.Trees is null) return;
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var w = new Utf8JsonWriter(buffer)) write(w);
+        bag.Trees[path] = System.Text.Encoding.UTF8.GetString(buffer.WrittenSpan);
     }
 
     private bool HasNewErrors(int before)
@@ -143,6 +158,7 @@ internal sealed class AstReader(DiagnosticBag bag)
             case JsonValueKind.False: return new LiteralExpr(false);
             case JsonValueKind.Null: return new LiteralExpr(null);
             case JsonValueKind.String:
+                _text = true;
                 var parsed = TextParser.ParseExpr(el.GetString()!);
                 if (parsed.Error is { } e) bag.Error(path, e.Message, e.Line, e.Column);
                 return parsed.Value ?? new LiteralExpr(null);

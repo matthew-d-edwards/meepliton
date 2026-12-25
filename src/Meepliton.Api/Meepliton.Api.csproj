@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.2.0" />
+    <PackageReference Include="Jint" Version="4.18.2" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.5" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.5" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.5" />
@@ -44,7 +45,13 @@
   <ItemGroup>
     <!-- Read by the MCP tools get_format_section and the designer-guide resource. The Dockerfile copies docs/ so these paths resolve there too. -->
     <Content Include="..\..\docs\specs\engine-core-format.md" Link="mcp-docs\engine-core-format.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\docs\mcp-guide.md" Link="mcp-docs\mcp-guide.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\docs\designer-guide.md" Link="mcp-docs\designer-guide.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The editor's reader, for validate_game. Generated in apps/frontend (studio/bundle.test.ts). -->
+    <EmbeddedResource Include="Services\Mcp\editor-reader.js" LogicalName="editor-reader.js" />
   </ItemGroup>
 
   <ItemGroup>

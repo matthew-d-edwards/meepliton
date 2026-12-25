@@ -14,17 +14,18 @@ using ModelContextProtocol.Server;
 namespace Meepliton.Api.Services;
 
 /// <summary>
-/// The fourteen MCP tools. Each one acts as the token's owner and goes through the same designer services as the Workshop, so
+/// The MCP tools (the picture ones are in McpTools.Pictures.cs). Each one acts as the token's owner and goes through the same designer services as the Workshop, so
 /// <see cref="DefinitionAccess"/> alone decides what is visible, editable or deletable. Nothing here re-implements a permission.
 /// </summary>
 [McpServerToolType]
-public sealed class McpTools(
+public sealed partial class McpTools(
     IHttpContextAccessor http,
     DefinitionService defs,
     DefinitionAccess access,
     DefinitionValidation validation,
     TryOutService tryOut,
     PreviewService preview,
+    AssetService assets,
     TableSetup setup,
     McpBudgets budgets,
     PlatformDbContext db,
@@ -296,7 +297,7 @@ public sealed class McpTools(
     // ------------------------------------------------------------------ try it out
 
     [McpServerTool(Name = "validate_game", ReadOnly = true)]
-    [Description("Check a game (saved or unsaved) and list its problems. Pass options or expansions to check that table setup too.")]
+    [Description("Check a game (saved or unsaved) and list its problems. Pass options or expansions to check that table setup too. \"editor\" says what a person will see in the editor: whether it opens, rules shown as Advanced, and parts with no screen; aim for opens true and both lists empty.")]
     public Task<CallToolResult> ValidateGame(
         [Description("A saved game's id. Give this or content.")] string? game_id = null,
         [Description("An unsaved definition object. Give this or game_id.")] JsonElement? content = null,
@@ -322,7 +323,12 @@ public sealed class McpTools(
                         if (p is not null) problems.Add(p.DeepClone());
                 }
             }
-            return (object)new JsonObject { ["valid"] = !McpProblems.HasErrors(problems), ["problems"] = problems };
+            return (object)new JsonObject
+            {
+                ["valid"] = !McpProblems.HasErrors(problems),
+                ["problems"] = problems,
+                ["editor"] = EditorReader.Report(GameEngine.AsTrees(c)),
+            };
         });
 
     [McpServerTool(Name = "parse_rule_text", ReadOnly = true)]
@@ -445,6 +451,10 @@ public sealed class McpTools(
     /// </summary>
     private async Task<JsonObject> SaveAsync(DefinitionPermissions a, DesignerCaller caller, McpCallInfo info, string tool, JsonElement content, CancellationToken ct)
     {
+        // Stored as the editor reads it: rules as trees, and no note left that this change has made wrong.
+        var node = Node(GameEngine.AsTrees(content)).AsObject();
+        EditorReader.DropStaleNotes(node, a.Def.Content.RootElement);
+        content = Element(node);
         if (a.Def.Visibility == "public")
         {
             var outcome = await validation.ValidateAsync(content, caller, ct);

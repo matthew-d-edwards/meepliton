@@ -51,7 +51,7 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
 }
 
 /** True of the place this event is on, on the side (`to` or `from`) the piece moved. */
-function here(def: Def, zone: string, side: 'to' | 'from'): Expr {
+export function here(def: Def, zone: string, side: 'to' | 'from'): Expr {
   const each = (boardAt(def, zone) ?? def.zones.find(z => z.id === zone))?.scope === 'player'
   if (isBoard(def, zone)) return each ? call('any', ref('players'), lambda('x', call('contains', spacesOf(path('x', zone)), ref(side)))) : call('contains', spacesOf(ref(zone)), ref(side))
   return each ? call('any', ref('players'), lambda('x', bin('==', path('x', zone), ref(side)))) : bin('==', ref(side), ref(zone))

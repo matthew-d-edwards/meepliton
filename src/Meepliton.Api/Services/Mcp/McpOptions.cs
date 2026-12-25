@@ -20,8 +20,8 @@ public sealed class McpOptions
     /// <summary>Failed or malformed authentication attempts a minute from one address before it is refused without any lookup.</summary>
     [Range(1, 100_000)] public int FailedAttemptsPerMinutePerIp { get; set; } = 30;
 
-    /// <summary>Request body cap: a definition (256 KB) plus the JSON-RPC envelope.</summary>
-    [Range(1024, 16 * 1024 * 1024)] public int MaxRequestBytes { get; set; } = 320 * 1024;
+    /// <summary>Request body cap: the largest picture as base64 (3 MB becomes 4 MB) plus the JSON-RPC envelope. A definition is held to 256 KB by the tools.</summary>
+    [Range(1024, 16 * 1024 * 1024)] public int MaxRequestBytes { get; set; } = AssetService.MaxAssetBytes / 3 * 4 + 64 * 1024;
     [Range(256, 8 * 1024 * 1024)] public int MaxOutputBytes { get; set; } = 200 * 1024;
     [Range(1, 3650)] public int AuditRetentionDays { get; set; } = 90;
 
