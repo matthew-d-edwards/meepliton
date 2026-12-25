@@ -74,5 +74,9 @@
 .handleSize::after { content: ''; position: absolute; inset: 6px; border-right: 2px solid #14161c; border-bottom: 2px solid #14161c; }
 .handleMove:focus-visible, .handleHide:focus-visible, .handleSize:focus-visible { outline: 3px solid #fff; outline-offset: -3px; box-shadow: 0 0 0 5px #14161c inset; }
 
+.nudge { position: fixed; z-index: 30; left: 50%; bottom: var(--space-3); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--space-1); width: max-content; max-width: 96vw; padding: var(--space-2); border-radius: var(--radius-md); background: #14161c; color: #fff; font: var(--text-xs)/1.5 var(--font-ui, system-ui); box-shadow: 0 4px 16px rgba(0, 0, 0, .5); }
+.nudge button { min-width: 2.75rem; min-height: 2.75rem; padding: 0 var(--space-2); border: 1px solid #6b7080; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.nudge button:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+
 /* A one-row strip of moves on the top row grows downwards when it has more to say (many choices, the result), moving the table down, never covering it. */
 .grid[data-strip]:not([data-layout='phone']) { grid-template-rows: minmax(var(--row), auto) repeat(calc(var(--rows, 14) - 1), var(--row)); }

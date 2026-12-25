@@ -56,6 +56,17 @@ export function TryIt({ def, onShow, arrange }: Props) {
     else if (!words.length && before.current.length) announce('No problems')
     before.current = words
   }, [words.join('\n')]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Hiding or showing a widget takes the pressed button away: the keyboard goes to the one that undoes it.
+  const gone = hiddenOn(def, screen).map(w => w.id)
+  const wasGone = useRef(gone)
+  useEffect(() => {
+    const hid = gone.find(id => !wasGone.current.includes(id)), back = wasGone.current.find(id => !gone.includes(id))
+    wasGone.current = gone
+    const at = hid ? `[data-unhide="${hid}"]` : back ? `[data-handle="${back}"] button` : null
+    if (!arrange || !at) return
+    announce(hid ? 'Hidden' : 'Shown')
+    setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(at)?.focus() })
+  }, [gone.join(' ')]) // eslint-disable-line react-hooks/exhaustive-deps
   const replayed = t.dropped ? `The game changed; replayed ${t.dropped.kept} of ${t.dropped.total} moves. Move ${t.dropped.kept + 1} is no longer allowed${t.dropped.why ? ` (${t.dropped.why})` : ''}.` : ''
   useEffect(() => { if (replayed) announce(replayed) }, [replayed]) // eslint-disable-line react-hooks/exhaustive-deps
   // Passing the turn puts another seat's table in this one's place: say whose it is now and what they would see has
@@ -106,14 +117,14 @@ export function TryIt({ def, onShow, arrange }: Props) {
         <div className="st-row st-try-bar" role="group" aria-label="Arrange the table">
           {(['wide', 'phone'] as const).map(s => <button type="button" key={s} className="st-quiet" aria-pressed={screen === s} onClick={() => setScreen(s)}>{s === 'wide' ? 'Desktop' : 'Phone'}</button>)}
           <button type="button" className="st-quiet" disabled={!isArranged(def, screen)} onClick={() => arrange('Automatic table', automatic(def, screen))}>Automatic</button>
-          {hiddenOn(def, screen).map(w => <button type="button" key={w.id} className="st-quiet" onClick={() => arrange('Show', shown(def, screen, w.id))}>Show {typeof w.label === 'string' ? w.label : w.of ? names(w.of) : w.type}</button>)}
+          {hiddenOn(def, screen).map(w => <button type="button" key={w.id} data-unhide={w.id} className="st-quiet" onClick={() => arrange('Show', shown(def, screen, w.id))}>Show {typeof w.label === 'string' ? w.label : w.of ? names(w.of) : w.type}</button>)}
           {screen === 'wide' && othersToAdd(def).length > 0 && (
             <HeldSelect data-add aria-label="Add the other players' copies of a place" value="" onPick={place => { if (place) arrange('Add to table', addOthers(def, place)) }}>
               <option value="">Add others'…</option>
               {othersToAdd(def).map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
             </HeldSelect>
           )}
-          <span className="st-type">Drag to move, drag a corner to resize, or use the arrow keys.</span>
+          <span className="st-type">Drag or press a part to move it; drag its corner or use the arrow keys.</span>
         </div>
       )}
       {options.length > 0 && <div className="st-try-options"><OptionControls options={options} values={values} onChange={(id, v) => { setChosen({ ...values, [id]: v }); t.startAgain() }} /></div>}

@@ -2,6 +2,7 @@
 // face shows; the picture under a place. One picker gives anything a picture, from the game's own pictures.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PieceSize, ShowAs, ShowAt, ThemeDef } from '../../../engine/types'
+import { Nudge } from '../../../games/custom/components/Nudge'
 import { assetUrl, refreshAsset } from '../../../games/custom/images'
 import { hardToRead } from '../../../games/custom/theme'
 import { HeldSelect } from '../HeldSelect'
@@ -343,6 +344,7 @@ function Align({ def, id, commit }: Pick<Props, 'def' | 'commit'> & { id: string
   const asset = assetsOf(def).find(a => a.name === style?.image)
   const frame = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState<{ space: string; x: number; y: number } | null>(null)
+  const [picked, setPicked] = useState<string | null>(null)
   if (!asset) return null
   const [ax, ay, aw, ah] = style?.area ?? [0, 0, 100, 100]
   const hand = !board.generate
@@ -353,6 +355,7 @@ function Align({ def, id, commit }: Pick<Props, 'def' | 'commit'> & { id: string
     const pin = (n: number) => Math.min(100, Math.max(0, Math.round(n * 10) / 10))
     return { x: pin((((e.clientX - r.left) / r.width) * 100 - ax) / (aw / 100)), y: pin((((e.clientY - r.top) / r.height) * 100 - ay) / (ah / 100)) }
   }
+  const chosen = hand ? spots.find(s => s.id === picked) : undefined
   const area = (i: number, n: number) => { const next = [ax, ay, aw, ah] as [number, number, number, number]; next[i] = n; commit('Fit', setBoardLook(def, { id, area: next.join() === '0,0,100,100' ? null : next }), true) }
   return (
     <div className="st-align-wrap">
@@ -369,6 +372,7 @@ function Align({ def, id, commit }: Pick<Props, 'def' | 'commit'> & { id: string
               onPointerMove={e => { if (held?.space === s.id) setHeld({ space: s.id, ...at(e) }) }}
               onPointerUp={() => { if (held?.space === s.id) { if (held.x !== laidOut(board).find(o => o.id === s.id)!.x || held.y !== laidOut(board).find(o => o.id === s.id)!.y) commit('Place space', placeSpace(def, { id, space: s.id, x: held.x, y: held.y })); setHeld(null) } }}
               onPointerCancel={() => setHeld(null)}
+              onClick={() => setPicked(s.id)}
               onKeyDown={e => {
                 const step = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] } as Record<string, [number, number]>)[e.key]
                 if (!step) return
@@ -381,6 +385,8 @@ function Align({ def, id, commit }: Pick<Props, 'def' | 'commit'> & { id: string
           )
         })}
       </div>
+      {chosen && <Nudge name={spaceName(board, chosen.id)} onDone={() => setPicked(null)}
+        onMove={(dx, dy) => commit('Place space', placeSpace(def, { id, space: chosen.id, x: chosen.x + dx, y: chosen.y + dy }), true)} />}
       {!hand && (
         <span className="st-row st-word" role="group" aria-label="Where the spaces lie on the picture">Spaces start
           <NumberInput label="Spaces start, percent across" min={-100} value={ax} onCommit={n => area(0, Math.min(100, n))} />% across,

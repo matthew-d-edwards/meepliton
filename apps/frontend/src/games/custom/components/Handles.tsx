@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import type { WidgetRect } from '../../../engine/types'
 import free from './free.module.css'
+import { Nudge } from './Nudge'
 
 export interface Handle { id: string; name: string; rect: WidgetRect }
 interface Props {
@@ -17,6 +18,8 @@ const STEP: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight:
 export function Handles({ handles, onPlace, onHide }: Props) {
   const drag = useRef<{ id: string; size: boolean; x: number; y: number; from: WidgetRect; cw: number; ch: number } | null>(null)
   const [said, setSaid] = useState('')
+  const [picked, setPicked] = useState<string | null>(null)
+  const chosen = handles.find(h => h.id === picked)
   const to = (h: Handle, size: boolean, dx: number, dy: number): WidgetRect =>
     size ? { ...h.rect, w: Math.max(1, h.rect.w + dx), h: Math.max(1, h.rect.h + dy) } : { ...h.rect, x: h.rect.x + dx, y: h.rect.y + dy }
   const say = (h: Handle, r: WidgetRect) => setSaid(`${h.name}: column ${Math.max(1, r.x)}, row ${Math.max(1, r.y)}, ${r.w} wide, ${r.h} tall`)
@@ -33,13 +36,16 @@ export function Handles({ handles, onPlace, onHide }: Props) {
     if (done) { drag.current = null; say(h, r) }
     onPlace(h.id, r, done)
   }
+  const nudge = (h: Handle, size: boolean, dx: number, dy: number) => {
+    const r = to(h, size, dx, dy)
+    say(h, r)
+    onPlace(h.id, r, true)
+  }
   const key = (h: Handle, size: boolean) => (e: KeyboardEvent<HTMLButtonElement>) => {
     const step = STEP[e.key]
     if (!step) return
     e.preventDefault()
-    const r = to(h, size, step[0], step[1])
-    say(h, r)
-    onPlace(h.id, r, true)
+    nudge(h, size, step[0], step[1])
   }
 
   return (
@@ -49,7 +55,7 @@ export function Handles({ handles, onPlace, onHide }: Props) {
         <div key={h.id} className={free.handle} role="group" aria-label={h.name} data-handle={h.id}
           style={{ gridColumn: `${h.rect.x} / span ${h.rect.w}`, gridRow: `${h.rect.y} / span ${h.rect.h}` }}>
           <button type="button" className={free.handleMove} aria-label={`Move ${h.name}`} aria-description="Drag, or use the arrow keys"
-            onPointerDown={down(h, false)} onPointerMove={move(h, false)} onPointerUp={move(h, true)} onKeyDown={key(h, false)}>
+            onClick={() => setPicked(h.id)} onPointerDown={down(h, false)} onPointerMove={move(h, false)} onPointerUp={move(h, true)} onKeyDown={key(h, false)}>
             <span className={free.handleName}>{h.name}</span>
           </button>
           <button type="button" className={free.handleHide} onClick={() => onHide(h.id)} aria-label={`Hide ${h.name}`}>Hide</button>
@@ -57,6 +63,7 @@ export function Handles({ handles, onPlace, onHide }: Props) {
             onPointerDown={down(h, true)} onPointerMove={move(h, false)} onPointerUp={move(h, true)} onKeyDown={key(h, true)} />
         </div>
       ))}
+      {chosen && <Nudge name={chosen.name} onMove={(dx, dy) => nudge(chosen, false, dx, dy)} onSize={(dw, dh) => nudge(chosen, true, dw, dh)} onDone={() => setPicked(null)} />}
     </>
   )
 }
