@@ -1,4 +1,5 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
+import { HeldSelect } from '../HeldSelect'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { writables, written, type Line } from './model/lines'
@@ -268,10 +269,10 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
           to <NumberInput label="Most players" min={1} value={max} onCommit={n => { const c = cap(n); set({ min: Math.min(min, c), max: c }) }} />
         </>
       )}
-      <select aria-label="Teams" value={hasTeams(def) ? 'pairs' : 'none'} onChange={e => commit('Teams', setTeams(def, e.target.value === 'pairs'))}>
+      <HeldSelect aria-label="Teams" value={hasTeams(def) ? 'pairs' : 'none'} onPick={v => commit('Teams', setTeams(def, v === 'pairs'))}>
         <option value="none">no teams</option>
         <option value="pairs">partners sit opposite</option>
-      </select>
+      </HeldSelect>
     </span>
   )
 }
@@ -284,13 +285,13 @@ function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['
   return (
     <div className="st-facts">
       <label className="st-word">Who acts{' '}
-        <select value={value} onChange={e => commit('Who acts', setActs(def, { id, acts: e.target.value === 'turn' || e.target.value === 'any' || e.target.value === 'all' ? e.target.value : players[Number(e.target.value)]!.ast }))}>
+        <HeldSelect value={value} onPick={v => commit('Who acts', setActs(def, { id, acts: v === 'turn' || v === 'any' || v === 'all' ? v : players[Number(v)]!.ast }))}>
           <option value="turn">the current player, in turn</option>
           <option value="any">anyone, in any order</option>
           <option value="all">everyone at once</option>
           {players.map((o, i) => <option key={o.words} value={i}>{o.words}</option>)}
           {value === '-1' && <option value="-1">one player (Advanced)</option>}
-        </select>
+        </HeldSelect>
       </label>
       {acts === 'all' && <span className="st-word">Choices stay hidden until everyone has chosen.</span>}
       {def.phases[0]!.id === id && def.phases.length > 1 && <span className="st-word">The game starts here.</span>}
@@ -356,13 +357,13 @@ function Sides({ def, kind, commit }: { def: Def; kind: string; commit: Props['c
       <span className="st-row st-word">
         {SIDES.map((way, i) => (
           <label key={way}>{way}{' '}
-            <select aria-label={`Side ${way}`} value={sides[i] ?? ''} onChange={e => setSides(SIDES.map((_, n) => (n === i ? e.target.value : sides[n] ?? '')))}>
+            <HeldSelect aria-label={`Side ${way}`} value={sides[i] ?? ''} onPick={v => setSides(SIDES.map((_, n) => (n === i ? v : sides[n] ?? '')))}>
               <option value="">—</option>
               {props.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            </HeldSelect>
           </label>
         ))}
-        <button type="button" className="st-quiet" disabled={!ready} onClick={() => commit('Sides', addSides(def, { kind, sides }))}>Add Turned and Facing</button>
+        <button type="button" className="st-quiet" disabled={!ready} onClick={() => { focusAdded(); commit('Sides', addSides(def, { kind, sides })) }}>Add Turned and Facing</button>
       </span>
     </details>
   )

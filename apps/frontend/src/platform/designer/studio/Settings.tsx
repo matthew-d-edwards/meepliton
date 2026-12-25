@@ -1,4 +1,5 @@
 // The game's "chosen before play" rows, and the "only when" picker used wherever something can be left out.
+import { HeldSelect } from '../HeldSelect'
 import { useState } from 'react'
 import type { OptionDef } from '../../../engine/types'
 import type { WhenChoice } from '../options'
@@ -14,7 +15,7 @@ interface Props { def: Def; commit: (label: string, next: Def, coalesce?: boolea
 export function Options({ def, commit, onUsed }: Props) {
   const [kind, setKind] = useState<OptionKind>('toggle')
   return (
-    <div role="group" aria-label="Chosen before play" className="st-facts">
+    <div role="group" aria-label="Chosen before play" className="st-facts" data-list="">
       <h3>Chosen before play</h3>
       <ul className="st-behaviours">
         {(def.options ?? []).map(o => <Row key={o.id} def={def} o={o} commit={commit} onUsed={onUsed} />)}
@@ -49,12 +50,12 @@ function Row({ def, o, commit, onUsed }: Props & { o: OptionDef }) {
       {o.kind === 'choice' && (
         <>
           <ValuesEditor def={def} target={{ on: 'option', id: o.id }} name={name} commit={commit} onUsed={onUsed} />
-          usually <select aria-label={`Usual ${name}`} value={String(o.default)} onChange={e => set({ default: e.target.value })}>
+          usually <HeldSelect aria-label={`Usual ${name}`} value={String(o.default)} onPick={v => set({ default: v })}>
             {(o.choices ?? []).map(c => <option key={c.value} value={c.value}>{c.value}</option>)}
-          </select>
+          </HeldSelect>
         </>
       )}
-      <button type="button" className="st-icon st-end" aria-label={`Delete setting ${name}`} onClick={() => {
+      <button type="button" className="st-icon st-end" data-del="setting" aria-label={`Delete setting ${name}`} onClick={() => {
         const out = remove(def, { target: { on: 'option', id: o.id } })
         if ('uses' in out) onUsed(out.uses)
         else commit('Delete setting', out.def)
@@ -78,9 +79,9 @@ export function WhenPick({ def, of, value, onPick }: { def: Def; of: string; val
   const key = value.kind === 'custom' ? 'custom' : value.kind === 'toggle' ? `${value.option}:${value.on}` : value.kind === 'choice' ? `${value.option}=${value.value}` : value.kind === 'atLeast' ? `${value.option}>` : ''
   return (
     <span className="st-row st-word">
-      <select aria-label={`When ${of} is in the game`} value={key} onChange={e => onPick(choices.find(c => c[0] === e.target.value)![2])}>
+      <HeldSelect aria-label={`When ${of} is in the game`} value={key} onPick={v => onPick(choices.find(c => c[0] === v)![2])}>
         {choices.map(([k, w]) => <option key={k} value={k}>{w}</option>)}
-      </select>
+      </HeldSelect>
       {value.kind === 'atLeast' && <NumberInput label={`At least, for ${of}`} value={value.n} onCommit={n => onPick({ ...value, n })} />}
     </span>
   )

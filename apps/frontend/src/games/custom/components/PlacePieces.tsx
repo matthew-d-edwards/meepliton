@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { CardView } from '../../../engine/types'
 import styles from '../styles.module.css'
-import { Piece } from './Cards'
+import { Piece, ownerSeat } from './Cards'
+import { useTable } from '../TableContext'
 import { MIN_CELL, placeLayout } from '../placeLayout'
 import { walk } from '../targets'
 
@@ -51,14 +52,19 @@ function useBox() {
 type Shared = Pick<Props, 'taps' | 'onTap'>
 
 /** A card as a token: round, with its name, or its first letter when the name is long. */
-const asToken = (card: CardView): CardView => ({ ...card, outline: 'round', aspect: 100, detail: undefined, label: card.label.length > 4 ? card.label.slice(0, 1) : card.label })
+// "Ada's Pawn" is a "P": whose it is is marked by the seat number, never by the colour alone.
+const asToken = (card: CardView, players: readonly { name: string }[]): CardView => {
+  const own = ownerSeat(card.label, players) >= 0 ? card.label.slice(card.label.indexOf("'s ") + 3) : card.label
+  return { ...card, outline: 'round', aspect: 100, detail: undefined, label: card.label.length > 4 ? own.slice(0, 1) : card.label }
+}
 
 function Slot({ card, live, taps, onTap, token }: Shared & { card: CardView; live: boolean; token?: boolean }) {
   const tap = taps?.(card) ?? null
+  const { players } = useTable()
   const kids = card.on ?? []
   return (
     <span className={styles.slot}>
-      <Piece card={token && !card.parts?.length ? asToken(card) : card} size="fit" interactiveParts={live} />
+      <Piece card={token && !card.parts?.length ? asToken(card, players) : card} owner={card.label} size="fit" interactiveParts={live} />
       {tap && onTap && <button type="button" className={styles.slotHit} title={tap.label} data-cue={tap.cue ? 'true' : undefined} aria-pressed={tap.selected} aria-label={tap.label} onClick={() => onTap(tap.target)} />}
       {kids.length > 0 && <PlacePieces cards={kids} nested taps={taps} onTap={onTap} />}
     </span>

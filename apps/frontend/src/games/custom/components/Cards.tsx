@@ -108,6 +108,8 @@ function labelArea(w: number, h: number, round: boolean): { w: number; h: number
 }
 
 interface PieceProps {
+  /** The whole label, when the face shows less of it: whose the piece is is read from this. */
+  owner?: string
   card: CardView
   /** `fit` fills the container it is in (board spaces); `hand` and `small` have their own base size. */
   size: 'fit' | 'hand' | 'small'
@@ -180,7 +182,7 @@ function PartCell({ part, interactive, where }: PartProps) {
  * One piece, drawn only from its look data: outline, aspect, rotation, colour, image, label and parts.
  * Decorative unless it holds tappable parts: whichever element wraps it supplies the accessible name.
  */
-export function Piece({ card, size, where, interactiveParts = false }: PieceProps) {
+export function Piece({ card, size, where, interactiveParts = false, owner }: PieceProps) {
   const imageRef = toImageRef(card.image)
   const [failedImage, setFailedImage] = useState<string | null>(null)
   const imageOk = imageRef !== null && failedImage !== refKey(imageRef)
@@ -250,7 +252,7 @@ export function Piece({ card, size, where, interactiveParts = false }: PieceProp
   const live = interactiveParts && showParts
   // A face that does not show its owner's name is marked with their seat number, so whose it is is not told by colour alone.
   const { players } = useTable()
-  const seat = ownerSeat(card.label, players)
+  const seat = ownerSeat(owner ?? card.label, players)
   const named = seat >= 0 && fit !== null && !faceFull && !faceFramed && !imageOk && fit.lines.join('').replace(/\s/g, '').startsWith(players[seat]!.name.replace(/\s/g, ''))
   const whereText = where ?? describeCard(card)
 

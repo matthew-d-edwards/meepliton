@@ -1,4 +1,5 @@
 // The controls of one property (its type, its list of values, where it starts) and the "New property" form.
+import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput } from './Pick'
@@ -73,13 +74,13 @@ export function TypeSelect({ def, target, name, type, of, remembers, warn, commi
   const list = words(asking ?? '')
   return (
     <>
-      <select ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onChange={e => {
-        const next = e.target.value
+      <HeldSelect ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onPick={v => {
+        const next = v
         if (next === 'list' && needsValues(def, target)) setAsking('')
         else change(next)
       }}>
         {optionsOf(typeOptions(def, remembers))}
-      </select>
+      </HeldSelect>
       {asking !== null && (
         <span className="st-ask">
           <textarea rows={3} autoFocus aria-label={`${name} values, one per line`} placeholder="values, one per line" value={asking} onChange={e => setAsking(e.target.value)} />
@@ -102,10 +103,10 @@ export function StartInput({ label, type, values, value, onChange, none }: { lab
   if (type === 'number') return <NumberInput label={label} value={Number(value) || 0} onCommit={onChange} />
   if (type === 'yesno') return <input type="checkbox" aria-label={label} checked={value === true} onChange={e => onChange(e.target.checked)} />
   if (type === 'list') return (
-    <select aria-label={label} value={String(value ?? values?.[0] ?? '')} onChange={e => onChange(e.target.value)}>
+    <HeldSelect aria-label={label} value={String(value ?? values?.[0] ?? '')} onPick={v => onChange(v)}>
       {values?.map(x => <option key={x} value={x}>{x}</option>)}
       {none && <option value="">—</option>}
-    </select>
+    </HeldSelect>
   )
   return <input type="text" aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />
 }
@@ -113,10 +114,10 @@ export function StartInput({ label, type, values, value, onChange, none }: { lab
 /** A player's value that the others are not shown. */
 export function SeenBy({ name, own, onChange }: { name: string; own: boolean; onChange: (own: boolean) => void }) {
   return (
-    <select aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onChange={e => onChange(e.target.value === 'own')}>
+    <HeldSelect aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onPick={v => onChange(v === 'own')}>
       <option value="all">everyone</option>
       <option value="own">only its player</option>
-    </select>
+    </HeldSelect>
   )
 }
 

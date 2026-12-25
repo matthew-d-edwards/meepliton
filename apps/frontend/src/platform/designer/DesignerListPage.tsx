@@ -1,4 +1,5 @@
 import { useNoWheelNumbers } from './noWheelNumbers'
+import { HeldSelect } from './HeldSelect'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { DefinitionSummary, DefinitionVisibility } from '../../engine/types'
@@ -138,10 +139,10 @@ export default function DesignerListPage() {
           {opens(d) && d.allowCopy && !d.isMine && <button type="button" className="btn btn-secondary btn-sm dz-tap" disabled={busyId === d.id} onClick={() => void copy(d)}>Make a copy<span className="sr-only"> of {d.name}</span></button>}
           {opens(d) && d.myRole === 'owner' && (
             <>
-              <select className="dz-tap" style={{ width: 'auto' }} aria-label={`Who can play ${d.name}`} value={d.visibility} onChange={e => void share(d, e.target.value as DefinitionVisibility, d.allowCopy)}>
+              <HeldSelect className="dz-tap" style={{ width: 'auto' }} aria-label={`Who can play ${d.name}`} value={d.visibility} onPick={v => void share(d, v as DefinitionVisibility, d.allowCopy)}>
                 <option value="private">Private</option>
                 <option value="public">Public</option>
-              </select>
+              </HeldSelect>
               {d.visibility === 'public' && <label className="dz-check"><input type="checkbox" checked={d.allowCopy} onChange={e => void share(d, d.visibility, e.target.checked)} />can be copied<span className="sr-only">: {d.name}</span></label>}
             </>
           )}

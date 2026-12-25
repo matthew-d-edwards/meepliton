@@ -1,4 +1,5 @@
 // The board pictures: a board's spaces, to paint, to put pieces on and to link, and the steps painted around a piece.
+import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
 import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS } from './model/boards'
@@ -149,14 +150,17 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
     if (made.lost) onNote(made.lost)
   }
   // Linking is by two presses, one on each end; pressing a linked pair again takes the link off.
+  const announce = useContext(Announce)
   const [linking, setLinking] = useState(false)
   const [from, setFrom] = useState('')
   const links = board.links ?? []
   const draw = (spaces: string[], to: MapLink[]) => resize(drawBoard(def, { id, spaces, links: to }))
   const link = (to: string) => {
-    if (!from || from === to) { setFrom(from ? '' : to); return }
+    if (!from || from === to) { setFrom(from ? '' : to); announce(from ? 'Not linked' : `From ${spaceName(board, to)}: now press the other space`); return }
     const joins = (l: MapLink) => (l.from === from && l.to === to) || (l.from === to && l.to === from)
-    draw(ids, links.some(joins) ? links.filter(l => !joins(l)) : [...links, { from, to, props: { cost: 1 } }])
+    const had = links.some(joins)
+    draw(ids, had ? links.filter(l => !joins(l)) : [...links, { from, to, props: { cost: 1 } }])
+    announce(had ? `Link removed: ${spaceName(board, from)} to ${spaceName(board, to)}` : `Linked ${spaceName(board, from)} to ${spaceName(board, to)}`)
     setFrom('')
   }
   // Painting a list's first word over itself would do nothing, so a space pressed again is cleared.
@@ -184,10 +188,10 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
             <button type="button" className="btn-secondary" onClick={() => draw([...ids, `s${Math.max(0, ...ids.map(i => Number(i.slice(1)))) + 1}`], links)}>+ space</button>
             <label><input type="checkbox" checked={linking} onChange={e => { setLinking(e.target.checked); setFrom('') }} />link two spaces (press both)</label>
           </span>
-          <ul className="st-links">
+          <ul className="st-links" data-list="">
             {ids.map(space => (
               <li key={space} className="st-row">{spaceName(board, space)}
-                <button type="button" className="st-tool" aria-label={`Remove ${spaceName(board, space)}`} disabled={ids.length < 2} onClick={() => draw(ids.filter(i => i !== space), links)}>×</button>
+                <button type="button" className="st-icon" data-del="space" aria-label={`Delete ${spaceName(board, space)}`} disabled={ids.length < 2} onClick={() => draw(ids.filter(i => i !== space), links)}>×</button>
               </li>
             ))}
             {links.map((l, i) => {
@@ -195,7 +199,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
               return (
                 <li key={name} className="st-row">{name}, cost
                   <NumberInput label={`Cost from ${name}`} min={0} value={l.props.cost} onCommit={cost => draw(ids, links.map((x, n) => (n === i ? { ...x, props: { cost } } : x)))} />
-                  <button type="button" className="st-tool" aria-label={`Remove link ${name}`} onClick={() => draw(ids, links.filter((_, n) => n !== i))}>×</button>
+                  <button type="button" className="st-icon" data-del="link" aria-label={`Delete link ${name}`} onClick={() => draw(ids, links.filter((_, n) => n !== i))}>×</button>
                 </li>
               )
             })}
@@ -206,9 +210,9 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
         <span className="st-row st-word" role="group" aria-label="Forward">Forward is
           {forwards(def, id).slice(0, def.meta.maxPlayers).map((way, seat) => (
             <label className="st-row" key={seat}>
-              <select aria-label={`Forward for player ${seat + 1}`} value={way} onChange={e => commit('Forward', sync(setForward(def, id, seat, e.target.value)))}>
+              <HeldSelect aria-label={`Forward for player ${seat + 1}`} value={way} onPick={v => commit('Forward', sync(setForward(def, id, seat, v)))}>
                 {Object.keys(WAYS[shape]).map(w => <option key={w} value={w}>{w}</option>)}
-              </select>
+              </HeldSelect>
               for player {seat + 1}
             </label>
           ))}
@@ -226,7 +230,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
         cell={space => {
           const i = ids.indexOf(space)
           const words = [...said(values[i]!), ...(starts.get(`${id}@${space}`) ?? [])]
-          return { words: words.join(' '), name: [spaceName(board, space), ...words].join(', '), ...(linking ? { on: from === space } : prop ? { on: said(values[i]!).length > 0 } : {}) }
+          return { words: words.join(' '), name: [spaceName(board, space), ...words].join(', '), ...(linking ? { on: from === space } : prop ? { on: values[i]![prop.id] !== cell(prop, undefined) } : {}) }
         }} />
     </div>
   )

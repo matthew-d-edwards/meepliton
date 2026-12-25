@@ -315,10 +315,30 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
   // Zoom controls only when the board does not fit (it would scroll) or the player already zoomed: a board that fits shows no chrome.
   const showZoom = scaled || zoom > 1
 
+  // On a map, what each space is linked to is part of its name: the lines themselves are only drawn.
+  const beside = useMemo(() => {
+    const out = new Map<string, Map<string, string>>()
+    for (const l of source.links) {
+      if (!l.drawn || l.kind === 'side') continue
+      const about = linkValues(l, players).words || spoken(l.label ?? '')
+      for (const [a, b] of [[l.from, l.to], [l.to, l.from]] as const) {
+        if (!out.has(a)) out.set(a, new Map())
+        if (about || !out.get(a)!.has(b)) out.get(a)!.set(b, about)
+      }
+    }
+    return out
+  }, [source.links, players])
+  const linked = (id: string) => {
+    const to = [...beside.get(id) ?? []].map(([other, about]) => `${spaceLabel(other)}${about ? ` (${about})` : ''}`)
+    return to.length ? `Linked to ${to.join(', ')}` : ''
+  }
+
   const items: Item[] = [
     ...board.spaces.map((space): Item => ({ kind: 'space', x: space.x, y: space.y, space })),
     ...geos.filter(g => g.link.key !== null).map((geo): Item => ({ kind: 'link', x: geo.mx, y: geo.my, geo })),
-  ].sort((p, q) => Math.floor(p.y / ROW_BUCKET) - Math.floor(q.y / ROW_BUCKET) || p.x - q.x)
+  ]
+  // Read and tabbed row by row; a loop keeps the order it goes round in.
+  if (!board.loop) items.sort((p, q) => Math.floor(p.y / ROW_BUCKET) - Math.floor(q.y / ROW_BUCKET) || p.x - q.x)
 
   const spaceLabel = (id: string) => spoken(spaceBy.get(id)?.label ?? '') || id
   const linkName = (l: LinkView) => {
@@ -423,6 +443,13 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
               <span key={`value|${g.link.id}|${g.link.from}|${g.link.to}`} className={styles.linkValue} style={{ '--x': g.mx, '--y': g.my } as CSSProperties} aria-hidden="true">{chip}</span>
             )
           })}
+          {/* Who holds a link: the seat number at its middle, as on a space, not the colour alone. */}
+          {lines.map(g => {
+            const { ownerId } = linkValues(g.link, players)
+            return ownerId === null ? null : (
+              <span key={`owner|${g.link.id}|${g.link.from}|${g.link.to}`} className={`${styles.ownerMark} ${styles.linkOwner}`} style={{ '--x': g.mx, '--y': g.my } as CSSProperties} aria-hidden="true">{(players.find(p => p.id === ownerId)?.seat ?? 0) + 1}</span>
+            )
+          })}
           {board.loop && <span className={styles.loopArrow} aria-hidden="true">{'\u21bb'}</span>}
           {board.loop && <span className="sr-only">The spaces go round clockwise.</span>}
           <ul className={styles.items}>
@@ -450,13 +477,16 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                 const vars = { '--x': sp.x, '--y': sp.y, '--w': sp.w, '--h': sp.h, ...fill.vars } as CSSProperties
                 const name = `${gridPlace(sp.id, sp.label)}${sp.label ? `${spoken(sp.label).trim()}, ` : ''}${contents(sp.cards, sp.count)}${stateText ? `, ${stateText}` : ''}`
                 // An empty space with a name of its own, or something written about it, is still read out.
-                const tells = sp.cards.length > 0 || !!sp.count || stateText !== '' || (!!sp.label && !DEFAULT_LABEL.test(sp.label))
+                const tells = sp.cards.length > 0 || !!sp.count || stateText !== '' || beside.has(sp.id) || (!!sp.label && !DEFAULT_LABEL.test(sp.label))
                 // Nothing to choose here, but a press says why not: a space for what is chosen, or a piece on it.
                 const why = target !== null || multi ? undefined : table.explain(sp.key) ?? sp.cards.map(c => table.explain(c.id)).find(f => f !== undefined)
                 const info = aboutOn(sp.cards)
                 // Spaces that are not squares of a grid hold round tokens.
                 const token = sp.outline === 'hex' || showNames || !!board.loop
-                const desc = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
+                const about_ = info ? `${endId}-d-${sp.key.replace(/\s+/g, '_')}` : undefined
+                const joins = linked(sp.id)
+                const joinsId = joins ? `${endId}-l-${sp.key.replace(/\s+/g, '_')}` : undefined
+                const desc = [about_, joinsId].filter(Boolean).join(' ') || undefined
                 return (
                   <li key={sp.key} className={cls} style={vars} data-outline={sp.outline} data-token={token || undefined} data-sc={fill.data} data-drop={sp.key} data-drop-ok={dropOk ? 'true' : undefined} {...about.on(info)} aria-hidden={ch.length === 0 && !tells && !why ? true : undefined}>
                     <span className={styles.shape} />
@@ -473,9 +503,10 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
                       : why
                         ? <button type="button" className={styles.hit} data-why="true" aria-describedby={desc} title={name} aria-label={`${name}, cannot be chosen now`} onClick={why} />
                         : target === null
-                        ? tells && <span className="sr-only">{name}</span>
+                        ? tells && <span className="sr-only">{name}{joins && `. ${joins}`}</span>
                         : <button type="button" className={styles.hit} data-target={target} {...drag} aria-pressed={selected} aria-describedby={desc} title={name} aria-label={`${name}${note(target)}${dragHint}`} onClick={() => onPick(target)} />}
-                    {info && <><InfoMark /><DetailText id={desc ?? ''} item={info} /></>}
+                    {joins && <span id={joinsId} hidden>{joins}</span>}
+                    {info && <><InfoMark /><DetailText id={about_ ?? ''} item={info} /></>}
                     {/* The reason just asked of this space or a piece on it, where it was asked. */}
                     {table.said && (table.said.id === sp.key || sp.cards.some(c => c.id === table.said!.id)) && <span className={styles.why} data-below={sp.y < 50 || undefined} aria-hidden="true">{table.said.text}</span>}
                   </li>

@@ -7,6 +7,7 @@ import { ZoneView } from '../components/ZoneView'
 import { GroupBlock } from '../components/GroupBlock'
 import { Fit, Scroll, WidgetFrame } from './WidgetFrame'
 import { useBlocks, useModel } from './context'
+import { SeatMark } from '../components/PlayerPanels'
 import type { WidgetProps } from './context'
 import type { TableModel } from '../useTableModel'
 
@@ -57,7 +58,7 @@ function Seats({ m, label, solo, seats, cards, fit = false }: { m: TableModel; l
           return (
             <section key={pl.id} className={`${styles.panel} ${st.isCurrent ? styles.panelActive : ''}`} aria-label={own ? `You, ${pl.name}` : pl.name} aria-current={st.isCurrent ? 'true' : undefined}>
               <div className={styles.panelHead}>
-                <h4 className={styles.playerName}>{own ? `You (${pl.name})` : pl.name}</h4>
+                <h4 className={styles.playerName}><SeatMark id={pl.id} />{own ? `You (${pl.name})` : pl.name}</h4>
                 {st.isCurrent && <span className={styles.turnTag}>{own ? 'Your turn' : st.turnTag}</span>}
               </div>
               {body}

@@ -36,7 +36,11 @@ export function focusRemoved(target: EventTarget) {
   const dels = () => all(list!, `[data-del="${button.getAttribute('data-del')}"]`)
   const [at, count] = list ? [dels().indexOf(button as HTMLElement), dels().length] : [0, 0]
   focusSoon(() => {
-    if (!list) return button.isConnected ? null : document.querySelector('.st-obj[aria-current]')
+    if (!list) {
+      // Narrow screens do not show the list of objects: the shown object's title stands in for it.
+      const shown = document.querySelector('.st-obj[aria-current]')
+      return button.isConnected ? null : shown?.checkVisibility?.() === false ? document.querySelector('.st-head .st-title') : shown
+    }
     const left = dels()
     return left.length >= count ? null : (left[at] ?? all(list, '[data-add]').at(-1) ?? all(list)[0])
   })

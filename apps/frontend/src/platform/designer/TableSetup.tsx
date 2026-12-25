@@ -44,7 +44,7 @@ export function TableSetupDialog({ gameName, options, expansions, lockedExpansio
   const valid = expansions.filter(e => e.isValid)
   const invalid = expansions.filter(e => !e.isValid)
   return (
-    <Dialog title="Set up the table" onClose={onCancel} initialFocusSelector="[data-initial]">
+    <Dialog title="Set up the table" onClose={onCancel} initialFocusSelector={options.some(o => o.id) ? undefined : '[data-initial]'}>
       <p className="dz-hint">{intro ?? `Choose how ${gameName || 'this game'} is played at this table.`}</p>
       {options.some(o => o.id) && (
         <section aria-label="Options">

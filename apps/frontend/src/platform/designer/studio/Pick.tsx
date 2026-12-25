@@ -1,8 +1,9 @@
 // The one dropdown every slot uses: a native select. Its options come from `model/reach.ts`. A thing that does not exist
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 // The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
+import { HeldSelect } from '../HeldSelect'
 import type { Shape } from './model/boards'
-import { useContext, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
@@ -34,8 +35,6 @@ interface PickProps {
 export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, add }: PickProps) {
   const [making, setMaking] = useState<New | null>(null)
   const [type, setType] = useState('')
-  const [held, setHeld] = useState<number | null>(null)
-  const browsing = useRef(false)
   const select = useRef<HTMLSelectElement>(null)
   const [more, setMore] = useState<string[]>([])
   const back = () => focusSoon(() => select.current)
@@ -68,22 +67,12 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     setTimeout(() => { try { select.current?.showPicker() } catch { /* it stays shut */ } })
   }
   const take = (i: number) => {
-    setHeld(null)
     if (i < -1) open(i)
     else if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i)
   }
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (held !== null && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation() }
-    if (e.key === 'Escape') setHeld(null)
-    else if (e.key === 'Enter' && held !== null) take(held)
-    // The keys that change a closed list's value. Space and Alt+arrow open it, and a choice made there is meant.
-    browsing.current = !e.altKey && !e.ctrlKey && !e.metaKey && (/^(Arrow|Home$|End$|Page)/.test(e.key) || (e.key.length === 1 && e.key !== ' '))
-  }
   return (
-    <select ref={select} data-add={add ? '' : undefined} className={add || (at < 0 && !shown) ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={held ?? (at < 0 ? -1 : at)}
-      onKeyDown={onKeyDown} onPointerDown={() => { browsing.current = false }}
-      onBlur={() => { if (held !== null && held !== at && held < choices.length) take(held); else setHeld(null) }}
-      onChange={e => { const i = Number(e.target.value); if (browsing.current) setHeld(i); else take(i); browsing.current = false }}>
+    <HeldSelect ref={select} data-add={add ? '' : undefined} className={add || (at < 0 && !shown) ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={String(at < 0 ? -1 : at)}
+      onPick={v => take(Number(v))} keeps={v => Number(v) >= 0 && Number(v) < choices.length}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
       {groups.map((g, n) => {
         const here = all.filter(c => c.group === g)
@@ -91,7 +80,7 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
         if (mine.length < here.length) mine.push(<option key="more" value={-2 - n}>more…</option>)
         return g ? <optgroup key={g} label={g}>{mine}</optgroup> : mine
       })}
-    </select>
+    </HeldSelect>
   )
 }
 
