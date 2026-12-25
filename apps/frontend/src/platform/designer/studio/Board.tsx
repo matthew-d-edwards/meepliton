@@ -255,7 +255,7 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   return (
     <div className="st-facts">
       <label><input type="checkbox" checked={each} onChange={e => commit('Starts in', startIn(def, { kind, place: board.id, each: e.target.checked }))} />one set for each player</label>
-      {each && <span className="st-type">shown for {seats} players (set under Game)</span>}
+      {each && <span className="st-type">for up to {seats} players</span>}
       {pieces.length > 0 && (
         <>
           <span className="st-row st-word">Place

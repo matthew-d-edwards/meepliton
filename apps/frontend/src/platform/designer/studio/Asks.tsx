@@ -35,7 +35,8 @@ interface Props {
 export function Asks({ def, object, method, isOpen, drafts, change, body, commit, onUsed, onShow, setOpen }: Props) {
   const action = method.action!
   const kind = object.on === 'piece' ? object.id : ''
-  const pieces = def.components.flatMap(c => places(def).map(z => ({ kind: c.id, place: z.id, words: `${kindName(def, c.id)} from ${z.name}`, a: a(kindName(def, c.id)) })))
+  // Of a board, only your own of a kind each player has can be picked, and the choice says so.
+  const pieces = def.components.flatMap(c => places(def).map(z => ({ kind: c.id, place: z.id, words: `${kindName(def, c.id)} from ${z.name}`, a: c.scope === 'player' && z.board ? `my ${kindName(def, c.id)}` : a(kindName(def, c.id)) })))
   // On a board each player has, a space of the acting player's own; a board drawn by hand also offers its links.
   const mine = (id: string) => (boardAt(def, id)?.scope === 'player' ? 'my ' : '')
   const spaces = (def.boards ?? []).flatMap(b => [[`|${b.id}`, `a space on ${mine(b.id)}${b.label}`] as const,

@@ -45,6 +45,13 @@ describe('a race along a path', () => {
     expect(addEvent(made.def, choices[0]!).ref).not.toBe(made.ref)
   })
 
+  it('offers the piece that arrived, and the space it is on, first', () => {
+    const made = addEvent(def, moveChoices(def, 'pawn', 'arrive')[4]!)
+    const there = atFor(made.def, made.ref)
+    expect(moveWhats(made.def, there)[0]!.words).toBe('the piece that arrived')
+    expect(moveWheres(made.def, there)[0]!.words).toBe('this space')
+  })
+
   it('lets a place get spaces, or lose them, after it was made', () => {
     let def = startIn(addKind(addPlace(blank('g'), { name: 'Track', each: false, sees: 'everyone', layout: 'row' }), { name: 'Pawn' }), { kind: 'pawn', place: 'track' })
     for (const layout of ['ring', 'map', 'square', 'row'] as const) {

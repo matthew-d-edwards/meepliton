@@ -151,9 +151,10 @@ export function reach(def: Def, at: At): Entry[] {
     case 'leave': {
       const [here, there] = event.name === 'arrive' ? ['to', 'from'] as const : ['from', 'to'] as const
       piece('piece', 'Pieces')
-      add(ref(there), 'place', 'Places', { moved: true })
+      // Where the piece is now comes before where it was: it is what is usually meant.
       if (isBoard(def, event.zone!)) space(here, 'This space')
       else add(ref(here), 'place', 'Places')
+      add(ref(there), 'place', 'Places', { moved: true })
       if (def.zones.find(z => z.id === event.zone)?.scope === 'player') add(call('owner', ref(here)), 'player', 'This place')
       break
     }
@@ -826,8 +827,11 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
     const { top: had, ...rest }: Extract<Do, { do: 'move' | 'show' }> = old?.do === 'move' || old?.do === 'show' ? old : { do: 'move', what: HOLE, to: HOLE }
     return { ...rest, what: keep(rest.what, what), ...(top === undefined ? {} : { top: had ?? top }) }
   }, group)
+  /** The piece the event is about is what is usually meant. */
+  const about = (e: Entry) => Number(!!at.event && pathOf(e.path)?.join('.') === 'piece')
   return askedFirst([
-    ...entries.filter(e => e.type === 'piece' && (/^(this|each\d?|piece|thing|askPiece.*)$/.test(root(e)!) || e.writable)).map(e => move(e.words, e.group, e.path)),
+    ...entries.filter(e => e.type === 'piece' && (/^(this|each\d?|piece|thing|askPiece.*)$/.test(root(e)!) || e.writable)).sort((a, b) => about(b) - about(a))
+      .map(e => move(e.words, about(e) ? `This ${kindName(def, e.kind!)}` : e.group, e.path)),
     ...chosenSets(def, at).map(x => move(say(def, x.set, at), x.group, x.set)),
     ...formChoices(def, at, 'piece').map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(`the top of ${p.words}`, 'The top of', p.path, 1)),

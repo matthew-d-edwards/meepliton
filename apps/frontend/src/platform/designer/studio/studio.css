@@ -108,7 +108,7 @@
 .st-line { display: grid; grid-template-columns: 1.2em minmax(0, 1fr) auto; gap: var(--space-1); align-items: start; background: var(--surface-base); border: 1px solid var(--edge-subtle); border-radius: var(--radius-sm); padding: var(--space-1); }
 .st-line[data-incomplete] { border-style: dashed; border-color: var(--status-warning); }
 /* The blank that still wants something. */
-.st-page .st-ruleset select[data-missing] { border: 2px solid var(--status-warning); }
+.st-page .st-behaviour select[data-missing] { border: 2px solid var(--status-warning); }
 .st-mark { font-family: var(--font-mono); font-size: .72rem; color: var(--status-warning); }
 .st-line-no { font-family: var(--font-mono); font-size: .75rem; line-height: 32px; font-weight: 400; }
 .st-line-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }

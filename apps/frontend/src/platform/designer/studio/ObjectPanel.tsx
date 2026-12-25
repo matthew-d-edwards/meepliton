@@ -162,6 +162,8 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
               onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
           </span>
         )}
+        {/* Where on it each one starts is chosen right here. */}
+        {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
         {object.on === 'game' && <PlayerCount def={def} commit={commit} onNote={onNote} />}
         {object.on === 'game' && (
           <label className="st-word"><input type="checkbox" checked={def.meta.undo === 'turn'} onChange={e => commit('Taking back', setTakeBack(def, e.target.checked))} /> Players can take back their move until the turn ends</label>
@@ -180,7 +182,6 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
         {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
         {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} gameId={gameId} onNote={onNote} />}
         {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} />}
-        {object.on === 'piece' && <StartSquares def={def} kind={object.id} commit={commit} />}
         {object.on === 'game' && <GameLook def={def} gameId={gameId} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <KindLook def={def} gameId={gameId} kind={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'place' && <PlaceLook def={def} gameId={gameId} id={object.id} commit={commit} onNote={onNote} />}

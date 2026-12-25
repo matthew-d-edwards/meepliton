@@ -12,7 +12,7 @@ export interface Choice { words: string; group?: string; deep?: boolean }
 
 /** The headings every list of values has, in this order; a heading of another kind comes before them. */
 const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calculations', 'New']
-const rank = (g?: string) => (g === undefined ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
+const rank = (g: string) => (!g ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
@@ -55,12 +55,13 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     )
   }
   const all: Choice[] = [...choices, ...news]
-  const groups = [...new Set(all.map(c => c.group))].sort((a, b) => rank(a) - rank(b))
+  // Named '', not undefined: a sort leaves what is undefined at the end, and what has no heading comes first.
+  const groups = [...new Set(all.map(c => c.group ?? ''))].sort((a, b) => rank(a) - rank(b))
   const option = (c: Choice) => <option key={all.indexOf(c)} value={all.indexOf(c)}>{c.words}</option>
-  const shut = (c: Choice, g?: string) => !!c.deep && !more.includes(g ?? '') && all.indexOf(c) !== at
+  const shut = (c: Choice, g: string) => !!c.deep && !more.includes(g) && all.indexOf(c) !== at
   /** "more…" is below every index of a choice. */
   const open = (i: number) => {
-    setMore(m => [...m, groups[-2 - i] ?? ''])
+    setMore(m => [...m, groups[-2 - i]!])
     // The list is opened again, where the browser can.
     setTimeout(() => { try { select.current?.showPicker() } catch { /* it stays shut */ } })
   }
@@ -73,7 +74,7 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
       onPick={v => take(Number(v))} keeps={v => Number(v) >= 0 && Number(v) < choices.length}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
       {groups.map((g, n) => {
-        const here = all.filter(c => c.group === g)
+        const here = all.filter(c => (c.group ?? '') === g)
         const mine = here.filter(c => !shut(c, g)).map(option)
         if (mine.length < here.length) mine.push(<option key="more" value={-2 - n}>more…</option>)
         return g ? <optgroup key={g} label={g}>{mine}</optgroup> : mine
