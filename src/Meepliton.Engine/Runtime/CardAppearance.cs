@@ -15,7 +15,7 @@ internal sealed record Look(
     string Face = "plain", string Size = "m", ImageRef? Back = null, string? Mark = null, string? BackLabel = null,
     string? Shape = null, IReadOnlyList<Shown>? Shows = null);
 
-/// <summary>One thing a face shows, as it is drawn for a viewer (format reference, 35.1): only what its kind uses is set.</summary>
+/// <summary>One thing a face shows, as it is drawn for a viewer (format reference, 40.1): only what its kind uses is set.</summary>
 internal sealed record Shown(string At, string As, string? Text = null, int Count = 0, string? Color = null, ImageRef? Image = null);
 
 /// <summary>One part of a piece face: the value a player picks, and how it is shown.</summary>

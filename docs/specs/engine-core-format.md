@@ -627,7 +627,7 @@ The engine resolves names to asset ids through the manifest; the renderer loads
 - Table `game_assets`: `Id`, `DefinitionId`, `OwnerId`, `Name`, `ContentType`, `Size`,
   `Data` (bytea), `CreatedAt`. Database storage is the simple choice for now; moving the
   bytes to blob storage later does not change the API.
-- Limits: PNG, JPEG, WebP or GIF only (checked by file signature, not just the declared
+- Limits: still PNG, JPEG or WebP only (checked by file signature, not just the declared
   type); 512 KB per file; 40 files and 8 MB per game. *Superseded: see 19.5 (3 MB per image, 120 images and 40 MB per game, 200 MB per owner, 4096 × 4096 pixels).*
 
 | Endpoint | Body → Response |
@@ -1600,7 +1600,7 @@ One uploaded image can hold many faces in a grid (a whole deck, a tile set, a se
 
 - One image: 3 MB. Images per game: 120. Total per game: 40 MB. Per owner: 200 MB.
   Pixel size at most 4096 × 4096 (checked from the header on upload, without decoding the
-  whole image). Types stay PNG, JPEG, GIF and WebP; no SVG.
+  whole image). Types are still (not animated) PNG, JPEG and WebP; no SVG, no GIF. Metadata (EXIF, XMP, comments) is removed; a JPEG keeps its orientation.
 - Upload response and the asset list gain `width` and `height`. `PUT
   /api/designer/definitions/{id}/assets/{assetId}` replaces an image's bytes in place
   (same id and name), so art can be improved without touching the rules.

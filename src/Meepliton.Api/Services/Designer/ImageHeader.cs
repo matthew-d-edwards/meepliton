@@ -1,9 +1,10 @@
 using System.Buffers.Binary;
+using System.Text;
 
 namespace Meepliton.Api.Services;
 
 /// <summary>
-/// Reads the pixel size of a PNG, JPEG, GIF or WebP from its header, without decoding the picture. Every parser checks
+/// Reads the pixel size of a PNG, JPEG, GIF or WebP from its header, without decoding the picture, and takes out metadata. Every parser checks
 /// its bounds first, so a truncated or hostile file gives null instead of an exception.
 /// </summary>
 public static class ImageHeader
@@ -79,4 +80,112 @@ public static class ImageHeader
 
     private static (int, int)? Valid(long width, long height) =>
         width is >= 1 and <= int.MaxValue && height is >= 1 and <= int.MaxValue ? ((int)width, (int)height) : null;
+
+    /// <summary>True for a PNG or WebP that holds more than one frame; frames have sizes of their own, which nothing here checks.</summary>
+    public static bool IsAnimated(ReadOnlySpan<byte> d) => AssetService.SniffImage(d) switch
+    {
+        // The chunk that makes a PNG move; its name is looked for anywhere, which errs towards refusing.
+        "image/png" => d.IndexOf("acTL"u8) >= 0 && d.IndexOf("acTL"u8) < d.IndexOf("IDAT"u8),
+        "image/webp" => d.Length > 20 && d[12..16].SequenceEqual("VP8X"u8) && (d[20] & 0x02) != 0,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The picture without what a camera or editor writes about where and how it was made (EXIF, XMP, comments). A JPEG
+    /// that needs turning keeps that one fact. What cannot be followed is left as it is.
+    /// </summary>
+    public static byte[] Clean(byte[] d) => AssetService.SniffImage(d) switch
+    {
+        "image/jpeg" => CleanJpeg(d),
+        "image/png" => CleanPng(d),
+        "image/webp" => CleanWebP(d),
+        _ => d,
+    };
+
+    /// <summary>The chunks of a PNG (length, name, data, checksum) or a WebP (name, length, data, padding), while they fit.</summary>
+    private static List<(int Start, int Length)> Chunks(ReadOnlySpan<byte> d, bool png)
+    {
+        var found = new List<(int, int)>();
+        var i = png ? 8 : 12;
+        while (i + 8 <= d.Length)
+        {
+            var size = png ? BinaryPrimitives.ReadUInt32BigEndian(d[i..]) : BinaryPrimitives.ReadUInt32LittleEndian(d[(i + 4)..]);
+            var whole = png ? size + 12L : 8L + size + (size & 1);
+            if (whole > d.Length - i) break;
+            found.Add((i, (int)whole));
+            i += (int)whole;
+        }
+        return found;
+    }
+
+    private static byte[] CleanPng(byte[] d)
+    {
+        var kept = new MemoryStream();
+        kept.Write(d, 0, 8);
+        var end = 8;
+        foreach (var (start, length) in Chunks(d, png: true))
+        {
+            end = start + length;
+            if (Encoding.ASCII.GetString(d, start + 4, 4) is not ("eXIf" or "tEXt" or "zTXt" or "iTXt" or "tIME")) kept.Write(d, start, length);
+        }
+        kept.Write(d, end, d.Length - end);
+        return kept.ToArray();
+    }
+
+    private static byte[] CleanWebP(byte[] d)
+    {
+        var kept = new MemoryStream();
+        kept.Write(d, 0, 12);
+        var end = 12;
+        foreach (var (start, length) in Chunks(d, png: false))
+        {
+            end = start + length;
+            var name = Encoding.ASCII.GetString(d, start, 4);
+            if (name is "EXIF" or "XMP ") continue;
+            var at = (int)kept.Length;
+            kept.Write(d, start, length);
+            if (name == "VP8X" && length > 8) kept.GetBuffer()[at + 8] &= unchecked((byte)~0x0C);
+        }
+        kept.Write(d, end, d.Length - end);
+        var result = kept.ToArray();
+        if (result.Length != d.Length) BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4), (uint)(result.Length - 8));
+        return result;
+    }
+
+    private static byte[] CleanJpeg(byte[] d)
+    {
+        var kept = new MemoryStream();
+        kept.Write(d, 0, 2);
+        var i = 2;
+        while (i + 4 <= d.Length && d[i] == 0xFF && d[i + 1] != 0xDA)
+        {
+            var marker = d[i + 1];
+            if (marker == 0xFF) { i++; continue; }
+            if (marker is 0x01 or (>= 0xD0 and <= 0xD8)) { kept.Write(d, i, 2); i += 2; continue; }
+            var length = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(i + 2));
+            if (length < 2 || i + 2 + length > d.Length) break;
+            if (marker == 0xE1 && Orientation(d.AsSpan(i + 4, length - 2)) is > 1 and <= 8 and var turn)
+                kept.Write([0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*"u8, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)turn, 0, 0, 0, 0, 0, 0]);
+            // APP1 is EXIF and XMP, APP13 is IPTC, FE a comment.
+            else if (marker is not (0xE1 or 0xED or 0xFE)) kept.Write(d, i, length + 2);
+            i += 2 + length;
+        }
+        kept.Write(d, i, d.Length - i);
+        return kept.ToArray();
+    }
+
+    /// <summary>The orientation tag of an EXIF block, or 1.</summary>
+    private static int Orientation(ReadOnlySpan<byte> exif)
+    {
+        if (exif.Length < 14 || !exif[..6].SequenceEqual("Exif\0\0"u8)) return 1;
+        var t = exif[6..];
+        var big = t[0] == (byte)'M';
+        ushort Short(ReadOnlySpan<byte> x) => big ? BinaryPrimitives.ReadUInt16BigEndian(x) : BinaryPrimitives.ReadUInt16LittleEndian(x);
+        var first = big ? BinaryPrimitives.ReadUInt32BigEndian(t[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(t[4..]);
+        if (first > t.Length - 2) return 1;
+        var at = (int)first;
+        for (var n = Short(t[at..]); n > 0 && at + 14 <= t.Length; n--, at += 12)
+            if (Short(t[(at + 2)..]) == 0x0112) return Short(t[(at + 10)..]);
+        return 1;
+    }
 }

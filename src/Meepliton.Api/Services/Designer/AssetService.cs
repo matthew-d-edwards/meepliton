@@ -81,8 +81,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         if (data.Length > MaxAssetBytes)
             return ("", 0, 0, Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
         var contentType = SniffImage(data);
-        if (contentType is null)
-            return ("", 0, 0, Results.BadRequest(new { message = "Only PNG, JPEG, WebP and GIF images are allowed." }));
+        if (contentType is null or "image/gif" || ImageHeader.IsAnimated(data))
+            return ("", 0, 0, Results.BadRequest(new { message = "Only still PNG, JPEG and WebP images are allowed." }));
         if (ImageHeader.Read(data) is not var (width, height))
             return ("", 0, 0, Results.BadRequest(new { message = "The image's size could not be read; the file may be damaged." }));
         if (width > MaxPixels || height > MaxPixels)
@@ -102,6 +102,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
             return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
         var (contentType, width, height, error) = Inspect(data);
         if (error is not null) return error;
+        data = ImageHeader.Clean(data);
 
         using var ownerLock = await LockOwnerAsync(caller.UserId, ct);
         var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -138,6 +139,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         if (!a.CanEdit) return Forbidden("Only the owner and editors can replace art.");
         var (contentType, width, height, error) = Inspect(data);
         if (error is not null) return error;
+        data = ImageHeader.Clean(data);
 
         // The owner whose quota the bytes count against is the image's first uploader; lock that owner, then the game.
         var assetOwner = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId && x.DefinitionId == id).Select(x => x.OwnerId).FirstOrDefaultAsync(ct);

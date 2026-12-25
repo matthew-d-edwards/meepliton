@@ -546,7 +546,7 @@ internal sealed partial class DefinitionLoader
             v.TryGetProperty("card", out var cs) && cs.ValueKind == JsonValueKind.Object ? LoadShows(cs) : null);
     }
 
-    /// <summary>Where on a face something may be shown, and how (format reference, 35.1).</summary>
+    /// <summary>Where on a face something may be shown, and how (format reference, 40.1).</summary>
     internal static readonly string[] ShowPlaces = ["face", "top", "center", "bottom", "top-left", "top-right", "bottom-left", "bottom-right"];
     internal static readonly string[] ShowKinds = ["text", "badge", "symbols", "color", "image"];
 

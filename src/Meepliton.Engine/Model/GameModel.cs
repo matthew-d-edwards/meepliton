@@ -60,7 +60,7 @@ internal sealed record AssetDef(string Name, string Id, SheetDef? Sheet = null, 
 
 /// <param name="Fit">"contain", "cover" or (boards) "tile".</param>
 /// <param name="ShowSpaces">"always", "hover" or "never".</param>
-/// <param name="Shape">How each space is drawn: "filled", "outline", "round" or "none" (format reference 41.1).</param>
+/// <param name="Shape">How each space is drawn: "filled", "outline" or "round" (format reference 41.1).</param>
 /// <param name="LabelAt">Where a space's words go: "below", "above" or "center".</param>
 /// <param name="Area">The part of the picture the spaces are laid in, as x, y, width and height in percent; null for all of it.</param>
 /// <param name="Frame">Whether the place is drawn in a frame, and <paramref name="Title"/> whether its name is written.</param>
@@ -227,7 +227,7 @@ internal sealed record ActionDef(
 }
 
 /// <summary>
-/// One thing drawn on a piece's face (format reference, 35.1): where (<c>At</c>), how (<c>As</c>) and the value it shows.
+/// One thing drawn on a piece's face (format reference, 40.1): where (<c>At</c>), how (<c>As</c>) and the value it shows.
 /// <c>Image</c> is the picture each symbol of a <c>symbols</c> entry is drawn as.
 /// </summary>
 internal sealed record ShowDef(string At, string As, CompiledExpr Value, CompiledExpr? Image);

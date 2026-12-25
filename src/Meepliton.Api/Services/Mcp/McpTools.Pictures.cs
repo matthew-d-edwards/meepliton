@@ -53,6 +53,8 @@ public sealed partial class McpTools
             if (list?.Any(x => x?["name"]?.GetValue<string>() == name) == true)
                 throw new McpToolException("conflict", $"This game already has a picture called \"{name}\".");
 
+            // Paid for before the work, so a spent budget costs the server nothing.
+            await budgets.ReserveAsync(caller.UserId, "upload_picture", McpBudgets.Kind.Saves, 1, info, ct);
             var made = Ok(await assets.UploadAssetAsync(game_id, caller, name, bytes, ct))!;
             var id = made["id"]!.GetValue<string>();
             var entry = new JsonObject { ["name"] = name, ["id"] = id, ["width"] = made["width"]!.DeepClone(), ["height"] = made["height"]!.DeepClone() };

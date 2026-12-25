@@ -64,4 +64,18 @@ internal static class TestImages
         data[27] = (byte)(height - 1); data[28] = (byte)((height - 1) >> 8); data[29] = (byte)((height - 1) >> 16);
         return data;
     }
+
+    /// <summary>A PNG of real chunks (checksums left at zero): the header, then each chunk named.</summary>
+    public static byte[] PngOf(params (string Name, string Data)[] chunks)
+    {
+        var data = new List<byte>(Png(33));
+        foreach (var (name, content) in chunks)
+        {
+            var bytes = Encoding.ASCII.GetBytes(content);
+            var length = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(length, (uint)bytes.Length);
+            data.AddRange([.. length, .. Encoding.ASCII.GetBytes(name), .. bytes, 0, 0, 0, 0]);
+        }
+        return [.. data];
+    }
 }

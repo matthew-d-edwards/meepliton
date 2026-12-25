@@ -475,7 +475,7 @@ public sealed partial class McpTools(
                     "This game is public; fix the problems before saving, or save it in the Workshop.",
                     new JsonObject { ["revision"] = a.Def.Revision, ["problems"] = ProblemsOf(outcome.Diagnostics, content) });
         }
-        await budgets.ReserveAsync(caller.UserId, tool, McpBudgets.Kind.Saves, 1, info, ct);
+        if (info.ReservedUnits == 0) await budgets.ReserveAsync(caller.UserId, tool, McpBudgets.Kind.Saves, 1, info, ct);
         var saved = Ok(await defs.SaveAsync(a.Def.Id, caller, content, a.Def.Revision, ct))!;
         var problems = McpProblems.Shape(saved["diagnostics"], Node(content));
         return new JsonObject

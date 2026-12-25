@@ -20,7 +20,7 @@ interface Props { def: Def; gameId: string; commit: (label: string, next: Change
 
 // ── pictures ─────────────────────────────────────────────────────────────
 
-const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const TYPES = ['image/png', 'image/jpeg', 'image/webp']
 interface Sent { id: string; name: string; width: number; height: number }
 
 async function send(method: 'POST' | 'PUT', path: string, file: File, name?: string): Promise<Sent> {
@@ -39,7 +39,7 @@ export async function upload(def: Def, gameId: string, files: File[], onNote: Pr
   const made: Sent[] = []
   const names: string[] = []
   for (const file of files) {
-    if (!TYPES.includes(file.type)) { onNote(`${file.name} is not a PNG, JPEG, WebP or GIF picture`); continue }
+    if (!TYPES.includes(file.type)) { onNote(`${file.name} is not a PNG, JPEG or WebP picture`); continue }
     try {
       const want = addAsset(next, { name: file.name, id: '' }).name
       const sent = await send('POST', `${gameId}/assets`, file, want)

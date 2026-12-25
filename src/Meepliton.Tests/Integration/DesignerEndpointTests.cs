@@ -781,17 +781,17 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         (string name, byte[] bytes, string type)[] ok =
         [
             ("jpg", TestImages.Jpeg(), "image/jpeg"),
-            ("gif", TestImages.Gif(), "image/gif"),
             ("webp", TestImages.WebpLossy(), "image/webp"),
             ("png", Png(), "image/png"),
         ];
+        (await UploadAsync(owner, id, "gif", TestImages.Gif(), "g.gif")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         foreach (var (name, bytes, type) in ok)
         {
             var r = await UploadAsync(owner, id, name, bytes, "whatever.bin");
             r.StatusCode.Should().Be(HttpStatusCode.Created, name);
             (await Json(r)).GetProperty("contentType").GetString().Should().Be(type);
         }
-        (await Json(await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets"))).GetArrayLength().Should().Be(4);
+        (await Json(await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets"))).GetArrayLength().Should().Be(3);
     }
 
     [Fact]
@@ -850,7 +850,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         var id = await CreateAsync(owner);
         (string name, byte[] bytes, int w, int h)[] cases =
         [
-            ("png", TestImages.Png(64, 300, 200), 300, 200), ("gif", TestImages.Gif(7, 9), 7, 9), ("jpg", TestImages.Jpeg(640, 480), 640, 480),
+            ("png", TestImages.Png(64, 300, 200), 300, 200), ("jpg", TestImages.Jpeg(640, 480), 640, 480),
             ("lossy", TestImages.WebpLossy(120, 80), 120, 80), ("lossless", TestImages.WebpLossless(4096, 17), 4096, 17),
             ("extended", TestImages.WebpExtended(33, 4096), 33, 4096),
         ];
@@ -862,7 +862,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         var list = await Json(await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets"));
         list.EnumerateArray().Single(a => a.GetProperty("name").GetString() == "png").GetProperty("width").GetInt32().Should().Be(300);
 
-        foreach (var (name, bytes) in new[] { ("wide", TestImages.Png(64, 4097, 10)), ("tall", TestImages.Png(64, 10, 4097)), ("gifbig", TestImages.Gif(5000, 5000)) })
+        foreach (var (name, bytes) in new[] { ("wide", TestImages.Png(64, 4097, 10)), ("tall", TestImages.Png(64, 10, 4097)), ("jpgbig", TestImages.Jpeg(5000, 5000)) })
         {
             var res = await UploadAsync(owner, id, name, bytes);
             res.StatusCode.Should().Be(HttpStatusCode.BadRequest, name);

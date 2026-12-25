@@ -9,6 +9,8 @@ on:
 
 jobs:
   backend:
+    # The API runs the editor reader the frontend job checks is current.
+    needs: frontend
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

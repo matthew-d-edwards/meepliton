@@ -290,7 +290,7 @@ export interface StyleDef {
   /** Section 19.3: `:word:` in text is drawn as this picture (`name` or `name#cell`). */
   icons?: Record<string, string>
   /** Section 19.4: a mat picture behind a place. */
-  zones?: Record<string, { image?: string; fit?: PictureFit; frame?: boolean; title?: boolean }>
+  zones?: Record<string, { image?: string; fit?: Exclude<PictureFit, 'tile'>; frame?: boolean; title?: boolean }>
   /** Section 40.4: the picture the game is listed with (an asset name). */
   cover?: string
 }
@@ -824,7 +824,7 @@ export interface BoardStyleView {
   title?: boolean
 }
 
-export interface ZoneStyleView { image: ImageRef | null; fit?: PictureFit; frame?: boolean; title?: boolean }
+export interface ZoneStyleView { image: ImageRef | null; fit?: Exclude<PictureFit, 'tile'>; frame?: boolean; title?: boolean }
 
 export interface LegalAction {
   type: string
