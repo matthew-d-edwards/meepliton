@@ -67,7 +67,7 @@
 .handle:focus-within, .handle:hover { border-style: solid; background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .handleMove { position: absolute; inset: 0; display: flex; align-items: flex-start; justify-content: center; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
 .handleMove:active { cursor: grabbing; }
-.handleName { transform: translateY(-50%); pointer-events: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: #14161c; color: #fff; font: 600 var(--text-xs)/1.4 var(--font-ui, system-ui); }
+.handleName { transform: translateY(-50%); flex: none; height: max-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: #14161c; color: #fff; font: 600 var(--text-xs)/1.4 var(--font-ui, system-ui); }
 .handleHide { position: absolute; top: 0; right: 0; min-width: 24px; min-height: 24px; padding: 0 var(--space-2); border: 0; border-radius: 0 var(--radius-sm) 0 var(--radius-sm); background: #14161c; color: #fff; font: var(--text-xs)/1.5 var(--font-ui, system-ui); cursor: pointer; opacity: 0; }
 .handle:hover .handleHide, .handleHide:focus-visible, .handle:focus-within .handleHide { opacity: 1; }
 /* A 24px target drawn as a small corner mark, so it does not cover what the widget says. */

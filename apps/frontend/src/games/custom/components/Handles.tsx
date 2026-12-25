@@ -20,6 +20,11 @@ export function Handles({ handles, onPlace, onHide }: Props) {
   const [said, setSaid] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const chosen = handles.find(h => h.id === picked)
+  // A part that moves in the DOM loses the pointer and the keyboard, so each stays where it was first listed: the grid
+  // places it, whatever the order.
+  const order = useRef<string[]>([])
+  order.current = [...order.current.filter(id => handles.some(h => h.id === id)), ...handles.filter(h => !order.current.includes(h.id)).map(h => h.id)]
+  const listed = order.current.map(id => handles.find(h => h.id === id)!)
   const to = (h: Handle, size: boolean, dx: number, dy: number): WidgetRect =>
     size ? { ...h.rect, w: Math.max(1, h.rect.w + dx), h: Math.max(1, h.rect.h + dy) } : { ...h.rect, x: h.rect.x + dx, y: h.rect.y + dy }
   const say = (h: Handle, r: WidgetRect) => setSaid(`${h.name}: column ${Math.max(1, r.x)}, row ${Math.max(1, r.y)}, ${r.w} wide, ${r.h} tall`)
@@ -51,7 +56,7 @@ export function Handles({ handles, onPlace, onHide }: Props) {
   return (
     <>
       <p className="sr-only" role="status">{said}</p>
-      {handles.map(h => (
+      {listed.map(h => (
         <div key={h.id} className={free.handle} role="group" aria-label={h.name} data-handle={h.id}
           style={{ gridColumn: `${h.rect.x} / span ${h.rect.w}`, gridRow: `${h.rect.y} / span ${h.rect.h}` }}>
           <button type="button" className={free.handleMove} aria-label={`Move ${h.name}`} aria-description="Drag, or use the arrow keys"

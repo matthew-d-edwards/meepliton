@@ -34,6 +34,21 @@ export interface DefinitionEditor {
 }
 
 const VALIDATE_DEBOUNCE_MS = 800
+/** How long to wait before each new try of a save the server was too busy for. */
+const BUSY_WAITS_MS = [1000, 2000, 4000, 8000, 16000, 30000]
+
+/** A busy server (429) is waited out, quietly: the same save is sent again, a little later each time. */
+export async function whenNotBusy<T>(send: () => Promise<T>, waits: readonly number[] = BUSY_WAITS_MS): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await send()
+    } catch (e) {
+      const wait = waits[i]
+      if (!(e instanceof ApiError && e.status === 429) || wait === undefined) throw e
+      await new Promise(done => setTimeout(done, wait))
+    }
+  }
+}
 
 export function useDefinitionEditor(id: string): DefinitionEditor {
   const [loadState, setLoadState] = useState<LoadState>('loading')
@@ -116,13 +131,13 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   const replaceDefinition = useCallback((d: GameDefinition) => setDef(d), [])
 
   const doSave = useCallback(async (rev: number): Promise<boolean> => {
-    const current = defRef.current
-    if (!current) return false
-    const def = stripAbsent(current, absentRef.current)
+    if (!defRef.current) return false
+    let def = stripAbsent(defRef.current, absentRef.current)
     setSaveState('saving')
     validateSeq.current++ // drop in-flight validations; the save response carries fresh diagnostics
     try {
-      const res = await designerApi.save(id, def, rev)
+      // What is sent after a wait is the game as it is by then.
+      const res = await whenNotBusy(() => { def = stripAbsent(defRef.current!, absentRef.current); return designerApi.save(id, def, rev) })
       revRef.current = res.revision // a save that is waiting builds on this one
       setRevision(res.revision)
       setSavedJson(JSON.stringify(def))
