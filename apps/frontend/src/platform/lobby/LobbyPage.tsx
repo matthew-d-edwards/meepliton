@@ -76,6 +76,14 @@ export default function LobbyPage() {
   const [joiningRoom, setJoiningRoom] = useState(false)
 
   const [creatingGameId, setCreatingGameId] = useState<string | null>(null)
+  // A room cannot be closed again, so its button is pressed twice: a mis-click on a neighbouring card makes nothing.
+  const [asking, setAsking] = useState<string | null>(null)
+  const confirmed = (key: string, create: () => void) => () => { if (asking === key) { setAsking(null); create() } else setAsking(key) }
+  const askProps = (key: string, name: string) => ({
+    'aria-label': asking === key ? `Press again to create ${name} room` : `Create room: ${name}`,
+    onBlur: () => setAsking(a => (a === key ? null : a)),
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Escape') setAsking(null) },
+  })
 
   // Custom (designer-made) games
   const [customGames, setCustomGames] = useState<DefinitionSummary[] | null>(null)
@@ -363,10 +371,11 @@ export default function LobbyPage() {
                   <div className="game-card-footer">
                     <button
                       className="btn btn-primary btn-full"
-                      onClick={() => createRoom(game)}
+                      onClick={confirmed(`game:${game.gameId}`, () => void createRoom(game))}
+                      {...askProps(`game:${game.gameId}`, game.name)}
                       disabled={creatingGameId !== null}
                     >
-                      {creatingGameId === game.gameId ? 'Creating\u2026' : 'Create room'}
+                      {creatingGameId === game.gameId ? 'Creating\u2026' : asking === `game:${game.gameId}` ? 'Press again to create' : 'Create room'}
                     </button>
                   </div>
                 </li>
@@ -400,8 +409,8 @@ export default function LobbyPage() {
                   </div>
                   <div className="game-card-footer">
                     {d.isValid ? (
-                      <button className="btn btn-primary btn-full" onClick={() => createCustomRoom(d)} disabled={customBusyId !== null}>
-                        {customBusyId === d.id ? 'Creating\u2026' : 'Create room'}
+                      <button className="btn btn-primary btn-full" onClick={confirmed(d.id, () => void createCustomRoom(d))} {...askProps(d.id, d.name)} disabled={customBusyId !== null}>
+                        {customBusyId === d.id ? 'Creating\u2026' : asking === d.id ? 'Press again to create' : 'Create room'}
                       </button>
                     ) : (
                       <>
