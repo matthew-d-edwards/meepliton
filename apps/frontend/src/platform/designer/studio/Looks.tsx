@@ -238,6 +238,13 @@ function sources(def: Def, kind: string): [string, string][] {
   const owned = def.components.find(c => c.id === kind)?.scope === 'player'
   return [...showable(def, kind).map(x => [x.id, x.name] as [string, string]), ...(owned ? [[OWNER, 'Its owner'] as [string, string]] : []), [ROW, 'Its own picture'], [FIXED, 'The same on every one']]
 }
+/** A new shown thing: the first property the face does not show yet (else its usual first), in the first free spot. */
+function another(def: Def, kind: string, shows: Shown[]): Shown {
+  const next = showable(def, kind).find(p => !shows.some(s => s.of === p.id))
+  const of = next?.id ?? sources(def, kind)[0]![0]
+  const at = (['center', 'bottom', 'top', 'top-right', 'top-left', 'bottom-right', 'bottom-left'] as const).find(a => !shows.some(s => s.at === a)) ?? 'center'
+  return { at, as: next?.type === 'number' ? 'badge' : 'text', of }
+}
 /** The ways a source can be shown. */
 function ways(def: Def, kind: string, of: string): ShowAs[] {
   if (of === ROW) return ['image']
@@ -288,7 +295,7 @@ export function KindLook(p: Props & { kind: string }) {
         ))}
       </ul>
       <span className="st-row">
-        <button type="button" className="st-quiet" onClick={() => set([...shows, { at: 'center', as: 'text', of: sources(def, kind)[0]![0] }])}>Show something more</button>
+        <button type="button" className="st-quiet" onClick={() => set([...shows, another(def, kind, shows)])}>Show something more</button>
         {look.shows && <button type="button" className="st-quiet" onClick={() => commit('Face', setLook(def, { kind, shows: null }))}>Back to the usual face</button>}
       </span>
     </div>

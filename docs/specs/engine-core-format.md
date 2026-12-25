@@ -3321,7 +3321,7 @@ A variable's `display` is one of `value` (the default), `none`, `die`, `track`, 
 numbers of zero or more; anything else is drawn as `value`.
 
 - `die`: a die face with the pips of 1 to 6, or the figure for other numbers.
-- `track`: steps from 0 with a marker on the value. The view carries `max` when the variable has one; with no `max` a table
+- `track`: steps from the variable's `min` (else 0) with a marker on the value. The view carries `min` and `max` when the variable has them; with no `max` a table
   ends the track at the next ten.
 - `tokens`: that many tokens, drawn with the variable's `icon` when it has one, with the figure beside them.
 

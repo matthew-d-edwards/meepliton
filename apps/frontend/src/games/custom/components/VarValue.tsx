@@ -3,7 +3,7 @@ import { toImageRef } from '../images'
 import look from '../look.module.css'
 import { GameImage } from './GameImage'
 
-type Shown = Pick<VarView, 'value' | 'icon' | 'valueLabel' | 'display' | 'max'>
+type Shown = Pick<VarView, 'value' | 'icon' | 'valueLabel' | 'display' | 'max' | 'min'>
 
 /** Where the pips of each face sit on a three by three grid. */
 const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }
@@ -20,13 +20,14 @@ export function Die({ n }: { n: number }) {
   )
 }
 
-/** A track from nothing to the most the value can be, with a marker where it stands. */
-function Track({ n, max }: { n: number; max?: number }) {
+/** A track from the least (else nothing) to the most the value can be, with a marker where it stands. */
+function Track({ n, min, max }: { n: number; min?: number; max?: number }) {
   // With no most, the track runs to the next ten: it grows as the value does.
-  const end = Math.max(max ?? Math.ceil((n + 1) / 10) * 10, n, 1)
+  const start = Math.min(min ?? 0, n)
+  const end = Math.max(max ?? Math.ceil((n + 1) / 10) * 10, n, start + 1)
   return (
     <span className={look.track} aria-hidden="true">
-      {Array.from({ length: end + 1 }, (_, i) => <span key={i} className={look.step} data-at={i === n || undefined} data-passed={i < n || undefined}>{i}</span>)}
+      {Array.from({ length: end - start + 1 }, (_, k) => start + k).map(i => <span key={i} className={look.step} data-at={i === n || undefined} data-passed={i < n || undefined}>{i}</span>)}
     </span>
   )
 }
@@ -37,7 +38,7 @@ export function VarValue({ v }: { v: Shown }) {
   const words = v.valueLabel !== undefined && v.valueLabel !== '' ? v.valueLabel : typeof v.value === 'boolean' ? (v.value ? 'yes' : 'no') : String(v.value)
   const n = typeof v.value === 'number' && Number.isInteger(v.value) && v.value >= 0 ? v.value : null
   if (n !== null && v.display === 'die') return <><Die n={n} /><span className="sr-only">{words}</span></>
-  if (n !== null && v.display === 'track') return <><Track n={n} max={v.max} /><span className="sr-only">{words}{v.max !== undefined ? ` of ${v.max}` : ''}</span></>
+  if (n !== null && v.display === 'track') return <><Track n={n} min={v.min} max={v.max} /><span className="sr-only">{words}{v.max !== undefined ? ` of ${v.max}` : ''}</span></>
   if (n !== null && v.display === 'tokens') {
     const token = (i: number) => (icon ? <GameImage key={i} className={look.tokenArt} image={icon} alt="" decorative inline /> : <span key={i} className={look.token} />)
     return (

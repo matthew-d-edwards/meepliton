@@ -624,6 +624,7 @@ internal static class Projection
         if (v.Display != "value") w.WriteString("display", v.Display);
         // A track or a row of tokens is drawn up to the most the value can be, where the game says what that is.
         if (v.Display is "track" or "tokens" && v.Decl?.Max is { } most) w.WriteNumber("max", most);
+        if (v.Display is "track" && v.Decl?.Min is { } least) w.WriteNumber("min", least);
         if (appearance.Image(v.Icon) is { } icon) icon.Write(w, "icon");
         w.WriteEndObject();
     }

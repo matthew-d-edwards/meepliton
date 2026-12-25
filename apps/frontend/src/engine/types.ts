@@ -651,7 +651,7 @@ export type PieceShape = 'card' | 'wide' | 'square' | 'tile' | 'disc' | 'token' 
 export type ThemePattern = 'plain' | 'felt' | 'linen' | 'wood' | 'paper' | 'slate' | 'dots' | 'stripes' | 'diamonds' | 'weave'
 export type PictureFit = 'contain' | 'cover' | 'tile'
 
-export interface VarView { id: string; label: string; value: Json; display?: ValueDisplay; /** The most it can be, for a track. */ max?: number; /** Section 19.3: drawn beside the number. */ icon?: ImageRef; /** Section 21.1: the words for the current value of a declared choice. */ valueLabel?: string }
+export interface VarView { id: string; label: string; value: Json; display?: ValueDisplay; /** The most it can be, for a track. */ max?: number; /** The least, for a track. */ min?: number; /** Section 19.3: drawn beside the number. */ icon?: ImageRef; /** Section 21.1: the words for the current value of a declared choice. */ valueLabel?: string }
 
 export interface PlayerView {
   id: string

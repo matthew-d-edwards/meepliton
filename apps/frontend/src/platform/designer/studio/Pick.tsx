@@ -167,8 +167,9 @@ export function PlaceChoices({ made, each, sees, onMade, onEach, onSees, shapes 
   }
   return (
     <>
-      {onMade && radios<Made>('Laid out', made, [...LAYOUTS, ...(shapes ? SHAPES : [])], onMade)}
+      {/* Asked first: a new player's place starts out overlapping, so this is settled before how it is laid out is read. */}
       {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
+      {onMade && radios<Made>('Laid out', made, [...LAYOUTS, ...(shapes ? SHAPES : [])], onMade)}
       {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
   )

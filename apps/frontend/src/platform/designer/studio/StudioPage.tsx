@@ -26,8 +26,11 @@ export default function StudioPage() {
 function Studio({ id }: { id: string }) {
   const editor = useDefinitionEditor(id)
   const history = useHistory(editor.definition, `studio:${id}`)
-  const [selected, setSelected] = useState<ObjRef>({ on: 'game' })
-  const [open, setOpen] = useState<RulesetRef | null>(null)
+  // What is in view and which ruleset is open come back after a reload.
+  const [at] = useState(() => JSON.parse(sessionStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; open?: RulesetRef | null })
+  const [selected, setSelected] = useState<ObjRef>(at.selected ?? { on: 'game' })
+  const [open, setOpen] = useState<RulesetRef | null>(at.open ?? null)
+  useEffect(() => sessionStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, open })), [id, selected, open])
   const [tab, setTab] = useState<Tab>('edit')
   const [note, setNote] = useState<string | null>(null)
   // What is being written now. Lines still to finish are also saved in the game's notes, and come from there on opening.
