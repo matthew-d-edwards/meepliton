@@ -28,6 +28,8 @@ public class StudioMechanismsTests
     [InlineData("trail", null)]
     [InlineData("trail", """{"longCards":true}""")]
     [InlineData("snatch", null)]
+    [InlineData("rounds", null)]
+    [InlineData("pairs", null)]
     public void Fifty_random_games_of_each_player_count_finish(string name, string? options)
     {
         Assert.DoesNotContain(TestKit.Validate(Json(name)).Diagnostics, d => d.Severity == Diagnostic.Error);
@@ -40,10 +42,10 @@ public class StudioMechanismsTests
         }
     }
 
-    private static JsonDocument Begin(string name, out CompiledGame game, string? options = null)
+    private static JsonDocument Begin(string name, out CompiledGame game, string? options = null, int players = 2)
     {
         game = With(name, options);
-        return TestKit.Start(game, 2, 1);
+        return TestKit.Start(game, players, 1);
     }
 
     private static string? Do(CompiledGame game, ref JsonDocument state, string player, string type, string? piece = null) =>
@@ -156,5 +158,63 @@ public class StudioMechanismsTests
         Assert.Equal("Nothing to snatch", Do(game, ref state, "p1", "snatch"));
         Assert.Null(Do(game, ref state, "p1", "turnOver"));
         Assert.Null(Do(game, ref state, "p2", "turnOver"));
+    }
+
+    // ── Rounds ──
+
+    private static string? Offer(CompiledGame game, ref JsonDocument state, string player, int n) =>
+        TestKit.Do(game, ref state, player, "offer", new Dictionary<string, object> { ["askNumber"] = n }).Rejection;
+
+    [Fact]
+    public void Rounds_the_bids_decide_who_buys_first_and_a_round_goes_through_its_three_stages()
+    {
+        var state = Begin("rounds", out var game, players: 3);
+        Assert.Null(Offer(game, ref state, "p1", 2));
+        Assert.Null(Offer(game, ref state, "p2", 5));
+        Assert.Equal("play", TestKit.Phase(state));
+        Assert.Null(Offer(game, ref state, "p3", 3));
+        Assert.Equal(8, TestKit.PlayerVar(state, "p1", "coins").GetInt32());
+
+        // Everyone has bid: buying starts with the highest bid, then the next highest of those still to buy.
+        Assert.Equal(("buy", "p2"), (TestKit.Phase(state), TestKit.Current(state)));
+        var bought = TestKit.Zone(state, "market")[0];
+        Assert.Null(Do(game, ref state, "p2", "take", bought));
+        Assert.Equal("p3", TestKit.Current(state));
+        Assert.Null(Do(game, ref state, "p3", "take", TestKit.Zone(state, "market")[0]));
+        Assert.Equal("p1", TestKit.Current(state));
+        Assert.Null(Do(game, ref state, "p1", "take", TestKit.Zone(state, "market")[0]));
+
+        Assert.Equal("build", TestKit.Phase(state));
+        for (var i = 0; i < 3; i++) Assert.Null(Do(game, ref state, TestKit.Current(state), "build"));
+        // Goods are worth 1 to 4 in turn (c1 is 1, c2 is 2, …): building scores what the store holds.
+        var worth = (int.Parse(bought[1..]) - 1) % 4 + 1;
+        Assert.Equal(worth, TestKit.PlayerVar(state, "p2", "score").GetInt32());
+        Assert.Equal(7, TestKit.PlayerVar(state, "p2", "coins").GetInt32());
+
+        // A new round: bids are gone, the row is four new goods and the old one is in the bin.
+        Assert.Equal(("play", 2), (TestKit.Phase(state), TestKit.GlobalVar(state, "round").GetInt32()));
+        Assert.Equal(0, TestKit.PlayerVar(state, "p2", "bid").GetInt32());
+        Assert.Equal((4, 1), (TestKit.Zone(state, "market").Length, TestKit.Zone(state, "bin").Length));
+    }
+
+    // ── Pairs ──
+
+    [Fact]
+    public void Pairs_a_card_goes_to_the_partner_opposite_and_partners_win_together()
+    {
+        var state = Begin("pairs", out var game, players: 4);
+        var card = TestKit.Zone(state, "hand|p1")[0];
+        Assert.Null(Do(game, ref state, "p1", "give", card));
+        // The partner of the first seat is the third.
+        Assert.Equal([card], TestKit.Zone(state, "pile|p3"));
+        Assert.Equal((int.Parse(card[1..]) - 1) % 6 + 1, TestKit.PlayerVar(state, "p1", "score").GetInt32());
+
+        while (!state.RootElement.TryGetProperty("result", out var over) || over.ValueKind == JsonValueKind.Null)
+        {
+            var p = TestKit.Current(state);
+            Assert.Null(Do(game, ref state, p, "give", TestKit.Zone(state, $"hand|{p}")[0]));
+        }
+        var winners = state.RootElement.GetProperty("result").GetProperty("winners").EnumerateArray().Select(w => w.GetString()!).Order().ToArray();
+        Assert.Contains(string.Join(",", winners), new[] { "p1,p3", "p2,p4", "p1,p2,p3,p4" });
     }
 }

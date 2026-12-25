@@ -1,0 +1,592 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Pairs",
+    "minPlayers": 4,
+    "maxPlayers": 4,
+    "teams": "seatParity"
+  },
+  "components": [
+    {
+      "id": "card2",
+      "zone": "deck",
+      "props": {
+        "kind": "card2"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "value": 1
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "value": 2
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "value": 3
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "value": 4
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "value": 5
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "value": 6
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "value": 1
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "value": 2
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "value": 3
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "value": 4
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "value": 5
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "value": 6
+          }
+        },
+        {
+          "id": "r13",
+          "props": {
+            "value": 1
+          }
+        },
+        {
+          "id": "r14",
+          "props": {
+            "value": 2
+          }
+        },
+        {
+          "id": "r15",
+          "props": {
+            "value": 3
+          }
+        },
+        {
+          "id": "r16",
+          "props": {
+            "value": 4
+          }
+        },
+        {
+          "id": "r17",
+          "props": {
+            "value": 5
+          }
+        },
+        {
+          "id": "r18",
+          "props": {
+            "value": 6
+          }
+        },
+        {
+          "id": "r19",
+          "props": {
+            "value": 1
+          }
+        },
+        {
+          "id": "r20",
+          "props": {
+            "value": 2
+          }
+        },
+        {
+          "id": "r21",
+          "props": {
+            "value": 3
+          }
+        },
+        {
+          "id": "r22",
+          "props": {
+            "value": 4
+          }
+        },
+        {
+          "id": "r23",
+          "props": {
+            "value": 5
+          }
+        },
+        {
+          "id": "r24",
+          "props": {
+            "value": 6
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "deck",
+      "label": "Deck",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "hand",
+      "label": "Hand",
+      "scope": "player",
+      "visibility": "owner",
+      "layout": "fan"
+    },
+    {
+      "id": "pile",
+      "label": "Pile",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "fan"
+    }
+  ],
+  "vars": [
+    {
+      "id": "score",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    },
+    {
+      "id": "teamScore",
+      "scope": "player",
+      "type": "number",
+      "compute": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "get",
+          "target": {
+            "op": "ref",
+            "name": "player"
+          },
+          "prop": "score"
+        },
+        "right": {
+          "op": "get",
+          "target": {
+            "op": "call",
+            "fn": "first",
+            "args": [
+              {
+                "op": "call",
+                "fn": "teammates",
+                "args": [
+                  {
+                    "op": "ref",
+                    "name": "player"
+                  }
+                ]
+              }
+            ]
+          },
+          "prop": "score"
+        }
+      },
+      "label": "Team score",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "deck"
+        }
+      ]
+    },
+    {
+      "op": "foreach",
+      "var": "each",
+      "in": {
+        "op": "ref",
+        "name": "players"
+      },
+      "do": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "deck"
+                    }
+                  ]
+                },
+                6
+              ]
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "each"
+              },
+              "prop": "hand"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Play",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "give"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "give",
+      "label": "Give",
+      "params": [
+        {
+          "name": "this",
+          "label": "Card",
+          "from": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "hand"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "this"
+              },
+              "prop": "value"
+            },
+            "right": {
+              "op": "call",
+              "fn": "count",
+              "args": [
+                {
+                  "op": "get",
+                  "target": {
+                    "op": "call",
+                    "fn": "first",
+                    "args": [
+                      {
+                        "op": "call",
+                        "fn": "teammates",
+                        "args": [
+                          {
+                            "op": "ref",
+                            "name": "me"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "prop": "pile"
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "me"
+                },
+                "prop": "score"
+              },
+              "value": {
+                "op": "binary",
+                "operator": "+",
+                "left": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "me"
+                  },
+                  "prop": "score"
+                },
+                "right": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "this"
+                  },
+                  "prop": "value"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "call",
+                "fn": "first",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "teammates",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "me"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "prop": "pile"
+            }
+          ]
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "players"
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": ">",
+                    "left": {
+                      "op": "call",
+                      "fn": "count",
+                      "args": [
+                        {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "hand"
+                        }
+                      ]
+                    },
+                    "right": 0
+                  }
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "teamScore"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "teamScore"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "op": "do",
+              "fn": "finishTurn",
+              "args": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "lit",
+        "value": "Card"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "lit",
+            "value": "Value "
+          },
+          "right": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "value"
+          }
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "card2": {
+          "name": "Card",
+          "columns": [
+            {
+              "id": "value",
+              "name": "Value",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "actions.give": {
+          "on": "piece:card2",
+          "as": "method"
+        }
+      }
+    }
+  }
+}

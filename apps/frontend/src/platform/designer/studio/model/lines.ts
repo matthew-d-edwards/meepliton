@@ -2,7 +2,7 @@
 // The law: writeRuleset(readRuleset(ast)) equals ast. It holds by construction: a statement becomes a line only when
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
-import { bin, call, cmd, get, holes, HOLE, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { bin, call, cmd, get, holes, HOLE, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
 import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
 import { isNamed } from './point'
 
@@ -148,7 +148,7 @@ function fits(takes: Takes, v: Expr, form: Form): boolean {
     case 'cond': return v === true || parseCond(v) !== null
     case 'prop': return typeof litOf(v) === 'string' || pathOf(v) !== null
     case 'way': return typeof litOf(v) === 'string' || isValue(v)
-    case 'set': return pathOf(v) !== null || (isSet(v) && (formOf(v) === null || isValue(v)))
+    case 'set': return pathOf(v) !== null || viaPartner(v) || (isSet(v) && (formOf(v) === null || isValue(v)))
     default: return isValue(v) && !(infix(form) && infix(formOf(v)?.form))
   }
 }

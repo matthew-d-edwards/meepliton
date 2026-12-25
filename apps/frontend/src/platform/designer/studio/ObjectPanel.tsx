@@ -6,7 +6,7 @@ import { same } from './model/ast'
 import { isBoard, movesNowhere, places, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  actsOf, addMethod, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, uses, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
@@ -256,6 +256,10 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
     <span className="st-row st-word" role="group" aria-label="Players">
       Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => { const c = cap(n); set({ min: c, max: Math.max(max, c) }) }} />
       to <NumberInput label="Most players" min={1} value={max} onCommit={n => { const c = cap(n); set({ min: Math.min(min, c), max: c }) }} />
+      <select aria-label="Teams" value={hasTeams(def) ? 'pairs' : 'none'} onChange={e => commit('Teams', setTeams(def, e.target.value === 'pairs'))}>
+        <option value="none">no teams</option>
+        <option value="pairs">partners sit opposite</option>
+      </select>
     </span>
   )
 }

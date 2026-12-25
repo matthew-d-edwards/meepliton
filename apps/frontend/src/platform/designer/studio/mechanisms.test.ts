@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { addEvent, eventChoices } from './model/events'
 import {
-  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, paint, setActs, setPick, setPlayers, setRows, setStart, startIn,
+  addAsk, addBoard, addKind, addMethod, addPlace, addProperty, addRuleset, addStage, allow, blank, paint, rename, setActs, setPick, setPlayers, setRows, setStart, setTeams, startIn,
   updateProperty, type Def, type ObjRef,
 } from './model/objects'
 import { addOption, setOption, setWhen } from './model/settings'
@@ -140,4 +140,101 @@ function snatch(): Def {
 
 describe('Snatch: anyone may act, and the first valid act takes the round', () => {
   it('is the recorded definition', () => pinned('snatch', snatch()))
+})
+
+// Rounds: each round has three stages. Everyone bids, then they buy in the order of their bids, then they build.
+function rounds(): Def {
+  let def = setPlayers(blank('Rounds'), { min: 2, max: 4 })
+  def = addKind(def, { name: 'Good' })
+  def = addProperty(def, { kind: 'good', name: 'Worth', type: 'number' })
+  def = setRows(def, { kind: 'good', rows: Array.from({ length: 16 }, (_, i) => ({ worth: (i % 4) + 1 })) })
+  def = addPlace(def, { name: 'Stack', each: false, sees: 'nobody', startsWith: 'good' })
+  def = addPlace(def, { name: 'Market', each: false, sees: 'everyone', layout: 'row' })
+  def = addPlace(def, { name: 'Bin', each: false, sees: 'everyone' })
+  def = addPlace(def, { name: 'Store', each: true, sees: 'everyone', layout: 'row' })
+  def = addProperty(def, { on: 'player', name: 'Coins', type: 'number', start: 10 })
+  def = addProperty(def, { on: 'player', name: 'Bid', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'player', name: 'Done', type: 'yesno', start: false })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'game', name: 'Round', type: 'number', start: 1 })
+  def = rename(def, { target: { on: 'stage', id: 'play' }, name: 'Bid' })
+  def = addStage(def, { name: 'Buy' })
+  def = addStage(def, { name: 'Build' })
+  for (const name of ['Start buying', 'Start building', 'New round']) def = addRuleset(def, { name })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Offer' })
+  def = addAsk(def, { method: 'offer', sort: 'number' })
+  def = addMethod(def, { on: { on: 'piece', id: 'good' }, name: 'Take', from: 'market' })
+  def = addMethod(def, { on: { on: 'game' }, name: 'Build' })
+  if (process.env['SHOW']) console.log(def.phases.map(p => p.id), def.actions.map(a => a.id), def.procedures?.map(p => p.id))
+  const stages = { play: ['offer'], buy: ['take'], build: ['build'] } as Record<string, string[]>
+  for (const stage of Object.keys(stages)) for (const a of def.actions) if (!stages[stage]!.includes(a.id)) def = allow(def, { stage, method: a.id, on: false })
+  def = rules(def, 'limit.offer.askNumber.min', '0')
+  def = rules(def, 'limit.offer.askNumber.max', 'my Coins')
+  def = rules(def, 'setup', 'Shuffle Stack', 'Move the top 4 of Stack to Market')
+  def = rules(def, 'procedures.startBuying',
+    ['For each player', "Set each player's Done to no"],
+    'Go to stage Buy',
+    'End the turn, next is the first player with the most Bid')
+  def = rules(def, 'procedures.startBuilding',
+    ['For each player', "Set each player's Done to no"],
+    'Go to stage Build',
+    'End the turn')
+  def = rules(def, 'procedures.newRound',
+    ['For each player', "Set each player's Done to no", "Set each player's Bid to 0"],
+    "Add 1 to the game's Round",
+    "If the game's Round > 4 → End the game, whoever has the most Score (ties share) wins",
+    'Move everything in Market to Bin',
+    'Move the top 4 of Stack to Market',
+    'Go to stage Bid',
+    'End the turn')
+  def = rules(def, 'actions.offer',
+    'Set my Bid to the chosen number',
+    'Subtract the chosen number from my Coins',
+    'Set my Done to yes',
+    'If there is no player where Done is no → Run “Start buying”',
+    'Otherwise → End the turn')
+  def = rules(def, 'actions.take',
+    'Move this Good to my Store',
+    'Set my Done to yes',
+    'If there is no player where Done is no → Run “Start building”',
+    'Otherwise → End the turn, next is the first player with the most Bid where Done is no')
+  def = rules(def, 'actions.build',
+    "Add the total Worth of Goods in my Store to my Score",
+    'Add 2 to my Coins',
+    'Set my Done to yes',
+    'If there is no player where Done is no → Run “New round”',
+    'Otherwise → End the turn')
+  return def
+}
+
+describe('Rounds: several stages in a round, and a turn order worked out from the bids', () => {
+  it('is the recorded definition', () => pinned('rounds', rounds()))
+})
+
+// Pairs: partners sit opposite. A card goes onto your partner's pile, and a team's score is both partners' together.
+function pairs(): Def {
+  let def = setTeams(setPlayers(blank('Pairs'), { min: 4, max: 4 }), true)
+  def = addKind(def, { name: 'Card' })
+  const card = def.components[0]!.id
+  def = addProperty(def, { kind: card, name: 'Value', type: 'number' })
+  def = setRows(def, { kind: card, rows: Array.from({ length: 24 }, (_, i) => ({ value: (i % 6) + 1 })) })
+  def = addPlace(def, { name: 'Deck', each: false, sees: 'nobody', startsWith: card })
+  def = addPlace(def, { name: 'Hand', each: true, sees: 'owner', layout: 'fan' })
+  def = addPlace(def, { name: 'Pile', each: true, sees: 'everyone' })
+  def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
+  def = addProperty(def, { on: 'player', name: 'Team score', type: 'number', worked: true })
+  def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Give', from: 'hand' })
+  menu(def, 'actions.give')
+  def = rules(def, 'worked.player.teamScore', { say: "this player's Score + this player's partner's Score", via: ['+'] })
+  def = rules(def, 'setup', 'Shuffle Deck', ['For each player', "Move the top 6 of Deck to each player's Hand"])
+  def = rules(def, 'actions.give',
+    { say: "If this Card's Value > the number of Cards in my partner's Pile → Add this Card's Value to my Score", via: ['the number of', "Cards in my partner's Pile"] },
+    "Move this Card to my partner's Pile",
+    'If there is no player where the number of Cards in their Hand > 0 → End the game, whoever has the most Team score (ties share) wins',
+    'Otherwise → End the turn')
+  return def
+}
+
+describe('Pairs: partners opposite and a score they share', () => {
+  it('is the recorded definition', () => pinned('pairs', pairs()))
 })

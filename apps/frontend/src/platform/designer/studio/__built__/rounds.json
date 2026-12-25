@@ -1,0 +1,1083 @@
+{
+  "schemaVersion": 5,
+  "meta": {
+    "name": "Rounds",
+    "minPlayers": 2,
+    "maxPlayers": 4,
+    "teams": "none"
+  },
+  "components": [
+    {
+      "id": "good",
+      "zone": "stack",
+      "props": {
+        "kind": "good"
+      },
+      "items": [
+        {
+          "id": "r1",
+          "props": {
+            "worth": 1
+          }
+        },
+        {
+          "id": "r2",
+          "props": {
+            "worth": 2
+          }
+        },
+        {
+          "id": "r3",
+          "props": {
+            "worth": 3
+          }
+        },
+        {
+          "id": "r4",
+          "props": {
+            "worth": 4
+          }
+        },
+        {
+          "id": "r5",
+          "props": {
+            "worth": 1
+          }
+        },
+        {
+          "id": "r6",
+          "props": {
+            "worth": 2
+          }
+        },
+        {
+          "id": "r7",
+          "props": {
+            "worth": 3
+          }
+        },
+        {
+          "id": "r8",
+          "props": {
+            "worth": 4
+          }
+        },
+        {
+          "id": "r9",
+          "props": {
+            "worth": 1
+          }
+        },
+        {
+          "id": "r10",
+          "props": {
+            "worth": 2
+          }
+        },
+        {
+          "id": "r11",
+          "props": {
+            "worth": 3
+          }
+        },
+        {
+          "id": "r12",
+          "props": {
+            "worth": 4
+          }
+        },
+        {
+          "id": "r13",
+          "props": {
+            "worth": 1
+          }
+        },
+        {
+          "id": "r14",
+          "props": {
+            "worth": 2
+          }
+        },
+        {
+          "id": "r15",
+          "props": {
+            "worth": 3
+          }
+        },
+        {
+          "id": "r16",
+          "props": {
+            "worth": 4
+          }
+        }
+      ]
+    }
+  ],
+  "zones": [
+    {
+      "id": "stack",
+      "label": "Stack",
+      "scope": "shared",
+      "visibility": "hidden",
+      "layout": "pile"
+    },
+    {
+      "id": "market",
+      "label": "Market",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "row"
+    },
+    {
+      "id": "bin",
+      "label": "Bin",
+      "scope": "shared",
+      "visibility": "public",
+      "layout": "pile"
+    },
+    {
+      "id": "store",
+      "label": "Store",
+      "scope": "player",
+      "visibility": "public",
+      "layout": "row"
+    }
+  ],
+  "vars": [
+    {
+      "id": "coins",
+      "scope": "player",
+      "type": "number",
+      "initial": 10,
+      "label": "Coins",
+      "show": true
+    },
+    {
+      "id": "bid",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Bid",
+      "show": true
+    },
+    {
+      "id": "done",
+      "scope": "player",
+      "type": "toggle",
+      "initial": false,
+      "label": "Done",
+      "show": true
+    },
+    {
+      "id": "score",
+      "scope": "player",
+      "type": "number",
+      "initial": 0,
+      "label": "Score",
+      "show": true
+    },
+    {
+      "id": "round",
+      "scope": "shared",
+      "type": "number",
+      "initial": 1,
+      "label": "Round",
+      "show": true
+    }
+  ],
+  "functions": [],
+  "setup": [
+    {
+      "op": "do",
+      "fn": "shuffle",
+      "args": [
+        {
+          "op": "ref",
+          "name": "stack"
+        }
+      ]
+    },
+    {
+      "op": "do",
+      "fn": "move",
+      "args": [
+        {
+          "op": "call",
+          "fn": "take",
+          "args": [
+            {
+              "op": "call",
+              "fn": "reverse",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "stack"
+                }
+              ]
+            },
+            4
+          ]
+        },
+        {
+          "op": "ref",
+          "name": "market"
+        }
+      ]
+    }
+  ],
+  "phases": [
+    {
+      "id": "play",
+      "label": "Bid",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "offer"
+      ]
+    },
+    {
+      "id": "buy",
+      "label": "Buy",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "take"
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Build",
+      "active": "current",
+      "prompt": "",
+      "actions": [
+        "build"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "offer",
+      "label": "Offer",
+      "params": [
+        {
+          "name": "askNumber",
+          "label": "Number",
+          "kind": "number",
+          "min": 0,
+          "max": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coins"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "bid"
+          },
+          "value": {
+            "op": "ref",
+            "name": "askNumber"
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coins"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "-",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coins"
+            },
+            "right": {
+              "op": "ref",
+              "name": "askNumber"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "done"
+          },
+          "value": true
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "players"
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "done"
+                    },
+                    "right": false
+                  }
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "startBuying",
+              "args": []
+            }
+          ],
+          "else": [
+            {
+              "op": "do",
+              "fn": "finishTurn",
+              "args": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "take",
+      "label": "Take",
+      "params": [
+        {
+          "name": "this",
+          "label": "Good",
+          "from": {
+            "op": "ref",
+            "name": "market"
+          }
+        }
+      ],
+      "require": [],
+      "effect": [
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "this"
+            },
+            {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "store"
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "done"
+          },
+          "value": true
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "players"
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "done"
+                    },
+                    "right": false
+                  }
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "startBuilding",
+              "args": []
+            }
+          ],
+          "else": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "ref",
+                "name": "current"
+              },
+              "value": {
+                "op": "call",
+                "fn": "maxBy",
+                "args": [
+                  {
+                    "op": "call",
+                    "fn": "filter",
+                    "args": [
+                      {
+                        "op": "ref",
+                        "name": "players"
+                      },
+                      {
+                        "op": "lambda",
+                        "param": "x",
+                        "body": {
+                          "op": "binary",
+                          "operator": "==",
+                          "left": {
+                            "op": "get",
+                            "target": {
+                              "op": "ref",
+                              "name": "x"
+                            },
+                            "prop": "done"
+                          },
+                          "right": false
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "op": "lambda",
+                    "param": "x",
+                    "body": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "bid"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "build",
+      "label": "Build",
+      "params": [],
+      "require": [],
+      "effect": [
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "score"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "score"
+            },
+            "right": {
+              "op": "call",
+              "fn": "sum",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "me"
+                      },
+                      "prop": "store"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "good"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "get",
+                    "target": {
+                      "op": "ref",
+                      "name": "x"
+                    },
+                    "prop": "worth"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "coins"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "get",
+              "target": {
+                "op": "ref",
+                "name": "me"
+              },
+              "prop": "coins"
+            },
+            "right": 2
+          }
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "me"
+            },
+            "prop": "done"
+          },
+          "value": true
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "unary",
+            "operator": "!",
+            "operand": {
+              "op": "call",
+              "fn": "any",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "players"
+                },
+                {
+                  "op": "lambda",
+                  "param": "x",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "get",
+                      "target": {
+                        "op": "ref",
+                        "name": "x"
+                      },
+                      "prop": "done"
+                    },
+                    "right": false
+                  }
+                }
+              ]
+            }
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "newRound",
+              "args": []
+            }
+          ],
+          "else": [
+            {
+              "op": "do",
+              "fn": "finishTurn",
+              "args": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "view": {
+    "card": {
+      "label": {
+        "op": "lit",
+        "value": "Good"
+      },
+      "detail": {
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "lit",
+            "value": "Worth "
+          },
+          "right": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "worth"
+          }
+        },
+        "right": {
+          "op": "lit",
+          "value": "\n"
+        }
+      }
+    }
+  },
+  "builder": {
+    "studio": {
+      "v": 1,
+      "kinds": {
+        "good": {
+          "name": "Good",
+          "columns": [
+            {
+              "id": "worth",
+              "name": "Worth",
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "rulesets": {
+        "procedures.startBuying": {
+          "on": "game",
+          "as": "ruleset",
+          "name": "Start buying"
+        },
+        "procedures.startBuilding": {
+          "on": "game",
+          "as": "ruleset",
+          "name": "Start building"
+        },
+        "procedures.newRound": {
+          "on": "game",
+          "as": "ruleset",
+          "name": "New round"
+        },
+        "actions.offer": {
+          "on": "game",
+          "as": "method"
+        },
+        "actions.take": {
+          "on": "piece:good",
+          "as": "method"
+        },
+        "actions.build": {
+          "on": "game",
+          "as": "method"
+        }
+      },
+      "off": {
+        "play": [
+          "take",
+          "build"
+        ],
+        "buy": [
+          "offer",
+          "build"
+        ],
+        "build": [
+          "offer",
+          "take"
+        ]
+      }
+    }
+  },
+  "procedures": [
+    {
+      "id": "startBuying",
+      "params": [],
+      "body": [
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "each"
+                },
+                "prop": "done"
+              },
+              "value": false
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "goto",
+          "args": [
+            {
+              "op": "lit",
+              "value": "buy"
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "current"
+          },
+          "value": {
+            "op": "call",
+            "fn": "maxBy",
+            "args": [
+              {
+                "op": "ref",
+                "name": "players"
+              },
+              {
+                "op": "lambda",
+                "param": "x",
+                "body": {
+                  "op": "get",
+                  "target": {
+                    "op": "ref",
+                    "name": "x"
+                  },
+                  "prop": "bid"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "startBuilding",
+      "params": [],
+      "body": [
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "each"
+                },
+                "prop": "done"
+              },
+              "value": false
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "goto",
+          "args": [
+            {
+              "op": "lit",
+              "value": "build"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    },
+    {
+      "id": "newRound",
+      "params": [],
+      "body": [
+        {
+          "op": "foreach",
+          "var": "each",
+          "in": {
+            "op": "ref",
+            "name": "players"
+          },
+          "do": [
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "each"
+                },
+                "prop": "done"
+              },
+              "value": false
+            },
+            {
+              "op": "assign",
+              "target": {
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "each"
+                },
+                "prop": "bid"
+              },
+              "value": 0
+            }
+          ]
+        },
+        {
+          "op": "assign",
+          "target": {
+            "op": "ref",
+            "name": "round"
+          },
+          "value": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
+              "op": "ref",
+              "name": "round"
+            },
+            "right": 1
+          }
+        },
+        {
+          "op": "if",
+          "cond": {
+            "op": "binary",
+            "operator": ">",
+            "left": {
+              "op": "ref",
+              "name": "round"
+            },
+            "right": 4
+          },
+          "then": [
+            {
+              "op": "do",
+              "fn": "endGame",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "players"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "score"
+                        },
+                        "right": {
+                          "op": "call",
+                          "fn": "max",
+                          "args": [
+                            {
+                              "op": "call",
+                              "fn": "map",
+                              "args": [
+                                {
+                                  "op": "ref",
+                                  "name": "players"
+                                },
+                                {
+                                  "op": "lambda",
+                                  "param": "x",
+                                  "body": {
+                                    "op": "get",
+                                    "target": {
+                                      "op": "ref",
+                                      "name": "x"
+                                    },
+                                    "prop": "score"
+                                  }
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "ref",
+              "name": "market"
+            },
+            {
+              "op": "ref",
+              "name": "bin"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "move",
+          "args": [
+            {
+              "op": "call",
+              "fn": "take",
+              "args": [
+                {
+                  "op": "call",
+                  "fn": "reverse",
+                  "args": [
+                    {
+                      "op": "ref",
+                      "name": "stack"
+                    }
+                  ]
+                },
+                4
+              ]
+            },
+            {
+              "op": "ref",
+              "name": "market"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "goto",
+          "args": [
+            {
+              "op": "lit",
+              "value": "play"
+            }
+          ]
+        },
+        {
+          "op": "do",
+          "fn": "finishTurn",
+          "args": []
+        }
+      ]
+    }
+  ]
+}

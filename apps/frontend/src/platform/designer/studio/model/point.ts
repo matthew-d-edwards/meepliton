@@ -1,6 +1,6 @@
 // Directions, and spaces related to other spaces: each relation is a call of a rule function of the game's own, written
 // here once and kept in the definition only while something calls it.
-import { bin, call, get, isNode, lambda, list, lit, litOf, not, pathOf, ref, same, type Arg, type Expr } from './ast'
+import { bin, call, get, isNode, lambda, list, lit, litOf, not, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
 import { boards, hasForward, shapeOf, WAYS, type Shape } from './boards'
 import type { Def } from './objects'
 
@@ -13,7 +13,7 @@ export const stepsFrom = (shape: Shape, a: Expr, b: Expr): Expr => call(stepsFn(
 export const isDistance = (e: Arg): boolean => isNode(e) && e.op === 'call' && ['gridSteps', 'travel', 'distance'].includes(e.fn)
 
 /** A name of the ruleset's own, or where such a piece stands: said in one go, and always there. */
-export const isNamed = (e: Expr): boolean => pathOf(e) !== null || (isNode(e) && e.op === 'call' && e.fn === 'spaceOf' && pathOf(e.args[0]!) !== null)
+export const isNamed = (e: Expr): boolean => pathOf(e) !== null || viaPartner(e) || (isNode(e) && e.op === 'call' && e.fn === 'spaceOf' && pathOf(e.args[0]!) !== null)
 
 // ── the rule functions, kept in the definition only while something calls them ─────
 

@@ -7,8 +7,8 @@ import { FORM, FORMS, filtered, formOf, isFlat, isSet, keep, shape, tokens, with
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
-import { isRef, kindName, namedRulesets, properties, ruleset, rulesetName, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, type At } from './words'
+import { hasTeams, isRef, kindName, namedRulesets, properties, ruleset, rulesetName, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
+import { boardOf, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -51,6 +51,14 @@ export function reach(def: Def, at: At): Entry[] {
   const player = (root: string, group: string) => {
     add(ref(root), 'player', group)
     playerValuesOf(ref(root), group)
+    if (!hasTeams(def)) return
+    // With partners, what a player's partner has is one step from the player.
+    const mate = FORM['partner']!.write({ player: ref(root) })
+    const was = deep
+    deep = true
+    add(mate, 'player', group)
+    playerValuesOf(mate, group, false)
+    deep = was
   }
   const piece = (root: string, group: string) => {
     const kind = kindOfRoot(def, at, root)
@@ -428,7 +436,7 @@ function fresh(def: Def, at: At, f: Form): Expr {
 /** The forms that give a type; those about spaces only where a board has them. */
 function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean = () => false): Option<Expr>[] {
   const shape = def.boards?.length ? shapeOf(def.boards[0]) : undefined
-  const off = (f: Form) => (f.group === 'Places' && !shape) || (shape === 'map' && (f.id === 'between' || f.id === 'step')) || but(f)
+  const off = (f: Form) => (f.group === 'Places' && !shape) || (shape === 'map' && (f.id === 'between' || f.id === 'step')) || (f.id === 'partner' && !hasTeams(def)) || but(f)
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
 
@@ -565,10 +573,16 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
       }
     }
   }
-  return tokens(form.words).flatMap((t): Part[] => {
+  const all = tokens(form.words)
+  return all.flatMap((t, i): Part[] => {
     if ('word' in t) return [t.word]
-    if ('slot' in t) return one(t.slot)
-    const part = head(`${t.head}${t.prop ? named ?? '…' : ''}`)
+    // "my partner", not "the player who did this's partner".
+    const next = all[i + 1]
+    const mine = 'slot' in t && next && 'head' in next && next.head.startsWith("'s") ? whoseOf(def, at, args[t.slot]!) : null
+    if ('slot' in t) return mine ? one(t.slot).map(p => (typeof p !== 'string' && 'slot' in p && p.slot === 'value' ? { ...p, said: mine } : p)) : one(t.slot)
+    const before = all[i - 1]
+    const own = before && 'slot' in before && t.head.startsWith("'s") && whoseOf(def, at, args[before.slot]!) ? t.head.slice(2).trim() : t.head
+    const part = head(`${own}${t.prop ? named ?? '…' : ''}`)
     // On a space one piece stands: "the Stone on the chosen space".
     return [form.id === 'top' && typeof part !== 'string' && isSpace(def, at, setParts(set)?.place ?? HOLE) ? { ...part, said: 'the' } : part]
   })
@@ -592,7 +606,9 @@ function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   }
   const own = head ?? ((text: string, form: boolean): Part => (form ? pick(label, text, all, ast => same(shape(ast), shape(shown)))
     : { slot: 'value', label, said: text, value: shown, typed, options: all as () => Option<Expr>[], type: n => ({ words: String(n), ast: lit(n), apply: put(lit(n)) }) }))
-  return made ? formParts(c, made, entry, to, text => own(text, true)) : [own(shown === null && entry.type === 'player' ? 'nobody' : say(def, shown, at), false)]
+  // Said in one go, and still narrowed by a filter: "the first player with the most Bid", "+ where".
+  const narrow = f && !made && f.form.slots.some(s => s.takes === 'cond') ? filterParts(c, ref('players'), undefined, w => to(f.form.write({ ...f.args, where: w ?? true }))) : []
+  return made ? formParts(c, made, entry, to, text => own(text, true)) : [own(shown === null && entry.type === 'player' ? 'nobody' : say(def, shown, at), false), ...narrow]
 }
 
 /** The sentence for a form, from the same parts it is chosen by. */
@@ -1062,7 +1078,8 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
 /** The slots of what a move or a show is about: the thing, or so many from the top of it. */
 function takenParts(c: Ctx, d: Extract<Do, { do: 'move' | 'show' }>): Part[] {
   const { def, at } = c
-  const whole = pathOf(d.what) !== null && (allPlaces(def).some(z => z.id === pathOf(d.what)!.at(-1)) || !!spaceRoot(def, at, pathOf(d.what)![0]!))
+  const last = isNode(d.what) && d.what.op === 'get' ? d.what.prop : pathOf(d.what)?.at(-1)
+  const whole = isNamed(d.what) && (allPlaces(def).some(z => z.id === last) || (pathOf(d.what) !== null && !!spaceRoot(def, at, pathOf(d.what)![0]!)))
   const label = d.do === 'move' ? 'What moves' : 'What is shown'
   const moved = slot(c, want('piece'), d.what, x => intoDo({ what: x, top: undefined }), label, { head: (text, form) => {
     const what = form ? text : d.top === 1 ? `the top of ${text}` : typeof d.top === 'number' ? `the top ${d.top} of ${text}`

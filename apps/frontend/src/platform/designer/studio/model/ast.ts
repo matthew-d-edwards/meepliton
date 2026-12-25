@@ -9,6 +9,9 @@ export type Arg = Expr | Lambda
 export const lit = (v: Scalar): Expr => (typeof v === 'string' ? { op: 'lit', value: v } : v)
 export const ref = (name: string): Expr => ({ op: 'ref', name })
 export const get = (target: Expr, prop: string): Expr => ({ op: 'get', target, prop })
+/** A player's partner, or something of theirs: one step from a name, and said like one ("my partner's Pile"). */
+export const viaPartner = (e: Arg | undefined): boolean => e !== undefined && isNode(e) && (e.op === 'get' ? viaPartner(e.target)
+  : e.op === 'call' && e.fn === 'first' && isNode(e.args[0]!) && e.args[0].op === 'call' && e.args[0].fn === 'teammates' && pathOf(e.args[0].args[0] as Expr) !== null)
 export const path = (root: string, ...props: string[]): Expr => props.reduce(get, ref(root))
 export const bin = (operator: string, left: Expr, right: Expr): Expr => ({ op: 'binary', operator, left, right })
 export const not = (operand: Expr): Expr => ({ op: 'unary', operator: '!', operand })

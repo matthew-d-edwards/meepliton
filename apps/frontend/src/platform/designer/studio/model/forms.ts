@@ -1,7 +1,7 @@
 // The one table of value forms. A form is a way to say a value that has no name of its own: "the top Card in Draw pile",
 // "the number of Gems on Field", "the next player after me". What a dropdown offers, the sentence, reading a stored rule and
 // whether it is finished all come from a form's row; its slots take any value of their kind, so forms nest.
-import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, type Arg, type Expr } from './ast'
+import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
 import { boardSet, spacesOf } from './boards'
 import { kindIn, setParts } from './events'
 
@@ -77,8 +77,17 @@ const best = (fn: 'maxBy' | 'minBy', only: boolean): Pick<Form, 'read' | 'write'
     read: e => { const a = isNode(e) && e.op === 'cond' ? args(e.then, fn, 2) : null; const prop = a && propIn(a[1]); return a && prop ? { set: a[0]!, prop } : null },
   }
 }
-const amongPlayers = ({ read, write }: Pick<Form, 'read' | 'write'>, are: boolean): Pick<Form, 'read' | 'write'> =>
-  ({ write: a => write({ ...a, set: are ? players : a['set']! }), read: e => { const a = read(e); return a && same(a['set'], players) === are ? a : null } })
+/** Among the players (all of them, or those that pass `where`), or among the pieces of a set. */
+const amongPlayers = ({ read, write }: Pick<Form, 'read' | 'write'>, are: boolean): Pick<Form, 'read' | 'write'> => ({
+  write: a => write({ ...a, set: !are ? a['set']! : a['where'] === undefined || a['where'] === true ? players : withWhere(players, a['where']) }),
+  read: e => {
+    const a = read(e)
+    if (!a) return null
+    const { base, where } = filtered(a['set']!)
+    if (same(base, players) !== are) return null
+    return are ? { prop: a['prop']!, where: where ?? true } : a
+  },
+})
 const turn = (fn: 'next' | 'prev'): Pick<Form, 'read' | 'write'> => ({
   write: ({ player, where }) => (where === true ? call(fn, player!) : call(fn, player!, x(where!))),
   read: e => {
@@ -139,9 +148,13 @@ export const FORMS: Form[] = [
   }),
   // ── players ──
   ...(['most', 'fewest'] as const).flatMap((w, i) => [false, true].map(only =>
-    row(only ? `only-${w}` : w, 'player', 'Players', '', `[the ${only ? 'only' : 'first'} player with the ${w} {prop}]`, [PROP], amongPlayers(best(i ? 'minBy' : 'maxBy', only), true)))),
+    row(only ? `only-${w}` : w, 'player', 'Players', '', `[the ${only ? 'only' : 'first'} player with the ${w} {prop}] {where}`, [PROP, S('where', 'cond', 'Filter')], amongPlayers(best(i ? 'minBy' : 'maxBy', only), true)))),
   row('next', 'player', 'Players', 'the next player after…', '[the next player after] {player} {where}', [PLAYER, S('where', 'cond', 'Filter')], turn('next')),
   row('prev', 'player', 'Players', 'the previous player before…', '[the previous player before] {player} {where}', [PLAYER, S('where', 'cond', 'Filter')], turn('prev')),
+  row('partner', 'player', 'Players', 'a player’s partner…', "{player}['s partner]", [PLAYER], {
+    write: ({ player }) => call('first', call('teammates', player!)),
+    read: e => { const a = args(e, 'first', 1); const of = a && args(a[0]!, 'teammates', 1); return of ? { player: of[0]! } : null },
+  }),
   row('owner', 'player', 'Pieces', '', "{of}['s owner]", [S('of', 'piece', 'Whose owner')], calls('owner', 'of')),
   // ── pieces ──
   row('top', 'piece', 'Pieces', 'the top one in…', '[the top] {set}', [SET], calls('last', 'set')),
@@ -183,7 +196,8 @@ export function tokens(words: string): Token[] {
 
 /** Said in one go: every slot holds a name of the ruleset's own. */
 export const isFlat = ({ form, args }: { form: Form; args: Args }): boolean =>
-  form.slots.every(s => ['piece', 'player', 'any', 'prop'].includes(s.takes) && !isHole(args[s.name]) && (pathOf(args[s.name]!) !== null || litOf(args[s.name]!) !== undefined))
+  form.slots.every(s => (s.takes === 'cond' && form.menu === '' ? args[s.name] === true
+    : ['piece', 'player', 'any', 'prop'].includes(s.takes) && !isHole(args[s.name]) && (pathOf(args[s.name]!) !== null || litOf(args[s.name]!) !== undefined || viaPartner(args[s.name]))))
 
 /** Two choices of one dropdown are the same choice when their forms are; what stands in the slots is chosen beside it. */
 export function shape(e: unknown): unknown {

@@ -889,6 +889,10 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
 export const setPlayers = (def: Def, { min, max }: { min: number; max: number }): Def =>
   sync({ ...def, meta: { ...def.meta, minPlayers: min, maxPlayers: max } })
 
+/** Partners: the players sitting opposite each other are a team (every other seat). */
+export const hasTeams = (def: Def): boolean => def.meta.teams === 'seatParity'
+export const setTeams = (def: Def, on: boolean): Def => ({ ...def, meta: { ...def.meta, teams: on ? 'seatParity' : 'none' } })
+
 // ── boards ───────────────────────────────────────────────────────────────
 
 const whole = (n: number, max: number, min = 1) => Math.min(max, Math.max(min, Math.trunc(n) || min))

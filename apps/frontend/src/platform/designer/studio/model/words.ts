@@ -1,5 +1,5 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
-import { askOf, isHole, litOf, pathOf, type Expr } from './ast'
+import { askOf, isHole, isNode, litOf, pathOf, viaPartner, type Expr } from './ast'
 import { boardAt, boardSet, hasForward, isBoard, shapeOf, places, SPACE_BUILTINS, startPlace, toOf } from './boards'
 import { setParts, type EventInfo } from './events'
 import { filtered, formOf, isSet } from './forms'
@@ -30,7 +30,7 @@ export const isPlayers = (set: Expr | undefined): boolean => set !== undefined &
 
 export const kindOfSet = (def: Def, set: Expr): string => setParts(filtered(set).base)?.kind ?? def.components[0]?.id ?? ''
 /** A whole place gone through: everything in it. */
-const wholePlace = (set: Expr): Expr | undefined => (pathOf(set) && !isPlayers(set) && !askOf(pathOf(set)![0]!) ? set : undefined)
+const wholePlace = (set: Expr): Expr | undefined => ((pathOf(set) && !isPlayers(set) && !askOf(pathOf(set)![0]!)) || (viaPartner(set) && isNode(set) && set.op === 'get') ? set : undefined)
 
 /** What a name stands for, in one place: the kind of piece or the board it is, and how it is said alone and as an owner. */
 export interface Named { is: 'player' | 'piece' | 'space' | 'other'; kind?: string; board?: string; word: string; whose: string }
@@ -160,7 +160,16 @@ export function propsOf(def: Def, at: At, of: Expr): Prop[] {
 }
 
 /** A value of a piece or a space, by name. */
-export const propName = (def: Def, at: At, of: Expr, id: string): string => propsOf(def, at, of).find(p => p.id === id)?.name ?? id
+export const propName = (def: Def, at: At, of: Expr, id: string): string =>
+  propsOf(def, at, of).find(p => p.id === id)?.name ?? (def.zones.some(z => z.id === id) ? placeName(def, id) : id)
+
+/** "my", "their": how a name of the ruleset's own says what is its, when that is not just the name and 's. */
+export function whoseOf(def: Def, at: At, e: Expr): string | null {
+  const p = pathOf(e)
+  if (p?.length !== 1) return null
+  const { word, whose } = named(def, at, p[0]!)
+  return whose && whose !== `${word}'s` ? whose : null
+}
 
 /** The board a name is a space of: the chosen space, or a side of a move onto or off the board. */
 export const spaceRoot = (def: Def, at: At, root: string): string | undefined => named(def, at, root).board
