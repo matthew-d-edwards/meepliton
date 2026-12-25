@@ -2844,6 +2844,7 @@ zone's are the zone's; a board's are each space's, or each link's with `"on": "l
 
 - **An entry** is `id`, then a bare `initial` or a declaration with `type` (21.1, 21.4), then `visibility` (33.2). `label`,
   `show`, `display` and `icon` are read on the definition's own list. `compute` (37) is read everywhere but on a link.
+  `show` only chooses what the table draws; who may read the value is `visibility`.
 - **Names.** Ids in one list are unique; a fixed property's name, or `id`, `label`, `kind`, `state` on a place, is an error.
 - **In rules** one path reads and one writes: `x.name` and `x.name = v`, where `x` is nothing (the game), a player, a piece or
   a place. `next(x.name)` / `prev` step a declared choice or bounded number on any of them.
