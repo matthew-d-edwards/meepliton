@@ -1,7 +1,7 @@
 // What is chosen before play (the engine's `options`), "only when" (`when`) and the two table settings.
 import type { OptionDef } from '../../../../engine/types'
 import { writeWhen, readWhen, type WhenChoice } from '../../options'
-import { kindName, rulesetName, ruleset, sync, unused, type Def, type RulesetRef } from './objects'
+import { ruleset, sync, unused, type Def, type RulesetRef } from './objects'
 
 export type OptionKind = OptionDef['kind']
 
@@ -26,27 +26,6 @@ export function setOption(def: Def, id: string, to: Partial<OptionDef>): Def {
     if (next.kind === 'choice' && !next.choices?.some(c => c.value === next.default)) return { ...next, default: next.choices?.[0]?.value ?? '' }
     return next
   }) }
-}
-
-export const words = (text: string): OptionDef['choices'] => [...new Set(text.split(',').map(w => w.trim()).filter(Boolean))].map(w => ({ value: w, label: w }))
-
-/** Where an option is used, in the designer's words. */
-export function optionUses(def: Def, id: string): string[] {
-  const read = new RegExp(`"name":"option"\\},"prop":"${id}"|option\\.${id}\\b`)
-  const has = (x: unknown) => read.test(JSON.stringify(x ?? null))
-  return [
-    ...def.actions.filter(has).map(a => a.label ?? a.id),
-    ...[...(def.rules ?? []).map(r => `rules.${r.id}`), ...(def.procedures ?? []).map(p => `procedures.${p.id}`)]
-      .filter((_, i) => has([...(def.rules ?? []), ...(def.procedures ?? [])][i])).map(at => rulesetName(def, at)),
-    ...(has(def.setup) ? ['Game starts'] : []),
-    ...def.components.filter(has).map(c => `${kindName(def, c.id)} pieces`),
-    ...[...def.zones, ...(def.boards ?? [])].filter(has).map(z => z.label ?? z.id),
-  ]
-}
-
-export function removeOption(def: Def, id: string): { def: Def } | { uses: string[] } {
-  const used = optionUses(def, id)
-  return used.length ? { uses: used } : { def: { ...def, options: (def.options ?? []).filter(o => o.id !== id) } }
 }
 
 // ── only when ──

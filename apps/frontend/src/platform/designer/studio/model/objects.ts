@@ -431,7 +431,7 @@ export const WHEN = '@when'
 /** Rows as the piece table has them, or a board's squares, keyed by column id; blanks and wrong cells are filled by type. */
 export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<string, unknown>[] }): Def {
   const cells = (row: Record<string, unknown>) => Object.fromEntries(columns(def, kind).map(c => [c.id, cell(c, row[c.id])]))
-  const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as string } : {}) }))
+  const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as Expr } : {}) }))
   const painted = (b: StudioBoard): StudioBoard => {
     if (b.id !== kind) return b
     const { spaces, ...rest } = b
@@ -538,12 +538,15 @@ export type Target =
   | Exclude<ObjRef, { on: 'game' } | { on: 'player' }>
   /** Of a kind of piece when `kind` is said, else of the game or the players. */
   | { on: 'property'; id: string; kind?: string }
+  /** Something chosen before play. */
+  | { on: 'option'; id: string }
   | { on: 'ruleset'; ref: RulesetRef }
 
 /** Changes what is shown; ids, and so rules, stay as they are. */
 export function rename(def: Def, { target, name }: { target: Target; name: string }): Def {
   const studio = studioOf(def)
   switch (target.on) {
+    case 'option': return { ...def, options: def.options?.map(o => (o.id === target.id ? { ...o, label: name } : o)) }
     case 'piece': return sync(withStudio(def, { kinds: { ...studio.kinds, [target.id]: { ...studio.kinds[target.id]!, name } } }))
     case 'place': return changeThing(def, target.id, { label: name })
     case 'stage': return { ...def, phases: def.phases.map(p => (p.id === target.id ? { ...p, label: name } : p)) }
@@ -643,21 +646,25 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     // What comes after a remembered player or piece is theirs.
     return { at, path: full, root: full.slice(1, -1).reduce((root, step) => held.get(step) ?? root, env[full[0]!]) }
   }
-  // What is read off a piece or space that is pointed to is that kind's, or a space's.
-  const readAs = (e: Arg): Seen | null => {
-    const p = pathOf(e)
-    if (p) return null
-    const off = formOf(e as Expr)
-    const of = off?.form.id === 'prop' ? formOf(off.args['of']!) : null
-    return off && of ? { at, path: ['*', String(litOf(off.args['prop']!))], root: (of.args['set'] !== undefined && setParts(filtered(of.args['set']).base)?.kind) || '?' } : null
+  // What is read off a player, piece or space that is pointed to ("my partner's Gold") is theirs.
+  const readAs = (e: Arg, env: Env): Seen | null => {
+    const off = pathOf(e) ? null : formOf(e as Expr)
+    if (off?.form.id !== 'prop') return null
+    const target = off.args['of']!
+    const prop = String(litOf(off.args['prop']!))
+    const inner = seenAs(target, env)
+    if (inner) return { at, path: [...inner.path, prop], root: inner.root }
+    const of = formOf(target as Expr)
+    const root = of?.form.gives === 'player' ? '@' : (of?.args['set'] !== undefined && setParts(filtered(of.args['set']).base)?.kind) || '?'
+    return { at, path: ['*', prop], root }
   }
-  const seenAs = (e: Arg, env: Env): Seen | null => { const p = pathOf(e); return p ? seen(p, env) : readAs(e) }
+  function seenAs(e: Arg, env: Env): Seen | null { const p = pathOf(e); return p ? seen(p, env) : readAs(e, env) }
   const beside = (of: Arg, text: unknown, env: Env) => { const s = seenAs(of, env); if (s && isLiteral(text)) value(s, text) }
   const expr = (e: Arg | undefined, env: Env): void => {
     if (!isNode(e)) return
     const p = pathOf(e)
     if (p) return visit(seen(p, env))
-    const off = readAs(e)
+    const off = readAs(e, env)
     if (off) visit(off)
     if (e.op === 'binary') {
       beside(e.left, e.right, env); beside(e.right, e.left, env)
@@ -732,7 +739,24 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
     expr(prop.worked!, env)
     gives(prop.worked!)
   }
+  // "Only when", and what a stage works out for itself.
+  const gated = (name: string, e: unknown) => { at = `when:${name}`; expr(e as Expr | undefined, base) }
+  for (const a of def.actions) gated(a.label ?? a.id, a.when)
+  for (const z of [...def.zones, ...(def.boards ?? [])]) gated(z.label ?? z.id, z.when)
+  for (const c of def.components) [c, ...(c.items ?? [])].forEach(x => gated(`${kindName(def, c.id)} pieces`, x.when))
+  for (const r of def.rules ?? []) if (r.when !== undefined) { at = `rules.${r.id}`; expr(r.when, base) }
+  for (const p of def.procedures ?? []) if (p.when !== undefined) { at = `procedures.${p.id}`; expr(p.when, base) }
+  for (const v of def.vars) gated(v.label ?? v.id, v.when)
+  for (const p of def.phases) {
+    const name = stageName(def, p.id)
+    gated(`${name}: who acts`, p.active)
+    ;[p.when, p.timeLimit, p.resolveOrder].forEach(e => gated(name, e))
+    for (const r of p.rules ?? []) { gated(name, r.when); expr(r.if, base); script(r.do, base) }
+  }
 }
+
+/** A ruleset's name, or the name of whatever else holds an expression. */
+const holderName = (def: Def, at: RulesetRef): string => (at.startsWith('when:') ? at.slice(5) : rulesetName(def, at))
 
 /** Whether a path in a ruleset means this thing. */
 function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
@@ -741,6 +765,7 @@ function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
     return a ? kindOf(def, a) : null
   }
   const [first, ...rest] = path
+  if (target.on === 'option') return first === 'option' && rest[0] === target.id
   const prop = rest[rest.length - 1]
   // A value of a place is named after the place (`pile.top`, `me.hand.top`), or is its own `self.top`.
   if (target.on === 'property' && target.kind !== undefined && def.zones.some(z => z.id === target.kind))
@@ -761,8 +786,6 @@ function refersTo(def: Def, target: Target, { at, path, root }: Seen): boolean {
 export function uses(def: Def, target: Target): string[] {
   // A stage is used by the lines that go to it.
   if (target.on === 'stage') return allRefs(def).filter(at => JSON.stringify(linesOf(def, at)).includes(`"do":"goto","stage":"${target.id}"`)).map(at => rulesetName(def, at))
-  // Who acts in a stage may be a remembered player.
-  const acting = target.on === 'property' && target.kind === undefined ? def.phases.filter(p => typeof p.active !== 'string' && pathOf(p.active as Expr)?.includes(target.id)).map(p => `${stageName(def, p.id)}: who acts`) : []
   const found = new Set<RulesetRef>()
   const event = target.on === 'ruleset' ? namedEvents(def).find(e => `procedures.${e.id}` === target.ref) : undefined
   walk(def, seen => { if (refersTo(def, target, seen)) found.add(seen.at) },
@@ -780,21 +803,26 @@ export function uses(def: Def, target: Target): string[] {
   }
   const starts = target.on === 'place' ? def.components.filter(c => startPlace(c) === target.id).map(c => `${kindName(def, c.id)} starts here`)
     : target.on === 'piece' ? def.vars.filter(v => v.kind === target.id).map(v => `${v.label ?? v.id} remembers one`) : []
-  return [...[...found].map(at => rulesetName(def, at)), ...starts, ...acting]
+  return [...new Set([...found].map(at => holderName(def, at))), ...starts]
 }
 
 // ── changing things after they are made ──────────────────────────────────
 
 export type PropRef = Extract<Target, { on: 'property' }>
+/** What has a list of words: a property, or a setting chosen before play. */
+export type Listed = PropRef | Extract<Target, { on: 'option' }>
 
 /** The property itself. */
 const propAt = (def: Def, { id, kind }: PropRef): Prop | undefined =>
   (kind === undefined ? def.vars.map(propOf) : properties(def, holder(def, kind))).find(p => p.id === id)
 
-export const valuesOf = (def: Def, target: PropRef): string[] => propAt(def, target)?.values ?? []
+export const valuesOf = (def: Def, target: Listed): string[] => (target.on === 'option'
+  ? def.options?.find(o => o.id === target.id)?.choices?.map(c => c.value) ?? [] : propAt(def, target)?.values ?? [])
 
-function withValues(def: Def, target: PropRef, values: string[], old?: string, next?: string): Def {
+function withValues(def: Def, target: Listed, values: string[], old?: string, next?: string): Def {
   const swap = (v: unknown) => (old !== undefined && v === old ? next! : v)
+  if (target.on === 'option') return { ...def, options: def.options?.map(o => (o.id !== target.id ? o
+    : { ...o, choices: values.map(v => ({ value: v, label: v })), default: values.includes(String(swap(o.default))) ? String(swap(o.default)) : values[0]! })) }
   const { kind, id } = target
   // A worked-out value has no start: saying one would take the place of how it is worked out.
   if (kind === undefined || !isColumn(def, kind, id)) {
@@ -805,8 +833,9 @@ function withValues(def: Def, target: PropRef, values: string[], old?: string, n
 }
 
 /** Rules that copy one list into another: the second must keep every word of the first. */
-function copies(def: Def): { at: RulesetRef; from: PropRef; to: PropRef }[] {
-  const lists: PropRef[] = [
+function copies(def: Def): { at: RulesetRef; from: Listed; to: Listed }[] {
+  const lists: Listed[] = [
+    ...(def.options ?? []).filter(o => o.kind === 'choice').map(o => ({ on: 'option' as const, id: o.id })),
     ...things(def).flatMap(c => properties(def, holder(def, c.id)).filter(x => x.type === 'list').map(x => ({ on: 'property' as const, kind: c.id, id: x.id }))),
     ...def.vars.filter(v => propOf(v).type === 'list').map(v => ({ on: 'property' as const, id: v.id })),
   ]
@@ -819,7 +848,7 @@ function copies(def: Def): { at: RulesetRef; from: PropRef; to: PropRef }[] {
 }
 
 /** A new word also goes on every list this one is copied into. */
-export function addValue(def: Def, { target, value }: { target: PropRef; value: string }): Def {
+export function addValue(def: Def, { target, value }: { target: Listed; value: string }): Def {
   const values = valuesOf(def, target)
   if (!value || values.includes(value)) return def
   return copies(def).filter(c => same(c.from, target)).reduce((d, c) => addValue(d, { target: c.to, value }), withValues(def, target, [...values, value]))
@@ -827,7 +856,7 @@ export function addValue(def: Def, { target, value }: { target: PropRef; value: 
 
 /** The new word takes the old one's place in the list, in every cell and starting value, and in every rule; lists copied
  *  from or into this one change with it. */
-export function renameValue(def: Def, { target, from, to }: { target: PropRef; from: string; to: string }): Def {
+export function renameValue(def: Def, { target, from, to }: { target: Listed; from: string; to: string }): Def {
   const linked = [target]
   const all = copies(def)
   for (const t of linked) for (const c of all) for (const [a, b] of [[c.from, c.to], [c.to, c.from]])
@@ -841,11 +870,11 @@ export function renameValue(def: Def, { target, from, to }: { target: PropRef; f
   }, def)
 }
 
-export function removeValue(def: Def, { target, value }: { target: PropRef; value: string }): { def: Def } | { uses: string[] } {
+export function removeValue(def: Def, { target, value }: { target: Listed; value: string }): { def: Def } | { uses: string[] } {
   const found = new Set<string>()
-  walk(def, () => undefined, () => undefined, (seen, text) => { if (text.value === value && refersTo(def, target, seen)) found.add(rulesetName(def, seen.at)) })
-  for (const c of copies(def)) if (same(c.to, target) && valuesOf(def, c.from).includes(value)) found.add(rulesetName(def, c.at))
-  if (target.kind !== undefined && isColumn(def, target.kind, target.id)) {
+  walk(def, () => undefined, () => undefined, (seen, text) => { if (text.value === value && refersTo(def, target, seen)) found.add(holderName(def, seen.at)) })
+  for (const c of copies(def)) if (same(c.to, target) && valuesOf(def, c.from).includes(value)) found.add(holderName(def, c.at))
+  if (target.on === 'option') { /* the usual choice falls back to the first */ } else if (target.kind !== undefined && isColumn(def, target.kind, target.id)) {
     const n = rowsOf(def, target.kind).filter(r => r[target.id] === value).length
     if (n) found.add(rowCount(def, target.kind, n))
   } else if (propAt(def, target)?.start === value) found.add('Starts at')
@@ -932,6 +961,7 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
       return { def: sync(withStudio(next, { kinds: without(studio.kinds, [target.id]) })) }
     }
     case 'stage': return { def: sync({ ...rest, phases: not(rest.phases, target.id) }) }
+    case 'option': return { def: { ...rest, options: not(rest.options ?? [], target.id) } }
     case 'property': {
       if (target.kind === undefined) return { def: { ...rest, vars: not(rest.vars, target.id) } }
       if (!isColumn(rest, target.kind, target.id)) return { def: sync(withVars(rest, target.kind, not(varsOn(rest, target.kind), target.id))) }
@@ -944,11 +974,11 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
 }
 
 
-/** How many may play. A player's own pieces get a start square for each. */
-/** With partners, everyone has one: four players or more. */
+/** How many may play. A player's own pieces get a start square for each.
+ *  Partners sit opposite each other, so they need exactly four: with more, "my partner" would not be a pair. */
 export const setPlayers = (def: Def, { min, max }: { min: number; max: number }): Def => {
-  const least = def.meta.teams === 'seatParity' ? 4 : 1
-  return sync({ ...def, meta: { ...def.meta, minPlayers: Math.max(least, min), maxPlayers: Math.max(least, max) } })
+  const pairs = def.meta.teams === 'seatParity'
+  return sync({ ...def, meta: { ...def.meta, minPlayers: pairs ? 4 : Math.max(1, min), maxPlayers: pairs ? 4 : Math.max(1, max) } })
 }
 
 /** Partners: the players sitting opposite each other are a team (every other seat). */

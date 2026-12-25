@@ -3,8 +3,9 @@ import { useState } from 'react'
 import type { OptionDef } from '../../../engine/types'
 import type { WhenChoice } from '../options'
 import { AddForm, NumberInput } from './Pick'
-import { addOption, removeOption, setOption, words, type OptionKind } from './model/settings'
-import type { Def } from './model/objects'
+import { ValuesEditor } from './PropertyForm'
+import { addOption, setOption, type OptionKind } from './model/settings'
+import { remove, type Def } from './model/objects'
 
 const KINDS: [OptionKind, string][] = [['toggle', 'yes/no'], ['number', 'number'], ['choice', 'one of a list']]
 
@@ -32,7 +33,6 @@ export function Options({ def, commit, onUsed }: Props) {
 function Row({ def, o, commit, onUsed }: Props & { o: OptionDef }) {
   const name = o.label || o.id
   const set = (to: Partial<OptionDef>) => commit('Setting', setOption(def, o.id, to), true)
-  const [typed, setTyped] = useState<string | null>(null)
   return (
     <li className="st-behaviour st-row st-word">
       <input type="text" className="st-name" aria-label={`Name of setting ${name}`} value={o.label} onChange={e => set({ label: e.target.value })} />
@@ -48,17 +48,14 @@ function Row({ def, o, commit, onUsed }: Props & { o: OptionDef }) {
       )}
       {o.kind === 'choice' && (
         <>
-          <input type="text" aria-label={`Words of ${name}, separated by commas`} value={typed ?? (o.choices ?? []).map(c => c.value).join(', ')}
-            onChange={e => setTyped(e.target.value)}
-            onBlur={() => { if (typed !== null) { set({ choices: words(typed) }); setTyped(null) } }}
-            onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          <ValuesEditor def={def} target={{ on: 'option', id: o.id }} name={name} commit={commit} onUsed={onUsed} />
           usually <select aria-label={`Usual ${name}`} value={String(o.default)} onChange={e => set({ default: e.target.value })}>
             {(o.choices ?? []).map(c => <option key={c.value} value={c.value}>{c.value}</option>)}
           </select>
         </>
       )}
       <button type="button" className="st-icon st-end" aria-label={`Delete setting ${name}`} onClick={() => {
-        const out = removeOption(def, o.id)
+        const out = remove(def, { target: { on: 'option', id: o.id } })
         if ('uses' in out) onUsed(out.uses)
         else commit('Delete setting', out.def)
       }}>×</button>
@@ -76,7 +73,9 @@ export function WhenPick({ def, of, value, onPick }: { def: Def; of: string; val
     if (o.kind === 'choice') return (o.choices ?? []).map(c => [`${o.id}=${c.value}`, `only when ${name} is ${c.value}`, { kind: 'choice', option: o.id, value: c.value }])
     return [[`${o.id}>`, `only when ${name} is at least…`, { kind: 'atLeast', option: o.id, n: value.kind === 'atLeast' && value.option === o.id ? value.n : Number(o.default) }]]
   })]
-  const key = value.kind === 'toggle' ? `${value.option}:${value.on}` : value.kind === 'choice' ? `${value.option}=${value.value}` : value.kind === 'atLeast' ? `${value.option}>` : ''
+  // A condition written another way is shown as such, never as "always".
+  if (value.kind === 'custom') choices.push(['custom', 'only when… (Advanced)', value])
+  const key = value.kind === 'custom' ? 'custom' : value.kind === 'toggle' ? `${value.option}:${value.on}` : value.kind === 'choice' ? `${value.option}=${value.value}` : value.kind === 'atLeast' ? `${value.option}>` : ''
   return (
     <span className="st-row st-word">
       <select aria-label={`When ${of} is in the game`} value={key} onChange={e => onPick(choices.find(c => c[0] === e.target.value)![2])}>

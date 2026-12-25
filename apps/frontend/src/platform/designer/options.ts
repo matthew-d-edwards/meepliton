@@ -1,5 +1,6 @@
 // Helpers for options and "only included when" conditions (docs/specs/engine-core-format.md 15.4, 16.2).
 import type { Expr, OptionDef, OptionValue } from '../../engine/types'
+import { bin, get, lit, not, ref } from './studio/model/ast'
 
 export type OptionValues = Record<string, OptionValue>
 
@@ -59,14 +60,11 @@ export function readWhen(when: Expr | undefined, options: OptionDef[]): WhenChoi
   return { kind: 'custom' }
 }
 
+/** The tree `readWhen` reads. */
 export function writeWhen(c: WhenChoice): Expr | undefined {
-  switch (c.kind) {
-    case 'always': return undefined
-    case 'toggle': return c.on ? `option.${c.option}` : `!option.${c.option}`
-    case 'choice': return `option.${c.option} == ${JSON.stringify(c.value)}`
-    case 'atLeast': return `option.${c.option} >= ${c.n}`
-    case 'custom': return ''
-  }
+  if (c.kind === 'always' || c.kind === 'custom') return undefined
+  const is = get(ref('option'), c.option)
+  return c.kind === 'toggle' ? (c.on ? is : not(is)) : c.kind === 'choice' ? bin('==', is, lit(c.value)) : bin('>=', is, lit(c.n))
 }
 
 /** Whether a value picked earlier is still one the option takes. */

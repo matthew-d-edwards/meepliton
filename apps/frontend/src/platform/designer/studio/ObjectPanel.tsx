@@ -257,8 +257,12 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
   const cap = (n: number) => { if (n > 8) onNote(`A game takes at most 8 players, so ${n} became 8`); return Math.min(8, n) }
   return (
     <span className="st-row st-word" role="group" aria-label="Players">
-      Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => { const c = cap(n); set({ min: c, max: Math.max(max, c) }) }} />
-      to <NumberInput label="Most players" min={1} value={max} onCommit={n => { const c = cap(n); set({ min: Math.min(min, c), max: c }) }} />
+      {hasTeams(def) ? 'Players: 4' : (
+        <>
+          Players: from <NumberInput label="Fewest players" min={1} value={min} onCommit={n => { const c = cap(n); set({ min: c, max: Math.max(max, c) }) }} />
+          to <NumberInput label="Most players" min={1} value={max} onCommit={n => { const c = cap(n); set({ min: Math.min(min, c), max: c }) }} />
+        </>
+      )}
       <select aria-label="Teams" value={hasTeams(def) ? 'pairs' : 'none'} onChange={e => commit('Teams', setTeams(def, e.target.value === 'pairs'))}>
         <option value="none">no teams</option>
         <option value="pairs">partners sit opposite</option>

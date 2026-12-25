@@ -3,7 +3,7 @@ import { useContext, useRef, useState } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput } from './Pick'
 import { a } from './model/events'
-import { addValue, isRef, kindName, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type PropRef, type T } from './model/objects'
+import { addValue, isRef, kindName, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type Listed, type PropRef, type T } from './model/objects'
 
 /** The types on offer, by the word each is chosen as: a remembered piece is chosen by its kind (`piece:card`). */
 const typeOptions = (def: Def, remembers: boolean): [value: string, words: string][] => [
@@ -12,10 +12,10 @@ const typeOptions = (def: Def, remembers: boolean): [value: string, words: strin
 ]
 const typeOf = (value: string) => { const [type, of] = value.split(':') as [T, string?]; return { type, ...(of ? { of } : {}) } }
 
-interface ValuesProps { def: Def; target: PropRef; name: string; commit: (label: string, next: Def) => void; onUsed: (uses: string[]) => void }
+interface ValuesProps { def: Def; target: Listed; name: string; commit: (label: string, next: Def) => void; onUsed: (uses: string[]) => void }
 
 /** The words of a list, editable after it is made. Renaming one rewrites what uses it; one in use cannot be removed. */
-function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
+export function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
   const values = valuesOf(def, target)
   const [added, setAdded] = useState('')
   const announce = useContext(Announce)
@@ -55,7 +55,7 @@ function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps) {
 }
 
 /** `warn`: what a change of type would take with it, asked about first. */
-interface TypeProps extends ValuesProps { type: T; of?: string; warn?: string; /** It may hold a player, a piece or a place. */ remembers: boolean }
+interface TypeProps extends ValuesProps { target: PropRef; type: T; of?: string; warn?: string; /** It may hold a player, a piece or a place. */ remembers: boolean }
 
 const optionsOf = (all: [string, string][]) => all.map(([value, words]) => <option key={value} value={value}>{words}</option>)
 

@@ -5,6 +5,7 @@ import { parseTsv } from '../paste'
 import { boardAt, isBoard, shapeOf } from './model/boards'
 import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
+import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
 import { focusAdded } from './focus'
 import { NumberInput } from './Pick'
@@ -147,7 +148,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
                     {outside(c, rows[r]![c.id]) && <span className="st-mark">{outside(c, rows[r]![c.id])}</span>}
                   </td>
                 ))}
-                {gated && <td><WhenPick def={def} of={`row ${r + 1}`} value={readWhen(rows[r]![WHEN] as string | undefined, def.options!)} onPick={w => setCell(r, WHEN, writeWhen(w))} /></td>}
+                {gated && <td><WhenPick def={def} of={`row ${r + 1}`} value={readWhen(rows[r]![WHEN] as Expr | undefined, def.options!)} onPick={w => setCell(r, WHEN, writeWhen(w))} /></td>}
                 <td><button type="button" className="st-icon" data-del="row" aria-label={`Delete row ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
               </tr>
             ))}

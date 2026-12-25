@@ -75,14 +75,28 @@
           "props": {
             "steps": 4
           },
-          "when": "option.longCards"
+          "when": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "option"
+            },
+            "prop": "longCards"
+          }
         },
         {
           "id": "r8",
           "props": {
             "steps": 5
           },
-          "when": "option.longCards"
+          "when": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "option"
+            },
+            "prop": "longCards"
+          }
         }
       ],
       "scope": "player"
@@ -959,7 +973,14 @@
           "args": []
         }
       ],
-      "when": "option.longCards"
+      "when": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "option"
+        },
+        "prop": "longCards"
+      }
     },
     {
       "id": "turnStarts_first",
@@ -971,7 +992,14 @@
           "args": []
         }
       ],
-      "when": "option.longCards"
+      "when": {
+        "op": "get",
+        "target": {
+          "op": "ref",
+          "name": "option"
+        },
+        "prop": "longCards"
+      }
     }
   ]
 }
