@@ -109,7 +109,7 @@ describe('pasting rows', () => {
   it('takes the place of blank rows and skips blank first lines', () => {
     const empty = setRows(def, { kind: 'coin', rows: [{}] })
     const next = pasteRows(empty, { kind: 'coin', cells: [['', ''], ['Ace', '4']], row: 1, col: 0 })
-    expect(rowsOf(next, 'coin')).toEqual([{ title: 'Ace', points: 4 }])
+    expect(rowsOf(next, 'coin')).toEqual([expect.objectContaining({ title: 'Ace', points: 4 })])
   })
 })
 

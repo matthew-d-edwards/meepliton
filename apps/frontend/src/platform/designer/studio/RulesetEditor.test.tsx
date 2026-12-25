@@ -265,7 +265,7 @@ describe('the piece table', () => {
     type(at<HTMLInputElement>('Cost, row 1'), '7'); render()
     type(at<HTMLSelectElement>('Power, row 1'), 'Draw a card'); render()
     type(at<HTMLInputElement>('Name, row 1'), 'Anvil'); render()
-    expect(rowsOf(next, 'item')[0]).toEqual({ name: 'Anvil', cost: 7, coins: 1, power: 'Draw a card' })
+    expect(rowsOf(next, 'item')[0]).toMatchObject({ name: 'Anvil', cost: 7, coins: 1, power: 'Draw a card' })
     expect([...at<HTMLSelectElement>('Power, row 1').options].map(o => o.text)).toEqual(['Gain 2 points', 'Draw a card', 'None'])
   })
 })

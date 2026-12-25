@@ -45,10 +45,31 @@ function eachPicture(def: Def, swap: (name: string) => string): Def {
   return withStudio({ ...def, ...(style ? { style } : {}), ...(table ? { table } : {}), vars }, { kinds })
 }
 
+/** Writes down the pictures found by their name (`tile-3`) alone, which a new name would no longer find. */
+function pinned(def: Def, name: string): Def {
+  const kinds = Object.fromEntries(Object.entries(studioOf(def).kinds).map(([kind, k]) => {
+    const found = (e: Pick<Shown, 'of' | 'pictures'>) => {
+      const p = properties(def, { on: isBoard(def, kind) ? 'place' : 'piece', id: kind }).find(x => x.id === e.of)
+      const all: [Scalar, string | undefined][] = e.of === ROW ? rowPictures(def, kind, e).map(r => [r.id, r.name]) : p ? picturesFor(def, kind, p, e) : []
+      return Object.fromEntries(all.filter(([, n]) => n === name).map(([v, n]) => [String(v), n!]))
+    }
+    const pin = <X extends Pick<Shown, 'of' | 'pictures'>>(e: X): X => {
+      const own = found(e)
+      return Object.keys(own).length ? { ...e, pictures: { ...e.pictures, ...own } } : e
+    }
+    return [kind, {
+      ...k,
+      ...(k.look?.shows ? { look: { ...k.look, shows: k.look.shows.map(e => (e.as === 'image' ? pin(e) : e)) } } : {}),
+      ...(k.spaces?.picture ? { spaces: { ...k.spaces, picture: pin(k.spaces.picture) } } : {}),
+    }]
+  }))
+  return withStudio(def, { kinds })
+}
+
 export function renameAsset(def: Def, { name, to }: { name: string; to: string }): Def {
   const next = slug(to)
   if (next === name || assetsOf(def).some(a => a.name === next)) return def
-  const moved = eachPicture(def, n => (n === name ? next : n))
+  const moved = eachPicture(pinned(def, name), n => (n === name ? next : n))
   return sync({ ...moved, assets: assetsOf(def).map(a => (a.name === name ? { ...a, name: next } : a)) })
 }
 
@@ -213,13 +234,13 @@ export function picturesFor(def: Def, kind: string, p: Prop, e: Pick<Shown, 'pic
   })
 }
 
-/** The picture of each row: the designer's, else one named after the kind and the row's number ("tile-3"). */
-export function rowPictures(def: Def, kind: string, e: Pick<Shown, 'pictures'>): [Scalar, string | undefined][] {
+/** The picture of each row, by its id: the designer's, else one named after the kind and the number in the id ("tile-3"). */
+export function rowPictures(def: Def, kind: string, e: Pick<Shown, 'pictures'>): { id: string; name: string | undefined }[] {
   const names = new Set(assetsOf(def).map(a => a.name))
-  const rows = def.components.find(c => c.id === kind)?.items?.length ?? 0
-  return Array.from({ length: rows }, (_, i) => {
-    const name = e.pictures?.[String(i + 1)] ?? `${slug(kindName(def, kind))}-${i + 1}`
-    return [i + 1, names.has(name) ? name : undefined]
+  return (def.components.find(c => c.id === kind)?.items ?? []).map((item, i) => {
+    const id = item.id ?? `r${i + 1}`
+    const name = e.pictures?.[id] ?? `${slug(kindName(def, kind))}-${/^r(\d+)$/.exec(id)?.[1] ?? i + 1}`
+    return { id, name: names.has(name) ? name : undefined }
   })
 }
 
@@ -245,7 +266,7 @@ function written(def: Def, kind: string, e: Shown): { value: Expr; image?: Expr 
     return { value: lit(e.text ?? kindName(def, kind)) }
   }
   if (e.of === ROW) {
-    const found = e.as === 'image' ? lookup(bin('+', get(card, 'index'), 1), rowPictures(def, kind, e)) : null
+    const found = e.as === 'image' ? lookup(bin('+', get(card, 'index'), 1), rowPictures(def, kind, e).map((r, i): [Scalar, string | undefined] => [i + 1, r.name])) : null
     return found === null ? null : { value: found }
   }
   const p = showable(def, kind).find(x => x.id === e.of)

@@ -3,11 +3,11 @@
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
 import { asWords, linkLook, targetOf, boardAt, boardNamed, boardSet, boards, isBoard, look, pickOf, placed, placeName, placeOf, places, spaceIds, grows, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
-import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Scalar, type Stmt } from './ast'
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
 import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
-import { writtenLooks, writtenSpaces, type KindLook, type SpacesLook } from './looks'
+import { coloursFor, picturesFor, writtenLooks, writtenSpaces, type KindLook, type SpacesLook } from './looks'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
@@ -429,6 +429,8 @@ export function cell(c: Pick<Column, 'type' | 'values'>, v: unknown): PropValue 
 
 /** Where a row's piece starts on a board travels with the row under this key, which no column can have. */
 const AT = '@at'
+/** A row's id goes with it through every edit, so what is kept for one row (a picture of its own) stays with that row. */
+const ID = '@id'
 
 /** A row's "only when" travels with it the same way. */
 export const WHEN = '@when'
@@ -436,7 +438,8 @@ export const WHEN = '@when'
 /** Rows as the piece table has them, or a board's squares, keyed by column id; blanks and wrong cells are filled by type. */
 export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<string, unknown>[] }): Def {
   const cells = (row: Record<string, unknown>) => Object.fromEntries(columns(def, kind).map(c => [c.id, cell(c, row[c.id])]))
-  const items = rows.map((row, i) => ({ id: `r${i + 1}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as Expr } : {}) }))
+  let last = Math.max(0, ...rows.map(row => Number(/^r(\d+)$/.exec(String(row[ID]))?.[1] ?? 0)))
+  const items = rows.map(row => ({ id: (row[ID] as string | undefined) ?? `r${++last}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as Expr } : {}) }))
   const painted = (b: StudioBoard): StudioBoard => {
     if (b.id !== kind) return b
     const { spaces, ...rest } = b
@@ -825,6 +828,29 @@ const propAt = (def: Def, { id, kind }: PropRef): Prop | undefined =>
 export const valuesOf = (def: Def, target: Listed): string[] => (target.on === 'option'
   ? def.options?.find(o => o.id === target.id)?.choices?.map(c => c.value) ?? [] : propAt(def, target)?.values ?? [])
 
+/**
+ * What each word of a property is drawn as, written down as it is now before the word changes its name (`to`) or goes: a colour
+ * or a picture the editor was choosing by the word or by its place in the list would otherwise move to another.
+ */
+function keptLooks(def: Def, target: Listed, word: string, to?: string): Def {
+  if (target.on === 'option' || target.kind === undefined) return def
+  const kind = target.kind
+  const notes = studioOf(def).kinds[kind]
+  const prop = properties(def, holder(def, kind)).find(p => p.id === target.id)
+  if (!notes || !prop) return def
+  const moved = <X,>(pairs: [Scalar, X | undefined][]) => Object.fromEntries(pairs.filter(([v, x]) => x !== undefined && (String(v) !== word || to !== undefined))
+    .map(([v, x]) => [String(v) === word ? to! : String(v), x!])) as Record<string, X>
+  const shows = notes.look?.shows?.map(e => (e.of !== prop.id ? e
+    : e.as === 'color' ? { ...e, colours: moved(coloursFor(def, kind, prop, e)) }
+      : e.as === 'image' ? { ...e, pictures: moved(picturesFor(def, kind, prop, e)) } : e))
+  const picture = notes.spaces?.picture?.of === prop.id ? { ...notes.spaces.picture, pictures: moved(picturesFor(def, kind, prop, notes.spaces.picture)) } : undefined
+  return withStudio(def, { kinds: { ...studioOf(def).kinds, [kind]: {
+    ...notes,
+    ...(shows ? { look: { ...notes.look, shows } } : {}),
+    ...(picture ? { spaces: { ...notes.spaces, picture } } : {}),
+  } } })
+}
+
 function withValues(def: Def, target: Listed, values: string[], old?: string, next?: string): Def {
   const swap = (v: unknown) => (old !== undefined && v === old ? next! : v)
   if (target.on === 'option') return { ...def, options: def.options?.map(o => (o.id !== target.id ? o
@@ -870,7 +896,7 @@ export function renameValue(def: Def, { target, from, to }: { target: Listed; fr
   const holding = linked.filter(t => valuesOf(def, t).includes(from))
   if (!to || holding.some(t => valuesOf(def, t).includes(to))) return def
   return holding.reduce((d, t) => {
-    const next = structuredClone(d)
+    const next = structuredClone(keptLooks(d, t, from, to))
     walk(next, () => undefined, () => undefined, (seen, text) => { if (text.value === from && refersTo(next, t, seen)) text.value = to })
     return withValues(next, t, valuesOf(d, t).map(v => (v === from ? to : v)), from, to)
   }, def)
@@ -884,7 +910,7 @@ export function removeValue(def: Def, { target, value }: { target: Listed; value
     const n = rowsOf(def, target.kind).filter(r => r[target.id] === value).length
     if (n) found.add(rowCount(def, target.kind, n))
   } else if (propAt(def, target)?.start === value) found.add('Starts at')
-  return found.size ? { uses: [...found] } : { def: withValues(def, target, valuesOf(def, target).filter(v => v !== value)) }
+  return found.size ? { uses: [...found] } : { def: withValues(keptLooks(def, target, value), target, valuesOf(def, target).filter(v => v !== value)) }
 }
 
 const rowCount = (def: Def, kind: string, n: number) => (isBoard(def, kind) ? `${n} ${placeName(def, kind)} ${n === 1 ? 'space' : 'spaces'}` : `${n} ${kindName(def, kind)} ${n === 1 ? 'row' : 'rows'}`)
@@ -944,6 +970,14 @@ export function create(def: Def, kind: Exclude<NewThing, 'place'>, name: string,
   return { def: next, id: next.vars.at(-1)!.id }
 }
 
+/** Takes out the look of a place that is gone and the table's widgets for a thing that is, which would name nothing. */
+function unshown(def: Def, id: string): Def {
+  const without = <X,>(of: Record<string, X> | undefined) => of && Object.fromEntries(Object.entries(of).filter(([k]) => k !== id))
+  const style = def.style && { ...def.style, ...(def.style.boards ? { boards: without(def.style.boards)! } : {}), ...(def.style.zones ? { zones: without(def.style.zones)! } : {}) }
+  const table = def.table?.widgets && { ...def.table, widgets: def.table.widgets.filter(w => w.of !== id) }
+  return { ...def, ...(style ? { style } : {}), ...(table ? { table } : {}) }
+}
+
 /** Removes the thing, or says what uses it and leaves the game as it was. An object's own events go with it. */
 export function remove(def: Def, { target }: { target: Target }): { def: Def } | { uses: string[] } {
   if (target.on === 'ruleset' && eventInfo(def, target.ref)) return { def: sync(dropRuleset(def, target.ref)) }
@@ -963,13 +997,13 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
     }
     case 'place': {
       // A board's way forward goes with it.
-      const next = { ...eachThing(rest, all => not(all, target.id)), functions: rest.functions?.filter(f => f.id !== `ahead_${target.id}`) }
+      const next = { ...unshown(eachThing(rest, all => not(all, target.id)), target.id), functions: rest.functions?.filter(f => f.id !== `ahead_${target.id}`) }
       return { def: sync(withStudio(next, { kinds: without(studio.kinds, [target.id]) })) }
     }
     case 'stage': return { def: sync({ ...rest, phases: not(rest.phases, target.id) }) }
     case 'option': return { def: { ...rest, options: not(rest.options ?? [], target.id) } }
     case 'property': {
-      if (target.kind === undefined) return { def: { ...rest, vars: not(rest.vars, target.id) } }
+      if (target.kind === undefined) return { def: unshown({ ...rest, vars: not(rest.vars, target.id) }, target.id) }
       if (!isColumn(rest, target.kind, target.id)) return { def: sync(withVars(rest, target.kind, not(varsOn(rest, target.kind), target.id))) }
       const kind = studio.kinds[target.kind]!
       const next = withStudio(rest, { kinds: { ...studio.kinds, [target.kind]: { ...kind, columns: not(kind.columns, target.id) } } })
@@ -1203,7 +1237,7 @@ export function setExactly(def: Def, { method, name, exactly }: { method: string
 export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {
   const board = boards(def).find(b => b.id === kind)
   if (board) return spaceIds(board).map(id => board.spaces?.find(s => s.id === id)?.props ?? {})
-  return def.components.find(c => c.id === kind)?.items?.map(i => ({ ...(i.props ?? {}), ...(startsOf(i).length ? { [AT]: i.at } : {}), ...(i.when ? { [WHEN]: i.when } : {}) })) ?? []
+  return def.components.find(c => c.id === kind)?.items?.map(i => ({ ...(i.props ?? {}), ...(i.id ? { [ID]: i.id } : {}), ...(startsOf(i).length ? { [AT]: i.at } : {}), ...(i.when ? { [WHEN]: i.when } : {}) })) ?? []
 }
 
 /** Cells copied from a spreadsheet, laid over the table from row `row`, column `col`. A first row of column names places them by name. */
@@ -1215,7 +1249,7 @@ export function pasteRows(def: Def, { kind, cells, row, col }: { kind: string; c
   const headed = names.length > 0 && names.every(n => cols.some(c => c.name.toLowerCase() === n))
   const at = headed ? names.map(n => cols.find(c => c.name.toLowerCase() === n)!) : cols.slice(col)
   const rows = rowsOf(def, kind).map(r => ({ ...r }))
-  if (row >= rows.length) while (rows.length && Object.values(rows.at(-1)!).every(v => ['', '0', 'false', 'undefined'].includes(String(v)))) rows.pop()
+  if (row >= rows.length) while (rows.length && Object.entries(rows.at(-1)!).every(([k, v]) => k === ID || ['', '0', 'false', 'undefined'].includes(String(v)))) rows.pop()
   row = Math.min(row, rows.length)
   ;(headed ? cells.slice(1) : cells).forEach((line, i) => {
     const target = (rows[row + i] ??= {})

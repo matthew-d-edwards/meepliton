@@ -1,8 +1,8 @@
 // Looks: every ready-made theme and every pinned game's theme reads at 4.5:1, and a kind's look is written as the engine's own keys.
 import { describe, expect, it } from 'vitest'
 import { DRESS } from './dressed'
-import { addAsset, FIXED, PRESETS, removeAsset, renameAsset, ROW, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
-import { addKind, addProperty, blank, drawBoard, placeSpace, setRows, updateProperty, type Def } from './model/objects'
+import { addAsset, coloursFor, FIXED, PRESETS, removeAsset, renameAsset, ROW, rowPictures, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
+import { addKind, addPlace, addProperty, blank, drawBoard, placeSpace, properties, remove, removeValue, renameValue, rowsOf, setRows, updateProperty, type Def } from './model/objects'
 import { laidOut, shapeAspect, spaceName } from './model/boards'
 import linesBuilt from './__built__/lines.json'
 import ringBuilt from './__built__/ring.json'
@@ -141,5 +141,50 @@ describe('a board\'s look', () => {
     expect(def.vars.find(v => v.id === 'coins')).toMatchObject({ display: 'die', icon: 'coin' })
     def = updateProperty(def, { id: 'coins', as: null, icon: null })
     expect(def.vars.find(v => v.id === 'coins')).not.toHaveProperty('display')
+  })
+})
+
+describe('what is kept for one word or one row', () => {
+  const made = () => {
+    let def = addKind(blank('g'), { name: 'Gem' })
+    def = addProperty(def, { kind: 'gem', name: 'Suit', type: 'list', values: ['sun', 'moon', 'star'] })
+    def = setRows(def, { kind: 'gem', rows: [{ suit: 'sun' }, { suit: 'moon' }, { suit: 'star' }] })
+    for (const name of ['one', 'two']) def = addAsset(def, { name, id: name }).def
+    return def
+  }
+  const suit = { on: 'property' as const, kind: 'gem', id: 'suit' }
+
+  it('stays with the word through a new name and another word going', () => {
+    let def = setLook(made(), { kind: 'gem', shows: [{ at: 'center', of: 'suit', as: 'color' }] })
+    const colours = () => Object.fromEntries(coloursFor(def, 'gem', properties(def, { on: 'piece', id: 'gem' }).find(p => p.id === 'suit')!, showsOf(def, 'gem')[0]!))
+    const before = colours()
+    def = renameValue(def, { target: suit, from: 'moon', to: 'crescent' })
+    expect(colours()).toEqual({ sun: before.sun, crescent: before.moon, star: before.star })
+    def = setRows(def, { kind: 'gem', rows: rowsOf(def, 'gem').filter(r => r.suit !== 'sun') })
+    const gone = removeValue(def, { target: suit, value: 'sun' })
+    def = (gone as { def: typeof def }).def
+    expect(colours()).toEqual({ crescent: before.moon, star: before.star })
+  })
+
+  it('stays with the row when a row above it is deleted', () => {
+    let def = setLook(made(), { kind: 'gem', shows: [{ at: 'center', of: ROW, as: 'image', pictures: { r2: 'two' } }] })
+    def = setRows(def, { kind: 'gem', rows: rowsOf(def, 'gem').slice(1) })
+    expect(rowPictures(def, 'gem', showsOf(def, 'gem')[0]!).map(r => [r.id, r.name])).toEqual([['r2', 'two'], ['r3', undefined]])
+  })
+
+  it('stays with the row when the picture found by its name is renamed', () => {
+    let def = addAsset(made(), { name: 'gem-2', id: 'g2' }).def
+    def = setLook(def, { kind: 'gem', shows: [{ at: 'center', of: ROW, as: 'image' }] })
+    def = renameAsset(def, { name: 'gem-2', to: 'ruby' })
+    expect(rowPictures(def, 'gem', showsOf(def, 'gem')[0]!)[1]).toEqual({ id: 'r2', name: 'ruby' })
+  })
+
+  it('takes a deleted place\'s look and widgets with it', () => {
+    let def = addPlace(made(), { name: 'Mat', each: false, sees: 'everyone' })
+    const id = def.zones.at(-1)!.id
+    def = { ...def, style: { zones: { [id]: { frame: false } } }, table: { widgets: [{ id: 'w', type: 'zone', of: id }] } }
+    const out = remove(def, { target: { on: 'place', id } }) as { def: typeof def }
+    expect(out.def.style!.zones).toEqual({})
+    expect(out.def.table!.widgets).toEqual([])
   })
 })

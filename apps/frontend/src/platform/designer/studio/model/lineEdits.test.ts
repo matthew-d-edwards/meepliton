@@ -50,9 +50,9 @@ describe('commands the screens use', () => {
 
   it('pastes spreadsheet cells, by header or by position', () => {
     const headed = pasteRows(def, { kind: 'item', cells: [['Cost', 'Name'], ['2', 'Bell']], row: 0, col: 0 })
-    expect(rowsOf(headed, 'item')).toEqual([{ name: 'Bell', cost: 2, power: 'Draw' }])
+    expect(rowsOf(headed, 'item')).toMatchObject([{ name: 'Bell', cost: 2, power: 'Draw' }])
     const placed = pasteRows(headed, { kind: 'item', cells: [['3', 'none'], ['4', 'Draw']], row: 0, col: 1 })
-    expect(rowsOf(placed, 'item')).toEqual([{ name: 'Bell', cost: 3, power: 'None' }, { name: '', cost: 4, power: 'Draw' }])
+    expect(rowsOf(placed, 'item')).toMatchObject([{ name: 'Bell', cost: 3, power: 'None' }, { name: '', cost: 4, power: 'Draw' }])
   })
 
   it('changes where a method works from, and a property', () => {

@@ -25,11 +25,23 @@ function column(id: string, values: unknown[]): Column {
   return had.length >= 3 && distinct.length < had.length && distinct.length <= 12 ? { id, name, type: 'list', values: distinct } : { id, name, type: 'text' }
 }
 
+/** Whether the notes have this id themselves. */
+const own = (o: object, id: string) => Object.prototype.hasOwnProperty.call(o, id)
+
 /** The columns the rows use and the notes do not have yet, in the order they appear. */
 function columnsOf(rows: Record<string, unknown>[], had: Column[], not: Set<string>): Column[] {
   const known = new Set([...had.map(c => c.id), ...not])
   const ids = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(id => !known.has(id))
-  return [...had, ...ids.map(id => column(id, rows.map(r => r[id])))]
+  // A word typed into a list column from outside the editor joins the list, or the next edit would take it off the piece.
+  let grew = false
+  const kept = had.map(c => {
+    if (c.type !== 'list') return c
+    const more = [...new Set(rows.map(r => r[c.id]).filter((v): v is string => typeof v === 'string' && v !== '' && !c.values?.includes(v)))]
+    if (!more.length) return c
+    grew = true
+    return { ...c, values: [...(c.values ?? []), ...more] }
+  })
+  return ids.length || grew ? [...kept, ...ids.map(id => column(id, rows.map(r => r[id])))] : had
 }
 
 /** The arm of `card.kind == "a" ? … : card.kind == "b" ? … : …` this kind gets. */
@@ -101,7 +113,11 @@ function lookFrom(def: Def, kind: string): KindLook | undefined {
   const shape = SHAPE_WORDS[str(card.shape) ?? '']
   const size = SIZE_WORDS.find(s => s === str(card.size))
   const back = str(card.back)
-  const shows = faceOf(card, kind).flatMap(e => e ?? [])
+  // A face reads a row's picture by its place in the pile; the notes keep it under the row's own id.
+  const items = def.components.find(c => c.id === kind)?.items ?? []
+  const byRow = (e: Shown): Shown => (e.of !== ROW || !e.pictures ? e
+    : { ...e, pictures: Object.fromEntries(Object.entries(e.pictures).map(([n, name]) => [items[Number(n) - 1]?.id ?? `r${n}`, name])) })
+  const shows = faceOf(card, kind).flatMap(e => e ?? []).map(byRow)
   const look: KindLook = { ...(shape ? { shape } : {}), ...(size ? { size } : {}), ...(back ? { back } : {}), ...(shows?.length ? { shows } : {}) }
   return Object.keys(look).length ? look : undefined
 }
@@ -162,23 +178,24 @@ export function adopt(def: Def): Def {
   const kinds: Studio['kinds'] = { ...had?.kinds }
   const rulesets: Studio['rulesets'] = { ...had?.rulesets }
   for (const c of def.components ?? []) {
-    const was = kinds[c.id]
+    // By own key only: an id may be a word every object has (`constructor`).
+    const was = own(kinds, c.id) ? kinds[c.id] : undefined
     const named = litOf(arm(def.view?.card?.backLabel, c.id) as Expr)
     const columns = columnsOf((c.items ?? []).map(i => i.props ?? {}), was?.columns ?? [], new Set(['kind', ...(c.vars ?? []).map(v => v.id)]))
-    if (was && columns.length === was.columns.length) continue
+    if (was && columns === was.columns) continue
     const look = was?.look ?? (was ? undefined : lookFrom(def, c.id))
     kinds[c.id] = { ...was, name: was?.name ?? (typeof named === 'string' ? named : title(c.id.replace(/\d+$/, '') || c.id)), columns, ...(look ? { look } : {}) }
   }
   // A look the notes have lost (the face was changed outside the editor) is read back from the face.
   for (const c of def.components ?? []) {
-    const look = had && !kinds[c.id]!.look ? lookFrom(def, c.id) : undefined
+    const look = had && own(kinds, c.id) && !kinds[c.id]!.look ? lookFrom(def, c.id) : undefined
     if (look) kinds[c.id] = { ...kinds[c.id]!, look }
   }
   for (const b of boards(def)) {
-    const was = kinds[b.id]
+    const was = own(kinds, b.id) ? kinds[b.id] : undefined
     const columns = columnsOf((b.spaces ?? []).map(s => s.props ?? {}), was?.columns ?? [], new Set((b.vars ?? []).map(v => v.id)))
     const spaces = was?.spaces ?? spacesFrom(def, b.id, columns)
-    if (was && columns.length === was.columns.length && spaces === was.spaces) continue
+    if (was && columns === was.columns && spaces === was.spaces) continue
     kinds[b.id] = { ...was, name: was?.name ?? b.label ?? title(b.id), columns, ...(spaces ? { spaces } : {}) }
   }
   // Notes on a ruleset the game no longer has go with it.

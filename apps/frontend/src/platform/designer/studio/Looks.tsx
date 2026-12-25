@@ -302,7 +302,7 @@ function Extra(p: Props & { kind: string; s: Shown; n: number; change: (to: Show
   if (s.as === 'symbols') return <span className="st-row st-word">each a <PicturePick {...p} label={`Shown ${n}: symbol`} value={s.symbol} onPick={(symbol, add) => change({ symbol: symbol ?? undefined }, add)} /></span>
   if (s.of === ROW) {
     const rows = rowPictures(def, kind, s)
-    return <Each label="row" pairs={rows.map(([v, name]) => [String(v), `Row ${v}`, <PicturePick key={String(v)} {...p} label={`Picture of row ${v}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }), add)} />])} />
+    return <Each label="row" pairs={rows.map(({ id, name }, i) => [id, `Row ${i + 1}`, <PicturePick key={id} {...p} label={`Picture of row ${i + 1}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [id]: picture ?? '' } }), add)} />])} />
   }
   if (!prop || !valuesFor(def, kind, prop).length) return null
   if (s.as === 'image') {
