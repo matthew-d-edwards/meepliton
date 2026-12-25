@@ -285,4 +285,22 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         ((Microsoft.AspNetCore.Http.IStatusCodeHttpResult)result).StatusCode.Should().Be(409);
         Rows(p, id).Should().Be(1);
     }
+
+    [Fact]
+    public async Task APictureWhoseSaveFails_IsNotLeftBehind_EvenWhileARoomIsOpen()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        using (var scope = p.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var def = await db.GameDefinitions.SingleAsync(d => d.Id == id);
+            // A public game that would still have problems after the save is not saved over this connection.
+            (def.Visibility, def.Content) = ("public", System.Text.Json.JsonDocument.Parse("{}"));
+            db.Rooms.Add(new Room { GameId = "custom", HostId = p.Id, JoinCode = Guid.NewGuid().ToString("N")[..6], DefinitionId = id });
+            await db.SaveChangesAsync();
+        }
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Fails("conflict");
+        Rows(p, id).Should().Be(0);
+    }
 }

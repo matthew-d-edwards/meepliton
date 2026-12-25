@@ -70,7 +70,7 @@ public sealed partial class McpTools
                 catch
                 {
                     // Nothing names it, so it must not stay behind and count against the limits.
-                    await assets.DeleteAssetAsync(game_id, id, caller, CancellationToken.None);
+                    await assets.DiscardUnsavedAsync(game_id, id, CancellationToken.None);
                     throw;
                 }
             }, ct));

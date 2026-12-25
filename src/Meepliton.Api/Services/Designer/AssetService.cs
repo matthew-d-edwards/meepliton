@@ -216,6 +216,20 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     }
 
     /// <summary>
+    /// Takes back a picture just uploaded whose save failed. No saved game has named it, so nothing can be showing it and open
+    /// rooms are no reason to keep it; one the stored game does list stays.
+    /// </summary>
+    public async Task DiscardUnsavedAsync(string id, string assetId, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear(); // what the failed save left behind must not be written now
+        var game = await db.GameDefinitions.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
+        var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
+        if (asset is null || (game is not null && PictureRefs.NameOf(Read(game), assetId) is not null)) return;
+        db.GameAssets.Remove(asset);
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
     /// Where a picture is used: by its game, and by every expansion of it (whoever's), under every name it is listed by there
     /// or in the game, and under <paramref name="alsoNamed"/>. Also gives the definitions read, so that a delete can hold them
     /// to the revision it read.
