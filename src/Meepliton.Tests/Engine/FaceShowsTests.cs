@@ -39,7 +39,7 @@ public class FaceShowsTests
 
         // 1: no top text, no symbols (0), not a colour, no such picture.
         Assert.Equal("top-left badge '1'", Line(Card(view, 0)));
-        Assert.Equal("top-left badge '2' | top text 'Two' | center symbols '1' x1 a-coin | face color gold | bottom image a-two", Line(Card(view, 1)));
+        Assert.Equal("top-left badge '2' | top text 'Two' | center symbols '1' x1 a-coin | face color gold | bottom image 'pic 2' a-two", Line(Card(view, 1)));
         Assert.Equal("top-left badge '3' | center symbols '2' x2 a-coin | face color #abc", Line(Card(view, 2)));
     }
 

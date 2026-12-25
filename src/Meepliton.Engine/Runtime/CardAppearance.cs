@@ -117,7 +117,9 @@ internal sealed partial class CardAppearance
                     if (ColorOf(value) is { } color) shows.Add(new Shown(def.At, def.As, Color: color));
                     break;
                 case "image":
-                    if (Image(value) is { } image) shows.Add(new Shown(def.At, def.As, Image: image));
+                    // The picture's name goes with it, so it can be said to who cannot see it.
+                    if (Image(value) is { } image) shows.Add(new Shown(def.At, def.As, Image: image,
+                        Text: Values.Str(value).Split('#')[0].Replace('-', ' ').Replace('_', ' ')));
                     break;
                 default:
                     if (Values.Str(value) is { Length: > 0 } text) shows.Add(new Shown(def.At, def.As, Text: text));

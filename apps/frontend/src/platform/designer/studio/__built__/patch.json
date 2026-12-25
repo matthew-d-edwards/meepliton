@@ -1521,20 +1521,28 @@
           "op": "binary",
           "operator": "+",
           "left": {
-            "op": "get",
-            "target": {
+            "op": "binary",
+            "operator": "+",
+            "left": {
               "op": "get",
               "target": {
-                "op": "ref",
-                "name": "card"
+                "op": "get",
+                "target": {
+                  "op": "ref",
+                  "name": "card"
+                },
+                "prop": "owner"
               },
-              "prop": "owner"
+              "prop": "name"
             },
-            "prop": "name"
+            "right": {
+              "op": "lit",
+              "value": "'s "
+            }
           },
           "right": {
             "op": "lit",
-            "value": "'s Worker"
+            "value": "Worker"
           }
         }
       },

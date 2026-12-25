@@ -45,7 +45,16 @@ function cardName(card: CardView): string {
 
 /** A piece by name, with what its mark says. */
 export function describeCard(card: CardView): string {
-  return card.mark?.trim() ? `${cardName(card)}, ${card.mark.trim()}` : cardName(card)
+  return [cardName(card), ...faceWords(card), card.mark?.trim()].filter(Boolean).join(', ')
+}
+
+const wordsOf = (text: string): string[] => spoken(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+
+/** The words and pictures' names that only the face shows: what neither the piece's label nor its detail already says. */
+function faceWords(card: CardView): string[] {
+  const said = new Set([...wordsOf(card.label), ...wordsOf(card.detail ?? '')])
+  const texts = (card.shows ?? []).flatMap(s => (s.text && (s.as === 'text' || s.as === 'badge' || s.as === 'image') ? [s.text] : []))
+  return [...new Set(texts)].filter(t => wordsOf(t).some(w => !said.has(w))).map(t => spoken(t).trim())
 }
 
 /** The seat whose name a piece's label starts with ("Ada's Pawn"), or -1. */

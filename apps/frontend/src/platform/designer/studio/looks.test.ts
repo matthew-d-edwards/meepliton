@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { DRESS } from './dressed'
 import { hardToRead, stageTheme } from '../../../games/custom/theme'
 import { addAsset, coloursFor, FIXED, PRESETS, removeAsset, renameAsset, ROW, rowPictures, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
-import { addKind, addPlace, addProperty, blank, drawBoard, placeSpace, properties, remove, removeValue, renameValue, rowsOf, setRows, updateProperty, type Def } from './model/objects'
+import { addKind, addPlace, addProperty, blank, drawBoard, placeSpace, properties, remove, removeValue, renameValue, rowsOf, setRows, sync, updateProperty, type Def } from './model/objects'
 import { laidOut, shapeAspect, spaceName } from './model/boards'
 import linesBuilt from './__built__/lines.json'
 import ringBuilt from './__built__/ring.json'
@@ -221,5 +221,15 @@ describe('colours a designer chose', () => {
       const vars = stageTheme({ theme } as Parameters<typeof stageTheme>[0]).vars as Record<string, string>
       for (const on of ['--t-bg', '--t-surface']) expect(contrast(vars['--t-text']!, vars[on]!), JSON.stringify(theme)).toBeGreaterThanOrEqual(4.5)
     }
+  })
+})
+
+describe('a named piece each player has', () => {
+  it('keeps its owner in its name', () => {
+    let def = addKind(blank('g'), { name: 'Pawn' })
+    def = addProperty(def, { kind: 'pawn', name: 'Called', type: 'text' })
+    def = sync({ ...def, components: def.components.map(c => ({ ...c, scope: 'player' as const })) })
+    expect(JSON.stringify(def.view!.card!.label)).toContain('owner')
+    expect(JSON.stringify(def.view!.card!.label)).toContain('called')
   })
 })

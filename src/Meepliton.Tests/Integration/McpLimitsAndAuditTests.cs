@@ -1,3 +1,4 @@
+using Meepliton.Api.Services;
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
@@ -121,10 +122,13 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
         var two = await McpTestUsers.CreateAsync(f, "bystander");
         var content = new { meta = new { name = "Flood" } };
 
-        var all = await Task.WhenAll(Enumerable.Range(0, 12).Select(i => Task.Run(() => (i % 2 == 0 ? one : two).CallAsync("validate_game", new { content }))));
-        all.Where(r => r.IsError).Should().NotBeEmpty("twelve at once cannot all run in one slot")
-            .And.OnlyContain(r => r.Body.GetProperty("code").GetString() == "busy");
-        all.Should().Contain(r => !r.IsError);
+        // The one slot is held by somebody else, so how fast a check is does not decide what this sees.
+        var held = new TaskCompletionSource<string>();
+        var holding = f.Services.GetRequiredService<CheckGate>().RunAsync("somebody", TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        foreach (var p in new[] { one, two })
+            (await p.CallAsync("validate_game", new { content })).Fails("busy");
+        held.SetResult("");
+        await holding;
         (await one.CallAsync("validate_game", new { content })).Ok(); // the slot is given back
     }
 

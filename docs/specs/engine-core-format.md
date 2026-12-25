@@ -3265,6 +3265,8 @@ each entry says where on the face, how it is drawn, and the value:
 - Projection: `CardView.shows?: { at, as, text?, count?, color?, image? }[]`, written only when the definition has
   `shows`, and only for a face the viewer sees. `symbols` carries `count` (at most 20) and `text` (the whole number);
   `image` is an `ImageRef`.
+- An `image` entry's `text` is the picture's name in words. A piece's accessible name is `label`, then the words and
+  picture names on its face that neither `label` nor `detail` already says.
 - `label` stays the accessible name and the fallback; `detail` stays the longer text. When a piece has `shows`, the
   renderer draws them in place of the label. `image` with `face: "art"` (19.2) is the same as one `image` entry at `face`.
 
