@@ -7,7 +7,7 @@ internal static partial class Commands
 {
     private static readonly string[] SpaceOutlines = ["rect", "round", "hex", "none", "point"];
 
-    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*$")]
+    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*\\z")]
     private static partial Regex PlaceId();
 
     private static List<CommandSpec> BoardCommands()

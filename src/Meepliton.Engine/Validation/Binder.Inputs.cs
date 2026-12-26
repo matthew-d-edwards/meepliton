@@ -5,7 +5,7 @@ namespace Meepliton.Engine;
 /// <summary>Checks of input mappings: drags, keys and gestures that take an action (format reference, 21.3).</summary>
 internal sealed partial class Binder
 {
-    [GeneratedRegex("^[a-z0-9]$")]
+    [GeneratedRegex("^[a-z0-9]\\z")]
     private static partial Regex PlainKey();
 
     private static readonly string[] NamedKeys = ["Enter", "Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];

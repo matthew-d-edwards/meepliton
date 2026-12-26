@@ -42,7 +42,7 @@ internal sealed partial class CardAppearance
     private static readonly string[] Faces = ["plain", "framed", "art"];
     private static readonly string[] Sizes = ["s", "m", "l", "xl"];
 
-    [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
+    [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\z")]
     private static partial Regex HexColor();
 
     /// <summary>Most parts shown on one face.</summary>

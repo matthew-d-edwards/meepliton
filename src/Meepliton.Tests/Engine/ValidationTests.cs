@@ -296,3 +296,19 @@ public class ValidationTests
         Assert.All(root.GetProperty("functions").EnumerateArray(), f => Assert.False(string.IsNullOrEmpty(f.GetProperty("doc").GetString())));
     }
 }
+
+/// <summary>A name is the whole text: one with a line break after it is not the same name.</summary>
+public class NamesWithALineBreakTests
+{
+    [Theory]
+    [InlineData("vars", """[ { "id": "x\n", "scope": "shared", "initial": 0 } ]""")]
+    [InlineData("assets", """[ { "name": "mat\n", "id": "a1" } ]""")]
+    [InlineData("style", """{ "theme": { "accent": "#fff\n" } }""")]
+    public void It_is_complained_about(string section, string value)
+    {
+        var definition = TestKit.MinimalDefinition();
+        var said = TestKit.Validate(definition).Diagnostics.Count;
+        definition[section] = System.Text.Json.Nodes.JsonNode.Parse(value);
+        Assert.True(TestKit.Validate(definition).Diagnostics.Count > said);
+    }
+}

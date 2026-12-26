@@ -54,7 +54,7 @@ internal sealed class OptionBag(IReadOnlyDictionary<string, object> values)
 /// <summary>Reads the <c>options</c> section of a definition (shared by the loader and the resolver).</summary>
 internal static partial class OptionReader
 {
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*\\z")]
     private static partial Regex IdentifierPattern();
 
     /// <summary>Reads and checks the options; reports problems into the bag. Returns what could be read.</summary>

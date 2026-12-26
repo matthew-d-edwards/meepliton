@@ -40,7 +40,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
         public void Dispose() { if (Interlocked.Exchange(ref _done, 1) == 0) gate.Release(); }
     }
 
-    private static readonly System.Text.RegularExpressions.Regex AssetName = new("^[a-z0-9_-]{1,40}$");
+    private static readonly System.Text.RegularExpressions.Regex AssetName = new("^[a-z0-9_-]{1,40}\\z");
 
     public static bool IsName(string? name) => name is not null && AssetName.IsMatch(name);
 

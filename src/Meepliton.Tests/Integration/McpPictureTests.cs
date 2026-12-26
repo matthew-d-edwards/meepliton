@@ -351,6 +351,13 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         }
     }
 
+    [Fact]
+    public void ANameWithALineBreakAtItsEnd_IsNoName()
+    {
+        AssetService.IsName("mat").Should().BeTrue();
+        AssetService.IsName("mat\n").Should().BeFalse();
+    }
+
     private static async Task<string> AddDefinitionAsync(PlatformDbContext db, string owner, string extends, string content)
     {
         var def = new GameDefinition { OwnerId = owner, ExtendsId = extends, Name = "More", Content = System.Text.Json.JsonDocument.Parse(content) };

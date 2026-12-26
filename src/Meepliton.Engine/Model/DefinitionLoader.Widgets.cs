@@ -10,7 +10,7 @@ namespace Meepliton.Engine;
 /// </summary>
 internal sealed partial class DefinitionLoader
 {
-    [GeneratedRegex("^[A-Za-z0-9_-]{1,40}$")]
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,40}\\z")]
     private static partial Regex WidgetIdPattern();
 
     private static readonly string[] WidgetSeats = ["me", "others", "all"];

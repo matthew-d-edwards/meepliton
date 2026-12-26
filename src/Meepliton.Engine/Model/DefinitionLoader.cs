@@ -29,7 +29,7 @@ internal sealed partial class DefinitionLoader
         _limits = limits;
     }
 
-    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*$")]
+    [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]*\\z")]
     private static partial Regex IdentifierPattern();
 
     private static string BadName(string id, string what) =>

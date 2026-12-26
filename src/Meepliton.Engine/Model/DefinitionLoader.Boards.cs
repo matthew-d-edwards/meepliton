@@ -9,7 +9,7 @@ internal sealed partial class DefinitionLoader
     private static readonly string[] Outlines = ["rect", "round", "hex", "none", "point"];
     private static readonly string[] GeneratorKinds = ["grid", "hex", "track"];
 
-    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*$")]
+    [GeneratedRegex("^[A-Za-z0-9_][A-Za-z0-9_,.\\-]*\\z")]
     private static partial Regex PlaceIdPattern();
 
     private double? Double(JsonElement el, string prop, string path, double? fallback, double min = double.MinValue, double max = double.MaxValue)

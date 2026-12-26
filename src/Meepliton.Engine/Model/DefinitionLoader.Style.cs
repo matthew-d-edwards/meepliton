@@ -37,10 +37,10 @@ internal sealed partial class DefinitionLoader
         return v;
     }
 
-    [GeneratedRegex("^[a-z0-9_-]{1,40}$")]
+    [GeneratedRegex("^[a-z0-9_-]{1,40}\\z")]
     private static partial Regex AssetNamePattern();
 
-    [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
+    [GeneratedRegex("^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\z")]
     private static partial Regex ColorPattern();
 
     /// <summary>The most pixels a sheet's gap or margin can be; far past anything an image of the allowed size can use.</summary>
