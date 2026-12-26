@@ -80,7 +80,7 @@ describe('the ruleset editor', () => {
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Needs')
     expect(written(lines)).toEqual([])
-    expect(texts(control(1, 'What changes'))).toEqual(['choose…', 'my Points', 'my Coins this turn', 'New player property…', 'New game property…'])
+    expect(texts(control(1, 'What changes'))).toEqual(['What changes', 'my Points', 'my Coins this turn', 'New player property…', 'New game property…'])
     choose(1, 'What changes', 'my Points')
     expect(written(lines)).toEqual([])
     number(1, '2')

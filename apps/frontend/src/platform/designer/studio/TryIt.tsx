@@ -30,7 +30,7 @@ export function TryIt({ def, onShow, arrange }: Props) {
   const [screen, setScreen] = useState<Screen>('wide')
   const names = (id: string) => def.zones.find(z => z.id === id)?.label ?? def.boards?.find(b => b.id === id)?.label ?? id
   const { minPlayers, maxPlayers } = def.meta
-  const [picked, setPlayers] = useState(minPlayers)
+  const [picked, setPlayers] = useState(maxPlayers)
   // An arrangement has to hold everyone: until there is one, the table being arranged is the fullest the game allows.
   const full = !!arrange && !written(def)
   // The counts the game allows may have changed since one was picked.

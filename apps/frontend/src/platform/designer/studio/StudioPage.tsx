@@ -13,6 +13,7 @@ import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
+import { Namer } from './Pick'
 import './studio.css'
 
 type Tab = 'objects' | 'edit' | 'try'
@@ -178,8 +179,7 @@ function Studio({ id }: { id: string }) {
       <p className="sr-only" role="status">{said}</p>
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
-        <input type="text" className="st-game" aria-label="Game name" title="Rename" value={def.meta.name} disabled={readOnly}
-          onChange={e => commit('Rename', { ...def, meta: { ...def.meta, name: e.target.value } }, true)} />
+        <Namer className="st-game" label="Game name" initial={def.meta.name} disabled={readOnly} title="Rename" onName={name => commit('Rename', { ...def, meta: { ...def.meta, name } })}>{def.meta.name || '(no name)'}</Namer>
         <span className="st-type" role="status">{readOnly ? 'View only' : saveState === 'failed' || saveState === 'conflict' ? editor.saveMessage : dirty || saveState === 'saving' ? 'Saving…' : half ? '' : 'Saved'}</span>
         {half && <button type="button" className="st-link" onClick={() => toLine(half)}>{half.words}</button>}
  {saveState === 'failed' && <button type="button" className="st-quiet" onClick={() => void save()}>Save again</button>}

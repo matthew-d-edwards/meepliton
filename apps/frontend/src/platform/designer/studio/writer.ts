@@ -103,7 +103,7 @@ export function write(def: Def, at: At, target: string, start?: Line, alone = fa
   const said = (by: string) => { const w = by.replace(/…/g, '').trim().toLowerCase(); return w.length > 2 && low.includes(w) ? 8 : 0 }
   const open: { line: Line | undefined; rank: number; used: number; credit: string[] }[] = [{ line: start, rank: 0, used: 0, credit: [] }]
   let best = { words: '', rank: -Infinity }
-  for (let tries = 0; tries < 200 && open.length; tries++) {
+  for (let tries = 0; tries < 800 && open.length; tries++) {
     let top = 0
     for (let i = 1; i < open.length; i++) if (open[i]!.rank > open[top]!.rank) top = i
     const [{ line, used, credit }] = open.splice(top, 1) as [typeof open[number]]

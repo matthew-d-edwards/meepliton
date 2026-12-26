@@ -15,6 +15,16 @@ function placeName(def: Def, at: NonNullable<Problem['at']>): string {
   return name.startsWith(`${object} · `) ? name : `${object} · ${name}`
 }
 
+/** A method takes from a place that starts empty and that no move goes to: said before anyone is stuck. */
+function unfilled(def: Def): Problem[] {
+  const to: string[] = []
+  // Where every move in the game goes.
+  JSON.stringify(def, (_, v: { fn?: string; args?: unknown[] } | null) => { if (v?.fn === 'move') to.push(JSON.stringify(v.args?.[1])); return v })
+  return def.zones.filter(z => !def.components.some(c => startPlace(c) === z.id) && !to.some(m => m.includes(`"${z.id}"`))
+    && def.actions.some(a => a.params?.[0]?.name === 'this' && JSON.stringify(a.params[0].from).includes(`"${z.id}"`)))
+    .map(z => ({ severity: 'warning', words: `${z.label ?? z.id} is empty — deal in Game › Game starts`, at: { object: { on: 'game' }, ruleset: 'setup' } }))
+}
+
 export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
   const out = diagnostics.map((d): Problem => {
     const at = whereIs(def, d.path)
@@ -30,5 +40,5 @@ export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
     if (kind && !places(def).some(z => z.id === startPlace(kind))) return { severity: d.severity, words: `${kindName(def, kind.id)} has no starting place — choose one under ${kindName(def, kind.id)}`, at: { object: at!.object } }
     return { severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: d.message }
   })
-  return out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i)
+  return [...unfilled(def), ...out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i)]
 }

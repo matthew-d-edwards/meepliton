@@ -8,7 +8,7 @@ import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
 import { focusAdded } from './focus'
-import { NumberInput } from './Pick'
+import { NumberInput, optionsOf } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 import { HeldSelect } from '../HeldSelect'
 import { PicturePick, type Change } from './Looks'
@@ -52,7 +52,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
     <span className="st-row">
       <HeldSelect aria-label={`${p.name} on the table`} value={!p.show ? 'no' : p.as ?? 'value'}
         onPick={v => commit('Show', updateProperty(def, { ...target(p), show: v !== 'no', ...(v === 'no' ? {} : { as: v === 'value' ? null : v as Prop['as'] }) }))}>
-        {DRAWN.map(([v, words]) => <option key={v} value={v}>{words}</option>)}
+        {optionsOf(DRAWN)}
       </HeldSelect>
       {p.show && (p.as === undefined || p.as === 'tokens') && (
         <PicturePick def={def} gameId={gameId} commit={commit} onNote={onNote} label={`Picture of ${p.name}`} value={p.icon} onPick={(icon, add) => commit('Picture', d => updateProperty(add(d), { ...target(p), icon }))} />
@@ -73,7 +73,8 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
   const remove = (p: Prop) => <button type="button" className="st-icon" data-del="property" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
-      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
+      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={(p, fill) => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}
+        {p.type === 'number' && <button type="button" className="st-quiet" aria-label={`${p.name}: count up from ${p.min ?? 1}`} onClick={() => fill(i => (p.min ?? 1) + i)}>{p.min ?? 1}, {(p.min ?? 1) + 1}, {(p.min ?? 1) + 2}…</button>}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
@@ -139,7 +140,7 @@ function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props[
   )
 }
 
-interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop) => ReactNode }
+interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop, fill: (value: (row: number) => number) => void) => ReactNode }
 
 /** The pieces of one kind: a row for each piece, a column for each property. Cells copied from a spreadsheet can be pasted. */
 function Grid({ def, kind, props, commit, head }: GridProps) {
@@ -158,7 +159,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
           <thead>
             <tr>
               <th scope="col" className="st-line-no">Piece</th>
-              {props.map(c => <th scope="col" key={c.id} data-type={c.type}>{head(c)}</th>)}
+              {props.map(c => <th scope="col" key={c.id} data-type={c.type}>{head(c, value => set(rows.map((row, i) => ({ ...row, [c.id]: value(i) }))))}</th>)}
               {gated && <th scope="col">In the game</th>}
               <th><span className="sr-only">Delete</span></th>
             </tr>

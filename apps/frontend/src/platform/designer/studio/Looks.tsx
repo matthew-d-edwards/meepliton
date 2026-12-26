@@ -7,7 +7,7 @@ import { assetUrl, refreshAsset } from '../../../games/custom/images'
 import { hardToRead } from '../../../games/custom/theme'
 import { HeldSelect } from '../HeldSelect'
 import { boardAt, isBoard, laidOut, placeName, shapeAspect, spaceName } from './model/boards'
-import { NumberInput } from './Pick'
+import { NumberInput, optionsOf } from './Pick'
 import {
   addAsset, assetsOf, coloursFor, FIXED, FONTS, lookOf, matOf, OWNER, PATTERNS, picturesFor, PLACES, PRESETS, removeAsset, renameAsset, resizeAsset, ROW, rowPictures,
   setBoardLook, setDescription, setLook, setPlaceLook, setPictures, setSpacePicture, setSpaceShown, setTheme, spacePictures, spaceShowable, spacesLookOf, shapeOf, SHAPES, showable, showsOf, SIZES, slug, valuesFor, WAYS, type ShapeName, type Shown,
@@ -178,7 +178,7 @@ function Select<V extends string>({ label, value, options, onPick }: { label: st
   return (
     <label className="st-row st-word">{label}
       <HeldSelect aria-label={label} value={value} onPick={v => onPick(v as V)}>
-        {options.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+        {optionsOf(options)}
       </HeldSelect>
     </label>
   )
@@ -279,7 +279,7 @@ export function KindLook(p: Props & { kind: string }) {
         {shows.map((s, i) => (
           <li key={i} className="st-behaviour st-row st-word">
             <HeldSelect aria-label={`Shown ${i + 1}: what`} value={s.of} onPick={of => { const as = ways(def, kind, of)[0]!; change(i, { of, as, ...(of === ROW ? { at: 'face' as ShowAt } : {}) }) }}>
-              {sources(def, kind).map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+              {optionsOf(sources(def, kind))}
             </HeldSelect>
             as
             <HeldSelect aria-label={`Shown ${i + 1}: how`} value={s.as} onPick={as => change(i, { as: as as ShowAs })}>
@@ -287,7 +287,7 @@ export function KindLook(p: Props & { kind: string }) {
             </HeldSelect>
             in the
             <HeldSelect aria-label={`Shown ${i + 1}: where`} value={s.at} onPick={at => change(i, { at: at as ShowAt })}>
-              {PLACES.filter(([v]) => v !== 'face' || s.as === 'image' || s.as === 'color').map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+              {optionsOf(PLACES.filter(([v]) => v !== 'face' || s.as === 'image' || s.as === 'color'))}
             </HeldSelect>
             <Extra {...p} s={s} n={i + 1} change={(to, add) => change(i, to, add)} />
             <button type="button" className="st-icon st-end" data-del="shown" aria-label={`Delete shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>×</button>
@@ -317,12 +317,8 @@ function Extra(p: Props & { kind: string; s: Shown; n: number; change: (to: Show
     return <Each label="row" pairs={rows.map(({ id, name }, i) => [id, `Row ${i + 1}`, <PicturePick key={id} {...p} label={`Picture of row ${i + 1}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [id]: picture ?? '' } }), add)} />])} />
   }
   if (!prop || !valuesFor(def, kind, prop).length) return null
-  if (s.as === 'image') {
-    return <Each label={prop.name} pairs={picturesFor(def, kind, prop, s).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }), add)} />])} />
-  }
-  if (s.as === 'color') {
-    return <Each label={prop.name} pairs={coloursFor(def, kind, prop, s).map(([v, colour]) => [String(v), String(v), <input key={String(v)} type="color" aria-label={`Colour for ${v}`} value={colour} onChange={e => change({ colours: { ...s.colours, [String(v)]: e.target.value } })} />])} />
-  }
+  if (s.as === 'image') return <Each label={prop.name} pairs={picturesFor(def, kind, prop, s).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, add) => change(s => ({ pictures: { ...s.pictures, [String(v)]: picture ?? '' } }), add)} />])} />
+  if (s.as === 'color') return <Each label={prop.name} pairs={coloursFor(def, kind, prop, s).map(([v, colour]) => [String(v), String(v), <input key={String(v)} type="color" aria-label={`Colour for ${v}`} value={colour} onChange={e => change({ colours: { ...s.colours, [String(v)]: e.target.value } })} />])} />
   return null
 }
 
@@ -439,7 +435,7 @@ export function PlaceLook(p: Props & { id: string }) {
             {props.map(prop => (
               <li key={prop.id} className="st-behaviour st-row st-word">{prop.name} as
                 <HeldSelect aria-label={`${prop.name} is shown as`} value={shownAs(prop.id)} onPick={as => commit('Spaces show', setSpaceShown(def, { board: id, prop: prop.id, as: as as 'words' | 'picture' | 'none' }))}>
-                  {SHOWN_AS.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+                  {optionsOf(SHOWN_AS)}
                 </HeldSelect>
                 {spaces.picture?.of === prop.id && (
                   <Each label={prop.name} pairs={spacePictures(def, id).map(([v, name]) => [String(v), String(v), <PicturePick key={String(v)} {...p} label={`Picture for ${v}`} value={name} onPick={(picture, add) => commit('Spaces show', d => setSpacePicture(add(d), { board: id, value: String(v), picture }))} />])} />

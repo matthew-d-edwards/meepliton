@@ -98,8 +98,8 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
           <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>
         </div>
       ) : lines[0]?.kind !== 'where' && <div className="st-add-line">
-        <Verbs label="+ new line" choices={verbs(at, undefined, def.phases.length > 1)} onPick={o => {
-          const made = o.apply()
+        <Pick label="+ new line" shown="+ new line" add choices={verbs(at, undefined, def.phases.length > 1)} onPick={n => {
+          const made = verbs(at, undefined, def.phases.length > 1)[n]!.apply()
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
           const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
           onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
@@ -108,11 +108,6 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
       </div>}
     </div>
   )
-}
-
-/** The one control that starts a line or an outcome: a short list of verbs. */
-function Verbs({ label, name = label, choices, onPick }: { label: string; name?: string; choices: Option<string>[]; onPick: (o: Option<string>) => void }) {
-  return <Pick label={name} shown={label} add choices={choices} onPick={n => onPick(choices[n]!)} />
 }
 
 interface SlotProps<O> {
@@ -132,7 +127,7 @@ const NEW_WORDS: Record<Exclude<NewThing, 'place'>, [words: string, group: strin
 }
 
 /** A dropdown of slot options; what it needs and does not have can be made from its end, and is then chosen. */
-function Slot<O extends { words: string; group?: string; ast: unknown; make?: (def: Def) => Def }>({ def, label, options, is, shown = 'choose…', onPick, news = [] }: SlotProps<O>) {
+function Slot<O extends { words: string; group?: string; ast: unknown; make?: (def: Def) => Def }>({ def, label, options, is, shown, onPick, news = [] }: SlotProps<O>) {
   const choices = options(def)
   const at = choices.findIndex(is)
   // The new thing is the choice that was not there before it was made.
@@ -202,7 +197,8 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
               {/* Ending the game always stops, so nothing can follow it. */}
               {then[then.length - 1]?.do !== 'end' && (
                 <>
-                  <Verbs label={then.length ? 'then also…' : 'then…'} name={`${then.length ? 'then also…' : 'then…'} what happens to ${name}`} choices={verbs(at, line, def.phases.length > 1)} onPick={o => { focusAdded(); onEdit(o.apply(line, then.length)) }} />
+                  <Pick label={`${then.length ? 'then also…' : 'then…'} what happens to ${name}`} shown={then.length ? 'then also…' : 'then…'} add choices={verbs(at, line, def.phases.length > 1)}
+                    onPick={n => { focusAdded(); onEdit(verbs(at, line, def.phases.length > 1)[n]!.apply(line, then.length)) }} />
                   <label className="st-row st-word st-stop">
                     <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />then stop
                   </label>
@@ -291,7 +287,7 @@ export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i
 function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPick: (o: Option) => void }) {
   const [typing, setTyping] = useState(false)
   const rights = slot.options()
-  const shown = isHole(slot.value) ? 'choose…' : slot.said
+  const shown = isHole(slot.value) ? undefined : slot.said
   const found = rights.findIndex(o => same(shape(o.ast), shape(slot.value)))
   if (!slot.typed) return <Pick label={slot.label} choices={rights} at={found} shown={shown} onPick={n => onPick(rights[n]!)} />
   const numeric = slot.typed === 'number'

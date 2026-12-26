@@ -2,7 +2,7 @@
 import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
-import { AddForm, NumberInput } from './Pick'
+import { AddForm, NumberInput, optionsOf } from './Pick'
 import { a } from './model/events'
 import { addValue, isRef, kindName, needsValues, removeValue, renameValue, setType, valuesOf, type Def, type Listed, type PropRef, type T } from './model/objects'
 
@@ -58,8 +58,6 @@ export function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps)
 /** `warn`: what a change of type would take with it, asked about first. */
 interface TypeProps extends ValuesProps { target: PropRef; type: T; of?: string; warn?: string; /** It may hold a player, a piece or a place. */ remembers: boolean }
 
-const optionsOf = (all: [string, string][]) => all.map(([value, words]) => <option key={value} value={value}>{words}</option>)
-
 /** The type of a property already made, and a list's words; a change is refused, with what uses it, while a change would break something. */
 export function TypeSelect({ def, target, name, type, of, remembers, warn, commit, onUsed }: TypeProps) {
   const [asking, setAsking] = useState<string | null>(null)
@@ -74,11 +72,7 @@ export function TypeSelect({ def, target, name, type, of, remembers, warn, commi
   const list = words(asking ?? '')
   return (
     <>
-      <HeldSelect ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onPick={v => {
-        const next = v
-        if (next === 'list' && needsValues(def, target)) setAsking('')
-        else change(next)
-      }}>
+      <HeldSelect ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onPick={v => (v === 'list' && needsValues(def, target) ? setAsking('') : change(v))}>
         {optionsOf(typeOptions(def, remembers))}
       </HeldSelect>
       {asking !== null && (
@@ -115,8 +109,7 @@ export function StartInput({ label, type, values, value, onChange, none }: { lab
 export function SeenBy({ name, own, onChange }: { name: string; own: boolean; onChange: (own: boolean) => void }) {
   return (
     <HeldSelect aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onPick={v => onChange(v === 'own')}>
-      <option value="all">everyone</option>
-      <option value="own">only its player</option>
+      {optionsOf([['all', 'everyone'], ['own', 'only its player']])}
     </HeldSelect>
   )
 }

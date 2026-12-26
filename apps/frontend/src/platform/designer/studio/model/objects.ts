@@ -980,7 +980,7 @@ export function setPlace(def: Def, { id, each, sees, layout }: { id: string; eac
         const { scope: _scope, visibility: _visibility, ...rest } = b
         return { ...rest, ...(isEach ? { scope: 'player' as const } : {}), ...(visibility === 'public' ? {} : { visibility }) }
       }) }
-      : { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility, layout: (layout as ZoneLayout | undefined) ?? (isEach === wasEach ? (x as { layout?: ZoneLayout }).layout : isEach ? 'fan' : 'pile') } : x)) }
+      : { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility, layout: (layout as ZoneLayout | undefined) ?? (x as { layout?: ZoneLayout }).layout } : x)) }
   }
   return { def: sync(starting.reduce((d, c) => startIn(d, { kind: c.id, place: id }), next)) }
 }

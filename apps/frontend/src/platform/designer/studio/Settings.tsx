@@ -3,27 +3,27 @@ import { HeldSelect } from '../HeldSelect'
 import { useState } from 'react'
 import type { OptionDef } from '../../../engine/types'
 import type { WhenChoice } from '../options'
-import { AddForm, NumberInput } from './Pick'
+import { AddForm, NumberInput, optionsOf } from './Pick'
 import { ValuesEditor } from './PropertyForm'
 import { addOption, setOption, type OptionKind } from './model/settings'
-import { remove, type Def } from './model/objects'
+import type { Def, Target } from './model/objects'
 
 const KINDS: [OptionKind, string][] = [['toggle', 'yes/no'], ['number', 'number'], ['choice', 'one of a list']]
 
-interface Props { def: Def; commit: (label: string, next: Def, coalesce?: boolean) => void; onUsed: (uses: string[]) => void }
+interface Props { def: Def; commit: (label: string, next: Def, coalesce?: boolean) => void; onUsed: (uses: string[]) => void; onRemove: (target: Target) => void }
 
-export function Options({ def, commit, onUsed }: Props) {
+export function Options({ def, commit, onUsed, onRemove }: Props) {
   const [kind, setKind] = useState<OptionKind>('toggle')
   return (
     <div role="group" aria-label="Chosen before play" className="st-facts" data-list="">
       <h3>Chosen before play</h3>
       <ul className="st-behaviours">
-        {(def.options ?? []).map(o => <Row key={o.id} def={def} o={o} commit={commit} onUsed={onUsed} />)}
+        {(def.options ?? []).map(o => <Row key={o.id} def={def} o={o} commit={commit} onUsed={onUsed} onRemove={onRemove} />)}
       </ul>
       <span className="st-row">
         <AddForm label="New setting" row onAdd={name => commit('Add setting', addOption(def, { name, kind }))}>
           <select aria-label="Setting type" value={kind} onChange={e => setKind(e.target.value as OptionKind)}>
-            {KINDS.map(([v, w]) => <option key={v} value={v}>{w}</option>)}
+            {optionsOf(KINDS)}
           </select>
         </AddForm>
       </span>
@@ -31,7 +31,7 @@ export function Options({ def, commit, onUsed }: Props) {
   )
 }
 
-function Row({ def, o, commit, onUsed }: Props & { o: OptionDef }) {
+function Row({ def, o, commit, onUsed, onRemove }: Props & { o: OptionDef }) {
   const name = o.label || o.id
   const set = (to: Partial<OptionDef>) => commit('Setting', setOption(def, o.id, to), true)
   return (
@@ -55,11 +55,7 @@ function Row({ def, o, commit, onUsed }: Props & { o: OptionDef }) {
           </HeldSelect>
         </>
       )}
-      <button type="button" className="st-icon st-end" data-del="setting" aria-label={`Delete setting ${name}`} onClick={() => {
-        const out = remove(def, { target: { on: 'option', id: o.id } })
-        if ('uses' in out) onUsed(out.uses)
-        else commit('Delete setting', out.def)
-      }}>×</button>
+      <button type="button" className="st-icon st-end" data-del="setting" aria-label={`Delete setting ${name}`} onClick={() => onRemove({ on: 'option', id: o.id })}>×</button>
     </li>
   )
 }

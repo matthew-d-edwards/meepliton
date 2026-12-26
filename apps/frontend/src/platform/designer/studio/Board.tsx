@@ -2,7 +2,7 @@
 import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
-import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS } from './model/boards'
+import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS, laidOut } from './model/boards'
 import { cell, drawBoard, kindName, paint, placeSpace, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
 import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
@@ -81,29 +81,13 @@ function marks(def: Def, board: string): Map<string, string[]> {
   return found
 }
 
-/** Where each space of a board that is no square grid stands, in percent across and down. */
-function spots(b: StudioBoard): { id: string; x: number; y: number }[] {
-  const g = b.generate
-  return spaceIds(b).map((id, i) => {
-    if (g?.kind === 'hex') {
-      const [r, c] = [Math.floor(i / g.cols), i % g.cols]
-      return { id, x: ((c + 0.5 + (r % 2) / 2) / (g.cols + 0.5)) * 100, y: ((r + 0.5) / g.rows) * 100 }
-    }
-    if (g?.kind === 'track') {
-      // As the table draws it: clockwise from the bottom.
-      const a = Math.PI / 2 + (2 * Math.PI * i) / g.count
-      return { id, x: 50 + 46 * Math.cos(a), y: 50 + 44 * Math.sin(a) }
-    }
-    const s = b.spaces?.[i]
-    return { id, x: s?.x ?? 50, y: s?.y ?? 50 }
-  })
-}
+const spaceCell = (board: StudioBoard, space: string, words: string[], on?: boolean): Cell => ({ words: words.join(' '), name: [spaceName(board, space), ...words].join(', '), on })
 
 /** A board's spaces as buttons: the grid of a square board, else each space where it stands, with the links drawn by hand. */
 function BoardPicture({ board, label, cell, onCell }: { board: StudioBoard; label: string; cell: (id: string) => Cell; onCell?: (id: string) => void }) {
   const g = board.generate
   if (g?.kind === 'grid') return <GridPicture rows={g.rows} cols={g.cols} label={label} cell={(r, c) => cell(`${r},${c}`)} {...(onCell ? { onCell: (r: number, c: number) => onCell(`${r},${c}`) } : {})} />
-  const all = spots(board)
+  const all = laidOut(board)
   const at = new Map(all.map(s => [s.id, s]))
   return (
     <div className="st-grid-wrap">
@@ -233,7 +217,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
         cell={space => {
           const i = ids.indexOf(space)
           const words = [...said(values[i]!), ...(starts.get(`${id}@${space}`) ?? [])]
-          return { words: words.join(' '), name: [spaceName(board, space), ...words].join(', '), ...(linking ? { on: from === space } : prop ? { on: values[i]![prop.id] !== cell(prop, undefined) } : {}) }
+          return spaceCell(board, space, words, linking ? from === space : prop && values[i]![prop.id] !== cell(prop, undefined))
         }} />
     </div>
   )
@@ -273,8 +257,7 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
             }}
             cell={space => {
               const key = `${board.id}@${space}`
-              const here = starts.get(key) ?? []
-              return { words: here.join(' '), name: [spaceName(board, space), ...here].join(', '), on: pieces[chosen]?.key === key }
+              return spaceCell(board, space, starts.get(key) ?? [], pieces[chosen]?.key === key)
             }} />
         </>
       )}

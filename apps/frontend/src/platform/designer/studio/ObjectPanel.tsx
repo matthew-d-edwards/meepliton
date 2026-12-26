@@ -14,7 +14,7 @@ import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
 import { Options, WhenPick } from './Settings'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, Namer, NumberInput, optionsOf, Pick, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -187,7 +187,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
         {object.on === 'place' && isBoard(def, object.id) && <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
         {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} gameId={gameId} onNote={onNote} />}
-        {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} />}
+        {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} onRemove={onRemove} />}
         {object.on === 'game' && <GameLook def={def} gameId={gameId} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <KindLook def={def} gameId={gameId} kind={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'place' && <PlaceLook def={def} gameId={gameId} id={object.id} commit={commit} onNote={onNote} />}
@@ -231,7 +231,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           })}
           {/* A property offers its event on its row. */}
           {choices.filter(c => !c.info.prop).map(c => <button type="button" key={c.words} data-add="" className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}
-          {object.on === 'game' && <NameEvent def={def} commit={commit} />}
+          {object.on === 'game' && <Namer data-add="" className="st-quiet st-add" label="New event" onName={name => { focusAdded(); commit('Add event', create(def, 'event', name, '').def) }}>+ a named event…</Namer>}
         </div>
         {object.on === 'game' && (
           <>
@@ -299,8 +299,7 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
         </>
       )}
       <HeldSelect aria-label="Teams" value={hasTeams(def) ? 'pairs' : 'none'} onPick={v => commit('Teams', setTeams(def, v === 'pairs'))}>
-        <option value="none">no teams</option>
-        <option value="pairs">partners sit opposite</option>
+        {optionsOf([['none', 'no teams'], ['pairs', 'partners sit opposite']])}
       </HeldSelect>
     </span>
   )
@@ -315,11 +314,8 @@ function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['
     <div className="st-facts">
       <label className="st-word">Who acts{' '}
         <HeldSelect value={value} onPick={v => commit('Who acts', setActs(def, { id, acts: v === 'turn' || v === 'any' || v === 'all' ? v : players[Number(v)]!.ast }))}>
-          <option value="turn">the current player, in turn</option>
-          <option value="any">anyone, in any order</option>
-          <option value="all">everyone at once</option>
-          {players.map((o, i) => <option key={o.words} value={i}>{o.words}</option>)}
-          {value === '-1' && <option value="-1">one player (Advanced)</option>}
+          {optionsOf([['turn', 'the current player, in turn'], ['any', 'anyone, in any order'], ['all', 'everyone at once'],
+            ...players.map((o, i) => [i, o.words] as const), ...(value === '-1' ? [['-1', 'one player (Advanced)'] as const] : [])])}
         </HeldSelect>
       </label>
       {acts === 'all' && <span className="st-word">Choices stay hidden until everyone has chosen.</span>}
@@ -345,14 +341,6 @@ function Allowed({ def, stage, commit }: { def: Def; stage: string; commit: Prop
       })}
     </ul>
   )
-}
-
-/** A new named event: a button that turns into its name field. */
-function NameEvent({ def, commit }: { def: Def; commit: Props['commit'] }) {
-  const [naming, setNaming] = useState(false)
-  if (!naming) return <button type="button" data-add="" data-namer="" className="st-quiet st-add" onClick={() => setNaming(true)}>+ a named event…</button>
-  return <AddForm label="New event" onCancel={() => { setNaming(false); focusSoon(() => document.querySelector('[data-namer]')) }}
-    onAdd={name => { focusAdded(); commit('Add event', create(def, 'event', name, '').def); setNaming(false) }} />
 }
 
 /** A method of a piece kind says which place the piece is in; a method of the game is a button. */

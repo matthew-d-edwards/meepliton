@@ -142,7 +142,7 @@ function snatch(): Def {
     'If the number of Tiles in Bag = 0 → End the game, whoever has the most Haul (ties share) wins')
   def = rules(def, 'actions.snatch',
     'If there is no Tile in Middle → Refuse “Nothing to snatch”',
-    "If the top Tile of Middle's Shape is not “Star” → Refuse “Not a star”",
+    "If Shape of the top Tile of Middle is not “Star” → Refuse “Not a star”",
     'Move everything in Middle to my Won')
   return def
 }

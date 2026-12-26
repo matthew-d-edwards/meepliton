@@ -199,7 +199,7 @@ export const FORMS: Form[] = [
   row('forward', 'way', '', 'forward', '[forward] for {player}', [S('player', 'player', 'For which player')], facing('ahead')),
   row('back', 'way', '', 'back', '[back] for {player}', [S('player', 'player', 'For which player')], facing('behind')),
   // ── a property of something that has no name of its own ──
-  row('prop', 'any', '', '', "{of}['s {prop}]", [S('of', 'any', 'Whose'), PROP], {
+  row('prop', 'any', '', '', '[{prop}] of {of}', [S('of', 'any', 'Whose'), PROP], {
     write: ({ of, prop }) => get(of!, String(litOf(prop!))),
     read: e => (isNode(e) && e.op === 'get' && !pathOf(e) ? { of: e.target, prop: lit(e.prop) } : null),
   }),
@@ -224,10 +224,15 @@ export function tokens(words: string): Token[] {
     (m[3] ? [{ slot: m[3] }] : m[4] !== undefined ? (m[4].trim() ? [{ word: m[4].trim() }] : []) : [{ head: m[1]!, ...(m[2] ? { prop: true } : {}) }]))
 }
 
-/** Said in one go: every slot holds a name of the ruleset's own. */
-export const isFlat = ({ form, args }: { form: Form; args: Args }): boolean =>
-  form.slots.every(s => (s.takes === 'cond' && form.menu === '' ? args[s.name] === true
-    : ['piece', 'player', 'any', 'prop'].includes(s.takes) && !isHole(args[s.name]) && (pathOf(args[s.name]!) !== null || litOf(args[s.name]!) !== undefined || viaPartner(args[s.name]))))
+/** The top or bottom piece of a place that has a name: one choice of its own. */
+export const isEnd = ({ form, args }: { form: Form; args: Args }): boolean => {
+  const set = form.id === 'top' || form.id === 'bottom' ? setParts(args['set']!) : null
+  return !!set?.place && !set.others && isNamed(set.place)
+}
+
+/** Said in one go: every slot holds a name of the ruleset's own, or it is one end of a named place. */
+export const isFlat = (f: { form: Form; args: Args }): boolean => isEnd(f) || f.form.slots.every(s => (s.takes === 'cond' && f.form.menu === '' ? f.args[s.name] === true
+    : ['piece', 'player', 'any', 'prop'].includes(s.takes) && !isHole(f.args[s.name]) && (pathOf(f.args[s.name]!) !== null || litOf(f.args[s.name]!) !== undefined || viaPartner(f.args[s.name]))))
 
 /** Two choices of one dropdown are the same choice when their forms are; what stands in the slots is chosen beside it. */
 export function shape(e: unknown): unknown {
