@@ -165,4 +165,63 @@ public class PictureMetadataTests
     [Fact]
     public void The_word_for_pixels_inside_a_note_does_not_hide_that_a_png_moves() =>
         ImageHeader.IsAnimated(TestImages.PngOf(("tEXt", "IDAT"), ("acTL", "12345678"), ("IDAT", "pixels"))).Should().BeTrue();
+
+    // ---- every size a file states, and how much work it asks of whoever shows it ----
+
+    [Fact]
+    public void A_webp_whose_image_is_larger_than_the_canvas_it_states_is_measured_by_the_larger()
+    {
+        // A 10 x 10 canvas over an image of 16384 x 16384: a browser makes room for the image.
+        var hidden = TestImages.WebpOf(("VP8X", TestImages.ExtendedHeader(10, 10)), ("VP8L", TestImages.LosslessBits(16384, 16384)));
+        var clean = ImageHeader.Clean(hidden)!;
+        ImageHeader.Read(clean).Should().Be((10, 10));
+        ImageHeader.Largest(clean).Should().Be((16384, 16384));
+
+        var lossy = TestImages.WebpLossy(9000, 20)[12..];
+        byte[] wide = [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8, .. "VP8X"u8, 10, 0, 0, 0, .. TestImages.ExtendedHeader(10, 10), .. lossy];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(wide.AsSpan(4), (uint)(wide.Length - 8));
+        ImageHeader.Largest(ImageHeader.Clean(wide)!).Should().Be((9000, 20));
+
+        // An honest one is its own size, and a canvas with an image that cannot be read has no size at all.
+        ImageHeader.Largest(TestImages.WebpExtended(100, 50)).Should().Be((100, 50));
+        ImageHeader.Largest(TestImages.WebpLossy(100, 50)).Should().Be((100, 50));
+        ImageHeader.Largest(TestImages.Png()).Should().Be(ImageHeader.Read(TestImages.Png()));
+        ImageHeader.Largest(TestImages.WebpOf(("VP8X", TestImages.ExtendedHeader(10, 10)), ("VP8L", new byte[20]))).Should().BeNull();
+        ImageHeader.Largest(TestImages.WebpOf(("VP8X", TestImages.ExtendedHeader(10, 10)), ("VP8L", [0x2F, 0, 0]))).Should().BeNull();
+        ImageHeader.Largest(TestImages.WebpOf(("VP8X", TestImages.ExtendedHeader(10, 10)))).Should().BeNull();
+    }
+
+    private static byte[] Frame(ushort size) => [0xFF, 0xC2, 0, 11, 8, (byte)(size >> 8), (byte)size, (byte)(size >> 8), (byte)size, 1, 1, 0x11, 0];
+    private static readonly byte[] Scan = [0xFF, 0xDA, 0, 8, 1, 1, 0, 0, 0, 0, (byte)'p', (byte)'x'];
+
+    [Fact]
+    public void A_jpeg_with_a_second_frame_is_refused()
+    {
+        byte[] two = [0xFF, 0xD8, .. Frame(8), .. Frame(65000), .. Scan, 0xFF, 0xD9];
+        ImageHeader.Clean(two).Should().BeNull();
+        byte[] between = [0xFF, 0xD8, .. Frame(8), .. Scan, .. Frame(65000), .. Scan, 0xFF, 0xD9];
+        ImageHeader.Clean(between).Should().BeNull();
+        byte[] one = [0xFF, 0xD8, .. Frame(8), .. Scan, 0xFF, 0xD9];
+        ImageHeader.Read(ImageHeader.Clean(one)!).Should().Be((8, 8));
+    }
+
+    [Fact]
+    public void A_jpeg_of_more_scans_or_parts_than_a_picture_has_is_refused()
+    {
+        byte[] Of(int scans, int tables = 0) =>
+            [0xFF, 0xD8, .. Enumerable.Repeat(Segment(0xDB, 1, 2, 3), tables).SelectMany(x => x), .. Frame(4096), .. Enumerable.Repeat(Scan, scans).SelectMany(x => x), 0xFF, 0xD9];
+
+        ImageHeader.Clean(Of(ImageHeader.MaxJpegScans)).Should().NotBeNull();
+        ImageHeader.Clean(Of(ImageHeader.MaxJpegScans + 1)).Should().BeNull();
+        // The attack as it was run: one scan of a 4096 x 4096 picture again and again, to the size limit (each a pass over every pixel).
+        var bomb = Of(AssetService.MaxAssetBytes / Scan.Length - 10);
+        bomb.Length.Should().BeInRange(AssetService.MaxAssetBytes - 1024, AssetService.MaxAssetBytes);
+        ImageHeader.Clean(bomb).Should().BeNull();
+
+        ImageHeader.Clean(Of(1, ImageHeader.MaxJpegParts - 2)).Should().NotBeNull();
+        ImageHeader.Clean(Of(1, ImageHeader.MaxJpegParts - 1)).Should().BeNull();
+        // Parts that would not have been kept count too: nobody reads through a hundred thousand of them.
+        byte[] comments = [0xFF, 0xD8, .. Enumerable.Repeat(Segment(0xFE, 1), 100_000).SelectMany(x => x), .. Frame(8), .. Scan, 0xFF, 0xD9];
+        ImageHeader.Clean(comments).Should().BeNull();
+    }
 }

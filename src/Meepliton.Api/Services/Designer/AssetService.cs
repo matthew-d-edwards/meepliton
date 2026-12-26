@@ -88,10 +88,11 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
         var contentType = SniffImage(data);
         if (contentType is null or "image/gif" || ImageHeader.IsAnimated(data))
             return No(Results.BadRequest(new { message = "Only still PNG, JPEG and WebP images are allowed." }));
-        if (ImageHeader.Clean(data) is not { } clean || ImageHeader.Read(clean) is not var (width, height))
+        if (ImageHeader.Clean(data) is not { } clean || ImageHeader.Read(clean) is not var (width, height) || ImageHeader.Largest(clean) is not var (widest, tallest))
             return No(Results.BadRequest(new { message = "The image could not be read; the file may be damaged." }));
-        if (width > MaxPixels || height > MaxPixels)
-            return No(Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {width} x {height}." }));
+        // Every size the file states is held to the limit, not only the one it shows first.
+        if (widest > MaxPixels || tallest > MaxPixels)
+            return No(Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {widest} x {tallest}." }));
         return (clean, contentType, width, height, null);
     }
 
@@ -256,7 +257,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
     /// Takes back a picture just uploaded whose save failed. No saved game has named it, so nothing can be showing it and open
     /// rooms are no reason to keep it; one the stored game does list stays.
     /// </summary>
-    public async Task DiscardUnsavedAsync(string id, string assetId, CancellationToken ct)
+    public virtual async Task DiscardUnsavedAsync(string id, string assetId, CancellationToken ct)
     {
         db.ChangeTracker.Clear(); // what the failed save left behind must not be written now
         var game = await db.GameDefinitions.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
@@ -380,7 +381,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
     public async Task<IResult> GetAssetAsync(string assetId, DesignerCaller caller, HttpContext http, CancellationToken ct)
     {
         var meta = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId)
-            .Select(x => new { x.DefinitionId, x.Hash }).FirstOrDefaultAsync(ct);
+            .Select(x => new { x.DefinitionId, x.Hash, x.Name, x.ContentType }).FirstOrDefaultAsync(ct);
         if (meta is null) return Results.NotFound();
 
         var allowed = await access.LoadAsync(meta.DefinitionId, caller, ct) is not null
@@ -392,6 +393,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
         response.Headers["Content-Security-Policy"] = "sandbox";
         response.Headers["Cache-Control"] = "private, no-cache";
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        // Shown, never offered as a download under a name of the uploader's making: the name is the picture's own (a-z, 0-9, - and _).
+        if (IsName(meta.Name)) response.Headers.ContentDisposition = $"inline; filename=\"{meta.Name}.{meta.ContentType.Split('/')[^1]}\"";
 
         if (meta.Hash.Length > 0)
         {

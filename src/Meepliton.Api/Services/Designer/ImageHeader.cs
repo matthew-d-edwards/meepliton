@@ -19,6 +19,38 @@ public static class ImageHeader
         _ => null,
     };
 
+    /// <summary>
+    /// The largest width and the largest height any part of the picture states: a WebP's canvas and the image on it are two
+    /// sizes, and a decoder makes room for each. Null when one of them cannot be read. A stored picture is held to the pixel
+    /// limit by this, not by the one size its header shows first.
+    /// </summary>
+    public static (int Width, int Height)? Largest(ReadOnlySpan<byte> d)
+    {
+        if (Read(d) is not var (width, height)) return null;
+        if (AssetService.SniffImage(d) != "image/webp" || !d[12..16].SequenceEqual("VP8X"u8)) return (width, height);
+        // Extended: the canvas was read above; the image itself is a chunk further on, with a header of its own.
+        var end = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(d[4..]) + 8L, d.Length);
+        var images = 0;
+        for (var i = 12; i + 8 <= end;)
+        {
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(d[(i + 4)..]);
+            if (size > end - i - 8) return null;
+            if (Is(d.Slice(i, 4), "VP8 ", "VP8L"))
+            {
+                // Read as the file it would be on its own: twelve bytes of header, then this chunk.
+                if (size < 10) return null;
+                Span<byte> alone = stackalloc byte[30];
+                d[..12].CopyTo(alone);
+                d.Slice(i, 18).CopyTo(alone[12..]);
+                if (WebP(alone) is not var (w, h)) return null;
+                (width, height) = (Math.Max(width, w), Math.Max(height, h));
+                images++;
+            }
+            i += 8 + (int)size + (int)(size & 1);
+        }
+        return images == 1 ? (width, height) : null;
+    }
+
     // 8-byte signature, then the IHDR chunk: length(4) "IHDR"(4) width(4) height(4), big-endian.
     private static (int, int)? Png(ReadOnlySpan<byte> d)
     {
@@ -192,15 +224,23 @@ public static class ImageHeader
 
     private static bool IsFrame(byte marker) => marker is >= 0xC0 and <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC);
 
+    /// <summary>The most scans a JPEG may have: a progressive picture is built up in about ten. Each scan is a pass over every pixel for whoever decodes it.</summary>
+    public const int MaxJpegScans = 32;
+
+    /// <summary>The most parts (tables, frame, scans and the rest) a JPEG may have before its end.</summary>
+    public const int MaxJpegParts = 512;
+
     /// <summary>
     /// Marker by marker, through every scan, to the first end of image. Kept: a JFIF header without its thumbnail, Adobe's
-    /// colour transform, the tables, the frame, the restart interval and the scans.
+    /// colour transform, the tables, the frame, the restart interval and the scans. One frame and no more: a second would
+    /// have a size of its own. More scans or parts than a picture is made of is refused.
     /// </summary>
     private static byte[]? CleanJpeg(byte[] d)
     {
         var kept = new MemoryStream();
         kept.Write(d, 0, 2);
         bool frame = false, scan = false;
+        int scans = 0, parts = 0;
         var i = 2;
         while (i + 1 < d.Length)
         {
@@ -214,6 +254,7 @@ public static class ImageHeader
             var length = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(i + 2));
             if (length < 2 || i + 2 + length > d.Length) return null;
             var body = d.AsSpan(i + 4, length - 2);
+            if (++parts > MaxJpegParts || (IsFrame(marker) && frame) || (marker == 0xDA && ++scans > MaxJpegScans)) return null;
             if (marker == 0xE1)
             {
                 if (Orientation(body) is > 1 and <= 8 and var turn)

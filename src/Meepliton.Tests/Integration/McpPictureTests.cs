@@ -521,7 +521,7 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     }
 
     [Fact]
-    public void TwiceAsManyPlaces_TakeAboutTwiceAsLong()
+    public void ManyTimesThePlaces_TakeAboutAsManyTimesAsLong()
     {
         static JsonObject Game(int n) => JsonNode.Parse(new JsonObject
         {
@@ -530,14 +530,19 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         }.ToJsonString())!.AsObject();
         static TimeSpan Time(JsonObject game)
         {
-            PictureRefs.Read(game);
-            var watch = System.Diagnostics.Stopwatch.StartNew();
-            for (var i = 0; i < 3; i++) PictureRefs.Read(game).Uses["a"].Count.Should().Be(game["zones"]!.AsArray().Count);
-            return watch.Elapsed / 3;
+            // The quickest of several runs: what the work takes, not what else the machine was doing.
+            var best = TimeSpan.MaxValue;
+            for (var i = 0; i < 7; i++)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                PictureRefs.Read(game).Uses["a"].Count.Should().Be(game["zones"]!.AsArray().Count);
+                if (watch.Elapsed < best) best = watch.Elapsed;
+            }
+            return best;
         }
-        var (small, large) = (Time(Game(4000)), Time(Game(16000)));
-        large.Should().BeLessThan(TimeSpan.FromMilliseconds(500), "16,000 places are more than 256 KB holds");
-        large.Should().BeLessThan(small * 12 + TimeSpan.FromMilliseconds(20), "four times the places is about four times the work, not sixteen");
+        var (small, large) = (Time(Game(2000)), Time(Game(32000)));
+        large.Should().BeLessThan(TimeSpan.FromSeconds(2), "32,000 places are several times what 256 KB holds");
+        large.Should().BeLessThan(small * 64 + TimeSpan.FromMilliseconds(20), "sixteen times the places is about sixteen times the work, not two hundred and fifty-six");
     }
 
     [Fact]
@@ -640,5 +645,73 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         }
         (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Fails("conflict");
         Rows(p, id).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AWebpLargerThanItsCanvasSays_IsNotStored()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        var hidden = TestImages.WebpOf(("VP8X", TestImages.ExtendedHeader(10, 10)), ("VP8L", TestImages.LosslessBits(16384, 16384)));
+        (await UploadAsync(p, id, 1, "big", B64(hidden))).Fails("invalid_input").Text.Should().Contain("16384 x 16384");
+        Rows(p, id).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task APictureIsServedToBeShown_UnderItsOwnName()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        var asset = (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok().Body.GetProperty("picture").GetProperty("id").GetString();
+        var served = await p.Session.GetAsync($"/api/assets/{asset}");
+        served.EnsureSuccessStatusCode();
+        served.Content.Headers.ContentDisposition!.ToString().Should().Be("inline; filename=\"mat.png\"");
+    }
+
+    /// <summary>The pictures of a server where taking a picture away again does not work.</summary>
+    private sealed class NothingRemoved(PlatformDbContext db, DefinitionAccess access, CheckGate checks, Microsoft.Extensions.Options.IOptions<McpOptions> limits)
+        : AssetService(db, access, checks, limits)
+    {
+        public override Task DiscardUnsavedAsync(string id, string assetId, CancellationToken ct) => throw new IOException("the store is away");
+    }
+
+    private sealed class Heard : Microsoft.Extensions.Logging.ILoggerProvider, Microsoft.Extensions.Logging.ILogger
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<(Microsoft.Extensions.Logging.LogLevel Level, string Text, Exception? Error)> Lines = new();
+        public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) => this;
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Enqueue((logLevel, formatter(state, exception), exception));
+    }
+
+    [Fact]
+    public async Task WhenASaveFails_AndTakingThePictureAwayFailsToo_TheCallerHearsWhyTheSaveFailed_AndTheRestIsLogged()
+    {
+        var heard = new Heard();
+        var f = factory.WithWebHostBuilder(b => b
+            .UseSetting("Mcp:ValidationsAtOnce", "1").UseSetting("Mcp:ValidationQueueMilliseconds", "0")
+            .ConfigureServices(s =>
+            {
+                s.AddScoped<AssetService, NothingRemoved>();
+                s.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(heard);
+            }));
+        var p = await McpTestUsers.CreateAsync(f, "cleanupfails");
+        var id = await NewGameAsync(p);
+
+        // The save cannot run: the one slot for checking is taken.
+        var held = new TaskCompletionSource<string>();
+        var holding = f.Services.GetRequiredService<CheckGate>().RunAsync("somebody", TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        var reply = await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()));
+        held.SetResult("");
+        await holding;
+
+        reply.Fails("busy"); // why the save failed, not that the store was away
+        var line = heard.Lines.Should().ContainSingle(l => l.Text.Contains("could not be removed after its save failed")).Subject;
+        line.Level.Should().Be(Microsoft.Extensions.Logging.LogLevel.Error);
+        line.Error.Should().BeOfType<IOException>();
+        line.Text.Should().Contain(id);
+        (await p.CallAsync("get_game", new { game_id = id })).Ok().Body.GetProperty("revision").GetInt32().Should().Be(1);
     }
 }
