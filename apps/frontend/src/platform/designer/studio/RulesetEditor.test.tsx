@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { linesOf, rowsOf, type Def, type RulesetRef } from './model/objects'
+import { addKind, blank, linesOf, rowsOf, startIn, type Def, type RulesetRef } from './model/objects'
 import { Properties } from './Properties'
 import { RulesetEditor } from './RulesetEditor'
 import { HOLE, readScript, written, writeRuleset, type Line } from './model/lines'
@@ -267,5 +267,14 @@ describe('the piece table', () => {
     type(at<HTMLInputElement>('Name, row 1'), 'Anvil'); render()
     expect(rowsOf(next, 'item')[0]).toMatchObject({ name: 'Anvil', cost: 7, coins: 1, power: 'Draw a card' })
     expect([...at<HTMLSelectElement>('Power, row 1').options].map(o => o.text)).toEqual(['Gain 2 points', 'Draw a card', 'None'])
+  })
+
+  it('asks how many of identical pieces, not for a row each', () => {
+    let next: Def = startIn(addKind(blank('g'), { name: 'Stone' }), { kind: 'stone', place: 'bag' })
+    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'stone' }} commit={(_, d) => { next = typeof d === 'function' ? d(next) : d; render() }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} open={null} working={() => null} gameId="g" onNote={() => undefined} />))
+    render()
+    type(host.querySelector<HTMLInputElement>('[aria-label="How many"]')!, '6')
+    expect(rowsOf(next, 'stone')).toHaveLength(6)
+    expect(host.textContent).not.toContain('+ Row')
   })
 })

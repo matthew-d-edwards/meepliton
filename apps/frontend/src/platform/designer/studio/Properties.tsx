@@ -73,7 +73,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
   const remove = (p: Prop) => <button type="button" className="st-icon" data-del="property" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
-      {object.on === 'piece' && <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}</>} />}
+      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
@@ -126,6 +126,19 @@ function outside({ type, min, max }: Prop, v: unknown): string {
   return min === undefined ? `over ${max}` : max === undefined ? `under ${min}` : `outside ${min}–${max}`
 }
 
+/** Pieces with nothing of their own are only counted. */
+function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props['commit'] }) {
+  const { count, ...set } = def.components.find(c => c.id === kind)!
+  const rows = rowsOf(def, kind)
+  const many = (n: number) => commit('Pieces', setRows({ ...def, components: def.components.map(c => (c.id === kind ? set : c)) }, { kind, rows: Array.from({ length: n }, (_, i) => rows[i] ?? {}) }))
+  return (
+    <span className="st-row st-word">How many
+      <NumberInput label="How many" min={0} value={(set.items ?? []).reduce((n, i) => n + (i.count ?? count ?? 1), 0)} onCommit={many} />
+      {set.scope === 'player' && 'each'}
+    </span>
+  )
+}
+
 interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop) => ReactNode }
 
 /** The pieces of one kind: a row for each piece, a column for each property. Cells copied from a spreadsheet can be pasted. */
@@ -144,7 +157,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
         <table className="st-table" aria-label="Pieces">
           <thead>
             <tr>
-              <th scope="col" className="st-line-no">#</th>
+              <th scope="col" className="st-line-no">Piece</th>
               {props.map(c => <th scope="col" key={c.id} data-type={c.type}>{head(c)}</th>)}
               {gated && <th scope="col">In the game</th>}
               <th><span className="sr-only">Delete</span></th>
@@ -166,14 +179,14 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
                   </td>
                 ))}
                 {gated && <td><WhenPick def={def} of={`row ${r + 1}`} value={readWhen(rows[r]![WHEN] as Expr | undefined, def.options!)} onPick={w => setCell(r, WHEN, writeWhen(w))} /></td>}
-                <td><button type="button" className="st-icon" data-del="row" aria-label={`Delete row ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
+                <td><button type="button" className="st-icon" data-del="row" aria-label={`Delete piece ${r + 1}`} onClick={() => set(rows.filter((__, i) => i !== r))}>×</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="st-row">
-        <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); set([...rows, {}]) }}>+ Row</button>
+        <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); set([...rows, {}]) }}>+ Piece</button>
         <button type="button" className="st-quiet" aria-expanded={pasting !== null} onClick={() => setPasting(pasting === null ? '' : null)}>Paste rows</button>
         <span className="st-type">{rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</span>
       </div>

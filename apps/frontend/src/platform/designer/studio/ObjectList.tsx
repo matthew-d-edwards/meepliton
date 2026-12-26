@@ -1,8 +1,9 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
 import { focusSoon } from './focus'
-import { AddForm, PlaceForm } from './Pick'
-import { addKind, addStage, keyOf as keyOfRef, objects, type Def, type ObjRef } from './model/objects'
+import { AddForm, PlaceForm, PlacePick } from './Pick'
+import { places } from './model/boards'
+import { addKind, addStage, keyOf as keyOfRef, objects, startIn, type Def, type ObjRef } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 
@@ -10,6 +11,8 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
   const all = objects(def)
   const [adding, setAdding] = useState<'stage' | 'piece' | 'place' | null>(null)
   const heading = useId()
+  // A new kind of piece says where it starts.
+  const [starts, setStarts] = useState('')
   const item = (ref: ObjRef, name: string) => (
     <li key={keyOfRef(ref)}>
       <button type="button" className="st-obj" aria-current={keyOfRef(ref) === keyOfRef(selected) ? 'true' : undefined} onClick={() => onSelect(ref)}>{name || '(no name)'}</button>
@@ -37,7 +40,14 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
       <ul>
         {all.filter(o => o.ref.on === 'game' || o.ref.on === 'player').map(o => item(o.ref, o.name))}
         {group('stage', 'Stages', 'Stage', <AddForm label="Stage name" autoFocus onAdd={name => done('Add stage', addStage(def, { name }))} />)}
-        {group('piece', 'Pieces', 'Piece kind', <AddForm label="Piece kind name" autoFocus onAdd={name => done('Add piece', addKind(def, { name }))} />)}
+        {group('piece', 'Pieces', 'Piece kind', (
+          <AddForm label="Piece kind name" autoFocus ready={places(def).some(z => z.id === starts)} onAdd={name => {
+            const next = addKind(def, { name })
+            done('Add piece', startIn(next, { kind: next.components.at(-1)!.id, place: starts }))
+          }}>
+            <label>Starts in<PlacePick def={def} label="Starts in" value={starts} shown="choose…" onPick={(place, next) => { if (next !== def) commit('Add place', next); setStarts(place) }} /></label>
+          </AddForm>
+        ))}
         {group('place', 'Places', 'Place', <PlaceForm def={def} label="Place name" onAdd={next => done('Add place', next)} />)}
       </ul>
     </nav>

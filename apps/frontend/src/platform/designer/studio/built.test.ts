@@ -12,7 +12,7 @@ import {
 import { addGroup, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
 import {
-  atFor, conditionLefts as offered, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
+  atFor, conditionLefts as offered, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor,
   raiseTargets, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, stagePlayers, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
@@ -24,6 +24,8 @@ const conditionLefts: typeof offered = (def, at) => offered(def, at).map(o => ({
   const how = testParts({ def, at }, made.cond.tests[i]!).find((p): p is Extract<Part, { slot: 'pick' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label.startsWith('There is'))
   return how && made.cond.tests[i]!.t === 'any' && (made.cond.tests[i] as { not?: boolean }).not === undefined ? how.options(def).find(x => x.words === 'there is a')!.apply(made, i) : made
 } }))
+/** A move from the top takes this many. */
+const moveCount = (top: number) => ({ apply: (l?: Line): Line => ({ kind: 'do', do: { ...(l as Extract<Line, { kind: 'do' }>).do as Extract<Do, { do: 'move' }>, top } }) })
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {
   def = dressed(name, def)

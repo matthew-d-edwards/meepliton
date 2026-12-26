@@ -12,9 +12,8 @@ import { defaultValues, fitsOption, type OptionValues } from '../options'
 import { previewable, seatPlayerId } from '../previewApi'
 import { useTry } from '../useTry'
 import { Announce } from './focus'
-import { toOf } from './model/boards'
-import { linesOf, type Def, type ObjRef, type RulesetRef } from './model/objects'
-import { atFor, lineWords } from './model/reach'
+import { type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { ruledOut } from './model/reach'
 import { problems, type Problem } from './model/problems'
 import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersToAdd, shown, type Screen } from './model/table'
 
@@ -92,9 +91,7 @@ export function TryIt({ def, onShow, arrange }: Props) {
         box.current?.querySelector<HTMLElement>('[data-actions] button:not(:disabled), button:not(:disabled)')?.focus()
     }, 100)
   }, [t.seat, t.response]) // eslint-disable-line react-hooks/exhaustive-deps
-  /** The sentence of what a move may pick, for a square it may not. */
-  const ruledOut = (types: string[]) => def.actions.filter(a => types.includes(a.id) && toOf(a)).flatMap(a =>
-    linesOf(def, `where.${a.id}`).map(l => `${a.label}: only ${lineWords(def, l, atFor(def, `where.${a.id}`)).replace(/^A space/, 'a space')}`)).join('. ')
+  /** What the moves asked about may pick, in the designer's words; with none asked about nobody can move: what refuses each. */
   return (
     <div className="st-try">
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">
@@ -155,7 +152,7 @@ export function TryIt({ def, onShow, arrange }: Props) {
       <div className="st-table-box" data-screen={arrange ? screen : undefined} ref={box} onFocus={() => { inTable.current = true }}
         onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inTable.current = false }} onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame key={t.seat} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
-          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={ruledOut}
+          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={types => ruledOut(def, types)}
           arrange={arrange ? { onChange: (on, widgets) => arrange('Arrange table', arranged(def, on, widgets)) } : undefined} />}
       </div>
     </div>

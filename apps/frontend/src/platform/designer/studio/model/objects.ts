@@ -411,6 +411,14 @@ export const actsOf = (def: Def, id: string): Acts => {
   return p.mode === 'simultaneous' ? 'all' : active === 'current' || active === undefined ? 'turn' : active === 'all' ? 'any' : (p.active as Expr)
 }
 
+/** A method taken in turn, with nothing that ever ends a turn: the same player stays on turn. */
+export function turnStays(def: Def, method: string): boolean {
+  if (!def.phases.some(p => !p.endTurn && p.actions?.includes(method) && actsOf(def, p.id) === 'turn')) return false
+  // What else could end it: a ruleset that is run, and what happens on anything but a turn starting.
+  const after = [def.actions.find(a => a.id === method)!.effect, def.procedures, def.rules?.filter(r => r.on !== 'turn' && r.on !== 'started'), def.phases.map(p => p.rules)]
+  return !/"fn":"(finishTurn|endTurnNow|goto)"|"target":\{"op":"ref","name":"current"\}/.test(JSON.stringify(after))
+}
+
 export function allow(def: Def, { stage, method, on }: { stage: string; method: string; on: boolean }): Def {
   const off = studioOf(def).off ?? {}
   const rest = (off[stage] ?? []).filter(m => m !== method)

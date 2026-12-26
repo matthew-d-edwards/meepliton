@@ -8,13 +8,13 @@ import { boardAt, isBoard, movesNowhere, places, shapeOf, startPlace } from './m
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   actsOf, addMethod, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
-  setPlayers, setRuleset, startIn, studioOf, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setPlayers, setRuleset, startIn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
 import { Options, WhenPick } from './Settings'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, newPlace, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, NumberInput, Pick, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -102,6 +102,12 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           </button>
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
+          {named.action && turnStays(def, named.action.id) && (
+            <>
+              <span className="st-mark">Turn stays</span>
+              <button type="button" className="st-quiet" data-add="" onClick={() => { setOpen(named.ref); change(def, named.ref)([...lines, { kind: 'do', do: { do: 'pass' } }]) }}>+ End the turn</button>
+            </>
+          )}
           {isOpen && editName && named.ref !== 'setup' && (
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
@@ -127,8 +133,8 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
   const working = (at: RulesetRef) => body(at, open === at, rulesetName(def, at))
   const choices = eventChoices(def, object)
   /** Makes the event, or opens it when the game has it already. */
-  const add = (choice: EventChoice, from: Def = def) => {
-    const made = addEvent(from, choice)
+  const add = (choice: EventChoice) => {
+    const made = addEvent(def, choice)
     if (made.def !== def) {
       focusAdded()
       commit('Add event', made.def)
@@ -221,8 +227,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           {object.on === 'piece' && (['arrive', 'leave'] as const).map(name => {
             const words = `+ this ${obj.name} ${name === 'arrive' ? 'arrives at' : 'leaves'}…`
             const moves = moveChoices(def, object.id, name)
-            return <Pick key={name} label={words} shown={words} add def={def} choices={moves} onPick={i => add(moves[i]!)}
-              news={[newPlace((next, place) => add(moveChoices(next, object.id, name).find(c => c.info.zone === place)!, next))]} />
+            return <Pick key={name} label={words} shown={words} add choices={moves} onPick={i => add(moves[i]!)} />
           })}
           {/* A property offers its event on its row. */}
           {choices.filter(c => !c.info.prop).map(c => <button type="button" key={c.words} data-add="" className="st-quiet st-add" onClick={() => add(c)}>+ {c.words}</button>)}

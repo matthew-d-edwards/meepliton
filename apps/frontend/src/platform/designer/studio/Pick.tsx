@@ -120,13 +120,11 @@ export function AddForm({ label, ready = true, row, autoFocus, onAdd, onCancel, 
   )
 }
 
-export const newPlace = (done: New['done']): New => ({ words: 'New place…', kind: 'place', group: 'New', done })
-
 /** A dropdown of places, ending with "New place…". */
 export function PlacePick({ def, label, value, shown = 'choose a place', onPick }: { def: Def; label: string; value: string; shown?: string; onPick: (place: string, def: Def) => void }) {
   return (
     <Pick label={label} def={def} choices={places(def).map(z => ({ words: z.name }))} at={places(def).findIndex(z => z.id === value)}
-      shown={shown} onPick={i => onPick(places(def)[i]!.id, def)} news={[newPlace((next, id) => onPick(id, next))]} />
+      shown={shown} onPick={i => onPick(places(def)[i]!.id, def)} news={[{ words: 'New place…', kind: 'place', group: 'New', done: (next, id) => onPick(id, next) }]} />
   )
 }
 

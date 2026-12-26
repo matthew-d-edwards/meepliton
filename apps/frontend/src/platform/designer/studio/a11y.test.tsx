@@ -5,7 +5,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { blank, type Def } from './model/objects'
+import { blank, type Def, addPlace } from './model/objects'
 import { Pick } from './Pick'
 import StudioPage from './StudioPage'
 
@@ -126,9 +126,10 @@ describe('focus in Studio', () => {
   })
 
   it('goes to the name of a new piece kind, and to the object shown after it is deleted', async () => {
-    open()
+    open(addPlace(blank('g'), { name: 'Bag', each: false, sees: 'everyone' }))
     press([...host.querySelectorAll('button')].find(b => b.textContent === '+ Piece kind')!)
     write(host.querySelector<HTMLInputElement>('.st-list input[type=text]')!, 'Coin')
+    change(field('Starts in'), 'Bag')
     press(host.querySelector<HTMLButtonElement>('.st-list form button[type=submit]')!)
     await later()
     expect(named()).toBe('Name')

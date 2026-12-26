@@ -7,7 +7,7 @@ import { FORM, FORMS, filtered, formOf, isFlat, isSet, keep, shape, tokens, with
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
-import { hasTeams, isRef, kindName, namedRulesets, properties, ruleset, rulesetName, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
+import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, rulesetName, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayWinners, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
@@ -852,11 +852,6 @@ export function showTo(def: Def, at: At): Option<Expr>[] {
   return [to('everyone', ref('players')), ...playerValues(def, at).filter(o => !pathOf(o.ast) || pathOf(o.ast)!.join('.') !== 'players').map(o => to(o.words, o.ast, o.group)), to('nobody', lit('nobody'))]
 }
 
-/** How many to take from the top, for a move that takes from the top. */
-export function moveCount(n: number): Option<number> {
-  return { words: String(n), ast: n, apply: intoDo({ top: n }) }
-}
-
 export function moveWheres(def: Def, at: At): Option<Expr>[] {
   // Going through the players, the current player's own places would give one player everything.
   const theirs = movable(def, reach(def, at)).filter(p => !(at.loops?.some(isPlayers) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1))
@@ -1225,3 +1220,12 @@ export function lineWords(def: Def, line: Line, at: At, alone = false): string {
     default: return 'Advanced'
   }
 }
+
+/** The methods (those named, or all of them with what refuses in their lines) and what rules their choices out. */
+export const ruledOut = (def: Def, types?: string[]) => def.actions.filter(a => !types || types.includes(a.id)).flatMap(a => {
+  const said = allRefs(def).filter(r => `${r}.`.startsWith(`where.${a.id}.`) || (!types && r === `actions.${a.id}`)).flatMap(r => linesOf(def, r).flatMap((l, i) => {
+    const words = lineWords(def, l, atFor(def, r))
+    return r.startsWith('where.') ? [`${a.label}: only ${words.replace(/^A /, 'a ')}`] : l.kind === 'refuse' ? [`${a.label}, line ${i + 1}: ${words}`] : []
+  }))
+  return said.length || types ? said : [`${a.label}: nothing to choose`]
+}).join('. ') || undefined

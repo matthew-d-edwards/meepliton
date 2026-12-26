@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { call, ref } from './ast'
-import { unfinished, type Line } from './lines'
-import { atFor, conditionLefts, doParts, forEachSets, inEach, lineWords, moveCount, moveWhats, moveWheres, needs, verbs, type Part } from './reach'
+import { unfinished, type Do, type Line } from './lines'
+import { atFor, conditionLefts, doParts, forEachSets, inEach, lineWords, moveWhats, moveWheres, needs, verbs, type Part } from './reach'
 import { allRefs, linesOf, setRuleset, type Def } from './objects'
 
 const game = (name: string) => JSON.parse(readFileSync(new URL(`../__built__/${name}.json`, import.meta.url), 'utf8')) as Def
@@ -55,7 +55,8 @@ describe('any number, any set, its own space', () => {
 
   it('takes a worked-out number where a count was typed', () => {
     const at = atFor(def, 'actions.plant')
-    const line = moveCount(2).apply(named(moveWhats(def, at), 'the top of Sack').apply())
+    const taken = named(moveWhats(def, at), 'the top of Sack').apply() as Extract<Line, { kind: 'do' }>
+    const line: Line = { kind: 'do', do: { ...(taken.do as Extract<Do, { do: 'move' }>), top: 2 } }
     const slot = doParts({ def, at, line }, (line as Extract<Line, { kind: 'do' }>).do)
       .find((p): p is Extract<Part, { slot: 'value' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === 'How many')!
     const made = named(slot.options(), "the game's Growing").apply(line)

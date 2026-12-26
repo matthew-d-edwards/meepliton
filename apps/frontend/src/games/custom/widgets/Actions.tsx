@@ -128,7 +128,8 @@ export function ActionsBody({ m, kind, covered = NONE, quiet = false }: BodyProp
       return (
         <div className={styles.waiting}>
           <Stuck say={m.announce} />
-          {/* Why: the first reason of each thing that is refused. */}
+          {/* Why: what the editor can say of it (Try it), and the first reason of each thing that is refused. */}
+          {m.ruledOut && <p>{m.ruledOut()}</p>}
           <ul>{[...new Map([...(view.refusedActions ?? [])].reverse().map(a => [a.label, a.reason]))].reverse().map(([label, reason]) => <li key={label}>{label}: <RichText text={reason} /></li>)}</ul>
         </div>
       )

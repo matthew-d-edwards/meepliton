@@ -37,7 +37,7 @@ export interface TableModelInput {
   /** A frame that says these itself: no settings gear, no game-over panel and no empty log. */
   bare?: boolean
   /** Why a space no move of these can pick was ruled out. */
-  ruledOut?: (actions: string[]) => string | undefined
+  ruledOut?: (actions?: string[]) => string | undefined
 }
 
 /**
@@ -465,7 +465,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
 
   return {
     // the view and the seat
-    view, bare, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, yourTurn, sideOnly, simultaneous, nActive,
+    view, bare, ruledOut, me, myPlayerId, nameOf, whose, isActive, gameOver, canAct, yourTurn, sideOnly, simultaneous, nActive,
     theme, artCtx,
     // turn
     turnText, waitingLine, waitingIds, waitingFor, hasControls, hasEndTurn,
