@@ -3405,13 +3405,14 @@ the definition is looked up to apply it.
   out of their sight. This holds for every accepted move, including one that only asked or answered a question (the mover
   reads nothing for those), so that whether a line appears says nothing either.
 
-  The line is `<mover>: <change>; <change>; …`, or `<mover> acted` when the reader saw nothing change. The changes, in this
-  order, at most four (then `; …`), the whole line at most 160 characters, each name at most 24, with runs of
-  white space written as one space:
+  The line is `<mover>: <change>; <change>; …`, or `<mover> acted` when the reader saw nothing change. Pieces come first, at
+  most three clauses, then at most three other changes; ` +<n> more` (after `; `) counts the clauses left out. The whole line
+  is at most 160 characters (clauses are dropped from the end, and counted, until it is), each name at most 24, with runs of
+  white space written as one space.
   - pieces: `<piece>, <from> → <to>` for one the reader sees in both places (`Player 1: Pawn, Path 1 → Path 4`);
     `<piece> → <to>` for one that came into their sight; `<piece> left <from>` for one that went out of it. A piece is named
     by its label in the reader's view; a player's place is `<player>'s <place>`. Several pieces that went the same way are
-    `<n> pieces`.
+    one clause, `<n> pieces`.
   - values and counts: `<name> <old> → <new>` for a shown value (a player's is `<player>'s <name>`), a place's or a piece's
     value, and the count of a place whose pieces the reader does not see. A value that holds a player, a piece or a place is
     written by the name the reader's view gives it, never by an id (a piece they do not see is `a hidden piece`); a choice by

@@ -267,8 +267,41 @@ public class AutoLogTests
         Assert.Equal("Ann: Fox, Hand \u2192 Table", GameEngine.SeenChange(Table(1, "hand", 9), Table(1, "table", 9), "Ann"));
         Assert.Equal("Ann: Fox \u2192 Table", GameEngine.SeenChange(Table(1, "", 9), Table(1, "table", 9), "Ann"));
         Assert.Equal("Ann: Fox left Table", GameEngine.SeenChange(Table(1, "table", 9), Table(1, "", 9), "Ann"));
-        Assert.Equal("Ann: Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; Bob's turn", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
-        Assert.Equal("Ann: Fox, Hand \u2192 Table; Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; \u2026", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
+        Assert.Equal("Ann: Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; +1 more", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
+        Assert.Equal("Ann: Fox, Hand \u2192 Table; Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; +1 more", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
+    }
+
+    [Fact]
+    public void A_value_is_told_by_the_name_the_reader_s_view_gives_it_never_by_an_id()
+    {
+        static JsonElement Table(string? who, string? piece, string? space, string? link) => JsonSerializer.SerializeToElement(new
+        {
+            phase = "one", currentPlayerId = "a",
+            players = new[] { new { id = "a", name = "Ann", vars = Array.Empty<object>() }, new { id = "b", name = "Bob", vars = Array.Empty<object>() } },
+            globals = new[] { new { id = "who", label = "Who", value = who }, new { id = "card", label = "Card", value = piece }, new { id = "at", label = "At", value = space }, new { id = "road", label = "Road", value = link } },
+            zones = new object[] { new { key = "deck", label = "Deck", owner = (string?)null, count = 1, cards = new[] { new { id = "c-7", label = "Fox" } } } },
+            boards = new object[] { new { id = "map", label = "Map",
+                spaces = new[] { new { key = "map@s1", id = "s1", label = "Mill\n", count = 0, cards = Array.Empty<object>() }, new { key = "map@s2", id = "s2", label = "Cove", count = 0, cards = Array.Empty<object>() } },
+                links = new[] { new { key = (string?)null, id = "l1", from = "s1", to = "s2", label = (string?)null, count = 0, cards = Array.Empty<object>() } } } },
+        });
+        Assert.Equal("Bob: Who nothing \u2192 Ann; Card nothing \u2192 Fox; At nothing \u2192 Mill; +1 more",
+            GameEngine.SeenChange(Table(null, null, null, null), Table("a", "c-7", "map@s1", "map@~l1"), "Bob"));
+        Assert.Equal("Bob: Road nothing \u2192 Mill \u2013 Cove",
+            GameEngine.SeenChange(Table(null, null, null, null), Table(null, null, null, "map@~l1"), "Bob"));
+    }
+
+    [Fact]
+    public void A_long_line_drops_whole_clauses_and_counts_them()
+    {
+        static JsonElement Table(int n) => JsonSerializer.SerializeToElement(new
+        {
+            phase = "one", currentPlayerId = "a", players = Array.Empty<object>(),
+            globals = Enumerable.Range(1, 8).Select(i => new { id = $"v{i}", label = new string((char)('a' + i), 24), value = n * 1000000000000L }),
+            zones = Array.Empty<object>(), boards = Array.Empty<object>(),
+        });
+        var line = GameEngine.SeenChange(Table(1), Table(2), "Ann");
+        Assert.True(line.Length <= 160, line);
+        Assert.EndsWith("000000000000; +6 more", line);
     }
 
     [Fact]
@@ -301,24 +334,5 @@ public class AutoLogTests
         var own = Move(game, ref state, "p3", "pass");
         Assert.Equal(["Player 3: Pass", "Everyone chose: stock 1 \u2192 0"], own);
         Assert.Equal(["Player 3 acted", "Everyone chose: stock 1 \u2192 0"], View(game, state, "p2").GetProperty("log").EnumerateArray().Select(l => l.GetString()!).TakeLast(2));
-    }
-
-    [Fact]
-    public void A_value_is_told_by_the_name_the_reader_s_view_gives_it_never_by_an_id()
-    {
-        static JsonElement Table(string? who, string? piece, string? space, string? link) => JsonSerializer.SerializeToElement(new
-        {
-            phase = "one", currentPlayerId = "a",
-            players = new[] { new { id = "a", name = "Ann", vars = Array.Empty<object>() }, new { id = "b", name = "Bob", vars = Array.Empty<object>() } },
-            globals = new[] { new { id = "who", label = "Who", value = who }, new { id = "card", label = "Card", value = piece }, new { id = "at", label = "At", value = space }, new { id = "road", label = "Road", value = link } },
-            zones = new object[] { new { key = "deck", label = "Deck", owner = (string?)null, count = 1, cards = new[] { new { id = "c-7", label = "Fox" } } } },
-            boards = new object[] { new { id = "map", label = "Map",
-                spaces = new[] { new { key = "map@s1", id = "s1", label = "Mill\n", count = 0, cards = Array.Empty<object>() }, new { key = "map@s2", id = "s2", label = "Cove", count = 0, cards = Array.Empty<object>() } },
-                links = new[] { new { key = (string?)null, id = "l1", from = "s1", to = "s2", label = (string?)null, count = 0, cards = Array.Empty<object>() } } } },
-        });
-        Assert.Equal("Bob: Who nothing \u2192 Ann; Card nothing \u2192 Fox; At nothing \u2192 Mill; Road nothing \u2192 Mill \u2013 Cove",
-            GameEngine.SeenChange(Table(null, null, null, null), Table("a", "c-7", "map@s1", "map@~l1"), "Bob"));
-        Assert.Equal("Bob: Road nothing \u2192 Mill \u2013 Cove",
-            GameEngine.SeenChange(Table(null, null, null, null), Table(null, null, null, "map@~l1"), "Bob"));
     }
 }

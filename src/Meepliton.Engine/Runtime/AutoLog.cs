@@ -9,7 +9,7 @@ namespace Meepliton.Engine;
 /// </summary>
 internal static class AutoLog
 {
-    private const int MaxParts = 4, MaxLength = 160, MaxWord = 24;
+    private const int MaxMoves = 3, MaxChanges = 3, MaxLength = 160, MaxWord = 24;
     private const char Whole = '\u0001'; // marks a list or a map, kept whole only to tell whether it changed
     private const string Hidden = "a hidden piece";
 
@@ -75,9 +75,10 @@ internal static class AutoLog
     }
 
     /// <summary>
-    /// What one reader saw change, from their two views and the mover's name alone: pieces that moved, appeared or went, counts and
-    /// values that changed, a new stage, a new turn. <c>&lt;name&gt; acted</c> when they saw nothing change. With no mover the line
-    /// begins <see cref="TimeRanOut"/>, or <see cref="EveryoneChose"/> when <paramref name="together"/>, and is only that when nothing changed.
+    /// What one reader saw change, from their two views and the mover's name alone: first the pieces that moved, appeared or
+    /// went, then counts and values that changed, a new stage, a new turn. <c>&lt;name&gt; acted</c> when they saw nothing change.
+    /// With no mover the line begins <see cref="TimeRanOut"/>, or <see cref="EveryoneChose"/> when
+    /// <paramref name="together"/>, and is only that when nothing changed.
     /// </summary>
     public static string Seen(JsonElement before, JsonElement after, string? actor, bool together = false)
     {
@@ -85,7 +86,6 @@ internal static class AutoLog
         var nobody = together ? EveryoneChose : TimeRanOut;
         var names = Names(before, after);
         var (was, now) = (new Table(before, names, actor), new Table(after, names, actor));
-        var parts = new List<string>();
 
         // Pieces, grouped by where they went from and to.
         var moves = new List<(string From, string To, string Piece)>();
@@ -94,28 +94,37 @@ internal static class AutoLog
             else if (old.Place != at.Place) moves.Add((old.Place, at.Place, at.Label));
         foreach (var (id, old) in was.Pieces)
             if (!now.Pieces.ContainsKey(id)) moves.Add((old.Place, "", old.Label));
-        foreach (var group in moves.GroupBy(m => (m.From, m.To)))
+        var moved = moves.GroupBy(m => (m.From, m.To)).Select(group =>
         {
             var what = group.Count() == 1 ? Short(group.First().Piece) : $"{group.Count()} pieces";
-            parts.Add(group.Key switch
+            return group.Key switch
             {
                 ("", var to) => $"{what} \u2192 {to}",
                 (var from, "") => $"{what} left {from}",
                 var (from, to) => $"{what}, {from} \u2192 {to}",
-            });
-        }
+            };
+        }).ToList();
+
         // Counts and values, in the order the view lists them.
+        var changed = new List<string>();
         foreach (var (key, (name, value)) in now.Values)
             if (was.Values.TryGetValue(key, out var old) && old.Value != value)
-                parts.Add(value.StartsWith(Whole) || old.Value.StartsWith(Whole) ? $"{name} changed" : $"{name} {old.Value} \u2192 {value}");
-
-        if (Text(before, "phase") != Text(after, "phase")) parts.Add($"stage {Short(Text(after, "phaseLabel") is { Length: > 0 } label ? label : Text(after, "phase"))}");
+                changed.Add(value.StartsWith(Whole) || old.Value.StartsWith(Whole) ? $"{name} changed" : $"{name} {old.Value} \u2192 {value}");
+        if (Text(before, "phase") != Text(after, "phase")) changed.Add($"stage {Short(Text(after, "phaseLabel") is { Length: > 0 } label ? label : Text(after, "phase"))}");
         if (Text(before, "currentPlayerId") != Text(after, "currentPlayerId") && names.TryGetValue(Text(after, "currentPlayerId"), out var next))
-            parts.Add($"{next}'s turn");
+            changed.Add($"{next}'s turn");
 
-        if (parts.Count == 0) return actor is null ? nobody : $"{actor} acted";
-        var line = $"{actor ?? nobody}: {string.Join("; ", parts.Take(MaxParts))}{(parts.Count > MaxParts ? "; \u2026" : "")}";
-        return line.Length <= MaxLength ? line : line[..(MaxLength - 1)] + "\u2026";
+        if (moved.Count + changed.Count == 0) return actor is null ? nobody : $"{actor} acted";
+        var parts = moved.Take(MaxMoves).Concat(changed.Take(MaxChanges)).ToList();
+        // What does not fit is dropped a whole clause at a time, and counted.
+        while (true)
+        {
+            var more = moved.Count + changed.Count - parts.Count;
+            var line = $"{actor ?? nobody}: {string.Join("; ", parts)}{(more > 0 ? $"; +{more} more" : "")}";
+            if (line.Length <= MaxLength) return line;
+            if (parts.Count == 1) return line[..(MaxLength - 1)] + "\u2026";
+            parts.RemoveAt(parts.Count - 1);
+        }
     }
 
     /// <summary>
