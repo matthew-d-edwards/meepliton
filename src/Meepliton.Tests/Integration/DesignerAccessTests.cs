@@ -163,7 +163,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var owner = await UserAsync("racer");
         var games = new List<string>();
         for (var i = 0; i < 8; i++) games.Add(await CreateAsync(owner, $"Race {i}"));
-        var image = TestImages.Png(40);
+        var image = TestImages.Png(64);
         // Room for exactly three more images of this size.
         using (var scope = factory.Services.CreateScope())
         {
@@ -248,7 +248,7 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
             var form = new MultipartFormDataContent
             {
                 { new StringContent($"img{i}"), "name" },
-                { new ByteArrayContent(TestImages.Png(40)) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
+                { new ByteArrayContent(TestImages.Png(64)) { Headers = { ContentType = new MediaTypeHeaderValue("image/png") } }, "file", "x.png" },
             };
             return (await owner.Client.PostAsync($"/api/designer/definitions/{id}/assets", form)).StatusCode;
         }));

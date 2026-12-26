@@ -903,6 +903,29 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
     }
 
     [Fact]
+    public async Task AnImageNotBuiltAsItsTypeSays_IsRefusedAndNotStored_AndAStoredOneHoldsOnlyItsPicture()
+    {
+        var owner = await UserAsync("owner");
+        var id = await CreateAsync(owner);
+        var good = TestImages.PngOf(("tEXt", "SECRET-note"), ("caBX", "SECRET-signer"), ("IDAT", "pixels"), ("IEND", ""));
+        // The same file with a first chunk that says it is 5 bytes long: the size can still be found where it usually is.
+        var bad = good.ToArray();
+        bad[11] = 5;
+        foreach (var (name, bytes) in new[] { ("badfirst", bad), ("nopixels", TestImages.PngOf(("IEND", ""))), ("noscan", TestImages.Jpeg(scan: false)) })
+        {
+            var res = await UploadAsync(owner, id, name, bytes);
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest, name);
+            (await Json(res)).GetProperty("message").GetString().Should().Contain("could not be read");
+        }
+        (await Json(await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets"))).GetArrayLength().Should().Be(0);
+
+        var up = await Json(await UploadAsync(owner, id, "kept", good));
+        var stored = await owner.Client.GetByteArrayAsync($"/api/assets/{up.GetProperty("id").GetString()}");
+        stored.Should().Equal(TestImages.PngOf(("IDAT", "pixels"), ("IEND", "")));
+        up.GetProperty("size").GetInt32().Should().Be(stored.Length);
+    }
+
+    [Fact]
     public async Task Assets_ReplaceKeepsIdAndName_ChangesTheValidator_AndFollowsTheSamePermissionsAndLimits()
     {
         var owner = await UserAsync("owner");

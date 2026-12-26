@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
-using System.Text;
 
 namespace Meepliton.Api.Services;
 
 /// <summary>
-/// Reads the pixel size of a PNG, JPEG, GIF or WebP from its header, without decoding the picture, and takes out metadata. Every parser checks
+/// Reads the pixel size of a PNG, JPEG, GIF or WebP from its header, without decoding the picture, and rebuilds a picture from
+/// the parts allowed in one. Every parser checks
 /// its bounds first, so a truncated or hostile file gives null instead of an exception.
 /// </summary>
 public static class ImageHeader
@@ -42,8 +42,7 @@ public static class ImageHeader
             if (marker is 0x01 or (>= 0xD0 and <= 0xD8)) { i += 2; continue; }   // markers without a length
             var length = BinaryPrimitives.ReadUInt16BigEndian(d[(i + 2)..]);
             if (length < 2) return null;
-            var isFrame = marker is >= 0xC0 and <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC);
-            if (isFrame) return i + 9 > d.Length ? null : Valid(BinaryPrimitives.ReadUInt16BigEndian(d[(i + 7)..]), BinaryPrimitives.ReadUInt16BigEndian(d[(i + 5)..]));
+            if (IsFrame(marker)) return i + 9 > d.Length ? null : Valid(BinaryPrimitives.ReadUInt16BigEndian(d[(i + 7)..]), BinaryPrimitives.ReadUInt16BigEndian(d[(i + 5)..]));
             if (marker == 0xDA) return null;   // start of scan with no frame before it
             i += 2 + length;
         }
@@ -92,7 +91,7 @@ public static class ImageHeader
     /// <summary>A PNG moves when the chunk that says so stands before the pixels; names inside other chunks are just bytes.</summary>
     private static bool Animates(ReadOnlySpan<byte> d)
     {
-        foreach (var (start, _) in Chunks(d, png: true))
+        foreach (var (start, _) in Chunks(d))
         {
             var name = d.Slice(start + 4, 4);
             if (name.SequenceEqual("acTL"u8)) return true;
@@ -102,27 +101,28 @@ public static class ImageHeader
     }
 
     /// <summary>
-    /// The picture without what a camera or editor writes about where and how it was made (EXIF, XMP, comments). A JPEG
-    /// that needs turning keeps that one fact. What follows the end of the picture (a second image, with metadata of its own)
-    /// is cut off.
+    /// The picture rebuilt from the parts a still picture is made of and nothing else (format reference, 19.5), or null when
+    /// the file is not built as its type says: a part that runs past the end, no header first, no pixels. Whatever is not
+    /// on the list is left out, so what a camera, an editor or a signing tool adds (EXIF, XMP, comments, thumbnails, colour
+    /// profiles, C2PA) is gone without being known by name. A JPEG that needs turning keeps that one fact. What follows the
+    /// end of the picture is cut off.
     /// </summary>
-    public static byte[] Clean(byte[] d) => AssetService.SniffImage(d) switch
+    public static byte[]? Clean(byte[] d) => AssetService.SniffImage(d) switch
     {
         "image/jpeg" => CleanJpeg(d),
         "image/png" => CleanPng(d),
         "image/webp" => CleanWebP(d),
-        _ => d,
+        _ => null,
     };
 
-    /// <summary>The chunks of a PNG (length, name, data, checksum) or a WebP (name, length, data, padding), while they fit.</summary>
-    private static List<(int Start, int Length)> Chunks(ReadOnlySpan<byte> d, bool png)
+    /// <summary>The chunks of a PNG (length, name, data, checksum), while they fit.</summary>
+    private static List<(int Start, int Length)> Chunks(ReadOnlySpan<byte> d)
     {
         var found = new List<(int, int)>();
-        var i = png ? 8 : 12;
-        while (i + 8 <= d.Length)
+        var i = 8;
+        while (i + 12 <= d.Length)
         {
-            var size = png ? BinaryPrimitives.ReadUInt32BigEndian(d[i..]) : BinaryPrimitives.ReadUInt32LittleEndian(d[(i + 4)..]);
-            var whole = png ? size + 12L : 8L + size + (size & 1);
+            var whole = BinaryPrimitives.ReadUInt32BigEndian(d[i..]) + 12L;
             if (whole > d.Length - i) break;
             found.Add((i, (int)whole));
             i += (int)whole;
@@ -130,47 +130,77 @@ public static class ImageHeader
         return found;
     }
 
-    private static byte[] CleanPng(byte[] d)
+    private static bool Is(ReadOnlySpan<byte> name, params string[] names)
+    {
+        foreach (var n in names)
+            if (name.Length == n.Length && name[0] == n[0] && name[1] == n[1] && name[2] == n[2] && name[3] == n[3]) return true;
+        return false;
+    }
+
+    /// <summary>Header (first, 13 bytes), palette, transparency, the three colour-space numbers, pixels, end.</summary>
+    private static byte[]? CleanPng(byte[] d)
     {
         var kept = new MemoryStream();
         kept.Write(d, 0, 8);
-        foreach (var (start, length) in Chunks(d, png: true))
+        var pixels = false;
+        var chunks = Chunks(d);
+        for (var n = 0; n < chunks.Count; n++)
         {
-            var name = Encoding.ASCII.GetString(d, start + 4, 4);
-            if (name is not ("eXIf" or "tEXt" or "zTXt" or "iTXt" or "tIME")) kept.Write(d, start, length);
-            if (name == "IEND") break;
+            var (start, length) = chunks[n];
+            var name = d.AsSpan(start + 4, 4);
+            var header = Is(name, "IHDR");
+            if (n == 0 && !(header && length == 25)) return null;
+            if (n == 0 || (!header && Is(name, "PLTE", "tRNS", "gAMA", "sRGB", "cHRM", "IDAT", "IEND"))) kept.Write(d, start, length);
+            pixels |= Is(name, "IDAT");
+            if (Is(name, "IEND")) return pixels ? kept.ToArray() : null;
         }
-        return kept.ToArray();
+        return null;   // a chunk that does not fit, or no end
     }
 
-    private static byte[] CleanWebP(byte[] d)
+    /// <summary>The header (when extended), the transparency and the one image; the flags say only what is left.</summary>
+    private static byte[]? CleanWebP(byte[] d)
     {
+        if (d.Length < 12) return null;
         // Nothing past the length the file gives for itself belongs to it.
-        var said = d.Length >= 8 ? BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(4)) : 0;
-        if (said >= 4 && said + 8L < d.Length) d = d[..(int)(said + 8)];
+        var end = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(4)) + 8L, d.Length);
         var kept = new MemoryStream();
         kept.Write(d, 0, 12);
-        var end = 12;
-        foreach (var (start, length) in Chunks(d, png: false))
+        var pixels = false;
+        for (var i = 12; i + 8 <= end;)
         {
-            end = start + length;
-            var name = Encoding.ASCII.GetString(d, start, 4);
-            if (name is "EXIF" or "XMP ") continue;
-            var at = (int)kept.Length;
-            kept.Write(d, start, length);
-            if (name == "VP8X" && length > 8) kept.GetBuffer()[at + 8] &= unchecked((byte)~0x0C);
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(i + 4));
+            if (size > end - i - 8) return null;
+            var name = d.AsSpan(i, 4);
+            var image = Is(name, "VP8 ", "VP8L");
+            var extended = i == 12 && Is(name, "VP8X") && size == 10;
+            if (i == 12 && !image && !extended) return null;
+            if (extended || Is(name, "ALPH") || (image && !pixels))
+            {
+                var at = (int)kept.Length;
+                kept.Write(d, i, 8 + (int)size);
+                if ((size & 1) == 1) kept.WriteByte(0);   // the last chunk of a file may come without its padding byte
+                if (extended) BinaryPrimitives.WriteUInt32LittleEndian(kept.GetBuffer().AsSpan(at + 8), d[i + 8] & 0x10u);   // transparency, the one flag left true
+            }
+            pixels |= image;
+            i += 8 + (int)size + (int)(size & 1);
         }
-        kept.Write(d, end, d.Length - end);
+        if (!pixels) return null;
         var result = kept.ToArray();
-        if (result.Length != d.Length) BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4), (uint)(result.Length - 8));
+        BinaryPrimitives.WriteUInt32LittleEndian(result.AsSpan(4), (uint)(result.Length - 8));
         return result;
     }
 
-    /// <summary>Marker by marker, through every scan, to the first end of image.</summary>
-    private static byte[] CleanJpeg(byte[] d)
+    private static bool IsFrame(byte marker) => marker is >= 0xC0 and <= 0xCF && marker is not (0xC4 or 0xC8 or 0xCC);
+
+    /// <summary>
+    /// Marker by marker, through every scan, to the first end of image. Kept: a JFIF header without its thumbnail, Adobe's
+    /// colour transform, the tables, the frame, the restart interval and the scans.
+    /// </summary>
+    private static byte[]? CleanJpeg(byte[] d)
     {
         var kept = new MemoryStream();
         kept.Write(d, 0, 2);
+        bool frame = false, scan = false;
         var i = 2;
         while (i + 1 < d.Length)
         {
@@ -178,23 +208,38 @@ public static class ImageHeader
             // Fill and stray bytes between segments are dropped, as a decoder passes over them.
             if (d[i] != 0xFF || marker is 0xFF or 0x00) { i++; continue; }
             // The end, or the start of another picture.
-            if (marker is 0xD9 or 0xD8) { kept.Write([0xFF, 0xD9]); break; }
-            if (marker is 0x01 or (>= 0xD0 and <= 0xD7)) { kept.Write(d, i, 2); i += 2; continue; }
-            if (i + 4 > d.Length) break;
+            if (marker is 0xD9 or 0xD8) break;
+            if (marker is 0x01 or (>= 0xD0 and <= 0xD7)) { i += 2; continue; }   // outside a scan these say nothing
+            if (i + 4 > d.Length) return null;
             var length = BinaryPrimitives.ReadUInt16BigEndian(d.AsSpan(i + 2));
-            if (length < 2 || i + 2 + length > d.Length) break;
-            if (marker == 0xE1 && Orientation(d.AsSpan(i + 4, length - 2)) is > 1 and <= 8 and var turn)
-                kept.Write([0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*"u8, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)turn, 0, 0, 0, 0, 0, 0]);
-            // APP1 is EXIF and XMP, APP13 is IPTC, FE a comment.
-            else if (marker is not (0xE1 or 0xED or 0xFE)) kept.Write(d, i, length + 2);
+            if (length < 2 || i + 2 + length > d.Length) return null;
+            var body = d.AsSpan(i + 4, length - 2);
+            if (marker == 0xE1)
+            {
+                if (Orientation(body) is > 1 and <= 8 and var turn)
+                    kept.Write([0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*"u8, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, (byte)turn, 0, 0, 0, 0, 0, 0]);
+            }
+            else if (marker == 0xE0)
+            {
+                // JFIF: version and density, written again with a thumbnail of no size. JFXX (a thumbnail) is not kept.
+                if (body.Length >= 14 && body[..5].SequenceEqual("JFIF\0"u8)) kept.Write([0xFF, 0xE0, 0, 16, .. body[..12], 0, 0]);
+            }
+            else if (marker == 0xEE ? body.Length == 12 && body[..5].SequenceEqual("Adobe"u8)
+                     : IsFrame(marker) || marker is 0xC4 or 0xCC or 0xDB or 0xDD or 0xDA)
+                kept.Write(d, i, length + 2);
+            frame |= IsFrame(marker);
             i += 2 + length;
             if (marker != 0xDA) continue;
+            if (!frame) return null;   // a scan with no frame before it
+            scan = true;
             // The scan's own bytes run to the next marker: FF followed by anything but a stuffed zero, a restart or more FF.
             var end = i;
             while (end < d.Length && !(d[end] == 0xFF && end + 1 < d.Length && d[end + 1] is not (0x00 or 0xFF or (>= 0xD0 and <= 0xD7)))) end++;
             kept.Write(d, i, end - i);
             i = end;
         }
+        if (!scan) return null;
+        kept.Write([0xFF, 0xD9]);
         return kept.ToArray();
     }
 

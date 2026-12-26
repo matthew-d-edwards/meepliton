@@ -75,19 +75,24 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     private static object Shape(GameAsset x) => new { id = x.Id, name = x.Name, contentType = x.ContentType, size = x.Size, width = x.Width, height = x.Height };
 
     /// <summary>The checks every image goes through: not empty, not too big, a real image type, and not too many pixels.</summary>
-    private static (string ContentType, int Width, int Height, IResult? Error) Inspect(byte[] data)
+    /// <remarks>
+    /// The bytes that come back are the ones to store: the picture rebuilt from its allowed parts (<see cref="ImageHeader.Clean"/>).
+    /// A file not built as its type says is refused there, before its size is read, so nothing damaged is ever kept.
+    /// </remarks>
+    private static (byte[] Data, string ContentType, int Width, int Height, IResult? Error) Inspect(byte[] data)
     {
-        if (data.Length == 0) return ("", 0, 0, Results.BadRequest(new { message = "The file is empty." }));
+        static (byte[], string, int, int, IResult?) No(IResult error) => ([], "", 0, 0, error);
+        if (data.Length == 0) return No(Results.BadRequest(new { message = "The file is empty." }));
         if (data.Length > MaxAssetBytes)
-            return ("", 0, 0, Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
+            return No(Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
         var contentType = SniffImage(data);
         if (contentType is null or "image/gif" || ImageHeader.IsAnimated(data))
-            return ("", 0, 0, Results.BadRequest(new { message = "Only still PNG, JPEG and WebP images are allowed." }));
-        if (ImageHeader.Read(data) is not var (width, height))
-            return ("", 0, 0, Results.BadRequest(new { message = "The image's size could not be read; the file may be damaged." }));
+            return No(Results.BadRequest(new { message = "Only still PNG, JPEG and WebP images are allowed." }));
+        if (ImageHeader.Clean(data) is not { } clean || ImageHeader.Read(clean) is not var (width, height))
+            return No(Results.BadRequest(new { message = "The image could not be read; the file may be damaged." }));
         if (width > MaxPixels || height > MaxPixels)
-            return ("", 0, 0, Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {width} x {height}." }));
-        return (contentType, width, height, null);
+            return No(Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {width} x {height}." }));
+        return (clean, contentType, width, height, null);
     }
 
     public static string Hash(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
@@ -100,9 +105,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
 
         if (!IsName(name))
             return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
-        var (contentType, width, height, error) = Inspect(data);
+        (data, var contentType, var width, var height, var error) = Inspect(data);
         if (error is not null) return error;
-        data = ImageHeader.Clean(data);
 
         using var ownerLock = await LockOwnerAsync(caller.UserId, ct);
         var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -137,9 +141,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         var a = await access.LoadAsync(id, caller, ct);
         if (a is null) return NotFound();
         if (!a.CanEdit) return Forbidden("Only the owner and editors can replace art.");
-        var (contentType, width, height, error) = Inspect(data);
+        (data, var contentType, var width, var height, var error) = Inspect(data);
         if (error is not null) return error;
-        data = ImageHeader.Clean(data);
 
         // The owner whose quota the bytes count against is the image's first uploader; lock that owner, then the game.
         var assetOwner = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId && x.DefinitionId == id).Select(x => x.OwnerId).FirstOrDefaultAsync(ct);
