@@ -24,6 +24,15 @@ public sealed class McpOptions
     [Range(1, 64)] public int ValidationsAtOnce { get; set; } = 2;
     [Range(0, 30_000)] public int ValidationQueueMilliseconds { get; set; } = 2000;
 
+    /// <summary>
+    /// Rooms being started at once on this host. Starting a room has its own slots: people checking games never take one, so
+    /// they cannot keep anyone from playing. Taking a turn compiles nothing and waits for no slot at all.
+    /// </summary>
+    [Range(1, 256)] public int RoomsAtOnce { get; set; } = 8;
+
+    /// <summary>"Try it" previews running at once on this host; one at a time per person, like every other gate.</summary>
+    [Range(1, 256)] public int PreviewsAtOnce { get; set; } = 8;
+
     /// <summary>Failed or malformed authentication attempts a minute from one address before it is refused without any lookup.</summary>
     [Range(1, 100_000)] public int FailedAttemptsPerMinutePerIp { get; set; } = 30;
 

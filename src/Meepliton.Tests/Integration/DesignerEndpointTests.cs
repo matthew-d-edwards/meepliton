@@ -604,6 +604,35 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         state.GetProperty("legalActions").GetArrayLength().Should().BeLessThanOrEqualTo(1);
     }
 
+    [Fact]
+    public async Task APictureThatIsGone_NeverStopsAGame_TheViewStillNamesItAndTheBytesAre404()
+    {
+        var host = await UserAsync("host");
+        var guest = await UserAsync("guest");
+        var id = await CreateAsync(host, "Felt");
+        var assetId = (await Json(await UploadAsync(host, id, "felt", Png()))).GetProperty("id").GetString()!;
+        var game = await GetAsync(host, id);
+        var content = System.Text.Json.Nodes.JsonNode.Parse(game.GetProperty("content").GetRawText())!.AsObject();
+        content["assets"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["name"] = "felt", ["id"] = assetId });
+        content["style"] = new System.Text.Json.Nodes.JsonObject { ["backgroundImage"] = "felt", ["cardBackImage"] = "felt" };
+        (await PutAsync(host, id, JsonSerializer.SerializeToElement(content), game.GetProperty("revision").GetInt32())).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var play = await Json(await host.Client.PostAsync($"/api/designer/definitions/{id}/play", null));
+        var roomId = play.GetProperty("roomId").GetString()!;
+        (await guest.Client.PostAsJsonAsync("/api/rooms/join", new { code = play.GetProperty("joinCode").GetString() })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await host.Client.PostAsync($"/api/rooms/{roomId}/start", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await guest.Client.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The game goes, and its art with it; the room plays on from its own copy of the definition.
+        (await host.Client.DeleteAsync($"/api/designer/definitions/{id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await guest.Client.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var room = await guest.Client.GetAsync($"/api/rooms/{roomId}");
+        room.StatusCode.Should().Be(HttpStatusCode.OK);
+        var style = (await Json(room)).GetProperty("gameState").GetProperty("style");
+        style.GetProperty("backgroundImage").GetRawText().Should().Contain(assetId); // still named: the table falls back when it does not load
+        style.GetProperty("cardBackImage").GetRawText().Should().Contain(assetId);
+    }
+
     // ---------------------------------------------------------------- sharing
 
     [Fact]
@@ -739,7 +768,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         await ShareAsync(owner, id, "private");
 
         (await other.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.Client.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
@@ -871,6 +900,29 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         // a PNG signature with no header after it, a JPEG that ends before its frame, a zero-sized image
         foreach (var (name, bytes) in new[] { ("trunc", TestImages.Png(12)), ("nojpeg", new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0, 0xFF, 0xDA, 0, 2 }), ("zero", TestImages.Png(64, 0, 5)) })
             (await UploadAsync(owner, id, name, bytes)).StatusCode.Should().Be(HttpStatusCode.BadRequest, name);
+    }
+
+    [Fact]
+    public async Task AnImageNotBuiltAsItsTypeSays_IsRefusedAndNotStored_AndAStoredOneHoldsOnlyItsPicture()
+    {
+        var owner = await UserAsync("owner");
+        var id = await CreateAsync(owner);
+        var good = TestImages.PngOf(("tEXt", "SECRET-note"), ("caBX", "SECRET-signer"), ("IDAT", "pixels"), ("IEND", ""));
+        // The same file with a first chunk that says it is 5 bytes long: the size can still be found where it usually is.
+        var bad = good.ToArray();
+        bad[11] = 5;
+        foreach (var (name, bytes) in new[] { ("badfirst", bad), ("nopixels", TestImages.PngOf(("IEND", ""))), ("noscan", TestImages.Jpeg(scan: false)) })
+        {
+            var res = await UploadAsync(owner, id, name, bytes);
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest, name);
+            (await Json(res)).GetProperty("message").GetString().Should().Contain("could not be read");
+        }
+        (await Json(await owner.Client.GetAsync($"/api/designer/definitions/{id}/assets"))).GetArrayLength().Should().Be(0);
+
+        var up = await Json(await UploadAsync(owner, id, "kept", good));
+        var stored = await owner.Client.GetByteArrayAsync($"/api/assets/{up.GetProperty("id").GetString()}");
+        stored.Should().Equal(TestImages.PngOf(("IDAT", "pixels"), ("IEND", "")));
+        up.GetProperty("size").GetInt32().Should().Be(stored.Length);
     }
 
     [Fact]

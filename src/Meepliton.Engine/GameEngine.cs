@@ -13,9 +13,9 @@ namespace Meepliton.Engine;
 /// </summary>
 public static class GameEngine
 {
-    private const int CacheCapacity = 64;
+    private const int CacheCapacity = 256;
 
-    private static readonly ConcurrentDictionary<string, CompiledGame> CompileCache = new();
+    private static readonly ConcurrentDictionary<string, Lazy<CompiledGame>> CompileCache = new();
     private static readonly Queue<string> CacheOrder = new();
     private static readonly Lock CacheLock = new();
     private static readonly Lazy<JsonDocument> CatalogDocument = new(CatalogBuilder.Build);
@@ -25,6 +25,16 @@ public static class GameEngine
 
     /// <summary>Checks a definition. Never throws: problems come back as diagnostics.</summary>
     public static ValidationResult Validate(JsonElement definition) => DefinitionCompiler.Validate(definition, EngineLimits.Default);
+
+    /// <summary>
+    /// Checks a game put together for one table (<see cref="Merge"/>): with its options as chosen, for every number of players it
+    /// allows. The other values its options could have had are another table's and are not checked again here, so this is at
+    /// most one compile for each number of players (<see cref="MaxTableSizes"/>).
+    /// </summary>
+    public static ValidationResult ValidateTable(JsonElement merged) => DefinitionCompiler.Validate(merged, EngineLimits.Default, otherOptions: false);
+
+    /// <summary>The most numbers of players a game can be for, and so the most compiles <see cref="ValidateTable"/> does.</summary>
+    public const int MaxTableSizes = DefinitionLoader.MaxPlayersCap;
 
     /// <summary>Validates and compiles a definition.</summary>
     /// <exception cref="DefinitionException">The definition has errors.</exception>
@@ -39,13 +49,14 @@ public static class GameEngine
     /// merged game's options like <see cref="Validate(JsonElement)"/>.
     /// </summary>
     /// <param name="baseId">The base game's id; every expansion's <c>extends</c> must match it. Null skips that check.</param>
-    public static ValidationResult Validate(JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, string? baseId = null)
+    /// <param name="everySetting">False to check the default setting only: one compile, whatever the options (format reference, 16.3).</param>
+    public static ValidationResult Validate(JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, string? baseId = null, bool everySetting = true)
     {
         var bag = new DiagnosticBag();
         var merged = DefinitionResolver.Merge(baseDefinition, expansions, default, baseId, bag);
         if (merged is null) return new ValidationResult(bag.Items, null, null);
         using var doc = JsonDocument.Parse(merged.ToJsonString());
-        var result = DefinitionCompiler.Validate(doc.RootElement, EngineLimits.Default);
+        var result = DefinitionCompiler.Validate(doc.RootElement, EngineLimits.Default, everySetting);
         return new ValidationResult([.. bag.Items, .. result.Diagnostics], result.Normalized, result.Game);
     }
 
@@ -142,32 +153,79 @@ public static class GameEngine
     /// <exception cref="ArgumentException">The state holds no valid definition.</exception>
     public static CompiledGame LoadFromState(JsonElement state)
     {
-        if (state.ValueKind != JsonValueKind.Object || !state.TryGetProperty("definition", out var definition))
-            throw new ArgumentException("The state does not contain a definition.", nameof(state));
-
-        var stored = Encoding.UTF8.GetBytes(definition.GetRawText());
-        var key = Convert.ToHexString(SHA256.HashData(stored));
-        if (CompileCache.TryGetValue(key, out var cached)) return cached;
-
-        CompiledGame game;
+        var (key, stored) = StoredDefinition(state);
         try
         {
-            game = Compile(definition).Pinned(stored);
+            return Cached(key, () =>
+            {
+                using var definition = JsonDocument.Parse(stored, DeepJson);
+                return Compile(definition.RootElement).Pinned(stored);
+            });
         }
         catch (DefinitionException e)
         {
             throw new ArgumentException(e.Message, nameof(state), e);
         }
+    }
 
-        lock (CacheLock)
+    /// <summary>
+    /// The game of a stored state when it is in the cache already; false, having compiled nothing, when it is not. A host that
+    /// wants to bound who may cause a compile asks this first and calls <see cref="LoadFromState"/> only where it allows one.
+    /// </summary>
+    public static bool TryLoadFromState(JsonElement state, out CompiledGame? game)
+    {
+        game = CompileCache.TryGetValue(StoredDefinition(state).Key, out var entry) && entry.IsValueCreated ? entry.Value : null;
+        return game is not null;
+    }
+
+    /// <summary>
+    /// <see cref="Compile"/>, done once for a definition however often and by however many callers at once it is asked for (the
+    /// same cache as <see cref="LoadFromState"/>): what starts a table uses this, so starting one again and again compiles once.
+    /// </summary>
+    /// <exception cref="DefinitionException">The definition has errors.</exception>
+    public static CompiledGame CompileOnce(JsonElement definition)
+    {
+        var text = Encoding.UTF8.GetBytes(definition.GetRawText());
+        return Cached("d" + Convert.ToHexString(SHA256.HashData(text)), () =>
         {
-            if (CompileCache.TryAdd(key, game))
-            {
-                CacheOrder.Enqueue(key);
-                while (CacheOrder.Count > CacheCapacity) CompileCache.TryRemove(CacheOrder.Dequeue(), out _);
-            }
+            using var parsed = JsonDocument.Parse(text, DeepJson);
+            return Compile(parsed.RootElement);
+        });
+    }
+
+    private static readonly JsonDocumentOptions DeepJson = new() { MaxDepth = 512 };
+
+    private static (string Key, byte[] Stored) StoredDefinition(JsonElement state)
+    {
+        if (state.ValueKind != JsonValueKind.Object || !state.TryGetProperty("definition", out var definition))
+            throw new ArgumentException("The state does not contain a definition.", nameof(state));
+        var stored = Encoding.UTF8.GetBytes(definition.GetRawText());
+        return ("s" + Convert.ToHexString(SHA256.HashData(stored)), stored);
+    }
+
+    /// <summary>One compile for a key, shared by everyone who asks while it runs and after; a compile that fails is not kept.</summary>
+    private static CompiledGame Cached(string key, Func<CompiledGame> make)
+    {
+        if (!CompileCache.TryGetValue(key, out var entry))
+        {
+            var mine = new Lazy<CompiledGame>(make);
+            entry = CompileCache.GetOrAdd(key, mine);
+            if (ReferenceEquals(entry, mine))
+                lock (CacheLock)
+                {
+                    CacheOrder.Enqueue(key);
+                    while (CacheOrder.Count > CacheCapacity) CompileCache.TryRemove(CacheOrder.Dequeue(), out _);
+                }
         }
-        return game;
+        try
+        {
+            return entry.Value;
+        }
+        catch
+        {
+            CompileCache.TryRemove(new KeyValuePair<string, Lazy<CompiledGame>>(key, entry));
+            throw;
+        }
     }
 
     /// <summary>
@@ -288,6 +346,13 @@ public static class GameEngine
     /// <summary>Builds the view of the game for one player (see the format reference, section 3).</summary>
     public static JsonDocument Project(CompiledGame game, JsonElement state, string playerId) =>
         JsonDocument.Parse(Projection.Project(game, StateJson.Read(game.Model, state), playerId, EngineLimits.Default));
+
+    /// <summary>
+    /// The log line a reader other than the mover gets for a move, in every game (format reference, 41.4): worked out from that
+    /// reader's view before the move, their view after it, and the mover's name, and from nothing else. With no name it is the
+    /// line for time that ran out, which is nobody's move.
+    /// </summary>
+    public static string SeenChange(JsonElement viewBefore, JsonElement viewAfter, string? moverName) => AutoLog.Seen(viewBefore, viewAfter, moverName);
 
     /// <summary>
     /// Lists what <paramref name="playerId"/> may do right now (at most 500 actions). An action with a pickMany, order,
@@ -429,6 +494,18 @@ public static class GameEngine
             JsonObject o => o.TryGetPropertyValue(step, out var v) ? v : null,
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// The commands the rules of a definition call. Read by the loader that reads the rules to play them, so a command is found
+    /// however its rule is written (text or tree) or spelled, in a draft with mistakes and in an expansion on its own as well.
+    /// This reads every rule: as much work as checking the definition, so hosts run it where they run checks.
+    /// </summary>
+    public static IReadOnlySet<string> CommandsUsed(JsonElement definition)
+    {
+        var bag = new DiagnosticBag { Commands = [] };
+        if (definition.ValueKind == JsonValueKind.Object) DefinitionLoader.Load(definition, bag, EngineLimits.Default);
+        return bag.Commands!;
     }
 
     /// <summary>The catalog of every operator, built-in value, function and command.</summary>

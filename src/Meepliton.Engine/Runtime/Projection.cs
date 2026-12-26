@@ -9,7 +9,8 @@ namespace Meepliton.Engine;
 /// </summary>
 internal static class Projection
 {
-    public static byte[] Project(CompiledGame game, GameState state, string viewer, EngineLimits limits)
+    /// <param name="tableOnly">True to stop after the table itself (stage, turn, players, values, places): what <see cref="AutoLog"/> compares.</param>
+    public static byte[] Project(CompiledGame game, GameState state, string viewer, EngineLimits limits, bool tableOnly = false)
     {
         var model = game.Model;
         var budget = new Budget(limits);
@@ -71,6 +72,12 @@ internal static class Projection
         w.WriteStartArray("boards");
         foreach (var b in state.Boards(model)) WriteBoard(w, b);
         w.WriteEndArray();
+        if (tableOnly)
+        {
+            w.WriteEndObject();
+            w.Flush();
+            return buffer.WrittenSpan.ToArray();
+        }
 
         WriteStyle(w);
         if (model.Table is { } table) WriteTable(w, table, model);
@@ -104,10 +111,12 @@ internal static class Projection
             mine.Params.ToDictionary(kv => kv.Key, kv => LabelOfSubmitted(kv.Value))));
 
         w.WriteStartArray("log");
-        foreach (var line in state.Log) w.WriteStringValue(line.For(viewer));
+        var lines = 0;
+        foreach (var line in state.Log)
+            if (line.For(viewer) is { } read) { w.WriteStringValue(read); lines++; }
         w.WriteEndArray();
-        // Once old lines are dropped: every line ever written, so a reader of the kept ones can tell which are new.
-        if (state.LogTotal > state.Log.Count) w.WriteNumber("logTotal", state.LogTotal);
+        // Once old lines are dropped: every line this reader was ever given, so a reader of the kept ones can tell which are new.
+        if (state.LogTotalFor(viewer) > lines) w.WriteNumber("logTotal", state.LogTotalFor(viewer));
 
         w.WritePropertyName("result");
         if (state.Winners is null) w.WriteNullValue();

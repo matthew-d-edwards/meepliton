@@ -29,6 +29,7 @@ public sealed partial class McpTools(
     TableSetup setup,
     McpBudgets budgets,
     CheckGate checks,
+    PlayGate starts,
     PlatformDbContext db,
     IOptions<McpOptions> options,
     IConfiguration config,
@@ -80,10 +81,11 @@ public sealed partial class McpTools(
     /// Runs work that checks or compiles a definition in a slot of the <see cref="CheckGate"/>. The slot comes first, so a call that
     /// gets none costs nothing: everything after it is processor time.
     /// </summary>
-    private async Task<object> CheckedAsync(DesignerCaller caller, Func<Task<object>> work, CancellationToken ct)
+    private async Task<object> CheckedAsync(DesignerCaller caller, Func<Task<object>> work, CancellationToken ct, WorkGate? gate = null)
     {
-        var (refused, answer) = await checks.RunAsync(caller.UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds), work, ct);
-        return refused == WorkGate.Refusal.None ? answer! : throw new McpToolException("busy", "Games are being checked already. Try again in a moment.");
+        var (refused, answer) = await (gate ?? checks).RunAsync(caller.UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds), work, ct);
+        return refused == WorkGate.Refusal.None ? answer! : throw new McpToolException("busy",
+            gate is null ? "Games are being checked already. Try again in a moment." : "Rooms are being started already. Try again in a moment.");
     }
 
     private static McpToolException NotFound() => new("not_found", "Game not found.");
@@ -216,14 +218,19 @@ public sealed partial class McpTools(
         [Description("Name, up to 80 characters.")] string? name = null,
         [Description("Optional id of a game to copy (it must allow copies, or be yours or an example).")] string? from_game_id = null,
         CancellationToken ct = default) =>
-        RunAsync(async (caller, info) => await CheckedAsync(caller, async () =>
+        RunAsync(async (caller, info) =>
             {
                 if (name is { Length: > MaxNameLength }) throw Invalid($"name can be at most {MaxNameLength} characters.");
                 await budgets.ReserveAsync(caller.UserId, "create_game", McpBudgets.Kind.Saves, 1, info, ct);
-                var created = Ok(await defs.CreateAsync(caller, name, from_game_id, ct))!;
+                // Only the check of the new game takes a slot: copying a game's art, and waiting for the owner's lock, hold none.
+                var created = Ok(await defs.CreateAsync(caller, name, from_game_id, ct, async check =>
+                {
+                    var (refused, outcome) = await checks.RunAsync(caller.UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds), check, ct);
+                    return refused == WorkGate.Refusal.None ? outcome : null;
+                }))!;
                 info.DefinitionId = created["id"]!.GetValue<string>();
                 return (object)new JsonObject { ["id"] = info.DefinitionId, ["revision"] = 1 };
-            }, ct));
+            });
 
     [McpServerTool(Name = "update_game", Destructive = true)]
     [Description("Replace a game's whole definition. Needs the game's current revision. Prefer patch_game for large games. The stored builder layout is kept when content omits it.")]
@@ -447,7 +454,7 @@ public sealed partial class McpTools(
                     ["joinCode"] = code,
                     ["joinUrl"] = $"{baseUrl}/join/{code}",
                 };
-            }, ct));
+            }, ct, starts));
 
     // ------------------------------------------------------------------ saving
 

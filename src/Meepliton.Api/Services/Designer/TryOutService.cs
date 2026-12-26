@@ -10,13 +10,19 @@ namespace Meepliton.Api.Services;
 public sealed record SimulationBudgetOverride(TimeSpan Value);
 
 /// <summary>
-/// Heavy work asked for by a user, one gate per host and kind of work: a few at once, and 1 at a time per user.
-/// A caller waits for their own earlier call and then for a slot, together at most the queue time. Waiting holds no thread.
+/// Heavy work asked for by a user, one gate per host and kind of work: a few at once over everybody, and for each user one
+/// running and at most one waiting behind it. A further call of the same user is refused at once, so nobody can pile up
+/// requests (and their bodies) waiting for themselves. The one that waits does so for its own earlier call and then for a slot,
+/// together at most the queue time. Waiting holds no thread and polls nothing.
 /// </summary>
 public class WorkGate(int slots)
 {
     private readonly SemaphoreSlim _slots = new(slots, slots);
-    public ConcurrentDictionary<string, byte> Users { get; } = new();
+
+    /// <summary>A user with a call in the gate; <c>Next</c> is their one call waiting behind it, if any.</summary>
+    private sealed class Person { public TaskCompletionSource? Next; }
+
+    private readonly Dictionary<string, Person> _people = [];
 
     public enum Refusal { None, AlreadyRunning, Busy }
 
@@ -24,10 +30,37 @@ public class WorkGate(int slots)
     public async Task<(Refusal Refused, T? Result)> RunAsync<T>(string userId, TimeSpan queue, Func<Task<T>> work, CancellationToken ct) where T : class
     {
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        while (!Users.TryAdd(userId, 0))
+        TaskCompletionSource? turn = null;
+        lock (_people)
         {
-            if (waited.Elapsed >= queue) return (Refusal.AlreadyRunning, null);
-            await Task.Delay(20, ct);
+            if (!_people.TryGetValue(userId, out var person)) _people[userId] = new Person();
+            else if (person.Next is not null || queue <= TimeSpan.Zero) return (Refusal.AlreadyRunning, null);
+            else person.Next = turn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        if (turn is not null)
+        {
+            try
+            {
+                await turn.Task.WaitAsync(queue, ct);
+            }
+            catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+            {
+                lock (_people)
+                {
+                    if (!turn.Task.IsCompleted)
+                    {
+                        _people[userId].Next = null; // gave up waiting: the place behind the running call is free again
+                        if (e is TimeoutException) return (Refusal.AlreadyRunning, null);
+                        throw;
+                    }
+                }
+                // The turn came at the very moment the wait ended: it is this call's now, to use or to hand on.
+                if (e is OperationCanceledException)
+                {
+                    Leave(userId);
+                    throw;
+                }
+            }
         }
         try
         {
@@ -36,7 +69,22 @@ public class WorkGate(int slots)
             try { return (Refusal.None, await work()); }
             finally { _slots.Release(); }
         }
-        finally { Users.TryRemove(userId, out _); }
+        finally { Leave(userId); }
+    }
+
+    /// <summary>The user's running call is over: the one waiting, if any, is the running one now.</summary>
+    private void Leave(string userId)
+    {
+        lock (_people)
+        {
+            var person = _people[userId];
+            if (person.Next is { } next)
+            {
+                person.Next = null;
+                next.SetResult();
+            }
+            else _people.Remove(userId);
+        }
     }
 }
 
@@ -45,6 +93,16 @@ public sealed class SimulationGate() : WorkGate(4);
 
 /// <summary>Checking or compiling a definition on request (engine checks and the editor's reader), from the editor or an assistant: a few at once.</summary>
 public sealed class CheckGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.ValidationsAtOnce);
+
+/// <summary>Starting a room. Its own slots, shared with no check of a game being designed.</summary>
+public sealed class PlayGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.RoomsAtOnce);
+
+/// <summary>"Try it" previews: compiling the game and replaying the actions.</summary>
+public sealed class PreviewGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.PreviewsAtOnce)
+{
+    /// <summary>How long a preview waits for the same person's earlier one and then for a slot: the editor sends them close together.</summary>
+    public TimeSpan Queue { get; } = TimeSpan.FromMilliseconds(options.Value.ValidationQueueMilliseconds * 5);
+}
 
 /// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
 public class TryOutService(

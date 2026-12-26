@@ -32,6 +32,7 @@ internal sealed class AstReader(DiagnosticBag bag)
         var before = bag.Items.Count;
         _text = el.ValueKind == JsonValueKind.String;
         var script = ReadScript(el, path, 0);
+        if (bag.Commands is { } seen) foreach (var d in AstDepth.All(script).OfType<DoStmt>()) seen.Add(d.Fn);
         if (HasNewErrors(before)) return null;
         if (_text) Keep(path, w => AstWriter.WriteScript(w, script));
         return script;

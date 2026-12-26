@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -17,18 +16,14 @@ namespace Meepliton.Api.Services;
 /// when the replay says enough time has passed, however fast the request is made.
 /// </para>
 /// </summary>
-public class PreviewService(TableSetup setup, TimeProvider? clock = null)
+public class PreviewService(TableSetup setup, PreviewGate gate, TimeProvider? clock = null)
 {
     public const int MaxActions = 500;
     public static readonly TimeSpan Budget = TimeSpan.FromSeconds(2);
 
-    private const int PerUserLimit = 2;
-    private const int PerProcessLimit = 8;
     /// <summary>Seeds stay below 2^53 so a JavaScript number carries them exactly.</summary>
     private const long MaxGeneratedSeed = 1L << 53;
 
-    private static readonly SemaphoreSlim Slots = new(PerProcessLimit, PerProcessLimit);
-    private static readonly ConcurrentDictionary<string, int> UserCounts = new();
 
     /// <param name="AfterSeconds">Seconds that passed since the previous action (or the start of the game for the first); 0 to 604,800.</param>
     public sealed record PreviewAction(int Seat, JsonElement Action, double? AfterSeconds = null);
@@ -51,41 +46,35 @@ public class PreviewService(TableSetup setup, TimeProvider? clock = null)
             return Results.BadRequest(new { message = "seed must be a whole number or text." });
 
         // The slot comes first: preparing the game (compiling and checking it under every setting) is the costly part.
-        var count = UserCounts.AddOrUpdate(caller.UserId, 1, (_, n) => n + 1);
-        var gotSlot = false;
-        try
+        var (refused, answer) = await gate.RunAsync(caller.UserId, gate.Queue, () => RunInSlotAsync(caller, request, seed, seedEcho, ct), ct);
+        return refused switch
         {
-            if (count > PerUserLimit)
-                return Busy("You already have previews running. Try again in a moment.");
-            gotSlot = await Slots.WaitAsync(0, ct);
-            if (!gotSlot) return Busy("The preview is busy. Try again in a moment.");
-
-            var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, request.Content, ct);
-            if (baseError is not null) return baseError;
-            var (table, tableError) = await setup.PrepareAsync(caller, baseContent, baseId, request.Expansions, request.Options, last, ct);
-            if (tableError is not null) return tableError;
-
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(Budget);
-            try
-            {
-                return await Task.Run(() => Run(request, table!, seed, seedEcho, (clock ?? TimeProvider.System).GetUtcNow(), cts.Token), CancellationToken.None);
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                return Results.Json(new { message = $"The preview took longer than {Budget.TotalSeconds:0} seconds. Try fewer actions." },
-                    statusCode: StatusCodes.Status408RequestTimeout);
-            }
-        }
-        finally
-        {
-            if (gotSlot) Slots.Release();
-            UserCounts.AddOrUpdate(caller.UserId, 0, (_, n) => Math.Max(0, n - 1));
-            if (UserCounts.TryGetValue(caller.UserId, out var left) && left == 0)
-                UserCounts.TryRemove(new KeyValuePair<string, int>(caller.UserId, 0));
-        }
+            WorkGate.Refusal.AlreadyRunning => Busy("You already have a preview running. Try again in a moment."),
+            WorkGate.Refusal.Busy => Busy("The preview is busy. Try again in a moment."),
+            _ => answer!,
+        };
 
         static IResult Busy(string message) => Results.Json(new { message }, statusCode: StatusCodes.Status429TooManyRequests);
+    }
+
+    private async Task<IResult> RunInSlotAsync(DesignerCaller caller, PreviewRequest request, ulong seed, JsonElement seedEcho, CancellationToken ct)
+    {
+        var (baseContent, baseId, last, baseError) = await setup.TryOutBaseAsync(caller, request.Content, ct);
+        if (baseError is not null) return baseError;
+        var (table, tableError) = await setup.PrepareAsync(caller, baseContent, baseId, request.Expansions, request.Options, last, ct);
+        if (tableError is not null) return tableError;
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.CancelAfter(Budget);
+        try
+        {
+            return await Task.Run(() => Run(request, table!, seed, seedEcho, (clock ?? TimeProvider.System).GetUtcNow(), cts.Token), CancellationToken.None);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return Results.Json(new { message = $"The preview took longer than {Budget.TotalSeconds:0} seconds. Try fewer actions." },
+                statusCode: StatusCodes.Status408RequestTimeout);
+        }
     }
 
     private static IResult Run(PreviewRequest request, PreparedTable table, ulong seed, JsonElement seedEcho, DateTimeOffset startedAt, CancellationToken ct)

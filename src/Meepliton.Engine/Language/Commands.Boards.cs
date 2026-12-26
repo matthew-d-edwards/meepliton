@@ -90,7 +90,8 @@ internal static partial class Commands
         var color = Typed<string?>(known, "color", null, "addSpace");
         if (color is not null && !CardAppearance.IsColor(color)) throw new RuleException($"addSpace(): '{color}' is not a colour (a palette name or #rgb / #rrggbb).");
         var image = Typed<string?>(known, "image", null, "addSpace");
-        if (image is not null && Images.Problem(it.Model.AssetByName, image) is { } problem) throw new RuleException($"addSpace(): {problem}");
+        // A picture that is not there (taken out of the game since the rule was written) never stops play: the space has none.
+        if (image is not null && Images.Problem(it.Model.AssetByName, image) is not null) image = null;
 
         var space = new SpaceDef(
             id, label, Percent(known, "x", 50, 0, 100, "addSpace"), Percent(known, "y", 50, 0, 100, "addSpace"),

@@ -39,7 +39,10 @@ internal sealed partial class EvaluationCycle
     public bool AnythingDue => !state.IsOver && NextDue() is not null;
 
     /// <summary>True when this action found that something had run out and fired it before the action itself was looked at.</summary>
-    public bool ClockFired { get; private set; }
+    public bool ClockFired => AfterClock is not null;
+
+    /// <summary>The game as it stood once what had run out was dealt with and before the action itself was looked at; null when nothing had.</summary>
+    public GameState? AfterClock { get; private set; }
 
     /// <summary>
     /// Before any other action of a seated player: fires what has run out by the time the action arrived, exactly as <c>$tick</c>
@@ -52,7 +55,7 @@ internal sealed partial class EvaluationCycle
         if (!state.PlayerById.ContainsKey(playerId) || !AnythingDue) return;
         trace?.Add("check", "tick", "Something had run out by the time this action arrived, so that was dealt with first.");
         FireAllDue();
-        ClockFired = true;
+        AfterClock = state.Clone();
     }
 
     /// <summary>Fires everything that has run out, earliest first, with steps 3 to 6 after each.</summary>

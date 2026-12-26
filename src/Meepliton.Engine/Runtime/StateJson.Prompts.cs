@@ -86,7 +86,6 @@ internal static partial class StateJson
         {
             w.WriteStartObject();
             w.WriteString("label", mark.Label);
-            w.WriteString("public", mark.PublicLabel);
             w.WritePropertyName("state");
             w.WriteRawValue(mark.Snapshot, skipInputValidation: true);
             w.WriteEndObject();
@@ -128,7 +127,7 @@ internal static partial class StateJson
         }
         if (root.TryGetProperty("undo", out var undo) && undo.ValueKind == JsonValueKind.Object)
             state.Undo = new UndoLog(Prop(undo, "player").GetString()!, Prop(undo, "marks").EnumerateArray()
-                .Select(m => new Checkpoint(Prop(m, "label").GetString()!, Prop(m, "public").GetString()!, System.Text.Encoding.UTF8.GetBytes(Prop(m, "state").GetRawText())))
+                .Select(m => new Checkpoint(Prop(m, "label").GetString()!, System.Text.Encoding.UTF8.GetBytes(Prop(m, "state").GetRawText())))
                 .ToList());
     }
 

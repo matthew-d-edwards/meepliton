@@ -64,6 +64,70 @@ public class VariantTests
 
     // ---- options ----
 
+    // ---- a table: its options are chosen, so only the numbers of players are still to be checked ----
+
+    [Fact]
+    public void A_table_is_checked_with_its_options_as_chosen_for_every_number_of_players_and_no_other_setting()
+    {
+        // Wrong only when the toggle is on (a rule names something that is not there), and wrong only for four players.
+        var onlyWhenOn = Harbour.Replace("\"rules\": [", "\"rules\": [ { \"id\": \"bad\", \"when\": \"option.harbour\", \"on\": \"turn\", \"do\": \"nothing = 1;\" },");
+        var onlyForFour = Harbour.Replace("\"rules\": [", "\"rules\": [ { \"id\": \"bad\", \"when\": \"playerCount == 4\", \"on\": \"turn\", \"do\": \"nothing = 1;\" },");
+        Assert.NotEqual(Harbour, onlyWhenOn);
+        Assert.False(Validate(onlyWhenOn).IsValid);
+
+        JsonElement Table(string game, string options)
+        {
+            var merged = GameEngine.Merge(El(game), [], Chosen(options));
+            Assert.NotNull(merged.Definition);
+            return merged.Definition!.RootElement;
+        }
+        // The table left the toggle off: what would be wrong with it on is another table's problem.
+        Assert.True(GameEngine.ValidateTable(Table(onlyWhenOn, "{}")).IsValid);
+        // Chosen on, it is this table's.
+        Assert.False(GameEngine.ValidateTable(Table(onlyWhenOn, "{ \"harbour\": true }")).IsValid);
+        // Every number of players the table may seat is still checked, whatever was chosen.
+        var four = GameEngine.ValidateTable(Table(onlyForFour, "{}"));
+        Assert.False(four.IsValid);
+        Assert.Contains(four.Diagnostics, d => d.Setting == "4 players");
+    }
+
+    /// <summary>
+    /// The most a table's check can cost: a definition as large as one may be, different for every number of players, with a dozen
+    /// options (which a table no longer multiplies by). Measured here at about 0.15 s for the eight compiles, against 0.5 s under every setting (debug build, one
+    /// core); the bound is generous so a slow machine does not fail it, and tight enough to catch the check growing by a factor.
+    /// </summary>
+    [Fact]
+    public void The_largest_table_check_is_at_most_one_compile_for_each_number_of_players()
+    {
+        var d = MinimalDefinition();
+        d["meta"]!["maxPlayers"] = GameEngine.MaxTableSizes;
+        d["options"] = new JsonArray([.. Enumerable.Range(0, 12).Select(i => (JsonNode)new JsonObject { ["id"] = "opt" + i, ["label"] = "o", ["kind"] = "number", ["min"] = 0, ["max"] = 9, ["default"] = 0 })]);
+        var vars = d["vars"]!.AsArray();
+        for (var i = 0; i < 12; i++) vars.Add(new JsonObject { ["id"] = $"zz{i}", ["initial"] = 0, ["when"] = $"option.opt{i} != 5" });
+        for (var n = 1; n <= GameEngine.MaxTableSizes; n++) vars.Add(new JsonObject { ["id"] = $"for{n}", ["initial"] = 0, ["when"] = $"playerCount == {n}" });
+        var functions = new JsonArray();
+        // Written out in full a game may be 256 KB too, and a rule written as text is several times that long as a tree.
+        for (var i = 0; i < 150; i++)
+            functions.Add(new JsonObject { ["id"] = "f" + i, ["params"] = new JsonArray("a"), ["body"] = string.Join(" + ", Enumerable.Repeat("a", 20)) });
+        d["functions"] = functions;
+        var json = d.ToJsonString();
+
+        var merged = GameEngine.Merge(El(json), [], Chosen("{}")).Definition!.RootElement;
+        var warm = GameEngine.ValidateTable(merged); // once to warm up
+        Assert.True(warm.IsValid, Message(warm.Diagnostics));
+        Assert.InRange(warm.Normalized!.RootElement.GetRawText().Length, 200 * 1024, 256 * 1024); // as large as a game may be
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var table = GameEngine.ValidateTable(merged);
+        var forTable = watch.Elapsed;
+        watch.Restart();
+        var every = Validate(json);
+        var forEvery = watch.Elapsed;
+        Assert.True(table.IsValid, Message(table.Diagnostics));
+        Assert.True(every.IsValid, Message(every.Diagnostics));
+        Assert.True(forTable < TimeSpan.FromSeconds(15), $"the table's check took {forTable.TotalSeconds:0.0} s");
+        Assert.True(forTable < forEvery, $"a table ({forTable.TotalMilliseconds:0} ms) is checked under fewer settings than the game ({forEvery.TotalMilliseconds:0} ms)");
+    }
+
     [Fact]
     public void A_game_with_options_validates_under_every_setting_and_keeps_its_defaults()
     {
@@ -196,6 +260,16 @@ public class VariantTests
 
         d["zones"]![1]!["when"] = "score > 1";
         Assert.Contains(Validate(d).Diagnostics, x => x.Severity == "error" && x.Path == "zones[1].when" && x.Message.Contains("option.* values"));
+    }
+
+    [Fact]
+    public void Checking_the_default_setting_only_compiles_once_and_does_not_look_under_the_others()
+    {
+        var d = JsonNode.Parse(Harbour)!.AsObject();
+        d["rules"]!.AsArray().Add(JsonNode.Parse("""{ "id": "oops", "when": "option.harbour", "on": "turn", "do": "log(nothingLikeThis);" }"""));
+        var el = El(d.ToJsonString());
+        Assert.True(GameEngine.Validate(el, [], everySetting: false).IsValid); // what a save does for each expansion of the game saved
+        Assert.False(GameEngine.Validate(el, []).IsValid);                      // what the expansion's own save, and a table, do
     }
 
     [Fact]

@@ -78,7 +78,9 @@ internal static class Undo
             using var doc = JsonDocument.Parse(mark.Snapshot);
             restored = StateJson.Read(model, doc.RootElement);
             restored.Undo = log.Marks.Count > 1 ? new UndoLog(player, log.Marks[..^1]) : null;
-            restored.AddLog($"{state.PlayerById[player].Name} took back: {mark.PublicLabel}");
+            // Everyone reads that something was taken back; only the one who made the move reads which (41.4).
+            var name = state.PlayerById[player].Name;
+            restored.AddLog(new LogLine($"{name} took back a move", new Dictionary<string, string?> { [player] = $"{name} took back: {mark.Label}" }));
             sink?.Add("do", "undo", $"{state.PlayerById[player].Name} took back: {mark.Label}.");
         }
         // Time and numbering never go backwards; the random stream does (it was not used since the mark, or the mark would be gone).
@@ -121,15 +123,8 @@ internal static class Undo
         after.Undo = new UndoLog(player, marks);
     }
 
-    /// <summary>A move that wrote nothing in the log gets one line (<see cref="AutoLog"/>).</summary>
-    public static void Say(GameModel model, GameState before, GameState after, string player, ActionRequest request)
-    {
-        if (after.LogTotal != before.LogTotal || IsDeclined(before, request)) return;
-        if (ActionOf(model, before, request) is { } action) AutoLog.Say(model, before, after, player, request, action);
-    }
-
     /// <summary>"No" to a confirmation changes nothing.</summary>
-    private static bool IsDeclined(GameState before, ActionRequest request) =>
+    internal static bool IsDeclined(GameState before, ActionRequest request) =>
         request.Type == EvaluationCycle.AnswerAction && request.Params.GetValueOrDefault("choice") as string == "no"
         && before.Prompts.Any(p => p.Id == request.Params.GetValueOrDefault("prompt") as string && p.PromptId == PromptInstance.Confirm);
 
@@ -169,7 +164,7 @@ internal static class Undo
     }
 
     /// <summary>The action a move was, looking through an answer to a confirmation to the action it held.</summary>
-    private static ActionDef? ActionOf(GameModel model, GameState before, ActionRequest request)
+    internal static ActionDef? ActionOf(GameModel model, GameState before, ActionRequest request)
     {
         if (request.Type != EvaluationCycle.AnswerAction) return model.ActionById.GetValueOrDefault(request.Type);
         var open = before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string);
@@ -221,8 +216,6 @@ internal static class Undo
         var hidden = new HiddenIds(model, before, player);
         var words = action is null ? [] : action.Params.Where(p => parameters.ContainsKey(p.Name)).Select(p => Words(model, before, hidden, look, parameters[p.Name])).ToList();
         var label = action is null ? "answer" : words.Count == 0 ? action.Label : $"{action.Label} ({string.Join(", ", words)})";
-        // Everyone reads the take-back, so it names the move only where everyone may know which it was.
-        var told = action is null ? "an answer" : AutoLog.NameIsSecret(model, before, after, player) ? "a move" : action.Label;
-        return new Checkpoint(label, told, StateJson.Write(game, source, snapshot: true));
+        return new Checkpoint(label, StateJson.Write(game, source, snapshot: true));
     }
 }

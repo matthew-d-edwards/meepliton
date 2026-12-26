@@ -183,6 +183,8 @@ builder.Services.AddScoped<TableSetup>();
 builder.Services.AddScoped<DefinitionValidation>();
 builder.Services.AddSingleton<SimulationGate>();
 builder.Services.AddSingleton<CheckGate>();
+builder.Services.AddSingleton<PlayGate>();
+builder.Services.AddSingleton<PreviewGate>();
 builder.Services.AddScoped<TryOutService>();
 builder.Services.AddScoped<PreviewService>();
 builder.Services.AddCors(options =>

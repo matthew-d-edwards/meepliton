@@ -7,7 +7,7 @@ using static Meepliton.Api.Services.DesignerResults;
 namespace Meepliton.Api.Services;
 
 /// <summary>Uploaded art for a definition: list, upload, replace, delete, and serving the bytes.</summary>
-public class AssetService(PlatformDbContext db, DefinitionAccess access)
+public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGate checks, Microsoft.Extensions.Options.IOptions<McpOptions> limits)
 {
     public const int MaxAssetBytes = 3 * 1024 * 1024;
     public const int MaxAssetsPerGame = 120;
@@ -75,19 +75,25 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     private static object Shape(GameAsset x) => new { id = x.Id, name = x.Name, contentType = x.ContentType, size = x.Size, width = x.Width, height = x.Height };
 
     /// <summary>The checks every image goes through: not empty, not too big, a real image type, and not too many pixels.</summary>
-    private static (string ContentType, int Width, int Height, IResult? Error) Inspect(byte[] data)
+    /// <remarks>
+    /// The bytes that come back are the ones to store: the picture rebuilt from its allowed parts (<see cref="ImageHeader.Clean"/>).
+    /// A file not built as its type says is refused there, before its size is read, so nothing damaged is ever kept.
+    /// </remarks>
+    private static (byte[] Data, string ContentType, int Width, int Height, IResult? Error) Inspect(byte[] data)
     {
-        if (data.Length == 0) return ("", 0, 0, Results.BadRequest(new { message = "The file is empty." }));
+        static (byte[], string, int, int, IResult?) No(IResult error) => ([], "", 0, 0, error);
+        if (data.Length == 0) return No(Results.BadRequest(new { message = "The file is empty." }));
         if (data.Length > MaxAssetBytes)
-            return ("", 0, 0, Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
+            return No(Results.Json(new { message = "Each image can be at most 3 MB." }, statusCode: StatusCodes.Status413PayloadTooLarge));
         var contentType = SniffImage(data);
         if (contentType is null or "image/gif" || ImageHeader.IsAnimated(data))
-            return ("", 0, 0, Results.BadRequest(new { message = "Only still PNG, JPEG and WebP images are allowed." }));
-        if (ImageHeader.Read(data) is not var (width, height))
-            return ("", 0, 0, Results.BadRequest(new { message = "The image's size could not be read; the file may be damaged." }));
-        if (width > MaxPixels || height > MaxPixels)
-            return ("", 0, 0, Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {width} x {height}." }));
-        return (contentType, width, height, null);
+            return No(Results.BadRequest(new { message = "Only still PNG, JPEG and WebP images are allowed." }));
+        if (ImageHeader.Clean(data) is not { } clean || ImageHeader.Read(clean) is not var (width, height) || ImageHeader.Largest(clean) is not var (widest, tallest))
+            return No(Results.BadRequest(new { message = "The image could not be read; the file may be damaged." }));
+        // Every size the file states is held to the limit, not only the one it shows first.
+        if (widest > MaxPixels || tallest > MaxPixels)
+            return No(Results.BadRequest(new { message = $"Images can be at most {MaxPixels} x {MaxPixels} pixels; this one is {widest} x {tallest}." }));
+        return (clean, contentType, width, height, null);
     }
 
     public static string Hash(byte[] data) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
@@ -100,9 +106,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
 
         if (!IsName(name))
             return Results.BadRequest(new { message = "The name must be 1-40 characters: lowercase letters, digits, - or _." });
-        var (contentType, width, height, error) = Inspect(data);
+        (data, var contentType, var width, var height, var error) = Inspect(data);
         if (error is not null) return error;
-        data = ImageHeader.Clean(data);
 
         using var ownerLock = await LockOwnerAsync(caller.UserId, ct);
         var gate = UploadLocks.GetOrAdd(id, _ => new SemaphoreSlim(1, 1));
@@ -137,9 +142,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         var a = await access.LoadAsync(id, caller, ct);
         if (a is null) return NotFound();
         if (!a.CanEdit) return Forbidden("Only the owner and editors can replace art.");
-        var (contentType, width, height, error) = Inspect(data);
+        (data, var contentType, var width, var height, var error) = Inspect(data);
         if (error is not null) return error;
-        data = ImageHeader.Clean(data);
 
         // The owner whose quota the bytes count against is the image's first uploader; lock that owner, then the game.
         var assetOwner = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId && x.DefinitionId == id).Select(x => x.OwnerId).FirstOrDefaultAsync(ct);
@@ -159,8 +163,11 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
                 return Conflict("These images would use more than 200 MB in total. Delete some art to make room.");
 
             (asset.ContentType, asset.Size, asset.Data, asset.Width, asset.Height, asset.Hash) = (contentType, data.Length, data, width, height, Hash(data));
-            await db.SaveChangesAsync(ct);
-            return Results.Ok(Shape(asset));
+            // The game moves on a revision with its picture: a save that read the game before this is refused, like any other.
+            return await SaveOnAsync([a.Def], () => Results.Ok(new
+            {
+                id = asset.Id, name = asset.Name, contentType = asset.ContentType, size = asset.Size, width = asset.Width, height = asset.Height, revision = a.Def.Revision,
+            }), ct);
         }
         finally
         {
@@ -184,24 +191,55 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
 
     /// <summary>
     /// Taking a picture out of a game in the editor keeps its bytes, so it can be undone. They go when the room is needed: a day
-    /// or more old, not listed by the saved game, and no room open that may still show them.
+    /// or more old and not listed by the saved game or by any expansion of it. This is housekeeping and tells the caller nothing:
+    /// every expansion's list is read, whoever owns it, so that nobody's upload throws away what another person's expansion lists.
+    /// A table still open on an older version may lose such a picture; a picture that is gone never stops a game.
     /// </summary>
     private async Task<bool> ReclaimAsync(GameDefinition game, CancellationToken ct)
     {
-        if (await RoomsOpenAsync(game, ct)) return false;
-        var listed = JsonNode.Parse(game.Content.RootElement.GetRawText()) as JsonObject;
-        var expansions = (await ExpansionsAsync(game.Id, ct)).Select(Read).ToList();
+        var lists = new[] { game.Content }.Concat(await db.GameDefinitions.AsNoTracking().Where(d => d.ExtendsId == game.Id).Select(d => d.Content).ToListAsync(ct))
+            .Select(c => JsonNode.Parse(c.RootElement.GetRawText()) as JsonObject ?? []).ToList();
         var before = DateTimeOffset.UtcNow.AddDays(-1);
         var old = await db.GameAssets.Where(x => x.DefinitionId == game.Id && x.CreatedAt < before).ToListAsync(ct);
-        var gone = old.Where(x => (listed is null || PictureRefs.NameOf(listed, x.Id) is null) && expansions.All(e => PictureRefs.NameOf(e, x.Id) is null)).ToList();
+        var gone = old.Where(x => lists.All(l => PictureRefs.NameOf(l, x.Id) is null)).ToList();
         if (gone.Count == 0) return false;
         db.GameAssets.RemoveRange(gone);
         await db.SaveChangesAsync(ct);
         return true;
     }
 
-    private Task<List<GameDefinition>> ExpansionsAsync(string baseId, CancellationToken ct) =>
-        db.GameDefinitions.Where(d => d.ExtendsId == baseId).ToListAsync(ct);
+    /// <summary>
+    /// The definitions a picture of a game is answered for and followed through: the game, then the expansions of it that the
+    /// caller may edit. Any other expansion, a private one of someone else above all, is never read: it neither keeps a picture,
+    /// nor is told of, nor is changed.
+    /// </summary>
+    private async Task<List<GameDefinition>> WithinReachAsync(GameDefinition game, DesignerCaller caller, CancellationToken ct)
+    {
+        var editorOf = db.GameDefinitionMembers.Where(m => m.UserId == caller.UserId && m.Role == "editor").Select(m => m.DefinitionId);
+        return [game, .. await db.GameDefinitions
+            .Where(d => d.ExtendsId == game.Id && !d.IsExample && (d.OwnerId == caller.UserId || editorOf.Contains(d.Id))).OrderBy(d => d.Id).ToListAsync(ct)];
+    }
+
+    private const string Changed = "This game was changed elsewhere. Reload it and try again.";
+
+    /// <summary>
+    /// Writes what the caller changed and moves each definition it read on by one revision, in one transaction. A save that
+    /// came in since the read refuses this; one that read before this and comes after is refused itself.
+    /// </summary>
+    private async Task<IResult> SaveOnAsync(IEnumerable<GameDefinition> read, Func<IResult> done, CancellationToken ct)
+    {
+        foreach (var definition in read) definition.Revision++;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return Conflict(Changed);
+        }
+        return done();
+    }
 
     private static JsonObject Read(GameDefinition d) => JsonNode.Parse(d.Content.RootElement.GetRawText()) as JsonObject ?? [];
 
@@ -219,7 +257,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     /// Takes back a picture just uploaded whose save failed. No saved game has named it, so nothing can be showing it and open
     /// rooms are no reason to keep it; one the stored game does list stays.
     /// </summary>
-    public async Task DiscardUnsavedAsync(string id, string assetId, CancellationToken ct)
+    public virtual async Task DiscardUnsavedAsync(string id, string assetId, CancellationToken ct)
     {
         db.ChangeTracker.Clear(); // what the failed save left behind must not be written now
         var game = await db.GameDefinitions.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id, ct);
@@ -229,52 +267,110 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         await db.SaveChangesAsync(ct);
     }
 
+    /// <param name="Uses">Where fields hold the picture's name outright.</param>
+    /// <param name="BuiltByLooks">A look of the game, or of an expansion read, works its picture out by a rule.</param>
+    /// <param name="Read">The definitions read, to be held to the revision they were read at.</param>
+    public sealed record PictureUse(PictureRefs.Use Uses, bool BuiltByLooks, List<GameDefinition> Read);
+
     /// <summary>
-    /// Where a picture is used: by its game, and by every expansion of it (whoever's), under every name it is listed by there
-    /// or in the game, and under <paramref name="alsoNamed"/>. Also gives the definitions read, so that a delete can hold them
-    /// to the revision it read.
+    /// Where a picture is used by its game and the expansions of it within the caller's reach (<see cref="WithinReachAsync"/>),
+    /// under every name it is listed by there or in the game.
     /// </summary>
-    public async Task<(List<string> Uses, List<GameDefinition> Read)> UsesAsync(GameDefinition game, string assetId, IReadOnlyList<string> alsoNamed, CancellationToken ct)
+    public async Task<PictureUse> UsesAsync(GameDefinition game, DesignerCaller caller, string assetId, CancellationToken ct)
     {
-        var expansions = await ExpansionsAsync(game.Id, ct);
-        var content = Read(game);
-        var names = PictureRefs.NamesOf(content, assetId).Concat(alsoNamed).ToList();
-        var uses = PictureRefs.Uses(content, names).Values.SelectMany(u => u).ToList();
-        foreach (var expansion in expansions)
+        var read = await WithinReachAsync(game, caller, ct);
+        var names = PictureRefs.NamesOf(Read(game), assetId);
+        var uses = new PictureRefs.Use();
+        var built = false;
+        foreach (var definition in read)
         {
-            var theirs = Read(expansion);
-            // Said without the expansion's name: it may be someone else's private game.
-            uses.AddRange(PictureRefs.Uses(theirs, names.Concat(PictureRefs.NamesOf(theirs, assetId))).Values.SelectMany(u => u).Select(u => "an expansion: " + u));
+            var content = Read(definition);
+            var found = PictureRefs.Read(content);
+            built |= found.BuiltByLooks;
+            if (definition == game) found.AddTo(uses, names);
+            else found.AddTo(uses, names.Concat(PictureRefs.NamesOf(content, assetId)), where => "an expansion: " + where);
         }
-        return ([.. uses.Distinct()], [game, .. expansions]);
+        return new PictureUse(uses, built, read);
     }
 
-    public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, CancellationToken ct, params string[] alsoNamed)
+    /// <summary>
+    /// True when rules of any of these games add spaces, which may name a picture each. That reads every rule, so it is done in a
+    /// slot of the <see cref="CheckGate"/>, and in nothing else: the games were read before and whatever is written comes after,
+    /// so the slot is held across no database work and no lock. Null when no slot came free.
+    /// </summary>
+    public async Task<bool?> AddSpacesAsync(DesignerCaller caller, IEnumerable<JsonObject> games, CancellationToken ct)
+    {
+        var (refused, answer) = await checks.RunAsync(caller.UserId, TimeSpan.FromMilliseconds(limits.Value.ValidationQueueMilliseconds * 5),
+            () => Task.FromResult((object)games.Any(PictureRefs.AddsSpaces)), ct);
+        return refused == WorkGate.Refusal.None ? (bool)answer! : null;
+    }
+
+    public static IResult Busy() =>
+        Results.Json(new { message = "Games are being checked already. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
+
+    /// <summary>
+    /// Deletes a picture nothing within the caller's reach names. One that rules may come to is deleted only when
+    /// <paramref name="confirm"/> is set. The delete and (with <paramref name="unlist"/>) taking it off the game's own list are
+    /// one transaction with the revisions of what was read, held to <paramref name="revision"/> when one is given; the game moves
+    /// on a revision.
+    /// </summary>
+    /// <remarks>
+    /// Open rooms are no reason to refuse. A room may open at any moment, so a check for them could only ever be out of date; and
+    /// a picture that is gone never stops a game: the table draws the piece, place or board without it.
+    /// </remarks>
+    public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, bool confirm, CancellationToken ct, int? revision = null, bool unlist = false)
     {
         var a = await access.LoadAsync(id, caller, ct);
         if (a is null) return NotFound();
         if (!a.CanEdit) return Forbidden("Only the owner and editors can delete art.");
+        if (revision is { } held && a.Def.Revision != held) return Results.Conflict(new { message = Changed, revision = a.Def.Revision });
         var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
         if (asset is null) return Results.NotFound(new { message = "Image not found." });
-        var (uses, read) = await UsesAsync(a.Def, assetId, alsoNamed, ct);
-        if (uses.Count > 0) return Results.Json(new { message = "That picture is still used.", usedIn = uses }, statusCode: StatusCodes.Status409Conflict);
-        if (await RoomsOpenAsync(a.Def, ct)) return Conflict("This game has open rooms, which show its pictures. Close them first.");
+        var use = await UsesAsync(a.Def, caller, assetId, ct);
+        if (use.Uses.Count > 0)
+            return Results.Json(new { message = "That picture is still used.", usedIn = use.Uses.Where, usedInCount = use.Uses.Count }, statusCode: StatusCodes.Status409Conflict);
+        // Confirmed, the answer would change nothing: the rules are not read at all.
+        if (!confirm)
+        {
+            var may = use.BuiltByLooks ? true : await AddSpacesAsync(caller, use.Read.Select(Read), ct);
+            if (may is null) return Busy();
+            if (may.Value)
+                return Results.Json(new { message = "Rules of this game put picture names together, so they may use this picture. Confirm to delete it anyway.", mayBeUsedByRules = true },
+                    statusCode: StatusCodes.Status409Conflict);
+        }
         db.GameAssets.Remove(asset);
-        // In the same transaction, each definition looked at is written back unchanged on the revision it was read at: a save that
-        // came in between refuses the delete, and one that comes now waits for it.
-        foreach (var definition in read) db.Entry(definition).Property(d => d.Revision).IsModified = true;
-        try
+        if (unlist)
         {
-            await db.SaveChangesAsync(ct);
+            var content = Read(a.Def);
+            foreach (var entry in (content["assets"] as JsonArray)?.OfType<JsonObject>().Where(x => x["id"]?.ToString() == assetId).ToList() ?? [])
+                entry.Parent!.AsArray().Remove(entry);
+            (a.Def.Content, a.Def.UpdatedAt) = (System.Text.Json.JsonDocument.Parse(content.ToJsonString()), DateTimeOffset.UtcNow);
         }
-        catch (DbUpdateConcurrencyException)
-        {
-            db.Entry(asset).State = EntityState.Unchanged;
-            foreach (var definition in read) await db.Entry(definition).ReloadAsync(ct);
-            return Conflict("This game was changed elsewhere. Reload it and try again.");
-        }
-        return Results.NoContent();
+        return await SaveOnAsync(use.Read, () => Results.Ok(new { revision = a.Def.Revision, mayBeUsedByRules = confirm }), ct);
     }
+
+    /// <summary>
+    /// Follows a picture's new name through the expansions of the game that the caller may edit, for the caller's save of the
+    /// game to write in the same transaction; no other expansion is touched. Gives back what was read, as it was before the
+    /// change. An expansion that lists another picture under the old name is left as it is.
+    /// </summary>
+    public async Task<List<JsonObject>> RenameInExpansionsAsync(GameDefinition game, DesignerCaller caller, string assetId, string name, string newName, CancellationToken ct)
+    {
+        var read = new List<JsonObject>();
+        foreach (var expansion in (await WithinReachAsync(game, caller, ct)).Skip(1))
+        {
+            var content = Read(expansion);
+            read.Add(Read(expansion));
+            if (PictureRefs.IdOf(content, name) is { } other && other != assetId) continue;
+            PictureRefs.Rename(content, assetId, name, newName);
+            (expansion.Content, expansion.UpdatedAt) = (System.Text.Json.JsonDocument.Parse(content.ToJsonString()), DateTimeOffset.UtcNow);
+            expansion.Revision++;
+        }
+        return read;
+    }
+
+    /// <summary>Forgets what a failed save left to be written.</summary>
+    public void Forget() => db.ChangeTracker.Clear();
 
     /// <summary>
     /// Serves the image to anyone who may see its game, or who is seated in a custom room for that game
@@ -285,7 +381,7 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     public async Task<IResult> GetAssetAsync(string assetId, DesignerCaller caller, HttpContext http, CancellationToken ct)
     {
         var meta = await db.GameAssets.AsNoTracking().Where(x => x.Id == assetId)
-            .Select(x => new { x.DefinitionId, x.Hash }).FirstOrDefaultAsync(ct);
+            .Select(x => new { x.DefinitionId, x.Hash, x.Name, x.ContentType }).FirstOrDefaultAsync(ct);
         if (meta is null) return Results.NotFound();
 
         var allowed = await access.LoadAsync(meta.DefinitionId, caller, ct) is not null
@@ -297,6 +393,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         response.Headers["Content-Security-Policy"] = "sandbox";
         response.Headers["Cache-Control"] = "private, no-cache";
         response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        // Shown, never offered as a download under a name of the uploader's making: the name is the picture's own (a-z, 0-9, - and _).
+        if (IsName(meta.Name)) response.Headers.ContentDisposition = $"inline; filename=\"{meta.Name}.{meta.ContentType.Split('/')[^1]}\"";
 
         if (meta.Hash.Length > 0)
         {

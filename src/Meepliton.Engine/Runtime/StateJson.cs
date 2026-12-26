@@ -245,9 +245,15 @@ internal static partial class StateJson
             w.WriteEndObject();
 
             w.WriteStartArray("log");
-            foreach (var line in s.Log) w.WriteStringValue(line.Text);
+            foreach (var line in s.Log) w.WriteStringValue(line.Text); // null: a line onlookers are not given
             w.WriteEndArray();
             if (s.LogTotal > s.Log.Count) w.WriteNumber("logTotal", s.LogTotal);
+            if (s.LogUnread.Count > 0)
+            {
+                w.WriteStartObject("logUnread");
+                foreach (var (reader, lines) in s.LogUnread.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.WriteNumber(reader, lines);
+                w.WriteEndObject();
+            }
             // The words of the players told more than an onlooker, by the line's place in the log above.
             if (s.Log.Any(l => l.Seats is not null))
             {
@@ -314,10 +320,12 @@ internal static partial class StateJson
             state.Turn = Prop(root, "turn").GetInt64();
             var seatLines = root.TryGetProperty("logSeats", out var logSeats) && logSeats.ValueKind == JsonValueKind.Object ? logSeats : default;
             foreach (var line in Prop(root, "log").EnumerateArray())
-                state.Log.Add(new LogLine(line.GetString()!,
+                state.Log.Add(new LogLine(line.GetString(),
                     seatLines.ValueKind == JsonValueKind.Object && seatLines.TryGetProperty(state.Log.Count.ToString(CultureInfo.InvariantCulture), out var seats)
-                        ? seats.EnumerateObject().ToDictionary(s => s.Name, s => s.Value.GetString()!) : null));
+                        ? seats.EnumerateObject().ToDictionary(s => s.Name, s => s.Value.GetString()) : null));
             state.LogTotal = root.TryGetProperty("logTotal", out var total) ? total.GetInt64() : state.Log.Count;
+            if (root.TryGetProperty("logUnread", out var unread) && unread.ValueKind == JsonValueKind.Object)
+                foreach (var reader in unread.EnumerateObject()) state.LogUnread[reader.Name] = reader.Value.GetInt64();
 
             if (root.TryGetProperty("supply", out var supply)) ReadSupply(model, state, supply);
             if (root.TryGetProperty("boardEdits", out var boardEdits) && boardEdits.ValueKind == JsonValueKind.Object)

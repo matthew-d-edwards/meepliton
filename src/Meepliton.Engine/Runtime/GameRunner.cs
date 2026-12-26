@@ -82,10 +82,21 @@ internal static class GameRunner
             if (work.SearchCuts > cutsBefore)
                 sink?.Add("finish", "searchCut", $"longestTrail() stopped at its bound of {limits.MaxSearchSteps.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)} search steps {work.SearchCuts - cutsBefore} time(s) and gave the best trail it had found.");
             if (rejection is not null) return Reject(rejection, sink);
-            if (!cycle.OnlyAsked && !game.WritesLog) Undo.Say(game.Model, state, work, playerId, request);
             if (cycle.ClockFired) work.Undo = null; // a timer fired on the way: nothing before it can be taken back
             else Undo.Record(game, state, work, playerId, request, cycle.OnlyAsked, cycle.ReadHidden);
             work.Watch = null;
+            // After the watch for hidden reads is put away: drawing the table for the log reads nothing on the mover's behalf.
+            if (!game.Model.WritesLog && work.PlayerById.TryGetValue(playerId, out var mover))
+            {
+                // Time that ran out is nobody's move, whoever's clock check or action found it (41.4).
+                var moved = cycle.AfterClock ?? state;
+                if (request.Type == EvaluationCycle.TickAction) work.AddLog(AutoLog.Line(game, state, work, null, request, null, limits));
+                else
+                {
+                    if (cycle.AfterClock is not null) work.AddLog(AutoLog.Line(game, state, moved, null, request, null, limits));
+                    work.AddLog(AutoLog.Line(game, moved, work, mover, request, cycle.OnlyAsked || Undo.IsDeclined(state, request) ? null : Undo.ActionOf(game.Model, state, request), limits));
+                }
+            }
             return new Outcome(work, null, false, sink?.Entries);
         }
         catch (RuleLimitException e)

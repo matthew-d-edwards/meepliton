@@ -82,7 +82,7 @@ internal static class Simulator
             {
                 if (whole is null || whole.Count >= MaxWholeLog) return;
                 var fresh = (int)Math.Min(s.LogTotal - seen, s.Log.Count);
-                whole.AddRange(s.Log.Skip(s.Log.Count - fresh).Select(l => l.Text));
+                whole.AddRange(s.Log.Skip(s.Log.Count - fresh).Select(l => l.Text).OfType<string>());
                 seen = s.LogTotal;
             }
             while (!state.IsOver)
@@ -203,7 +203,7 @@ internal static class Simulator
             }
 
             Capture(state);
-            if (g == 0) sampleLog = state.Log.Select(l => l.Text).ToList();
+            if (g == 0) sampleLog = state.Log.Select(l => l.Text).OfType<string>().ToList();
             if (aborted) continue;
             completed++;
             var reason = state.EndedBy ?? "unknown";

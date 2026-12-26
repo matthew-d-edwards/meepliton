@@ -4,9 +4,10 @@ namespace Meepliton.Engine;
 /// A line of the game log: what an onlooker reads, and the words of the players who are told more. A view only ever carries the
 /// reader's own words.
 /// </summary>
-internal sealed record LogLine(string Text, IReadOnlyDictionary<string, string>? Seats = null)
+/// <summary>One line of the log: what an onlooker reads, and what a seat reads instead. Null is no line for that reader.</summary>
+internal sealed record LogLine(string? Text, IReadOnlyDictionary<string, string?>? Seats = null)
 {
-    public string For(string viewer) => Seats is not null && Seats.TryGetValue(viewer, out var own) ? own : Text;
+    public string? For(string viewer) => Seats is not null && Seats.TryGetValue(viewer, out var own) ? own : Text;
 }
 
 /// <summary>Per-piece data that differs from the defaults: changeable values and who may see the piece.</summary>
@@ -442,18 +443,11 @@ internal sealed class GameState
         : owner.Kind is Owner.Piece or Owner.Place ? Start(model, owner, name) : null;
 
     /// <summary>
-    /// Every value written since this copy was made, whether or not it now differs: putting a secret back as it was is still a
-    /// secret choice (<see cref="AutoLog"/>). Not stored.
-    /// </summary>
-    public HashSet<(Owner Owner, string Name)> Written { get; } = [];
-
-    /// <summary>
     /// The one write of a stored value. A change is reported when some rule watches that value (and not during setup). A piece's
     /// or place's value that is back at its start is dropped again, so state stays canonical.
     /// </summary>
     public void SetValue(GameModel model, Owner owner, string name, object? value)
     {
-        Written.Add((owner, name));
         if (!Quiet && model.Changes.Heard.Contains((owner.Kind, model.DeclaredOn(this, owner), name)))
         {
             var old = Value(model, owner, name);
@@ -503,9 +497,17 @@ internal sealed class GameState
 
     public void AddLog(string line) => AddLog(new LogLine(line));
 
+    /// <summary>How many of those lines each seat was not given ("" for an onlooker), so each reader's own count stays exact.</summary>
+    public Dictionary<string, long> LogUnread { get; init; } = [];
+
+    /// <summary>How many lines this reader has ever been given.</summary>
+    public long LogTotalFor(string viewer) => LogTotal - LogUnread.GetValueOrDefault(PlayerById.ContainsKey(viewer) ? viewer : "");
+
     public void AddLog(LogLine line)
     {
         LogTotal++;
+        foreach (var reader in Players.Select(p => p.Id).Append(""))
+            if (line.For(reader) is null) LogUnread[reader] = LogUnread.GetValueOrDefault(reader) + 1;
         Log.Add(line);
         if (Log.Count > MaxLogLines) Log.RemoveRange(0, Log.Count - MaxLogLines);
     }
@@ -546,6 +548,7 @@ internal sealed class GameState
             Log = [.. Log],
             Turn = Turn,
             LogTotal = LogTotal,
+            LogUnread = new Dictionary<string, long>(LogUnread),
             EndedBy = EndedBy,
             SearchCuts = SearchCuts,
             Winners = Winners is null ? null : new List<string>(Winners),

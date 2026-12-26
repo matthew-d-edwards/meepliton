@@ -1,170 +1,250 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
+using Meepliton.Engine;
 
 namespace Meepliton.Api.Services;
 
 /// <summary>
-/// Where a game says a picture's name (format reference 8 and 19). The one answer for the editor, the REST delete and the
-/// assistant's tools: a picture that is used, or that a rule may put to use, is kept. When in doubt it is used.
+/// Where a game names a picture (format reference 8.3). A picture is used only where a picture field holds its name outright,
+/// as <c>name</c> or <c>name#cell</c>. What rules may put together is not guessed at: the game is only said to do so.
+/// The one answer for the editor, the REST delete and the assistant's tools.
 /// </summary>
-public static partial class PictureRefs
+/// <remarks>
+/// The fields are gone to one by one, each where the format puts it (the list below is the format's list of picture fields).
+/// Nothing is searched for by key, so what a designer calls a zone, a board, a word or a value can neither hide a picture nor
+/// pass for one. The work is one pass over the definition, and no path is kept: a use is a few words saying where.
+/// </remarks>
+public static class PictureRefs
 {
-    /// <summary>Keys whose text is never a picture's name: names, words and the fixed words of a look.</summary>
-    private static readonly HashSet<string> Words = ["op", "fn", "prop", "name", "param", "operator", "id", "label", "title", "type", "at", "as", "of", "text",
-        "shape", "size", "face", "theme", "kind", "columns", "description"];
+    /// <summary>The most places told for one picture; <see cref="Use.Count"/> says how many there are.</summary>
+    public const int MaxUsesTold = 20;
 
-    /// <summary>The parts of a game that are drawn: what a picture's name says there, it shows.</summary>
-    private static readonly string[] Drawn = ["style", "view", "boards", "zones", "components", "table"];
+    /// <summary>The longest a place's words get: a label is the designer's and may be any length.</summary>
+    public const int MaxWords = 80;
 
-    /// <summary>The game's own words and the editor's notes: only a rule's text there says a picture's name.</summary>
-    private static readonly string[] Notes = ["meta", "builder"];
-
-    /// <summary>Text under these names a thing of the game and not a picture.</summary>
-    private static readonly HashSet<string> Identifiers = ["op", "fn", "prop", "name", "param", "operator", "id"];
-
-    /// <summary>Calls <paramref name="found"/> for each place <paramref name="name"/> is said where it is drawn; a non-null answer replaces it.</summary>
-    public static void Walk(JsonObject game, string name, Func<string, string, string?> found)
+    /// <summary>Where one picture is named: the first <see cref="MaxUsesTold"/> different places in words, and how many fields name it.</summary>
+    public sealed class Use
     {
-        foreach (var key in Drawn) Visit(game[key], key, false);
-        if (game["vars"] is JsonArray vars)
-            for (var i = 0; i < vars.Count; i++) Visit(vars[i]?["icon"], $"vars[{i}].icon", false);
-        foreach (var (id, kind) in (game["builder"]?["studio"]?["kinds"] as JsonObject) ?? [])
+        public List<string> Where { get; } = [];
+        public int Count { get; private set; }
+
+        public void Add(string where)
         {
-            Visit(kind?["look"], $"builder.studio.kinds.{id}.look", false);
-            Visit(kind?["spaces"], $"builder.studio.kinds.{id}.spaces", false);
+            Count++;
+            if (Where.Count < MaxUsesTold && !Where.Contains(where)) Where.Add(where);
         }
 
-        void Visit(JsonNode? node, string path, bool all)
+        public void Add(Use other, Func<string, string> words)
         {
-            switch (node)
-            {
-                case JsonObject o:
-                    // A piece's properties and the words drawn as icons are the designer's own keys: every one counts.
-                    foreach (var (key, child) in o.ToList())
-                        if (all || !Words.Contains(key)) Visit(child, $"{path}.{key}", all || key is "props" or "icons");
-                    break;
-                case JsonArray a:
-                    for (var i = 0; i < a.Count; i++) Visit(a[i], $"{path}[{i}]", all);
-                    break;
-                case JsonValue v when v.TryGetValue<string>(out var s) && (s == name || s.StartsWith(name + "#", StringComparison.Ordinal)):
-                    if (found(path, s) is { } next) v.ReplaceWith(next + s[name.Length..]);
-                    break;
-            }
+            Count += other.Count;
+            foreach (var where in other.Where.Select(words))
+                if (Where.Count < MaxUsesTold && !Where.Contains(where)) Where.Add(where);
         }
     }
 
-    /// <summary>The places the game shows the picture, and the rules that may (they say its name, or put a name like it together).</summary>
-    public static List<string> Uses(JsonObject game, string name) => Uses(game, [name])[name];
-
-    /// <summary>Where a string stands: drawn as it is, a word beside what is drawn, or anywhere else.</summary>
-    private enum Place { Shown, Word, Rules }
-
-    /// <summary><see cref="Uses(JsonObject, string)"/> of several pictures, going through the game once.</summary>
-    public static Dictionary<string, List<string>> Uses(JsonObject game, IEnumerable<string> names)
+    /// <param name="Uses">For each picture name a field holds: where.</param>
+    /// <param name="BuiltByLooks">True when a look's picture is worked out by a rule and not one name: names nobody can list.</param>
+    public sealed record Found(IReadOnlyDictionary<string, Use> Uses, bool BuiltByLooks)
     {
-        var uses = names.Distinct().ToDictionary(n => n, _ => new List<string>());
-
-        void Found(string name, string path)
+        /// <summary>The uses of a picture under any of these names, each place given through <paramref name="words"/>.</summary>
+        public void AddTo(Use all, IEnumerable<string> names, Func<string, string>? words = null)
         {
-            if (uses.TryGetValue(name, out var at) && !at.Contains(path) && !at.Contains("rules: " + path)) at.Add(path);
+            foreach (var name in names.Distinct())
+                if (Uses.TryGetValue(name, out var use)) all.Add(use, words ?? (w => w));
         }
 
-        // Text put together from a part (<c>"sym-" + s</c>, <c>s + "-red"</c>): which names come out cannot be known, so each counts.
-        void Joined(string part, bool start, string path)
+        public Use Of(IEnumerable<string> names)
         {
-            if (part.Length < 2) return;
-            foreach (var name in uses.Keys.Where(n => part.Length < n.Length && (start ? n.StartsWith(part, StringComparison.Ordinal) : n.EndsWith(part, StringComparison.Ordinal))))
-                Found(name, "rules: " + path);
+            var all = new Use();
+            AddTo(all, names);
+            return all;
+        }
+    }
+
+    /// <summary>Every picture the game names outright, in one pass over it.</summary>
+    public static Found Read(JsonObject game)
+    {
+        var uses = new Dictionary<string, Use>();
+        var built = Pass(game, (name, where) =>
+        {
+            if (!uses.TryGetValue(name, out var use)) uses[name] = use = new Use();
+            use.Add(where);
+            return null;
+        });
+        return new Found(uses, built);
+    }
+
+    /// <summary>Gives a picture its new name in every field that holds the old one, and in the game's own list for that picture.</summary>
+    public static void Rename(JsonObject game, string assetId, string name, string newName)
+    {
+        Pass(game, (said, _) => said == name ? newName : null);
+        foreach (var x in (game["assets"] as JsonArray)?.OfType<JsonObject>() ?? [])
+            if (Text(x["id"]) == assetId && Text(x["name"]) == name) x["name"] = newName;
+    }
+
+    /// <summary>
+    /// True when a rule of the game adds spaces to a board, which may name a picture for each. Read by the engine's own reader of
+    /// rules (<see cref="GameEngine.CommandsUsed"/>), never by looking through text: as much work as a check, so it is run in a
+    /// check's slot.
+    /// </summary>
+    public static bool AddsSpaces(JsonObject game)
+    {
+        try
+        {
+            return GameEngine.CommandsUsed(JsonSerializer.SerializeToElement(game)).Contains("addSpace");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return true; // a game that cannot even be read: when in doubt, its rules may use the picture
+        }
+    }
+
+    /// <summary>
+    /// The longest rule that can be one picture's name and nothing else (a name is at most 40 characters, a cell's as many).
+    /// A longer one is not read at all: it is a rule that works something out.
+    /// </summary>
+    private const int MaxNameRule = 120;
+
+    /// <summary>
+    /// The one walk. Calls <paramref name="said"/> with each picture name a field holds and where that is, in words; a non-null
+    /// answer replaces the name there. True when a look works its picture out by a rule.
+    /// </summary>
+    private static bool Pass(JsonObject game, Func<string, string, string?> said)
+    {
+        var built = false;
+
+        void Name(JsonNode holder, string text, string where, bool quote = false)
+        {
+            var hash = text.IndexOf('#');
+            var name = hash < 0 ? text : text[..hash];
+            if (!AssetService.IsName(name) || said(name, where) is not { } next) return;
+            var renamed = next + (hash < 0 ? "" : text[hash..]);
+            holder.ReplaceWith(quote ? $"\"{renamed}\"" : renamed);
         }
 
-        static string? Lit(JsonNode? n) => n is JsonObject o && o["op"]?.ToString() == "lit" && o["value"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
-
-        void Visit(JsonNode? node, string path, Place place, bool all)
+        // A field that holds a picture's name and nothing else.
+        void Field(JsonObject? of, string key, string where)
         {
-            switch (node)
+            if (of?[key] is JsonValue v && v.TryGetValue<string>(out var text)) Name(v, text, where);
+        }
+
+        // A field of a look: what is written is a rule, as text or as a tree. Only a rule that is one text names a picture.
+        void Look(JsonObject? of, string key, string where)
+        {
+            switch (of?[key])
             {
-                case JsonObject o:
-                    if (o["op"]?.ToString() == "binary" && o["operator"]?.ToString() == "+")
+                case JsonValue v when v.TryGetValue<string>(out var rule):
+                    rule = rule.Trim();
+                    if (rule.Length == 0) break;
+                    if (rule.Length > MaxNameRule) { built = true; break; }
+                    using (var tree = GameEngine.ParseText(rule, "expr").Node)
                     {
-                        if (Lit(o["left"]) is { } left) Joined(left, true, path);
-                        if (Lit(o["right"]) is { } right) Joined(right, false, path);
-                    }
-                    foreach (var (key, child) in o)
-                    {
-                        // A piece's properties and the words drawn as icons are the designer's own keys: every one counts.
-                        var every = all || (place == Place.Shown && key is "props" or "icons");
-                        var next = place == Place.Shown && !every && Words.Contains(key) ? Place.Word : place;
-                        if (place == Place.Rules && Identifiers.Contains(key) && child is JsonValue) next = Place.Word;
-                        // The parts of the game that are drawn although what holds them is not.
-                        if (path.StartsWith("vars[", StringComparison.Ordinal) && key == "icon") next = Place.Shown;
-                        if (path.StartsWith("builder.studio.kinds.", StringComparison.Ordinal) && path.Split('.').Length == 4 && key is "look" or "spaces") next = Place.Shown;
-                        Visit(child, $"{path}.{key}", next, every);
+                        if (tree is not null && Literal(tree.RootElement) is { } text) Name(v, text, where, quote: true);
+                        else built = true;
                     }
                     break;
-                case JsonArray a:
-                    for (var i = 0; i < a.Count; i++) Visit(a[i], $"{path}[{i}]", place, all);
+                case JsonObject tree:
+                    if (Text(tree["op"]) == "lit" && tree["value"] is JsonValue lit && lit.TryGetValue<string>(out var named)) Name(lit, named, where);
+                    else built = true;
                     break;
-                case JsonValue v when v.TryGetValue<string>(out var s):
-                    if (place != Place.Word) Found(s.Split('#')[0], place == Place.Shown ? path : "rules: " + path);
-                    // Rule text: a quoted name, or the start of a sheet's cell wherever it stands.
-                    foreach (Match m in Said().Matches(s)) Found(m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value, "rules: " + path);
-                    foreach (Match m in JoinedBefore().Matches(s)) Joined(m.Groups[1].Value, true, path);
-                    foreach (Match m in JoinedAfter().Matches(s)) Joined(m.Groups[1].Value, false, path);
+                case JsonArray:
+                    built = true;
                     break;
             }
         }
 
-        foreach (var (key, child) in game)
-            if (key != "assets") Visit(child, key, Drawn.Contains(key) ? Place.Shown : Notes.Contains(key) ? Place.Word : Place.Rules, false);
-        return uses;
+        var labels = new Dictionary<(string Section, string Id), string>();
+        foreach (var section in new[] { "boards", "zones" })
+            foreach (var x in List(game, section))
+                if (Text(x["id"]) is { } id) labels.TryAdd((section, id), Words(Text(x["label"]) ?? id));
+
+        if (game["style"] is JsonObject style)
+        {
+            Field(style, "backgroundImage", "the table");
+            Field(style, "cover", "the cover");
+            Field(style, "cardBackImage", "the backs");
+            foreach (var section in new[] { "boards", "zones" })
+                foreach (var (id, look) in Map(style, section))
+                    Field(look as JsonObject, "image", labels.GetValueOrDefault((section, id)) ?? Words(id));
+            foreach (var (word, _) in Map(style, "icons")) Field(style["icons"] as JsonObject, word, Words("the word " + word));
+        }
+
+        void Values(JsonObject owner)
+        {
+            foreach (var v in List(owner, "vars")) Field(v, "icon", Words(Text(v["label"]) ?? Text(v["id"]) ?? "a value"));
+        }
+        Values(game);
+        foreach (var section in new[] { "components", "zones", "boards" })
+            foreach (var x in List(game, section)) Values(x);
+
+        foreach (var board in List(game, "boards"))
+        {
+            foreach (var space in List(board, "spaces")) Field(space, "image", Words(Text(space["label"]) ?? Text(space["id"]) ?? "a place"));
+            Look((board["view"] as JsonObject)?["space"] as JsonObject, "image", "the look of spaces");
+        }
+
+        foreach (var prompt in List(game, "prompts"))
+            foreach (var choice in List(prompt, "choices")) Field(choice, "image", "a question's choices");
+
+        foreach (var widget in List(game["table"] as JsonObject, "widgets")) Field(widget, "image", "the table layout");
+
+        if ((game["view"] as JsonObject)?["card"] is JsonObject card)
+        {
+            const string faces = "the faces of pieces";
+            Look(card, "image", faces);
+            Look(card, "back", faces);
+            Look(card, "partImage", faces);
+            foreach (var shown in List(card, "shows"))
+            {
+                Look(shown, "image", faces);
+                if (Text(shown["as"]) == "image") Look(shown, "value", faces);
+            }
+        }
+
+        // The Studio's own notes on each kind of thing: its back, what its face shows, and the picture of each space.
+        if (((game["builder"] as JsonObject)?["studio"] as JsonObject)?["kinds"] is JsonObject kinds)
+            foreach (var (_, noted) in kinds.ToList())
+            {
+                if (noted is not JsonObject kind) continue;
+                var where = Words(Text(kind["name"]) ?? "the editor's notes");
+                if ((kind["spaces"] as JsonObject)?["picture"] is JsonObject pictured)
+                    foreach (var (value, _) in Map(pictured, "pictures")) Field(pictured["pictures"] as JsonObject, value, where);
+                if (kind["look"] is not JsonObject look) continue;
+                Field(look, "back", where);
+                foreach (var shown in List(look, "shows"))
+                {
+                    Field(shown, "picture", where);
+                    Field(shown, "symbol", where);
+                    foreach (var (value, _) in Map(shown, "pictures")) Field(shown["pictures"] as JsonObject, value, where);
+                }
+            }
+        return built;
     }
+
+    /// <summary>The text a rule's tree is, when it is one text and nothing else.</summary>
+    private static string? Literal(JsonElement tree) =>
+        tree.ValueKind == JsonValueKind.Object && tree.TryGetProperty("op", out var op) && op.ValueKind == JsonValueKind.String && op.GetString() == "lit"
+        && tree.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    private static string Words(string words) => words.Length <= MaxWords ? words : words[..(MaxWords - 1)] + "\u2026";
+
+    /// <summary>The objects of a list of the definition; none when it is not a list.</summary>
+    private static IEnumerable<JsonObject> List(JsonObject? of, string key) => (of?[key] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+
+    /// <summary>The entries of an object the designer keys by their own names; none when it is not an object.</summary>
+    private static List<KeyValuePair<string, JsonNode?>> Map(JsonObject of, string key) => (of[key] as JsonObject)?.ToList() ?? [];
 
     /// <summary>Every name the game lists the picture with this id under.</summary>
     public static List<string> NamesOf(JsonObject game, string assetId) =>
-        [.. (game["assets"] as JsonArray)?.OfType<JsonObject>().Where(x => x["id"]?.ToString() == assetId)
-            .Select(x => x["name"]?.ToString()).OfType<string>().Distinct() ?? []];
+        [.. (game["assets"] as JsonArray)?.OfType<JsonObject>().Where(x => Text(x["id"]) == assetId)
+            .Select(x => Text(x["name"])).OfType<string>().Distinct() ?? []];
 
     public static string? NameOf(JsonObject game, string assetId) => Listed(game, "id", assetId, "name");
 
     public static string? IdOf(JsonObject game, string name) => Listed(game, "name", name, "id");
 
     private static string? Listed(JsonObject game, string by, string value, string read) =>
-        (game["assets"] as JsonArray)?.OfType<JsonObject>()
-            .FirstOrDefault(x => x[by] is JsonValue v && v.TryGetValue<string>(out var s) && s == value)?[read]?.ToString();
-
-    /// <summary>A path of <see cref="Uses"/> as a person would name the thing.</summary>
-    public static string Friendly(JsonObject game, string path)
-    {
-        if (path.StartsWith("rules: ", StringComparison.Ordinal)) return "the rules (they may use it)";
-        string? Named(string list, string id) =>
-            (game[list] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(x => x["id"]?.ToString() == id)?["label"]?.ToString();
-        var parts = path.Split('.', '[', ']');
-        return parts[0] switch
-        {
-            "style" => parts[1] switch
-            {
-                "backgroundImage" => "the table",
-                "cover" => "the cover",
-                "cardBackImage" => "the backs",
-                "boards" or "zones" => Named(parts[1], parts[2]) ?? parts[2],
-                _ => "the word " + parts[^1],
-            },
-            "table" => "the table layout",
-            "vars" => (game["vars"] as JsonArray)?[int.Parse(parts[1])] is { } v ? (v["label"] ?? v["id"])!.ToString() : "a value",
-            "builder" => game["builder"]?["studio"]?["kinds"]?[parts[3]]?["name"]?.ToString() ?? parts[3],
-            "components" => "the pieces' own words",
-            "boards" or "zones" => (game[parts[0]] as JsonArray)?[int.Parse(parts[1])] is { } place ? (place["label"] ?? place["id"])!.ToString() : "a place",
-            _ => "the faces of pieces",
-        };
-    }
-
-    [GeneratedRegex("[\"']([a-z0-9_-]+)(?=[\"'#])|(?<![a-z0-9_-])([a-z0-9_-]+)#")]
-    private static partial Regex Said();
-
-    [GeneratedRegex("\"([a-z0-9_-]{2,})\"\\s*\\+")]
-    private static partial Regex JoinedBefore();
-
-    [GeneratedRegex("\\+\\s*\"([a-z0-9_-]{2,})\"")]
-    private static partial Regex JoinedAfter();
+        Text((game["assets"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(x => Text(x[by]) == value)?[read]);
 }

@@ -42,8 +42,7 @@ internal sealed class TurnHold
 
 /// <summary>A saved state a player can go back to (format reference, 20.2): the state as JSON without the definition and without undo marks.</summary>
 /// <param name="Label">What the actor was doing, in the words the actor sees ("Play 7♠").</param>
-/// <param name="PublicLabel">The same without anything only the actor may know ("Play card"); used in the shared log.</param>
-internal sealed record Checkpoint(string Label, string PublicLabel, byte[] Snapshot);
+internal sealed record Checkpoint(string Label, byte[] Snapshot);
 
 /// <summary>The marks of one player's turn, oldest first.</summary>
 internal sealed class UndoLog(string player, List<Checkpoint> marks)

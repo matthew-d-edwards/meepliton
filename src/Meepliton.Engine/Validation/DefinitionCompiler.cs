@@ -17,7 +17,10 @@ internal static class DefinitionCompiler
     /// True to check the definition under every setting of its options (and player counts) as well as the default one
     /// (format reference, 16.2); false for the default setting only, which is all a table needs.
     /// </param>
-    public static ValidationResult Validate(JsonElement definition, EngineLimits limits, bool matrix = true)
+    /// <param name="otherOptions">
+    /// False to leave the options as they stand and check only the other numbers of players: a table's options have been chosen.
+    /// </param>
+    public static ValidationResult Validate(JsonElement definition, EngineLimits limits, bool matrix = true, bool otherOptions = true)
     {
         var bag = new DiagnosticBag();
         try
@@ -28,7 +31,8 @@ internal static class DefinitionCompiler
                 bag.Error("", $"The definition is larger than {limits.MaxDefinitionBytes / 1024} KB.");
                 return new ValidationResult(bag.Items, null, null);
             }
-            if (!MayVary(raw) || JsonNode.Parse(raw) is not JsonObject node) return Compile(definition, bag, limits, null);
+            // Read as JSON, never as text: a key is the same key however it is spelled or spaced.
+            if (Parse(raw) is not JsonObject node) return Compile(definition, bag, limits, null);
 
             if (node.ContainsKey("extends"))
             {
@@ -37,6 +41,7 @@ internal static class DefinitionCompiler
             }
             var options = Variants.ReadOptions(node);
             var hasWhen = Variants.HasWhen(node, out var usesPlayerCount);
+            if (!hasWhen && (!otherOptions || !node.ContainsKey("options"))) return Compile(definition, bag, limits, null);
             var (min, max) = PlayerRange(node);
             var source = usesPlayerCount ? new VariantSource(raw, min) : null;
 
@@ -58,7 +63,7 @@ internal static class DefinitionCompiler
             var seenDiagnostics = diagnostics.Select(d => (d.Severity, d.Path, d.Message)).ToHashSet();
             var failed = false;
             var optionSettings = 0;
-            foreach (var setting in Variants.Matrix(options, usesPlayerCount, min, max).Where(s => s.Players is not null || ++optionSettings <= MaxCheckedSettings))
+            foreach (var setting in Variants.Matrix(otherOptions ? options : [], usesPlayerCount, min, max).Where(s => s.Players is not null || ++optionSettings <= MaxCheckedSettings))
             {
                 var scenarioBag = new DiagnosticBag();
                 var text = Prepare(node, JsonSerializer.SerializeToElement(setting.Options), setting.Players ?? min, scenarioBag);
@@ -93,17 +98,15 @@ internal static class DefinitionCompiler
     /// </summary>
     public static CompiledGame? ForPlayers(VariantSource source, int players, EngineLimits limits, DiagnosticBag bag)
     {
-        var node = JsonNode.Parse(source.Json)!.AsObject();
+        var node = Parse(source.Json)!.AsObject();
         var text = Prepare(node, default, players, bag);
         if (bag.HasErrors) return null;
         using var resolved = JsonDocument.Parse(text);
         return Compile(resolved.RootElement, bag, limits, source with { BuiltFor = players }).Game;
     }
 
-    /// <summary>Cheap test before parsing twice: only definitions that mention these words can have anything to resolve.</summary>
-    private static bool MayVary(string raw) =>
-        raw.Contains("\"when\"", StringComparison.Ordinal) || raw.Contains("\"options\"", StringComparison.Ordinal)
-        || raw.Contains("\"extends\"", StringComparison.Ordinal);
+    /// <summary>As deep as a definition may be nested anywhere: the reader of rules refuses long before this.</summary>
+    private static JsonNode? Parse(string json) => JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = 512 });
 
     private static (int Min, int Max) PlayerRange(JsonObject node)
     {

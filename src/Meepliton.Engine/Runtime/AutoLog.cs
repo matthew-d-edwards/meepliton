@@ -1,294 +1,181 @@
+using System.Text.Json;
+
 namespace Meepliton.Engine;
 
 /// <summary>
-/// The line the engine writes for a move that wrote none (format reference, 41.4). Each seat reads only what that seat's own view
-/// shows. Another player reads the action's name only when every part of what the move changed is visible to them, and, so that
-/// nothing is learned by elimination, only where no action of the phase can ever change something they are not shown; otherwise
-/// they read only that the player chose something. A chosen thing is further named only when something they see about it changed.
+/// The line the engine writes for a move in a game that writes none itself (format reference, 41.4). The mover reads what they
+/// did. Everyone else, in every game, reads <see cref="Seen"/>: a function of nothing but their own view before the move, their
+/// own view after it, and who moved. Nothing about the game is looked up to decide that, so there is nothing to get wrong.
 /// </summary>
 internal static class AutoLog
 {
-    private const string Something = "chose something";
+    private const int MaxParts = 4, MaxLength = 160, MaxWord = 24;
+    private const char Whole = '\u0001'; // marks a list or a map, kept whole only to tell whether it changed
 
-    public static void Say(GameModel model, GameState before, GameState after, string player, ActionRequest request, ActionDef action)
+    /// <summary>What is written where a mover's name would be when nobody moved: a timer or a time limit ran out.</summary>
+    public const string TimeRanOut = "Time ran out";
+
+    /// <summary>The line for the change from <paramref name="before"/> to <paramref name="after"/>.</summary>
+    /// <param name="mover">Who moved; null when nobody did (time ran out), and then every reader, whoever sent the clock check, reads only what they saw change.</param>
+    /// <param name="action">The action taken; null for a move that only asked or answered a question, which the mover reads nothing about.</param>
+    public static LogLine Line(CompiledGame game, GameState before, GameState after, EnginePlayer? mover, ActionRequest request, ActionDef? action, EngineLimits limits)
     {
-        if (!after.PlayerById.TryGetValue(player, out var who)) return;
-        var held = request.Type == EvaluationCycle.AnswerAction ? before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string)?.Held : null;
-        var parameters = held?.Params ?? request.Params;
-        var full = $"{who.Name}: {action.Label}";
-
-        // Where everyone chooses at once, only that they chose, and which only to them.
-        var phase = model.PhaseById[before.Phase];
-        if (phase.Simultaneous)
-        {
-            var others = phase.Actions.Count > 1 ? $"{who.Name}: {Something}" : full;
-            after.AddLog(new LogLine(others, others == full ? null : new Dictionary<string, string> { [player] = full }));
-            return;
-        }
-
-        var picks = action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name))
-            .SelectMany(p => parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]]).OfType<string>().ToList();
-        var move = new Change(model, before, after);
-        var conceals = Concealment.Phase(model, phase);
-
         string For(string viewer)
         {
-            var own = viewer == player;
-            var sight = new Sighted(move, viewer);
-            if (!own && (conceals || sight.NameIsSecret(phase))) return $"{who.Name}: {Something}";
-            var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), viewer);
-            var line = new System.Text.StringBuilder(full);
-            int said = 0, withheld = 0;
-            foreach (var c in picks)
+            try
             {
-                if (sight.Now.IsHiddenPiece(c) || (!own && !sight.Shows(c))) { withheld++; continue; }
-                var words = Undo.Words(model, after, sight.Now, look, c);
-                if (words.StartsWith(who.Name + "'s ", StringComparison.Ordinal)) words = words[(who.Name.Length + 3)..];
-                if (words.Length == 0 || said == 6) continue;
-                line.Append(said == 0 ? " " : Undo.IsPlace(model, after, c) ? " \u2192 " : ", ").Append(words);
-                said++;
+                using var was = JsonDocument.Parse(Projection.Project(game, before, viewer, limits, tableOnly: true));
+                using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true));
+                return Seen(was.RootElement, now.RootElement, mover?.Name);
             }
-            if (said == 0 && withheld > 0) line.Append(" (").Append(Something).Append(')');
-            return line.ToString();
+            catch (RuleException)
+            {
+                return Seen(default, default, mover?.Name); // a table that cannot be drawn shows no change
+            }
         }
-
         var onlooker = For("");
-        var seats = after.Players.Select(p => (p.Id, Line: For(p.Id))).Where(s => s.Line != onlooker).ToDictionary(s => s.Id, s => s.Line);
-        after.AddLog(new LogLine(onlooker, seats.Count > 0 ? seats : null));
+        var seats = new Dictionary<string, string?>();
+        foreach (var p in after.Players)
+            if (p.Id == mover?.Id) seats[p.Id] = action is null ? null : Own(game.Model, before, after, mover, request, action);
+            else if (For(p.Id) is var line && line != onlooker) seats[p.Id] = line;
+        return new LogLine(onlooker, seats);
     }
 
-    /// <summary>True when some other player must not be told which move this was (so a take-back cannot name it either).</summary>
-    public static bool NameIsSecret(GameModel model, GameState before, GameState after, string player)
+    /// <summary>The mover's own line: the action's label and what they chose, less any piece they cannot see themselves.</summary>
+    private static string Own(GameModel model, GameState before, GameState after, EnginePlayer who, ActionRequest request, ActionDef action)
     {
-        if (!model.PhaseById.TryGetValue(before.Phase, out var phase)) return false;
-        var move = new Change(model, before, after);
-        if (Concealment.Phase(model, phase)) return after.Players.Any(p => p.Id != player);
-        return after.Players.Select(p => p.Id).Append("").Where(v => v != player).Any(v => new Sighted(move, v).NameIsSecret(phase));
+        var held = request.Type == EvaluationCycle.AnswerAction ? before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string)?.Held : null;
+        var parameters = held?.Params ?? request.Params;
+        var hidden = new HiddenIds(model, after, who.Id);
+        var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), who.Id);
+        var line = new System.Text.StringBuilder($"{who.Name}: {action.Label}");
+        int said = 0, withheld = 0;
+        foreach (var c in action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name))
+                     .SelectMany(p => parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]]).OfType<string>())
+        {
+            if (hidden.IsHiddenPiece(c)) { withheld++; continue; }
+            var words = Undo.Words(model, after, hidden, look, c);
+            if (words.StartsWith(who.Name + "'s ", StringComparison.Ordinal)) words = words[(who.Name.Length + 3)..];
+            if (words.Length == 0 || said == 6) continue;
+            line.Append(said == 0 ? " " : Undo.IsPlace(model, after, c) ? " \u2192 " : ", ").Append(words);
+            said++;
+        }
+        if (said == 0 && withheld > 0) line.Append(" (a hidden piece)");
+        return line.ToString();
     }
-
-    /// <summary>What a move changed or wrote, whoever is looking: the stored values and the places.</summary>
-    private sealed class Change
-    {
-        public readonly GameModel Model;
-        public readonly GameState Before, After;
-        public readonly List<(Owner Owner, VarDef Var, object? Value)> Values = [];
-        public readonly List<string> Places;
-
-        public Change(GameModel model, GameState before, GameState after)
-        {
-            (Model, Before, After) = (model, before, after);
-            void Look(Owner owner, IEnumerable<VarDef> vars)
-            {
-                foreach (var v in vars)
-                {
-                    if (v.Compute is not null) continue;
-                    var now = after.Value(model, owner, v.Id);
-                    if (after.Written.Contains((owner, v.Id)) || !Meepliton.Engine.Values.Equal(before.Value(model, owner, v.Id), now))
-                        Values.Add((owner, v, now));
-                }
-            }
-            Look(Owner.TheGame, model.Vars.Where(v => !v.PerPlayer));
-            foreach (var p in after.Players) Look(new Owner(Owner.Player, p.Id), model.Vars.Where(v => v.PerPlayer));
-            foreach (var id in before.Pieces.Keys.Union(after.Pieces.Keys))
-                if (before.Components.ContainsKey(id) && after.Components.TryGetValue(id, out var piece))
-                    Look(new Owner(Owner.Piece, id), model.SetById[piece.Set].Vars);
-            foreach (var key in before.PlaceState.Keys.Union(after.PlaceState.Keys).Where(k => after.PlaceOf(model, k) is not null || after.Zones.ContainsKey(k)))
-                Look(new Owner(Owner.Place, key), model.PlaceVars(key));
-            Places = before.Zones.Keys.Union(after.Zones.Keys)
-                .Where(k => !(before.Zones.GetValueOrDefault(k) ?? []).SequenceEqual(after.Zones.GetValueOrDefault(k) ?? [])).ToList();
-        }
-    }
-
-    /// <summary>The same change as one viewer's two views of it, before and after, would show it.</summary>
-    private sealed class Sighted
-    {
-        private readonly Change _move;
-        private readonly string _viewer;
-        private readonly HiddenIds _was;
-        public readonly HiddenIds Now;
-        private readonly List<(Owner Owner, VarDef Var, object? Value)> _seen = [], _unseen = [];
-
-        public Sighted(Change move, string viewer)
-        {
-            (_move, _viewer) = (move, viewer);
-            _was = new HiddenIds(move.Model, move.Before, viewer);
-            Now = new HiddenIds(move.Model, move.After, viewer);
-            foreach (var v in move.Values) (Now.SeesValue(v.Owner, v.Var) ? _seen : _unseen).Add(v);
-        }
-
-        /// <summary>True when the viewer's view of a place (its pieces or its count) is not what it was.</summary>
-        private bool Differs(string key)
-        {
-            var before = _move.Before.Zones.GetValueOrDefault(key) ?? [];
-            var after = _move.After.Zones.GetValueOrDefault(key) ?? [];
-            if (!before.Where(_was.Sees).SequenceEqual(after.Where(Now.Sees))) return true;
-            if (GameState.IsOnKey(key)) return false;
-            var (container, owner) = _move.Model.Where(key);
-            if (container is null) return false;
-            return before.Count != after.Count && Now.SeesCount(container, owner);
-        }
-
-        /// <summary>Which button was pressed is a secret when the phase offers several and part of what the move changed is not shown.</summary>
-        public bool NameIsSecret(PhaseDef phase) => Offered(phase).Skip(1).Any() && !SeesAll();
-
-        /// <summary>
-        /// True when every part of the change is in this viewer's sight: every value written; every piece that moved, was made or
-        /// went (what arrived and where, and which place it left); the order of what stayed; and every reveal or hiding.
-        /// </summary>
-        private bool SeesAll()
-        {
-            var (model, before, after) = (_move.Model, _move.Before, _move.After);
-            if (_unseen.Count > 0) return false;
-            foreach (var id in before.Components.Keys.Union(after.Components.Keys))
-            {
-                var was = before.Location.GetValueOrDefault(id);
-                var now = after.Location.GetValueOrDefault(id);
-                var moved = was != now;
-                if (moved)
-                {
-                    if (now is null ? !_was.Sees(id) : !Now.Sees(id)) return false;
-                    if (was is not null && !_was.Sees(id) && !Counted(was)) return false;
-                }
-                if (now is null) continue;
-                var old = moved ? null : before.Pieces.GetValueOrDefault(id);
-                var info = after.Pieces.GetValueOrDefault(id);
-                var had = old?.Reveal ?? [];
-                var has = info?.Reveal ?? [];
-                var lost = had.Except(has).Any() || (info?.Hidden == true && old?.Hidden != true);
-                var gained = has.Except(had).ToList();
-                if (!lost && gained.Count == 0 && (old?.Hidden == true) == (info?.Hidden == true)) continue;
-                if (!Now.Sees(id)) return false;
-                if (!after.Players.All(p => has.Contains(p.Id)) && (lost || gained.Any(p => p != _viewer))) return false;
-            }
-            foreach (var key in _move.Places)
-            {
-                var was = before.Zones.GetValueOrDefault(key) ?? [];
-                var now = after.Zones.GetValueOrDefault(key) ?? [];
-                var stayed = now.Where(id => before.Location.GetValueOrDefault(id) == key).ToList();
-                if (!stayed.SequenceEqual(was.Where(id => after.Location.GetValueOrDefault(id) == key)) && !now.All(Now.Sees)) return false;
-            }
-            return true;
-
-            bool Counted(string key) => model.Where(key) is ({ } container, var owner) && Now.SeesCount(container, owner);
-        }
-
-        /// <summary>True when the viewer can tell from their own view that this thing was chosen.</summary>
-        public bool Shows(string chosen)
-        {
-            if (_unseen.Any(v => Holds(v.Value, chosen))) return false;
-            var named = _seen.Any(v => Holds(v.Value, chosen) || v.Owner.Id == chosen);
-            var (model, before, after) = (_move.Model, _move.Before, _move.After);
-            if (after.Components.ContainsKey(chosen) || before.Components.ContainsKey(chosen))
-                return Now.Sees(chosen) && (named || !_was.Sees(chosen) || before.Location.GetValueOrDefault(chosen) != after.Location.GetValueOrDefault(chosen));
-            if (after.PlayerById.ContainsKey(chosen))
-                return named || before.Order.Contains(chosen) != after.Order.Contains(chosen)
-                    || before.Teams.GetValueOrDefault(chosen) != after.Teams.GetValueOrDefault(chosen)
-                    || _move.Places.Any(k => model.Where(k).Owner == chosen && Differs(k));
-            return named || (Undo.IsPlace(model, after, chosen) && _move.Places.Contains(chosen) && Differs(chosen));
-        }
-
-        private static bool Holds(object? value, string chosen) => value switch
-        {
-            string s => s == chosen,
-            List<object?> list => list.Any(x => Holds(x, chosen)),
-            MapValue map => map.Entries.Any(e => Holds(e.Key, chosen) || Holds(e.Value, chosen)),
-            _ => false,
-        };
-    }
-
-    private static IEnumerable<string> Offered(PhaseDef phase) => phase.Actions.Concat(phase.SideList.SelectMany(x => x.Actions)).Distinct();
 
     /// <summary>
-    /// Read from the definition, never from the game in play: can any action of a phase change something that not everyone is
-    /// shown? It writes a value that is not public, puts a piece into a place that is not fully public, takes one from a place
-    /// whose pieces and count are both concealed, reorders a concealed place, or reveals to fewer than everyone. Names are
-    /// followed through locals, parameters, procedures, functions, abilities and the rules for the action being taken.
+    /// What one reader saw change, from their two views and the mover's name alone: pieces that moved, appeared or went, counts and
+    /// values that changed, a new stage, a new turn. <c>&lt;name&gt; acted</c> when they saw nothing change. With no mover the line
+    /// begins <see cref="TimeRanOut"/> and is only that when nothing changed.
     /// </summary>
-    private static class Concealment
+    public static string Seen(JsonElement before, JsonElement after, string? actor)
     {
-        public static bool Phase(GameModel model, PhaseDef phase)
+        var names = Each(after, "players").ToDictionary(p => Text(p, "id"), p => Text(p, "name"));
+        var (was, now) = (new Table(before, names, actor), new Table(after, names, actor));
+        var parts = new List<string>();
+
+        // Pieces, grouped by where they went from and to.
+        var moves = new List<(string From, string To, string Piece)>();
+        foreach (var (id, at) in now.Pieces)
+            if (!was.Pieces.TryGetValue(id, out var old)) moves.Add(("", at.Place, at.Label));
+            else if (old.Place != at.Place) moves.Add((old.Place, at.Place, at.Label));
+        foreach (var (id, old) in was.Pieces)
+            if (!now.Pieces.ContainsKey(id)) moves.Add((old.Place, "", old.Label));
+        foreach (var group in moves.GroupBy(m => (m.From, m.To)))
         {
-            var offered = Offered(phase).ToList();
-            return offered.Count > 1 && offered.Any(id => model.ActionById.TryGetValue(id, out var action) && Action(model, action));
+            var what = group.Count() == 1 ? Short(group.First().Piece) : $"{group.Count()} pieces";
+            parts.Add(group.Key switch
+            {
+                ("", var to) => $"{what} \u2192 {to}",
+                (var from, "") => $"{what} left {from}",
+                var (from, to) => $"{what}, {from} \u2192 {to}",
+            });
+        }
+        // Counts and values, in the order the view lists them.
+        foreach (var (key, (name, value)) in now.Values)
+            if (was.Values.TryGetValue(key, out var old) && old.Value != value)
+                parts.Add(value.StartsWith(Whole) || old.Value.StartsWith(Whole) ? $"{name} changed" : $"{name} {old.Value} \u2192 {value}");
+
+        if (Text(before, "phase") != Text(after, "phase")) parts.Add($"stage {Short(Text(after, "phaseLabel") is { Length: > 0 } label ? label : Text(after, "phase"))}");
+        if (Text(before, "currentPlayerId") != Text(after, "currentPlayerId") && names.TryGetValue(Text(after, "currentPlayerId"), out var next))
+            parts.Add($"{next}'s turn");
+
+        if (parts.Count == 0) return actor is null ? TimeRanOut : $"{actor} acted";
+        var line = $"{actor ?? TimeRanOut}: {string.Join("; ", parts.Take(MaxParts))}{(parts.Count > MaxParts ? "; \u2026" : "")}";
+        return line.Length <= MaxLength ? line : line[..(MaxLength - 1)] + "\u2026";
+    }
+
+    /// <summary>One view's table, flattened: where each piece the reader sees is, and every count and value they are shown.</summary>
+    private sealed class Table
+    {
+        public readonly Dictionary<string, (string Place, string Label)> Pieces = [];
+        public readonly Dictionary<string, (string Name, string Value)> Values = [];
+        private readonly Dictionary<string, string> _names;
+        private readonly string? _actor;
+
+        public Table(JsonElement view, Dictionary<string, string> names, string? actor)
+        {
+            (_names, _actor) = (names, actor);
+            if (view.ValueKind != JsonValueKind.Object) return;
+            foreach (var p in Each(view, "players"))
+                foreach (var v in Each(p, "vars")) Value(Text(p, "id"), Owned(Text(p, "id"), Text(v, "label")), v);
+            foreach (var v in Each(view, "globals")) Value("", Short(Text(v, "label")), v);
+            foreach (var z in Each(view, "zones")) Place(z, Owned(Text(z, "owner"), Text(z, "label")));
+            foreach (var b in Each(view, "boards"))
+            {
+                foreach (var s in Each(b, "spaces")) Place(s, Owned(Text(b, "owner"), Text(s, "label")));
+                foreach (var l in Each(b, "links").Where(l => Text(l, "key").Length > 0))
+                    Place(l, Owned(Text(b, "owner"), Text(l, "label") is { Length: > 0 } label ? label : $"{Text(l, "from")} \u2013 {Text(l, "to")}"));
+            }
         }
 
-        private static bool Action(GameModel model, ActionDef action)
+        /// <summary>A player's thing is theirs by name, except the mover's own: the line already begins with their name.</summary>
+        private string Owned(string owner, string label) => _names.TryGetValue(owner, out var name) && name != _actor ? $"{name}'s {Short(label)}" : Short(label);
+
+        private void Value(string owner, string name, JsonElement v) =>
+            Values[$"{owner} {Text(v, "id")}"] = (name, v.TryGetProperty("valueLabel", out var label) ? Short(label.GetString() ?? "") : Word(v.GetProperty("value")));
+
+        private void Place(JsonElement place, string name)
         {
-            var secret = model.Vars.Concat(model.ComponentSets.SelectMany(s => model.SetById[s.Id].Vars))
-                .Concat(model.Containers.SelectMany(c => model.PlaceVars(c.Id)))
-                .Concat(model.Boards.SelectMany(b => b.SpaceVars.Concat(b.LinkVars)))
-                .Where(v => v.Visibility != "public").Select(v => v.Id).ToHashSet();
-            var into = model.Containers.Where(c => c.Visibility != "public").Select(c => c.Id).ToHashSet();
-            var outOf = model.Containers.Where(c => c.Visibility != "public" && c.CountVisibility != "public").Select(c => c.Id).ToHashSet();
-            var walked = new HashSet<object>();
+            var key = Text(place, "key");
+            var cards = Each(place, "cards").ToList();
+            // A count is told apart from the pieces only where it says more than they do.
+            if (place.TryGetProperty("count", out var count) && count.ValueKind == JsonValueKind.Number && count.GetInt32() != cards.Count)
+                Values[$"{key} #"] = (name, count.GetRawText());
+            if (place.TryGetProperty("state", out var state))
+                foreach (var v in state.EnumerateObject())
+                    Values[$"{key} {v.Name}"] = ($"{name} {Short(place.TryGetProperty("stateLabels", out var labels) && labels.TryGetProperty(v.Name, out var label) ? label.GetString()! : v.Name)}", Word(v.Value));
+            foreach (var card in cards) Piece(card, name);
+        }
 
-            // What each local or parameter name may stand for.
-            var meant = new Dictionary<string, List<Expr>>();
-            void Means(string name, Expr? e)
-            {
-                if (e is null) return;
-                if (!meant.TryGetValue(name, out var all)) meant[name] = all = [];
-                all.Add(e);
-            }
-            foreach (var p in action.Params)
-            {
-                Means(p.Name, p.From?.Node);
-                Means(p.Name, p.Start?.Node);
-                Means(p.Name, p.Next?.Node);
-            }
-
-            bool Names(Expr? e, HashSet<string> places, HashSet<string> followed) => e switch
-            {
-                null => false,
-                LiteralExpr { Value: string s } => places.Contains(s),
-                RefExpr r => places.Contains(r.Name) || (followed.Add(r.Name) && meant.GetValueOrDefault(r.Name)?.ToList().Any(x => Names(x, places, followed)) == true),
-                GetExpr g => places.Contains(g.Prop) || Names(g.Target, places, followed),
-                BinaryExpr b => Names(b.Left, places, followed) || Names(b.Right, places, followed),
-                UnaryExpr u => Names(u.Operand, places, followed),
-                CondExpr c => Names(c.Then, places, followed) || Names(c.Else, places, followed),
-                ListExpr l => l.Items.Any(x => Names(x, places, followed)),
-                LambdaExpr f => Names(f.Body, places, followed),
-                CallExpr c => c.Args.Any(x => Names(x, places, followed))
-                    || (followed.Add(c.Fn + "()") && model.Functions.FirstOrDefault(f => f.Id == c.Fn) is { } fn && Names(fn.Body.Node, places, followed)),
-                _ => false,
-            };
-            bool At(IReadOnlyList<Expr> args, int i, HashSet<string> places) => places.Count > 0 && i < args.Count && Names(args[i], places, []);
-
-            bool Run(IReadOnlyList<Stmt> script) => script.Any(statement =>
-            {
-                switch (statement)
-                {
-                    case VarStmt v: Means(v.Name, v.Value); return false;
-                    case AssignStmt a: return secret.Contains(a.Target is GetExpr g ? g.Prop : ((RefExpr)a.Target).Name);
-                    case IfStmt i: return Run(i.Then) || (i.Else is { } other && Run(other));
-                    case ForeachStmt f: Means(f.Var, f.In); return Run(f.Do);
-                    case DoStmt d: return Do(d.Fn, d.Args);
-                    default: return false;
-                }
-            });
-
-            bool Do(string fn, IReadOnlyList<Expr> args) => fn switch
-            {
-                "move" or "moveAmounts" => At(args, 1, into) || At(args, 0, outOf),
-                "create" => At(args, 1, into),
-                "destroy" => At(args, 0, outOf),
-                "shuffle" => At(args, 0, into),
-                "reveal" => args.Count > 1 && args[1] is not RefExpr { Name: "players" },
-                "run" => args.Count > 1 && model.ComponentSets
-                    .SelectMany(s => (s.Abilities ?? []).Concat((s.Items ?? []).SelectMany(i => i.Abilities)))
-                    .Any(a => a.Script is { } script && (args[1] is not LiteralExpr { Value: string named } || named == a.Name) && walked.Add(a) && Run(script.Statements)),
-                _ => model.Procedures.FirstOrDefault(p => p.Id == fn) is { } procedure && Call(procedure, args),
-            };
-
-            bool Call(ProcedureDef procedure, IReadOnlyList<Expr> args)
-            {
-                for (var i = 0; i < args.Count && i < procedure.Params.Count; i++)
-                    if (args[i] is not RefExpr r || r.Name != procedure.Params[i]) Means(procedure.Params[i], args[i]);
-                return walked.Add(procedure) && Run(procedure.Body.Statements);
-            }
-
-            return Run(action.Effect.Statements)
-                   || model.Rules.Any(r => r.Action == action.Id && !r.IsCheck && r.Do is { } script && Run(script.Statements));
+        private void Piece(JsonElement card, string place)
+        {
+            var (id, label) = (Text(card, "id"), Text(card, "label"));
+            if (_actor is not null && label.StartsWith(_actor + "'s ", StringComparison.Ordinal)) label = label[(_actor.Length + 3)..];
+            Pieces[id] = (place, label);
+            if (card.TryGetProperty("props", out var props))
+                foreach (var v in props.EnumerateObject()) Values[$"{id} {v.Name}"] = ($"{Short(label)} {Short(v.Name)}", Word(v.Value));
+            foreach (var on in Each(card, "on")) Piece(on, Short(label));
         }
     }
+
+    private static IEnumerable<JsonElement> Each(JsonElement of, string name) =>
+        of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
+
+    private static string Text(JsonElement of, string name) =>
+        of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+
+    private static string Short(string words) => words.Length == 0 ? "nothing" : words.Length <= MaxWord ? words : words[..(MaxWord - 1)] + "\u2026";
+
+    /// <summary>A value in a word or two; a list or a map is told apart only by whether it changed.</summary>
+    private static string Word(JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => value.GetString()!.StartsWith(HiddenIds.TokenPrefix, StringComparison.Ordinal) ? "a hidden piece" : Short(value.GetString()!),
+        JsonValueKind.Null => "nothing",
+        JsonValueKind.True => "yes",
+        JsonValueKind.False => "no",
+        JsonValueKind.Number => value.GetRawText(),
+        _ => Whole + value.GetRawText(),
+    };
 }

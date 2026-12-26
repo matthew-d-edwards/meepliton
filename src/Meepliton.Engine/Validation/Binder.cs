@@ -594,6 +594,7 @@ internal sealed partial class Binder
             }
             return;
         }
+        if (d.Fn == "log") _model.WritesLog = true;
         if (!Commands.ByName.TryGetValue(d.Fn, out var spec))
         {
             _bag.Error(ctx.Slot, d, Functions.ByName.ContainsKey(d.Fn) || _model.FunctionById.ContainsKey(d.Fn)

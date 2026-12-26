@@ -363,6 +363,9 @@ internal sealed class GameModel
     /// <summary>True when some value or count is not shown to everybody, so who is looking matters when one is read.</summary>
     public bool HasHidden { get; init; }
 
+    /// <summary>True when a rule of the game writes in the log itself; such a game's log is left to it (format reference 41.4). Set when the rules are checked.</summary>
+    public bool WritesLog { get; internal set; }
+
     /// <summary>
     /// The values of the place a key stands for: a zone (every copy of a per-player one), a board space, or a board link
     /// (<c>board@~link</c>, whether or not the link takes pieces). None for a piece's own place.
