@@ -622,7 +622,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
     return [pick('Which way they are joined', now, () => [['joined side by side', lit('straight')], ['joined any way', undefined]].map(([words, ways]) =>
       ({ words: words as string, ast: words as string, apply: written({ ...args, ways: ways as Expr | undefined }) })), ast => ast === now, { shown: now })]
   })() : []
-  // A property of a piece reads "number of the top Card in Pile"; of a player or a space, "my partner's Score".
+  // Of a piece, "number of the top Card of Pile"; of a player or a space, "my partner's Score".
   const all = tokens(form.id === 'prop' && whatIs(def, at, args['of']!).is !== 'piece' ? "{of}['s {prop}]" : form.words)
   return [...all.flatMap((t, i): Part[] => {
     if ('word' in t) return [t.word]
@@ -634,7 +634,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
     const own = before && 'slot' in before && t.head.startsWith("'s") && whoseOf(def, at, args[before.slot]!) ? t.head.slice(2).trim() : t.head
     const part = head(`${own}${t.prop ? named ?? '…' : ''}`)
     // On a space one piece stands: "the Stone on the chosen space".
-    return [form.id === 'top' && typeof part !== 'string' && isSpace(def, at, setParts(set)?.place ?? HOLE) ? { ...part, said: 'the' } : part]
+    return [typeof part === 'string' ? part : all[0] === t && 'slot' in part && part.slot === 'pick' && form.id === 'prop' ? { ...part, is: () => false } : form.id === 'top' && isSpace(def, at, setParts(set)?.place ?? HOLE) ? { ...part, said: 'the' } : part]
   }), ...corners]
 }
 
@@ -885,12 +885,12 @@ export function moveWheres(def: Def, at: At): Option<Expr>[] {
     return { ...to(`each player’s ${z.name}`, 'Places', ref(`?${z.id}`)), apply: (line?: Line, i = 0) => editDo(line, i, d => ({ do: 'each', var: inside, each: players,
       lines: [{ kind: 'do', do: { ...d as Extract<Do, { do: 'move' }>, to: get(ref(inside), z.id) } }] })) }
   })
-  return [...deals, ...askedFirst([
+  return [...askedFirst([
     ...[false, true].flatMap(bottom => theirs.filter(p => !bottom || !isSpace(def, at, p.path))
       .map(p => to(bottom ? `the bottom of ${p.words}` : p.words, bottom ? 'The bottom of' : 'Places', p.path, bottom || undefined))),
     // The places found from another.
     ...choices(def, at, want('place')).filter(o => o.ast !== null && !pathOf(o.ast)).map(o => to(o.words, 'Places', o.ast)),
-  ], onward), ...asks]
+  ], onward), ...deals, ...asks]
 }
 
 export function shufflePlaces(def: Def, at: At): Option<Do>[] {
