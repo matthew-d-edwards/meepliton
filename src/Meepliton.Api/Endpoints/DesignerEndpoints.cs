@@ -11,7 +11,8 @@ public static class DesignerEndpoints
     /// <summary>One image (512 KB) plus the multipart envelope.</summary>
     public const int MaxUploadBytes = AssetService.MaxAssetBytes + 16 * 1024;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    // A key written twice is refused here: a definition read as a tree of nodes throws on one long after it was accepted.
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
 
     public static void MapDesignerEndpoints(this WebApplication app)
     {
@@ -166,7 +167,7 @@ public static class DesignerEndpoints
 
     private static DesignerCaller Caller(HttpContext ctx) => DesignerCaller.From(ctx.User);
 
-    /// <summary>Reads a JSON body with a hard size cap (413 when exceeded, 400 when malformed).</summary>
+    /// <summary>Reads a JSON body with a hard size cap (413 when exceeded, 400 when malformed or when a key is written twice).</summary>
     private static async Task<(T? Body, IResult? Error)> ReadBodyAsync<T>(HttpRequest request, int cap, T? whenEmpty, CancellationToken ct)
         where T : class
     {
@@ -188,7 +189,7 @@ public static class DesignerEndpoints
         }
         catch (JsonException)
         {
-            return (null, Results.BadRequest(new { message = "The request body is not valid JSON of the expected shape." }));
+            return (null, Results.BadRequest(new { message = "The request body is not valid JSON of the expected shape, or writes the same key twice." }));
         }
 
         static IResult TooLarge() =>

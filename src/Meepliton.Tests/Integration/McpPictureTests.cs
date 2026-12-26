@@ -334,6 +334,23 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         new[] { await StoredAsync(p, id), await StoredAsync(p, first), await StoredAsync(p, clash) }.Should().Equal(before);
     }
 
+    [Fact]
+    public async Task APostedDefinitionThatWritesAKeyTwice_IsABadRequest()
+    {
+        var p = await PersonAsync();
+        foreach (var (path, body) in new[]
+        {
+            ("picture-uses", """{ "name": "mat", "content": { "style": { "cover": "mat", "cover": "rug" } } }"""),
+            ("picture-uses", """{ "name": "mat", "content": { "zones": [], "zones": [] } }"""),
+            ("validate", """{ "content": { "meta": { "name": "a", "name": "b" } } }"""),
+        })
+        {
+            var asked = await p.Session.PostAsync("/api/designer/" + path, new StringContent(body, Encoding.UTF8, "application/json"));
+            asked.StatusCode.Should().Be(System.Net.HttpStatusCode.BadRequest, path);
+            (await asked.Content.ReadAsStringAsync()).Should().Contain("twice");
+        }
+    }
+
     private static async Task<string> AddDefinitionAsync(PlatformDbContext db, string owner, string extends, string content)
     {
         var def = new GameDefinition { OwnerId = owner, ExtendsId = extends, Name = "More", Content = System.Text.Json.JsonDocument.Parse(content) };
