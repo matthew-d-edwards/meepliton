@@ -86,10 +86,10 @@ definition object, max 256 KB). Tool failures return `isError: true` with `{ "co
 | `patch_game` | `{ game_id, revision, ops: Op[] (1-200), dry_run?: bool }` | `{ revision, valid, problems }`; with `dry_run`, no save and `revision` unchanged |
 | `delete_game` | `{ game_id, confirm_name }` | `{ deleted: true }` |
 | `validate_game` | `{ game_id \| content, options?, expansions?: string[] }` | `{ valid, problems, editor: { opens, why?, advanced: [{ where, ref, code }], notShown: string[] } }` |
-| `list_pictures` | `{ game_id }` | `{ revision, pictures: [{ id, name, contentType, size, width, height, usedIn }] }` |
+| `list_pictures` | `{ game_id }` | `{ revision, mayBeUsedByRules, pictures: [{ id, name, contentType, size, width, height, usedIn }] }` |
 | `upload_picture` | `{ game_id, revision, name, data }` (base64 or `data:` URL; PNG, JPEG, WebP by the file's bytes) | `{ revision, valid, problems, picture }` |
-| `rename_picture` | `{ game_id, revision, name, new_name }` | `{ revision, valid, problems }`; every look that names it follows |
-| `delete_picture` | `{ game_id, revision, name }` | as above; `conflict` with `usedIn` while the game or an expansion of it says the name (engine format 8.3) |
+| `rename_picture` | `{ game_id, revision, name, new_name }` | `{ revision, valid, problems, mayBeUsedByRules }`; every field that names it follows, in the game and in the owner's own expansions of it, in one transaction |
+| `delete_picture` | `{ game_id, revision, name, confirm? }` | `{ revision, mayBeUsedByRules }`; `conflict` with `usedIn` while a field of the game or of an own expansion names it, and with `mayBeUsedByRules: true` until `confirm: true` when rules build picture names (engine format 8.3) |
 | `parse_rule_text` | `{ text (≤16 KB), kind: "expr"\|"script" }` | `{ node, problems }` |
 | `format_rule` | `{ node, kind }` | `{ text }` |
 | `simulate_games` | `{ game_id \| content, players, games: 1-200 = 50, options?, expansions?, first_game_log?: bool }` | `{ games, completed, deadEnds, limitHits, ruleErrors, averageActions, winsBySeat, draws, endReasons, sampleLog, firstGameLog? }` |

@@ -640,12 +640,32 @@ The engine resolves names to asset ids through the manifest; the renderer loads
 Uploading does not change the definition; the designer adds the `{ name, id }` entry to
 `assets` and saves.
 
-**A picture in use is kept.** `DELETE` answers 409 with `usedIn` while the picture is used by its game **or by any expansion
-of it, whoever's**, under any name it is listed by. A name is used where it appears as a whole text value, as the part before
-`#` of one, quoted or followed by `#` inside a rule's text, or where a rule joins text that could come out as it; only the
-`assets` list, the names of the game's own things and, for whole values, labels and the editor's notes do not count. It also
-answers 409 while a room is open on the game or plays it as an expansion, and when the game or an expansion was saved while it
-was being checked (each is held to the revision that was read, in the delete's own transaction).
+**A picture in use is kept.** *Used* means named outright: a picture field whose whole value is `name` or `name#cell`. The
+picture fields are `style.backgroundImage`, `style.cover`, `style.cardBackImage`, each value of `style.icons`, `image` of a
+board's or zone's style, of a space, of a `picture` widget and of a prompt's choice, `icon` of a value, and in the editor's
+notes a kind's `back`, `picture`, `symbol` and each value of `pictures`. In a look (`view.card.image`, `back`, `partImage`,
+a `shows` entry's `image`, or its `value` when shown `as: "image"`, and a board's `view.space.image`) what is written is a
+rule, and it names a picture only when it is one text and nothing else. Nothing else is read: not piece `props`, not labels,
+not the text of rules. One pass over the definition finds every picture's uses.
+
+Separately, a definition is said to **build picture names by rule** when a look holds anything but one text, or a rule calls
+`addSpace`. Which pictures such rules come to cannot be listed, so it is one yes or no for the whole definition, given as
+`mayBeUsedByRules`.
+
+- `DELETE …/assets/{assetId}` answers 409 with `usedIn` while a field of the game, or of an expansion of it **owned by the
+  game's owner**, names the picture under any name it is listed by. Another person's expansion is never read: it neither
+  keeps the picture nor is told of. When nothing names it but `mayBeUsedByRules` holds, it answers 409 with
+  `mayBeUsedByRules: true` until asked again with `?confirm=true`. It also answers 409 while a room is open on the game or
+  plays it as an expansion. On success: 200 `{ revision, mayBeUsedByRules }`.
+- `POST /api/designer/picture-uses` `{ content, name }` → `{ uses: string[], mayBeUsedByRules }` for a definition the
+  editor holds, saved or not.
+- `PUT …/assets/{assetId}` (new bytes) answers with the picture and the game's new `revision`.
+- Delete, replace and the assistant's rename each move the game (and, for delete and rename, each of the owner's expansions
+  read) on by one revision, in the same transaction as the check and the change. A save that read the game before loses with
+  409, whichever of the two is written first.
+- **A picture that is gone never stops a game.** A room keeps its own copy of the definition, so its views go on naming the
+  picture's id; the bytes answer 404 and the table draws the piece's or place's words instead. A rule that comes to a name
+  the game no longer lists gets no picture: a look gives none, and `addSpace` makes the space without one.
 
 Copying a definition copies its assets and rewrites the ids in the
 copy. Deleting a definition deletes its assets. Rooms already created keep their own copy of the definition but not the art, so after the owner (or an editor) deletes an image or the game, the image stops loading mid-game and the renderer falls back to the piece's text label.
@@ -1631,8 +1651,8 @@ One uploaded image can hold many faces in a grid (a whole deck, a tile set, a se
   the designer updates the entry.
 - Sheet limits: `cols`, `rows` 1-40, at most 400 cells, `gap` and `margin` 0-4096. `names` are checked like asset names and may not be only digits
   (a number always means the cell with that number); at most one per cell; unnamed cells are addressed by number.
-- An image text is `name` or `name#cell`. Literals in `style`, a space's `image`, a variable's `icon` and `addSpace` are checked (unknown asset,
-  `#cell` on a non-sheet, no such cell are errors with the JSON path); values that come from expressions are not, and give no image when wrong.
+- An image text is `name` or `name#cell`. Literals in `style`, a space's `image` and a variable's `icon` are checked (unknown asset,
+  `#cell` on a non-sheet, no such cell are errors with the JSON path); values that come from expressions, and the `image` given to `addSpace`, are not, and give no image when wrong.
 - `view.card.face` / `size` literals are checked against their words; an expression giving another word means `plain` / `m`.
 - `index` is built in on every piece: its position among the pieces its piece type makes, counting across items in item order, from 0, restarting
   for each player's own pieces. Pieces made during play (`create`) get the position of their item in the type, or 0. A property the designer

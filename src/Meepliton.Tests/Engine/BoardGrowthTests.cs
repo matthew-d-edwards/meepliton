@@ -197,6 +197,20 @@ public class BoardGrowthTests
         Assert.Equal(2, seen[1].GetInt32());
         Assert.True(seen[2].GetBoolean());
     }
+
+    [Fact]
+    public void A_space_added_with_a_picture_the_game_does_not_have_is_made_without_one()
+    {
+        var d = Def();
+        d["actions"]!.AsArray().Add(JsonNode.Parse("""{ "id": "paint", "effect": "addSpace(map, \"p\", put(map(), \"image\", \"gone#3\"));" }"""));
+        d["phases"]![0]!["actions"]!.AsArray().Add("paint");
+        var game = Compile(d);
+        var state = Start(game);
+        Assert.Null(Do(game, ref state, "p1", "paint").Rejection); // a picture taken out of the game never stops play
+        using var view = GameEngine.Project(game, state.RootElement, "p1");
+        var space = view.RootElement.GetProperty("boards")[0].GetProperty("spaces").EnumerateArray().Single(x => x.GetProperty("id").GetString() == "p");
+        Assert.Equal(JsonValueKind.Null, space.GetProperty("image").ValueKind);
+    }
 }
 
 internal static class JsonNodeExtensions

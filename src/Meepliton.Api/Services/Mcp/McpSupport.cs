@@ -67,7 +67,9 @@ public static class McpResultMapper
             _ => "internal_error",
         };
         JsonObject? extra = null;
-        if (code == "conflict" && body?["revision"] is { } rev) extra = new JsonObject { ["revision"] = rev.DeepClone() };
+        if (code == "conflict")
+            foreach (var key in new[] { "revision", "usedIn", "mayBeUsedByRules" })
+                if (body?[key] is { } said) (extra ??= [])[key] = said.DeepClone();
         if (code == "invalid_input" && body?["diagnostics"] is { } diag)
         {
             extra = new JsonObject();

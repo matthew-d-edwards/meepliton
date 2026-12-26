@@ -81,8 +81,12 @@ public static class DesignerEndpoints
             if (error is not null) return error;
             if (body!.Content.ValueKind != JsonValueKind.Object || !AssetService.IsName(body.Name))
                 return Results.BadRequest(new { message = "content and name are required." });
-            var game = System.Text.Json.Nodes.JsonObject.Create(body.Content)!;
-            return Results.Ok(new { uses = PictureRefs.Uses(game, body.Name).Select(p => PictureRefs.Friendly(game, p)).Distinct() });
+            return await CheckedAsync(ctx, () =>
+            {
+                var game = System.Text.Json.Nodes.JsonObject.Create(body.Content)!;
+                var found = PictureRefs.Read(game, ct);
+                return Task.FromResult(Results.Ok(new { uses = found.Of([body.Name!]).Select(p => PictureRefs.Friendly(game, p)).Distinct().ToList(), mayBeUsedByRules = found.BuiltByRules }));
+            }, ct);
         });
 
         g.MapGet("/definitions/{id}/assets", (string id, HttpContext ctx, AssetService svc, CancellationToken ct) =>
@@ -102,8 +106,9 @@ public static class DesignerEndpoints
             return error ?? await svc.ReplaceAssetAsync(id, assetId, Caller(ctx), bytes!, ct);
         });
 
-        g.MapDelete("/definitions/{id}/assets/{assetId}", (string id, string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
-            svc.DeleteAssetAsync(id, assetId, Caller(ctx), ct));
+        // 200 { revision, mayBeUsedByRules }. 409 { usedIn } while a field names it; 409 { mayBeUsedByRules: true } until ?confirm=true.
+        g.MapDelete("/definitions/{id}/assets/{assetId}", (string id, string assetId, bool? confirm, HttpContext ctx, AssetService svc, CancellationToken ct) =>
+            svc.DeleteAssetAsync(id, assetId, Caller(ctx), confirm == true, ct));
 
         app.MapGet("/api/assets/{assetId}", (string assetId, HttpContext ctx, AssetService svc, CancellationToken ct) =>
             svc.GetAssetAsync(assetId, Caller(ctx), ctx, ct)).RequireAuthorization();

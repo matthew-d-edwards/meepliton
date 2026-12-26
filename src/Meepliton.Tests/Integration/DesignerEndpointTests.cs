@@ -604,6 +604,35 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         state.GetProperty("legalActions").GetArrayLength().Should().BeLessThanOrEqualTo(1);
     }
 
+    [Fact]
+    public async Task APictureThatIsGone_NeverStopsAGame_TheViewStillNamesItAndTheBytesAre404()
+    {
+        var host = await UserAsync("host");
+        var guest = await UserAsync("guest");
+        var id = await CreateAsync(host, "Felt");
+        var assetId = (await Json(await UploadAsync(host, id, "felt", Png()))).GetProperty("id").GetString()!;
+        var game = await GetAsync(host, id);
+        var content = System.Text.Json.Nodes.JsonNode.Parse(game.GetProperty("content").GetRawText())!.AsObject();
+        content["assets"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["name"] = "felt", ["id"] = assetId });
+        content["style"] = new System.Text.Json.Nodes.JsonObject { ["backgroundImage"] = "felt", ["cardBackImage"] = "felt" };
+        (await PutAsync(host, id, JsonSerializer.SerializeToElement(content), game.GetProperty("revision").GetInt32())).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var play = await Json(await host.Client.PostAsync($"/api/designer/definitions/{id}/play", null));
+        var roomId = play.GetProperty("roomId").GetString()!;
+        (await guest.Client.PostAsJsonAsync("/api/rooms/join", new { code = play.GetProperty("joinCode").GetString() })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await host.Client.PostAsync($"/api/rooms/{roomId}/start", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await guest.Client.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The game goes, and its art with it; the room plays on from its own copy of the definition.
+        (await host.Client.DeleteAsync($"/api/designer/definitions/{id}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await guest.Client.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var room = await guest.Client.GetAsync($"/api/rooms/{roomId}");
+        room.StatusCode.Should().Be(HttpStatusCode.OK);
+        var style = (await Json(room)).GetProperty("gameState").GetProperty("style");
+        style.GetProperty("backgroundImage").GetRawText().Should().Contain(assetId); // still named: the table falls back when it does not load
+        style.GetProperty("cardBackImage").GetRawText().Should().Contain(assetId);
+    }
+
     // ---------------------------------------------------------------- sharing
 
     [Fact]
@@ -739,7 +768,7 @@ public class DesignerEndpointTests(AuthApiFactory factory) : IClassFixture<AuthA
         await ShareAsync(owner, id, "private");
 
         (await other.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await owner.Client.DeleteAsync($"/api/designer/definitions/{id}/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await owner.Client.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
