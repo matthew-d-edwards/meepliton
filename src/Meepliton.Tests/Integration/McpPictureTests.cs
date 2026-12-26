@@ -316,6 +316,7 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     [Theory]
     [InlineData("""{ "assets": [ { "name": "zap", "id": "its-own" } ], "style": { "cover": "mat" } }""")]
     [InlineData("""{ "assets": [ { "name": "mat", "id": "MAT" }, { "name": "zap", "id": "its-own" } ] }""")]
+    [InlineData("""{ "assets": [ { "name": "zap", "id": "its-own" } ] }""")] // only listed: the merge would keep this one alone
     public async Task ARenameOntoANameAnExpansionUsesForItsOwnPicture_IsRefused_AndNothingChanges(string expansion)
     {
         var p = await PersonAsync();
