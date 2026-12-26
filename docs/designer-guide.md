@@ -107,7 +107,9 @@ A look is set on the thing it belongs to, under **Look** in its Properties. Try 
 - **Board**: the picture under it, its frame and name. **Repeats** makes the picture the ground, copied under the spaces; use it for a board that grows. **Its spaces are drawn** filled, as outlines, round or not at all (pieces then sit on the picture). **Their words go** below, above, in the middle, or are not written. **Its spaces show** lists what its spaces have: each as words, as a picture for each value (pictures named after the value are found by themselves), or as nothing. Once a board has a picture, the picture is shown with the spaces over it. On a map you drew, drag each space to its spot, or focus it and use the arrow keys (Shift for bigger steps); type a name for each space in the list above. On a grid, hexes or a loop, set where the spaces start and how much of the picture they take.
 - **A number of the game or a player**: **On the table** as a number, a die, a track or tokens, with a picture of its own beside it or as the token.
 
-Pieces slide to where they are moved and turn over as they are dealt; not for anyone who has asked their device for less motion. Every move is written in the game log: who, what, and the pieces or places chosen.
+Pieces slide to where they are moved and turn over as they are dealt; not for anyone who has asked their device for less motion. Every move is written in the game log. The player who moved reads what they did and chose; everyone else reads only what they saw change at their own table.
+
+If a game writes log lines of its own, they replace these. A line you write is read by everyone, so it should not show a hidden value.
 
 ## The table
 
@@ -137,7 +139,7 @@ Three things the table does by itself:
 - A value that holds a player, a piece or a place (the dealer, the guarded shelf, the last card played) marks that seat,
   piece or place on the table with its name.
 - A board with no picture sits on a textured mat that grows with the board.
-- A move writes a sentence in the log: "Bob: Claim Harbour – Mill", "Jan: Slide Stone → row 3, column 2".
+- A move writes a sentence in the log for the player who made it: "Bob: Claim Harbour – Mill". Everyone else reads what they saw change: "Bob: Coins 3 → 2; Alice's turn".
 
 ## Try it
 
