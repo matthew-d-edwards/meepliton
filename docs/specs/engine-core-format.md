@@ -3406,14 +3406,16 @@ the definition is looked up to apply it.
   reads nothing for those), so that whether a line appears says nothing either.
 
   The line is `<mover>: <change>; <change>; …`, or `<mover> acted` when the reader saw nothing change. The changes, in this
-  order, at most four (then `; …`), the whole line at most 160 characters, each name at most 24:
+  order, at most four (then `; …`), the whole line at most 160 characters, each name at most 24, with runs of
+  white space written as one space:
   - pieces: `<piece>, <from> → <to>` for one the reader sees in both places (`Player 1: Pawn, Path 1 → Path 4`);
     `<piece> → <to>` for one that came into their sight; `<piece> left <from>` for one that went out of it. A piece is named
     by its label in the reader's view; a player's place is `<player>'s <place>`. Several pieces that went the same way are
     `<n> pieces`.
   - values and counts: `<name> <old> → <new>` for a shown value (a player's is `<player>'s <name>`), a place's or a piece's
-    value, and the count of a place whose pieces the reader does not see. A choice, player, piece or place is given by its
-    label; an empty text or no value is `nothing`; a list or a map is `<name> changed`.
+    value, and the count of a place whose pieces the reader does not see. A value that holds a player, a piece or a place is
+    written by the name the reader's view gives it, never by an id (a piece they do not see is `a hidden piece`); a choice by
+    its label; an empty text or no value is `nothing`; a list or a map is `<name> changed`.
   - `stage <label>` when the phase changed, then `<player>'s turn` when the current player changed.
   - The mover's own name is not said twice: their places, values and pieces go without `<player>'s`
     (`Player 2: Points 3 → 4`, `Ann: Fox, Hand → Table`).

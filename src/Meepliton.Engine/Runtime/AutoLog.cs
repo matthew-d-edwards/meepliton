@@ -11,6 +11,7 @@ internal static class AutoLog
 {
     private const int MaxParts = 4, MaxLength = 160, MaxWord = 24;
     private const char Whole = '\u0001'; // marks a list or a map, kept whole only to tell whether it changed
+    private const string Hidden = "a hidden piece";
 
     /// <summary>What is written where a mover's name would be when nobody moved: a timer or a time limit ran out.</summary>
     public const string TimeRanOut = "Time ran out";
@@ -82,7 +83,7 @@ internal static class AutoLog
     {
         if (together) actor = null;
         var nobody = together ? EveryoneChose : TimeRanOut;
-        var names = Each(after, "players").ToDictionary(p => Text(p, "id"), p => Text(p, "name"));
+        var names = Names(before, after);
         var (was, now) = (new Table(before, names, actor), new Table(after, names, actor));
         var parts = new List<string>();
 
@@ -117,6 +118,42 @@ internal static class AutoLog
         return line.Length <= MaxLength ? line : line[..(MaxLength - 1)] + "\u2026";
     }
 
+    /// <summary>
+    /// What the reader's two views call the things a value can hold: players, the pieces they see and places. A value is
+    /// written by these names, never by an id.
+    /// </summary>
+    private static Dictionary<string, string> Names(JsonElement before, JsonElement after)
+    {
+        var names = new Dictionary<string, string>();
+        foreach (var view in new[] { before, after }) // what they see now is the later word
+        {
+            foreach (var p in Each(view, "players")) names[Text(p, "id")] = Text(p, "name");
+            foreach (var z in Each(view, "zones")) Place(Text(z, "key"), Text(z, "label"), z);
+            foreach (var b in Each(view, "boards"))
+            {
+                var board = Text(b, "key") is { Length: > 0 } own ? own : Text(b, "id");
+                var spaces = new Dictionary<string, string>();
+                foreach (var s in Each(b, "spaces")) Place(Text(s, "key"), spaces[Text(s, "id")] = Text(s, "label"), s);
+                foreach (var l in Each(b, "links"))
+                    Place($"{board}@~{Text(l, "id")}", Text(l, "label") is { Length: > 0 } label ? label
+                        : $"{spaces.GetValueOrDefault(Text(l, "from"), "?")} \u2013 {spaces.GetValueOrDefault(Text(l, "to"), "?")}", l);
+            }
+        }
+        return names;
+
+        void Place(string key, string label, JsonElement place)
+        {
+            names[key] = label;
+            foreach (var card in Each(place, "cards")) Piece(card);
+        }
+
+        void Piece(JsonElement card)
+        {
+            names[Text(card, "id")] = Text(card, "label");
+            foreach (var on in Each(card, "on")) Piece(on);
+        }
+    }
+
     /// <summary>One view's table, flattened: where each piece the reader sees is, and every count and value they are shown.</summary>
     private sealed class Table
     {
@@ -137,15 +174,19 @@ internal static class AutoLog
             {
                 foreach (var s in Each(b, "spaces")) Place(s, Owned(Text(b, "owner"), Text(s, "label")));
                 foreach (var l in Each(b, "links").Where(l => Text(l, "key").Length > 0))
-                    Place(l, Owned(Text(b, "owner"), Text(l, "label") is { Length: > 0 } label ? label : $"{Text(l, "from")} \u2013 {Text(l, "to")}"));
+                    Place(l, Owned(Text(b, "owner"), _names[Text(l, "key")]));
             }
         }
 
         /// <summary>A player's thing is theirs by name, except the mover's own: the line already begins with their name.</summary>
         private string Owned(string owner, string label) => _names.TryGetValue(owner, out var name) && name != _actor ? $"{name}'s {Short(label)}" : Short(label);
 
-        private void Value(string owner, string name, JsonElement v) =>
-            Values[$"{owner} {Text(v, "id")}"] = (name, v.TryGetProperty("valueLabel", out var label) ? Short(label.GetString() ?? "") : Word(v.GetProperty("value")));
+        private void Value(string owner, string name, JsonElement v)
+        {
+            // "?" is how the view says a piece this reader does not see.
+            var words = !v.TryGetProperty("valueLabel", out var label) ? Word(v.GetProperty("value")) : label.GetString() is "?" ? Hidden : Short(label.GetString() ?? "");
+            Values[$"{owner} {Text(v, "id")}"] = (name, words);
+        }
 
         private void Place(JsonElement place, string name)
         {
@@ -169,6 +210,18 @@ internal static class AutoLog
                 foreach (var v in props.EnumerateObject()) Values[$"{id} {v.Name}"] = ($"{Short(label)} {Short(v.Name)}", Word(v.Value));
             foreach (var on in Each(card, "on")) Piece(on, Short(label));
         }
+
+        /// <summary>A value in a word or two, by name where it holds a thing; a list or a map is told apart only by whether it changed.</summary>
+        private string Word(JsonElement value) => value.ValueKind switch
+        {
+            JsonValueKind.String when value.GetString()! is var text =>
+                text.StartsWith(HiddenIds.TokenPrefix, StringComparison.Ordinal) ? Hidden : Short(_names.GetValueOrDefault(text, text)),
+            JsonValueKind.Null => "nothing",
+            JsonValueKind.True => "yes",
+            JsonValueKind.False => "no",
+            JsonValueKind.Number => value.GetRawText(),
+            _ => Whole + value.GetRawText(),
+        };
     }
 
     private static IEnumerable<JsonElement> Each(JsonElement of, string name) =>
@@ -177,16 +230,9 @@ internal static class AutoLog
     private static string Text(JsonElement of, string name) =>
         of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
 
-    private static string Short(string words) => words.Length == 0 ? "nothing" : words.Length <= MaxWord ? words : words[..(MaxWord - 1)] + "\u2026";
-
-    /// <summary>A value in a word or two; a list or a map is told apart only by whether it changed.</summary>
-    private static string Word(JsonElement value) => value.ValueKind switch
+    private static string Short(string words)
     {
-        JsonValueKind.String => value.GetString()!.StartsWith(HiddenIds.TokenPrefix, StringComparison.Ordinal) ? "a hidden piece" : Short(value.GetString()!),
-        JsonValueKind.Null => "nothing",
-        JsonValueKind.True => "yes",
-        JsonValueKind.False => "no",
-        JsonValueKind.Number => value.GetRawText(),
-        _ => Whole + value.GetRawText(),
-    };
+        words = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)); // a label may hold line breaks
+        return words.Length == 0 ? "nothing" : words.Length <= MaxWord ? words : words[..(MaxWord - 1)] + "\u2026";
+    }
 }
