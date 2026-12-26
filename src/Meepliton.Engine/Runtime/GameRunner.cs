@@ -95,9 +95,10 @@ internal static class GameRunner
                 {
                     if (cycle.AfterClock is not null) work.AddLog(AutoLog.Line(game, state, moved, null, request, null, limits));
                     var action = cycle.OnlyAsked || Undo.IsDeclined(state, request) ? null : Undo.ActionOf(game.Model, state, request);
-                    work.AddLog(AutoLog.Line(game, moved, cycle.AllIn ?? work, mover, request, action, limits));
-                    // Choices made together: the last one's line ends where it was locked in; what came of them all is nobody's.
-                    if (cycle.AllIn is not null) work.AddLog(AutoLog.Line(game, cycle.AllIn, work, null, request, null, limits, together: true));
+                    // Choices made together: nobody ever views the table as it stood when the last choice was locked in, so no line
+                    // is drawn from it. The last chooser's line shows others no change; all that came about is nobody's.
+                    work.AddLog(AutoLog.Line(game, moved, cycle.AllIn is null ? work : moved, mover, request, action, limits));
+                    if (cycle.AllIn is not null) work.AddLog(AutoLog.Line(game, moved, work, null, request, null, limits, together: true));
                 }
             }
             return new Outcome(work, null, false, sink?.Entries);
