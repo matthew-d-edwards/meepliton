@@ -41,20 +41,25 @@ internal static class AutoLog
         return new LogLine(onlooker, seats);
     }
 
-    /// <summary>The mover's own line: the action's label and what they chose, less any piece they cannot see themselves.</summary>
+    /// <summary>
+    /// The mover's own line: the action's label and what they chose. A piece is named as their own view shows it, after the move
+    /// or, when the move took it out of their sight, before it; one they saw at neither time is not named.
+    /// </summary>
     private static string Own(GameModel model, GameState before, GameState after, EnginePlayer who, ActionRequest request, ActionDef action)
     {
         var held = request.Type == EvaluationCycle.AnswerAction ? before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string)?.Held : null;
         var parameters = held?.Params ?? request.Params;
-        var hidden = new HiddenIds(model, after, who.Id);
+        var (hidden, hid) = (new HiddenIds(model, after, who.Id), new HiddenIds(model, before, who.Id));
         var look = new CardAppearance(model, after, new Budget(EngineLimits.Default), who.Id);
+        var looked = new CardAppearance(model, before, new Budget(EngineLimits.Default), who.Id);
         var line = new System.Text.StringBuilder($"{who.Name}: {action.Label}");
         int said = 0, withheld = 0;
         foreach (var c in action.Params.Where(p => p.Kind is ParamKind.Pick or ParamKind.PickMany or ParamKind.Order && parameters.ContainsKey(p.Name))
                      .SelectMany(p => parameters[p.Name] is List<object?> many ? many : [parameters[p.Name]]).OfType<string>())
         {
-            if (hidden.IsHiddenPiece(c)) { withheld++; continue; }
-            var words = Undo.Words(model, after, hidden, look, c);
+            var earlier = before.Components.ContainsKey(c) && (!after.Components.ContainsKey(c) || hidden.IsHiddenPiece(c));
+            if (earlier ? hid.IsHiddenPiece(c) : hidden.IsHiddenPiece(c)) { withheld++; continue; }
+            var words = earlier ? Undo.Words(model, before, hid, looked, c) : Undo.Words(model, after, hidden, look, c);
             if (words.StartsWith(who.Name + "'s ", StringComparison.Ordinal)) words = words[(who.Name.Length + 3)..];
             if (words.Length == 0 || said == 6) continue;
             line.Append(said == 0 ? " " : Undo.IsPlace(model, after, c) ? " \u2192 " : ", ").Append(words);

@@ -265,4 +265,24 @@ public class AutoLogTests
         Assert.Equal("Ann: Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; Bob's turn", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
         Assert.Equal("Ann: Fox, Hand \u2192 Table; Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; \u2026", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
     }
+
+    [Fact]
+    public void The_mover_s_own_line_names_a_piece_they_saw_even_when_the_move_hid_it()
+    {
+        var game = Game("""
+            "components": [ { "id": "c", "zone": "deck", "product": { "n": [1, 2, 3, 4] } } ],
+            "zones": [ { "id": "deck", "scope": "shared", "visibility": "hidden" }, { "id": "hand", "scope": "player", "visibility": "owner" } ],
+            "setup": "foreach (p in players) { move(take(deck, 2), p.hand); }",
+            "view": { "card": { "label": "\"Card \" + str(card.n)" } },
+            "phases": [ { "id": "main", "actions": ["bury", "draw"] } ],
+            "actions": [ { "id": "bury", "label": "Bury", "params": [ { "name": "c", "kind": "pick", "from": "me.hand" } ], "effect": "move(c, deck);" },
+                         { "id": "draw", "label": "Steal", "params": [ { "name": "c", "kind": "pick", "from": "deck" } ], "effect": "move(c, deck);" } ]
+            """, 2);
+        var state = Start(game, 2);
+        var bury = GameEngine.GetLegalActions(game, state.RootElement, "p1").First(a => a.Type == "bury");
+        Assert.StartsWith("Player 1: Bury Card ", Assert.Single(Move(game, ref state, "p1", "bury", bury.Params)));
+        // One they never saw, picked from the face-down pile, stays unnamed.
+        var steal = View(game, state, "p1").GetProperty("legalActions").EnumerateArray().First(a => a.GetProperty("type").GetString() == "draw").GetProperty("params");
+        Assert.Equal("Player 1: Steal (a hidden piece)", Assert.Single(Move(game, ref state, "p1", "draw", steal)));
+    }
 }

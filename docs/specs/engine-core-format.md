@@ -3396,8 +3396,9 @@ A typed number or word is never written.
 **Who reads what.** The same rule holds in every game; there is no kind of game in which it is relaxed, and nothing about
 the definition is looked up to apply it.
 
-- **The mover** reads the line above (a piece they cannot see themselves is not named; when none of what was chosen may be
-  named the line ends ` (a hidden piece)`).
+- **The mover** reads the line above. A piece is named as their own view shows it, after the move or, when the move took it
+  out of their sight, before it; one they saw at neither time is not named (when none of what was chosen may be named the
+  line ends ` (a hidden piece)`).
 - **Everyone else, onlookers included, reads a line worked out from three things only: their own view (section 3) before the
   move, their own view after it, and the mover's name.** It never holds the action's name, what was chosen or typed, or why
   something was refused. Two tables that look the same to a reader therefore give that reader the same line, whatever differs

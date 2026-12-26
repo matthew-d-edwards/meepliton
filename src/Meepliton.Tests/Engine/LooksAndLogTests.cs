@@ -228,7 +228,7 @@ public class LooksAndLogTests
         var label = Card(game, state, "p1", "box", card);
         Assert.Equal([$"Player 1: Take {label}"], AutoLogTests.Move(game, ref state, "p1", "take", new { c = card }));
         foreach (var other in Seats.Skip(1)) Assert.Equal($"Player 1: {label} left box", LastLine(game, state, other));
-        Assert.Equal(["Player 1: Set down (a hidden piece)"], AutoLogTests.Move(game, ref state, "p1", "down", new { c = card })); // face down: nobody sees it
+        Assert.Equal([$"Player 1: Set down {label}"], AutoLogTests.Move(game, ref state, "p1", "down", new { c = card })); // face down: they saw what they set down
         foreach (var other in Seats.Skip(1)) Assert.DoesNotContain(label, LastLine(game, state, other));
     }
 
