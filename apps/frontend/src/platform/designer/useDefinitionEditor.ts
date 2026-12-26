@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DefinitionRole, DefinitionVisibility, Diagnostic, ExpansionInfo, GameDefinition } from '../../engine/types'
 import { ApiError, designerApi } from './api'
+import { latestWins } from './latestWins'
 import { SectionKey, absentSections, stripAbsent, withSections } from './withSections'
 
 export type LoadState = 'loading' | 'ready' | 'forbidden' | 'error'
@@ -29,6 +30,11 @@ export interface DefinitionEditor {
   replaceDefinition: (d: GameDefinition) => void
   /** Resolves true when the content is stored. */
   save: () => Promise<boolean>
+  /**
+   * Runs a change the server makes to the game itself (a replaced picture) in the saves' queue, and takes on the revision it
+   * answers with, so the next save builds on it.
+   */
+  moveOn: <T extends { revision?: number }>(change: () => Promise<T>) => Promise<T>
   /** After a 409: discard local edits and load the server copy. */
   reloadLatest: () => Promise<void>
 }
@@ -72,6 +78,7 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   defRef.current = definition
   revRef.current = revision
   const validateSeq = useRef(0)
+  const [validations] = useState(() => latestWins())
   /** Lists the stored definition leaves out (an add-on): given empty lists while editing, dropped again when still empty. */
   const absentRef = useRef<SectionKey[]>([])
 
@@ -115,9 +122,17 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     if (!definition || loadState !== 'ready') return
     const seq = ++validateSeq.current
     const handle = window.setTimeout(() => {
-      designerApi.validate(stripAbsent(definition, absentRef.current))
-        .then(r => { if (seq === validateSeq.current) setDiagnostics(r.diagnostics) })
-        .catch(() => { /* leave the previous diagnostics in place */ })
+      validations.put(async () => {
+        if (seq !== validateSeq.current) return false
+        try {
+          const r = await designerApi.validate(stripAbsent(definition, absentRef.current))
+          if (seq === validateSeq.current) setDiagnostics(r.diagnostics)
+        } catch (e) {
+          // A busy server is asked again; anything else leaves the previous diagnostics in place.
+          return e instanceof ApiError && e.status === 429 && seq === validateSeq.current
+        }
+        return false
+      })
     }, VALIDATE_DEBOUNCE_MS)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,11 +174,30 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
 
   // One save at a time, in the order asked for, so a save never meets its own earlier one as someone else's.
   const queue = useRef<Promise<unknown>>(Promise.resolve())
+  // At most one save waits behind the one on its way: it sends the game as it is when its turn comes.
+  const waiting = useRef<Promise<boolean> | null>(null)
   const save = useCallback(() => {
-    const run = queue.current.then(() => doSave(revRef.current))
+    if (waiting.current) return waiting.current
+    const run: Promise<boolean> = queue.current.then(() => { waiting.current = null; return doSave(revRef.current) })
+    waiting.current = run
     queue.current = run
     return run
   }, [doSave])
+
+  const moveOn = useCallback(<T extends { revision?: number }>(change: () => Promise<T>) => {
+    waiting.current = null // a save asked for from here on goes after the change
+    const run = queue.current.then(async () => {
+      const made = await change()
+      // Any other number means someone else changed the game too: the next save then says so.
+      if (made.revision === revRef.current + 1) {
+        revRef.current = made.revision
+        setRevision(made.revision)
+      }
+      return made
+    })
+    queue.current = run.catch(() => { /* the caller is told */ })
+    return run
+  }, [])
 
   const reloadLatest = useCallback(async () => {
     const detail = await designerApi.get(id)
@@ -177,6 +211,6 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
   return {
     loadState, loadError, isExample, isMine, myRole, visibility, allowCopy, ownerName, expansions, setSharingLocal,
     readOnly: isExample || !(myRole === 'owner' || myRole === 'editor'), definition, revision, dirty, diagnostics,
-    saveState, saveMessage, setDefinition, replaceDefinition, save, reloadLatest,
+    saveState, saveMessage, setDefinition, replaceDefinition, save, moveOn, reloadLatest,
   }
 }

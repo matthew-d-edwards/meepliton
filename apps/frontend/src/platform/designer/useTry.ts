@@ -2,6 +2,7 @@
 // server stays the only place that knows the rules. A refused move is dropped from the list and its reason is kept.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../engine/types'
+import { latestWins } from './latestWins'
 import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
 
 export interface PlayedMove { seat: number; afterSeconds?: number; action: { type: string; params?: Record<string, unknown> } }
@@ -39,7 +40,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const seq = useRef(0)
-  const ctrl = useRef<AbortController | null>(null)
+  // One preview on its way at a time: the server counts an abandoned one as still running.
+  const [previews] = useState(() => latestWins())
   const refusalId = useRef(0)
   const follow = useRef(true)
   /** True from a click until the server has answered, so a quick second click cannot be sent as the wrong seat. */
@@ -51,17 +53,17 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     if (!enabled || !def) return
     const mine = ++seq.current
     if (lastJson.current !== json) { lastJson.current = json; follow.current = true; setDropped(null); setRefusal(null) }
-    const handle = window.setTimeout(() => {
-      ctrl.current?.abort()
-      const c = new AbortController()
-      ctrl.current = c
+    const handle = window.setTimeout(() => previews.put(async giveUp => {
+      if (mine !== seq.current) return false
       setLoading(true)
-      fetchPreview({ content: def, seed, players, actions: moves, viewSeat: Math.min(seat, players - 1), ...variantBody(variant) }, c.signal).then(out => {
-        if (mine !== seq.current) return
+      try {
+        const out = await fetchPreview({ content: def, seed, players, actions: moves, viewSeat: Math.min(seat, players - 1), ...variantBody(variant) })
+        if (mine !== seq.current) return false
+        if (!out.ok && out.status === 429 && !giveUp) return true
         const fresh = pending.current
         pending.current = false
         setLoading(false)
-        if (!out.ok) { setError(out.message); setDiagnostics(out.diagnostics); return }
+        if (!out.ok) { setError(out.message); setDiagnostics(out.diagnostics); return false }
         setError(null); setDiagnostics(out.response.diagnostics ?? [])
         const r = out.response
         if (r.rejection) {
@@ -69,7 +71,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
           if (fresh) { refusalId.current++; setRefusal({ id: refusalId.current, reason: r.rejection.reason }) }
           else { const type = moves[keep]?.action.type; const name = def.actions.find(a => a.id === type)?.label; setDropped({ kept: keep, total: moves.length, why: name && `${name}: ${r.rejection.reason}` }) }
           setMoves(m => m.slice(0, keep))
-          return
+          return false
         }
         setResponse(r)
         if (follow.current) {
@@ -78,16 +80,16 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
           if (m && Number(m[1]) < r.players) setSeat(Number(m[1]))
           follow.current = false
         }
-      }).catch((e: unknown) => {
-        if (e instanceof DOMException && e.name === 'AbortError') return
+      } catch {
         if (mine === seq.current) { pending.current = false; setLoading(false); setError('The table could not be drawn.') }
-      })
-    }, 120)
+      }
+      return false
+    }), 120)
     return () => window.clearTimeout(handle)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, json, seed, players, moves, vjson])
 
-  useEffect(() => () => ctrl.current?.abort(), [])
+  useEffect(() => () => previews.stop(), [previews])
 
   const play = useCallback((action: unknown): void => {
     const a = action as PlayedMove['action']

@@ -61,6 +61,8 @@ export const designerApi = {
   validate: (content: GameDefinition) => request<ValidateResult>('POST', '/validate', { content }),
   setSharing: (id: string, body: { visibility: DefinitionVisibility; allowCopy: boolean }) =>
     request<void>('PUT', `/definitions/${encodeURIComponent(id)}/sharing`, body),
+  /** Where the game being edited uses one of its pictures. */
+  pictureUses: (content: unknown, name: string) => request<{ uses: string[]; usesCount: number; mayBeUsedByRules: boolean }>('POST', '/picture-uses', { content, name }),
   /** `setup` (section 16.4) is sent only when the host was asked to set up the table. */
   play: (id: string, setup?: TableSetupRequest) =>
     request<PlayResult>('POST', `/definitions/${encodeURIComponent(id)}/play`, setup),

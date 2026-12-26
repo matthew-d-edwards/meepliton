@@ -13,6 +13,7 @@ import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
 import { ObjectList } from './ObjectList'
 import { ObjectPanel, shownLines, withDrafts, type Drafts } from './ObjectPanel'
 import { TryIt } from './TryIt'
+import { MoveOn } from './Looks'
 import { Namer } from './Pick'
 import './studio.css'
 
@@ -175,6 +176,7 @@ function Studio({ id }: { id: string }) {
 
   return (
     <Announce.Provider value={announce}>
+    <MoveOn.Provider value={editor.moveOn}>
     <div className="st-page" data-tab={arranging ? 'try' : tab} data-try={tryShut && !arranging ? 'shut' : undefined} data-table={arranging ? '' : undefined} onClickCapture={e => focusRemoved(e.target)}>
       <p className="sr-only" role="status">{said}</p>
       <header className="st-bar">
@@ -215,6 +217,7 @@ function Studio({ id }: { id: string }) {
         </aside>
       </div>
     </div>
+    </MoveOn.Provider>
     </Announce.Provider>
   )
 }

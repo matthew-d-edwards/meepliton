@@ -1,11 +1,13 @@
 // How things look, on the panel of the thing: the game's colours, typeface and pictures; a kind's shape, back and what its
 // face shows; the picture under a place. One picker gives anything a picture, from the game's own pictures.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PieceSize, ShowAs, ShowAt, ThemeDef } from '../../../engine/types'
 import { Nudge } from '../../../games/custom/components/Nudge'
 import { assetUrl, refreshAsset } from '../../../games/custom/images'
 import { hardToRead } from '../../../games/custom/theme'
+import { designerApi } from '../api'
 import { HeldSelect } from '../HeldSelect'
+import { whenNotBusy, type DefinitionEditor } from '../useDefinitionEditor'
 import { boardAt, isBoard, laidOut, placeName, shapeAspect, spaceName } from './model/boards'
 import { NumberInput, optionsOf } from './Pick'
 import {
@@ -23,7 +25,10 @@ interface Props { def: Def; gameId: string; commit: (label: string, next: Change
 // ── pictures ─────────────────────────────────────────────────────────────
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp']
-interface Sent { id: string; name: string; width: number; height: number }
+interface Sent { id: string; name: string; width: number; height: number; /** The game's, when the change moved it on. */ revision?: number }
+
+/** How a change the server makes to the game keeps the editor's revision: the editor's `moveOn`. */
+export const MoveOn = createContext<DefinitionEditor['moveOn']>(change => change())
 
 async function send(method: 'POST' | 'PUT', path: string, file: File, name?: string): Promise<Sent> {
   const form = new FormData()
@@ -53,13 +58,6 @@ export async function upload(def: Def, gameId: string, files: File[], onNote: Pr
   return { add: latest => made.reduce((d, m) => (assetsOf(d).some(a => a.id === m.id) ? d : addAsset(d, m).def), latest), names }
 }
 
-/** Where the server says a game uses a picture, in words; null when it could not be asked. The one judge of "in use". */
-async function usesOf(def: Def, name: string): Promise<string[] | null> {
-  try {
-    const res = await fetch('/api/designer/picture-uses', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content: def, name }) })
-    return res.ok ? (await res.json() as { uses: string[] }).uses : null
-  } catch { return null }
-}
 
 export function Thumb({ def, name }: { def: Def; name: string | undefined }) {
   const asset = assetsOf(def).find(a => a.name === name)
@@ -130,18 +128,17 @@ function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }
   const asset = assetsOf(def).find(a => a.name === name)!
   const [typed, setTyped] = useState(name)
   useEffect(() => setTyped(name), [name])
-  // A rule may say a picture by name, which no renaming or deleting here would follow.
-  const ask = async () => {
-    const uses = await usesOf(def, name)
-    if (!uses) onNote('Could not check where the picture is used. Try again.')
-    return uses
-  }
+  const moveOn = useContext(MoveOn)
+  // The server is the one judge of "in use". Null when it could not be asked, which is then said.
+  const ask = () => whenNotBusy(() => designerApi.pictureUses(def, name), [500, 1000, 2000, 4000])
+    .catch((e: unknown) => { onNote(e instanceof Error ? e.message : 'Could not check where the picture is used.'); return null })
   const rename = async () => {
     const next = slug(typed)
     if (next === name) return setTyped(name)
     if (assetsOf(def).some(a => a.name === next)) { onNote(`Another picture is called ${next}`); return setTyped(name) }
-    const uses = await ask()
-    if (!uses || uses.some(u => u.startsWith('the rules'))) { if (uses) onNote(`${name} is used by the rules`); return setTyped(name) }
+    const found = await ask()
+    // A rule may put a picture's name together, which no renaming here would follow.
+    if (!found || (found.mayBeUsedByRules && !window.confirm('Rules may use this picture. Rename?'))) return setTyped(name)
     commit('Rename picture', d => renameAsset(d, { name, to: next }))
   }
   return (
@@ -154,7 +151,7 @@ function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }
           e.target.value = ''
           if (!file) return
           try {
-            const made = await send('PUT', `${gameId}/assets/${asset.id}`, file)
+            const made = await moveOn(() => send('PUT', `${gameId}/assets/${asset.id}`, file))
             refreshAsset(asset.id)
             commit('Replace picture', d => resizeAsset(d, { name, width: made.width, height: made.height }))
           } catch (err) { onNote((err as Error).message) }
@@ -162,9 +159,10 @@ function Picture({ def, gameId, name, commit, onNote }: Props & { name: string }
       </label>
       <button type="button" className="st-icon st-end" data-del="picture" aria-label={`Delete picture ${name}`} onClick={async () => {
         // A picture something shows is kept until that is changed. Its file is left for Undo; the server drops it when room is needed.
-        const uses = await ask()
-        if (uses?.length) onNote(`${name} is used by: ${uses.join(', ')}`)
-        else if (uses) commit('Delete picture', d => removeAsset(d, { name }))
+        const found = await ask()
+        if (!found) return
+        if (found.uses.length) onNote(`${name} is used by: ${found.uses.join(', ')}`)
+        else if (!found.mayBeUsedByRules || window.confirm('Rules may use this picture. Delete?')) commit('Delete picture', d => removeAsset(d, { name }))
       }}>×</button>
     </li>
   )

@@ -7,6 +7,7 @@ import type { DefinitionSummary, DefinitionVisibility } from '../../engine/types
 import { designerApi } from './api'
 import { gameBadges, ownerLabel } from './badges'
 import { useTableStarter } from './TableSetup'
+import { whenNotBusy } from './useDefinitionEditor'
 import { Dialog } from './ui'
 import { problems } from './studio/model/problems'
 import type { Def } from './studio/model/objects'
@@ -22,7 +23,7 @@ function Standing({ d }: { d: DefinitionSummary }) {
     if (d.isValid || !opens(d)) return undefined
     let on = true
     void designerApi.get(d.id)
-      .then(det => designerApi.validate(det.content).then(r => { if (on) setN(problems(det.content as unknown as Def, r.diagnostics).length) }))
+      .then(det => whenNotBusy(() => designerApi.validate(det.content)).then(r => { if (on) setN(problems(det.content as unknown as Def, r.diagnostics).length) }))
       .catch(() => undefined)
     return () => { on = false }
   }, [d.id, d.isValid, d.updatedAt])

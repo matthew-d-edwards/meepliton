@@ -31,6 +31,13 @@ function read(view: CustomView) {
 
 const MOST = 6
 
+/**
+ * Whether a new log line already says what changed: the line about somebody else's move, or about time running out, is
+ * worked out by the server from this viewer's own table ("Ann: Pawn, Path 1 → Path 4"), so it is not said a second time.
+ */
+export const saysTheChange = (lines: string[], others: string[]): boolean =>
+  lines.some(line => line.includes('\u2192') && ['Time ran out', ...others].some(who => line.startsWith(`${who}: `)))
+
 export function viewChanges(before: CustomView, after: CustomView): string[] {
   const [was, is] = [read(before), read(after)]
   const out: string[] = []

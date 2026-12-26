@@ -19,7 +19,7 @@ import { toImageRef, usePreload } from './images'
 import { spoken } from './richText'
 import { stageTheme } from './theme'
 import { joinSentences } from './text'
-import { viewChanges } from './viewChanges'
+import { saysTheChange, viewChanges } from './viewChanges'
 import { distinctDetails, useAboutState } from './components/Detail'
 
 const NO_TARGETS: ReadonlyMap<string, string> = new Map()
@@ -277,12 +277,13 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   const prevTurn = useRef(turnText)
   const prevView = useRef(view)
   useEffect(() => {
-    const happened = viewChanges(prevView.current, view)
+    let happened = viewChanges(prevView.current, view)
     prevView.current = view
     // By the running count, not the kept lines: a full log stays one length, and a line may repeat.
     const total = view.logTotal ?? view.log.length
     let fresh: string[] = total > prevLog.current ? view.log.slice(-(total - prevLog.current)) : []
     prevLog.current = total
+    if (saysTheChange(fresh, view.players.filter(p => p.id !== me?.id).map(p => p.name))) happened = []
     const round = prevRound.current
     prevRound.current = { submitted: view.submittedPlayerIds.length, phase: view.phase, mode: view.mode }
     const resolved = view.mode === 'simultaneous' && round.mode === 'simultaneous' && round.phase === view.phase
