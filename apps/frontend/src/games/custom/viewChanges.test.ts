@@ -22,6 +22,8 @@ describe('a line the server read off this table', () => {
   it('is not said a second time', () => {
     expect(saysTheChange(['Ada: Pawn, Path 1 \u2192 Path 4'], ['Ada'])).toBe(true)
     expect(saysTheChange(['Time ran out: King \u2192 Middle'], ['Ada'])).toBe(true)
+    expect(saysTheChange(['Everyone chose: King \u2192 Middle'], ['Ada'])).toBe(true)
+    expect(saysTheChange(['Everyone chose'], ['Ada'])).toBe(false)
     // One's own line says what was chosen, not all that came of it; a line without a change says none.
     expect(saysTheChange(['Bo: Place Pawn \u2192 Path 4'], ['Ada'])).toBe(false)
     expect(saysTheChange(['Ada acted', 'Ada took back a move'], ['Ada'])).toBe(false)
