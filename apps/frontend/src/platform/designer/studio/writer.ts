@@ -1,7 +1,7 @@
 // Test kit: writes a ruleset the way a designer does, one line at a time, choosing only what the editor offers (the verbs,
 // the slot options of `doParts`/`testParts`, typed numbers and text, and the line edits) until the line reads as the sentence
 // asked for. A sentence nobody can reach through the screens cannot be written here either.
-import { addEither, addElse, addIf, addTest, setStop } from './model/lineEdits'
+import { addGroup, addElse, addIf, addTest, setStop } from './model/lineEdits'
 import { tested, unfinished, type Do, type Line } from './model/lines'
 import { linesOf, setRuleset, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, refuseWith, testParts, verbs, type At, type Option, type Part } from './model/reach'
@@ -18,7 +18,12 @@ interface Choice { line: Line; by: string }
 function next(def: Def, at: At, line: Line | undefined, target: string): Choice[] {
   const out: Choice[] = []
   const staged = def.phases.length > 1
-  const tryIt = (by: string, make: () => Line | null) => { try { const l = make(); if (l) out.push({ line: l, by }) } catch { /* not a choice here */ } }
+  // A set just chosen says neither "there is a" nor "there is no" yet: both are tried with it.
+  const decided = (l: Line): Line[] => {
+    const i = l.kind === 'do' || l.kind === 'raw' ? -1 : l.cond.tests.findIndex(t => t.t === 'any' && t.not === undefined)
+    return i < 0 ? [l] : testParts({ def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[i]!).flatMap(p => (typeof p !== 'string' && 'slot' in p && p.slot === 'pick' ? p.options(def).filter(o => o.words.startsWith('there is')).map(o => o.apply(l, i)) : []))
+  }
+  const tryIt = (by: string, make: () => Line | null) => { try { const l = make(); if (l) out.push(...decided(l).map(line => ({ line, by }))) } catch { /* not a choice here */ } }
   const all = (options: Option[], i: number) => options.forEach(o => {
     // "number…", the way back out of a form, is only taken with a number of the sentence typed in.
     if (o.typed) (o.words === 'text…' ? texts : numbers).forEach(v => tryIt(String(v), () => o.typed!(v)(line, i)))
@@ -53,7 +58,7 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
     // Written from the left: a test is added once the ones before it are whole, an outcome once the line so far is.
     const whole = !lineWords(def, line, at).includes('…')
     if (line.cond.tests.length && tested(line.cond) && whole) {
-      tryIt('+ and', () => addTest(line, 'and')); tryIt('+ or', () => addTest(line, 'or')); tryIt('+ either', () => addEither(line))
+      tryIt('+ and', () => addTest(line, 'and')); tryIt('+ or', () => addTest(line, 'or')); tryIt('+ group', () => addGroup(line))
     }
     if (line.kind === 'refuse') texts.forEach(t => tryIt(t, () => refuseWith(t).apply(line)))
     if (line.kind === 'if') {

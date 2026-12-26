@@ -629,6 +629,181 @@
       }
     },
     {
+      "id": "isCorner",
+      "params": [
+        "a",
+        "top",
+        "bottom"
+      ],
+      "body": {
+        "op": "cond",
+        "if": {
+          "op": "binary",
+          "operator": "==",
+          "left": {
+            "op": "ref",
+            "name": "a"
+          },
+          "right": null
+        },
+        "then": false,
+        "else": {
+          "op": "binary",
+          "operator": "&&",
+          "left": {
+            "op": "binary",
+            "operator": "||",
+            "left": {
+              "op": "call",
+              "fn": "all",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "top"
+                },
+                {
+                  "op": "lambda",
+                  "param": "d",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "call",
+                      "fn": "go",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "a"
+                        },
+                        {
+                          "op": "ref",
+                          "name": "d"
+                        }
+                      ]
+                    },
+                    "right": null
+                  }
+                }
+              ]
+            },
+            "right": {
+              "op": "call",
+              "fn": "all",
+              "args": [
+                {
+                  "op": "ref",
+                  "name": "bottom"
+                },
+                {
+                  "op": "lambda",
+                  "param": "d",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "call",
+                      "fn": "go",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "a"
+                        },
+                        {
+                          "op": "ref",
+                          "name": "d"
+                        }
+                      ]
+                    },
+                    "right": null
+                  }
+                }
+              ]
+            }
+          },
+          "right": {
+            "op": "binary",
+            "operator": "||",
+            "left": {
+              "op": "call",
+              "fn": "all",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "lit",
+                      "value": "w"
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "d",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "call",
+                      "fn": "go",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "a"
+                        },
+                        {
+                          "op": "ref",
+                          "name": "d"
+                        }
+                      ]
+                    },
+                    "right": null
+                  }
+                }
+              ]
+            },
+            "right": {
+              "op": "call",
+              "fn": "all",
+              "args": [
+                {
+                  "op": "list",
+                  "items": [
+                    {
+                      "op": "lit",
+                      "value": "e"
+                    }
+                  ]
+                },
+                {
+                  "op": "lambda",
+                  "param": "d",
+                  "body": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
+                      "op": "call",
+                      "fn": "go",
+                      "args": [
+                        {
+                          "op": "ref",
+                          "name": "a"
+                        },
+                        {
+                          "op": "ref",
+                          "name": "d"
+                        }
+                      ]
+                    },
+                    "right": null
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
       "id": "spaceBetween",
       "params": [
         "a",

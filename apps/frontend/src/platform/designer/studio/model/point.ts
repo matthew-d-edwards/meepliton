@@ -25,6 +25,8 @@ const both = bin('&&', bin('!=', a, null), bin('!=', b, null))
 const either = (test: Expr, then: Expr, other: Expr): Expr => ({ op: 'cond', if: test, then, else: other })
 const and = (...all: Expr[]) => all.reduce((x, y) => bin('&&', x, y))
 const directions = call('directions', get(b, 'board'))
+/** No space lies any of these ways from a: it is on that edge. */
+const off = (ways: Expr) => call('all', ways, lambda('d', bin('==', call('go', a, d), null)))
 /** The spaces in a straight line from b, one direction. */
 const ray = (dir: Expr) => call('ray', b, dir)
 const turned = (by: number) => call('turn', get(b, 'board'), to, by < 0 ? bin('-', 0, -by) : by)
@@ -48,7 +50,12 @@ const HELPERS: Record<string, { params: string[]; body: Expr }> = {
     body: either(both, bin('||', has(ray(to), a), and(bin('>', call('count', directions), 2),
       bin('||', has(ray(turned(-1)), a), has(ray(turned(1)), a)))), false),
   },
-  onEdge: { params: ['a', 'ways'], body: either(bin('==', a, null), false, call('all', ways, lambda('d', bin('==', call('go', a, d), null)))) },
+  onEdge: { params: ['a', 'ways'], body: either(bin('==', a, null), false, off(ways)) },
+  // A corner is on the top or bottom edge and on the left or right one.
+  isCorner: {
+    params: ['a', 'top', 'bottom'],
+    body: either(bin('==', a, null), false, and(bin('||', off(ref('top')), off(ref('bottom'))), bin('||', off(list(lit('w'))), off(list(lit('e')))))),
+  },
   // The space in the middle of two that are two apart in a line.
   spaceBetween: {
     params: ['a', 'b'],

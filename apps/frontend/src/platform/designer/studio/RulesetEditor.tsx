@@ -1,7 +1,7 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same } from './model/ast'
-import { addEither, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { addGroup, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import { doParts, inEach, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
@@ -9,7 +9,7 @@ import { shape } from './model/forms'
 import { sayOne } from './model/words'
 import { useContext, useRef, useState } from 'react'
 import { Announce, FIELD, focusAdded, focusSoon } from './focus'
-import { newPlace, NumberInput, Pick, type New } from './Pick'
+import { NumberInput, Pick, type New } from './Pick'
 import { StepGrid } from './Board'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
@@ -127,12 +127,12 @@ interface SlotProps<O> {
 }
 
 const TYPES: [string, string][] = [['number', 'number'], ['text', 'text'], ['yesno', 'yes/no']]
-const NEW_WORDS: Record<NewThing, [words: string, group: string]> = {
-  place: ['New place…', 'New'], ruleset: ['New ruleset…', 'New'], event: ['New event…', 'New'], player: ['New player property…', 'New'], game: ['New game property…', 'New'],
+const NEW_WORDS: Record<Exclude<NewThing, 'place'>, [words: string, group: string]> = {
+  ruleset: ['New ruleset…', 'New'], event: ['New event…', 'New'], player: ['New player property…', 'New'], game: ['New game property…', 'New'],
 }
 
 /** A dropdown of slot options; what it needs and does not have can be made from its end, and is then chosen. */
-function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, label, options, is, shown = 'choose…', onPick, news = [] }: SlotProps<O>) {
+function Slot<O extends { words: string; group?: string; ast: unknown; make?: (def: Def) => Def }>({ def, label, options, is, shown = 'choose…', onPick, news = [] }: SlotProps<O>) {
   const choices = options(def)
   const at = choices.findIndex(is)
   // The new thing is the choice that was not there before it was made.
@@ -143,11 +143,10 @@ function Slot<O extends { words: string; group?: string; ast: unknown }>({ def, 
   const made: New[] = news.map(n => {
     const kind = typeof n === 'string' ? n : n.kind
     const [words, group] = NEW_WORDS[kind]
-    if (kind === 'place') return newPlace(done)
     const types = kind === 'ruleset' || kind === 'event' ? undefined : typeof n === 'string' ? TYPES : TYPES.slice(0, 1)
     return { words, group, kind, done, ...(types ? { types } : {}) }
   })
-  return <Pick label={label} def={def} choices={choices} at={at} shown={shown} news={made} onPick={n => onPick(choices[n]!)} />
+  return <Pick label={label} def={def} choices={choices} at={at} shown={shown} news={made} onPick={n => onPick(choices[n]!, choices[n]!.make?.(def))} />
 }
 
 /** `name` is how the line is spoken of by its own buttons: "line 2". */
@@ -253,10 +252,10 @@ function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit
   if (!tests.length || !tested(line.cond)) return null
   return (
     <>
-      {(tests.length > 1 && join === 'or' ? ['or'] as const : ['and', 'or'] as const).map(j => (
-        // After several tests that must all hold, "or" is another way for the last of them.
+      {(['and', 'or'] as const).map(j => (
+        // Among several joined one way, the other way brackets the last of them.
         <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`}
-          onClick={() => { focusAdded(); onEdit(j === 'or' && join === 'and' && tests.length > 1 ? addEither(line) : addTest(line, j)) }}>+ {j}</button>
+          onClick={() => { focusAdded(); onEdit(tests.length > 1 && j !== join ? addGroup(line) : addTest(line, j)) }}>+ {j}</button>
       ))}
     </>
   )

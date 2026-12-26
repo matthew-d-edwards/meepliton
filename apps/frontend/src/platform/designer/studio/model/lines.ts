@@ -2,7 +2,7 @@
 // The law: writeRuleset(readRuleset(ast)) equals ast. It holds by construction: a statement becomes a line only when
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
-import { bin, call, cmd, get, holes, HOLE, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
+import { bin, call, cmd, get, holes, HOLE, isHole, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
 import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
 import { straightLink } from './boards'
 import { isNamed } from './point'
@@ -16,7 +16,7 @@ const CMP: string[] = ['==', '!=', '<', '<=', '>', '>=']
 export type Test =
   | { t: 'cmp'; left: Expr; op: Cmp; right: Expr }
   | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[] }
-  | { t: 'any'; not: boolean; set: Expr; where: Cond }
+  | { t: 'any'; not?: boolean; set: Expr; where: Cond }
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
@@ -27,9 +27,10 @@ export type Test =
   /** The player could do nothing if it were their turn. */
   | { t: 'stuck'; player: Expr }
   /** Any one of these, among tests that must all hold. */
-  | { t: 'either'; tests: Test[] }
+  /** Tests in brackets, joined the other way than those around them. */
+  | { t: 'group'; join: Cond['join']; tests: Test[] }
 
-/** Never mixes and with or. */
+/** Never mixes and with or, but inside brackets (`group`). */
 export interface Cond { join: 'and' | 'or'; tests: Test[] }
 
 export type Winners =
@@ -59,7 +60,7 @@ export type Do =
   | { do: 'give'; value: Expr }
 
 /** Where a space is from another, the same on every shape of board; `painted` is a grid's own. */
-export type Rel = 'next' | 'line' | 'ahead' | 'painted' | 'edge' | 'joined'
+export type Rel = 'next' | 'line' | 'ahead' | 'painted' | 'edge' | 'corner' | 'joined'
 /** On a square grid: along the sides or across the corners; any way when not said. */
 export type Ways = 'straight' | 'diagonal'
 export type Edge = 'top' | 'bottom' | 'left' | 'right' | 'far'
@@ -86,8 +87,8 @@ const players = ref('players')
 // ── empty slots ────────────────────────────────────────────────────────────
 
 /** Every slot of the test is filled, and of the tests inside it. */
-const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.length === 0) && !(t.t === 'near' && t.rel === 'painted' && t.offsets.length === 0)
-  && !(t.t === 'any' && !t.where.tests.every(filled)) && !(t.t === 'either' && !t.tests.every(filled))
+const filled = (t: Test): boolean => !holes(t) && !(t.t === 'oneOf' && t.of.length === 0) && !(t.t === 'near' && (t.rel === 'painted' && t.offsets.length === 0 || t.rel === 'edge' && !t.edge))
+  && !(t.t === 'any' && (t.not === undefined || !t.where.tests.every(filled))) && !(t.t === 'group' && !t.tests.every(filled))
 export const tested = (c: Cond): boolean => c.tests.every(filled)
 const kept = (c: Cond): Cond => ({ ...c, tests: c.tests.filter(filled) })
 const done = (d: Do): boolean => !holes(d) && !(d.do === 'run' && !d.ruleset) && !(d.do === 'raise' && !d.event) && !(d.do === 'goto' && !d.stage)
@@ -179,7 +180,8 @@ const edgeWays = (t: Near): Expr => (t.edge === 'far' ? list(ahead(t)) : EDGE_WA
 function writeNear(t: Near): Expr {
   const [a, b] = [t.space, t.of!]
   switch (t.rel) {
-    case 'edge': return call('onEdge', a, edgeWays(t))
+    case 'edge': return call('onEdge', a, t.edge ? edgeWays(t) : HOLE)
+    case 'corner': return call('isCorner', a, ...(['top', 'bottom'] as const).map(e => EDGE_WAYS[e].at(t.board === 'hex' ? -1 : 0)!))
     case 'joined': {
       const through = t.through ?? true
       const link = t.ways !== 'straight' ? through : through === true ? straightLink('x') : bin('&&', straightLink('x'), through)
@@ -236,7 +238,9 @@ function guessNear(e: Expr): Near[] {
     }
     const theirs = (w: Expr | undefined) => { const r = w === undefined ? null : FORM['forward']!.read(w); return r && { player: r['player']!, board: String(litOf(r['board']!)) } }
     if (e.fn === 'isAhead') return theirs(c) ? [near('ahead', a!, { of: b, ...theirs(c) })] : []
+    if (e.fn === 'isCorner') return [near('corner', a!), near('corner', a!, { board: 'hex' })]
     if (e.fn === 'onEdge') {
+      if (isHole(b!)) return [near('edge', a!)]
       const listed = isNode(b!) && b!.op === 'list' ? theirs(b!.items[0]) : null
       return listed ? [near('edge', a!, { edge: 'far', ...listed })]
         : (Object.keys(EDGE_WAYS) as Exclude<Edge, 'far'>[]).flatMap(edge => [near('edge', a!, { edge }), near('edge', a!, { edge, board: 'hex' })])
@@ -257,11 +261,11 @@ export function writeTest(t: Test): Expr {
   if (t.t === 'near') return writeNear(t)
   if (t.t === 'shown') return t.not ? not(call('canSee', t.player, t.piece)) : call('canSee', t.player, t.piece)
   if (t.t === 'stuck') return not(call('canAct', t.player))
-  if (t.t === 'either') return t.tests.map(writeTest).reduce((a, b) => bin('||', a, b))
+  if (t.t === 'group') return writeCond(t)
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
   if (t.t === 'oneOf') return call('contains', list(...t.of.map(lit)), t.value)
   const any = call('any', t.set, lambda('x', writeCond(t.where)))
-  return t.not ? not(any) : any
+  return t.not === undefined ? bin('==', any, HOLE) : t.not ? not(any) : any
 }
 
 export function writeCond(c: Cond): Expr {
@@ -297,9 +301,14 @@ function parseTest(e: Expr): Test | null {
     const where = parseWhere(lambdaBody(l))
     return where && set && isSet(set) ? { t: 'any', not: false, set: set as Expr, where } : null
   }
-  if (e.op === 'binary' && e.operator === '||') {
-    const any = parseCond(e)
-    return any && any.join === 'or' && any.tests.length > 1 ? { t: 'either', tests: any.tests } : null
+  if (e.op === 'binary' && (e.operator === '&&' || e.operator === '||')) {
+    const all = parseCond(e)
+    return all && all.tests.length > 1 ? { t: 'group', ...all } : null
+  }
+  // "There is a" or "there is no", not chosen yet.
+  if (e.op === 'binary' && e.operator === '==' && isHole(e.right)) {
+    const t = parseTest(e.left)
+    if (t?.t === 'any' && t.not === false) return { t: 'any', set: t.set, where: t.where }
   }
   return e.op === 'binary' && CMP.includes(e.operator) && isValue(e.right) && isValue(e.left) ? { t: 'cmp', left: e.left, op: e.operator as Cmp, right: e.right } : null
 }
@@ -532,7 +541,7 @@ const START = 'thisStart'
 const STOOD = call('spaceOf', ref('this'))
 const startOf: Stmt = { op: 'var', name: START, value: STOOD }
 /** Where a relation is taken from stays where the piece stood; what is read off its space is read off where it is now. */
-const FROM_START = ['spaceBetween', 'spaceStep', 'spaceAlong', 'isNext', 'isLine', 'isAhead', 'onEdge', 'distance', 'gridSteps', 'travel']
+const FROM_START = ['spaceBetween', 'spaceStep', 'spaceAlong', 'isNext', 'isLine', 'isAhead', 'onEdge', 'isCorner', 'distance', 'gridSteps', 'travel']
 function fromStart(v: unknown, related = false): unknown {
   if (related && same(v, STOOD)) return ref(START)
   if (Array.isArray(v)) return v.map(x => fromStart(x, related))

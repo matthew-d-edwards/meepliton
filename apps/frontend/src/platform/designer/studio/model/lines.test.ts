@@ -67,8 +67,6 @@ const raws: Record<string, Stmt> = {
   ruleWithArgs: cmd('deal', 3),
   bareStop: cmd('stop'),
   stopFirst: when(tests['compare']!, cmd('stop'), move),
-  mixed: when(bin('&&', bin('||', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), tests['top']!), move),
-  rightNested: when(bin('&&', tests['compare']!, bin('&&', tests['text']!, tests['top']!)), move),
   otherLoopName: { op: 'foreach', var: 'p', in: ref('players'), do: [move] },
   // A set narrowed some way Studio does not write.
   computedSet: each(call('take', ref('players'), 2), move),

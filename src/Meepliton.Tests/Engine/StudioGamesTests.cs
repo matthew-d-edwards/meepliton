@@ -858,6 +858,8 @@ public class StudioSpacesTests
         Assert.Equal("true", At($"onEdge({S(0, 3)}, [\"n\"])"));
         Assert.Equal("false", At($"onEdge({S(1, 3)}, [\"n\"])"));
         Assert.Equal("true", At($"onEdge({S(1, 4)}, [\"e\"])"));
+        Assert.Equal("true", At($"isCorner({S(0, 4)}, [\"n\"], [\"s\"])"));
+        Assert.Equal("false", At($"isCorner({S(0, 3)}, [\"n\"], [\"s\"])"));
         Assert.Equal("true", At(Clear(0, 0, 0, 4)));
         Assert.Equal("false", At(Clear(2, 0, 2, 4)));
         Assert.Equal("false", At(Clear(0, 0, 4, 4)));

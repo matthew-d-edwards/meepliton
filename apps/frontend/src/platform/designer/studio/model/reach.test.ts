@@ -199,7 +199,7 @@ describe('set tests', () => {
     ['Gems on Field', 'there is no', 'there is no Gem on Field'],
     ['Gems on Field', 'there is a', 'there is a Gem on Field'],
     ['Gems on Field', 'the number of', 'the number of Gems on Field = 0'],
-    ['Pawns on the chosen space', undefined, 'there is a Pawn on the chosen space'],
+    ['Pawns on the chosen space', 'there is a', 'there is a Pawn on the chosen space'],
     ['Pawns on the chosen space', 'there is no', 'there is no Pawn on the chosen space'],
     ['Gems anywhere', 'there is no', 'there is no Gem anywhere'],
   ])('%s, %s, is finished with no filter', (left, how, words) => {

@@ -9,15 +9,21 @@ import {
   addKind, addMethod, addPlace, addProperty, addRuleset, allRefs, blank, linesOf, objects, remove, rename, setRows, setRuleset, type Def, type ObjRef,
   paint, setStart, setPick, startIn, updateProperty, setPlayers, addAsk, addStage, setActs, allow, setFrom,
 } from './model/objects'
-import { addEither, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
+import { addGroup, addElse, addIf, addTest, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
 import {
-  atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
+  atFor, conditionLefts as offered, endWinners, entryFor, forEachSets, literal, moveCount, moveWhats, moveWheres, operatorsFor,
   raiseTargets, doParts, testParts, type Part, refuseWith, relations, step, rightsFor, runTargets, setHows, setTargets, shufflePlaces, stagePlayers, verbs, type At, type Option,
 } from './model/reach'
 import { lineWords } from './model/reach'
 import { addOption, setFaceDown, setOption } from './model/settings'
 
+/** The choices of a test, a set already said as "there is a" (the editor leaves that to be chosen); choosing again changes it. */
+const conditionLefts: typeof offered = (def, at) => offered(def, at).map(o => ({ ...o, apply: (l?: Line, i = 0) => {
+  const made = o.apply(l, i) as Extract<Line, { kind: 'where' }>
+  const how = testParts({ def, at }, made.cond.tests[i]!).find((p): p is Extract<Part, { slot: 'pick' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label.startsWith('There is'))
+  return how && made.cond.tests[i]!.t === 'any' && (made.cond.tests[i] as { not?: boolean }).not === undefined ? how.options(def).find(x => x.words === 'there is a')!.apply(made, i) : made
+} }))
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {
   def = dressed(name, def)
@@ -143,6 +149,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   const inner: At = { ...at, within: ref('players') }
   save('procedures.afterATurn',
     line(pick(conditionLefts(b.def, at), 'players').apply,
+      l => pick((testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'there is a').apply(l),
       when(inner, "their Points", '≥', 20),
       l => pick(endWinners(b.def, at, l), 'that player').apply(l)),
     line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Points (ties share)').apply(l)),
@@ -700,14 +707,18 @@ function hop() {
   }
   const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
   /** (the chosen space is ahead of this Stone, or this Stone is crowned) */
-  const onward = (at: At, i: number) => [asked(at, 'ahead of'), (l?: Line) => addEither(l as Cond), ticked(at, i)]
+  const mine = (at: At, i: number) => (l?: Line): Line => {
+    const part = testParts({ def: b.def, at }, (l as Cond).cond.tests[i]!).find((p): p is Extract<Part, { slot: 'value' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === 'For which player')!
+    return pick(part.options(), 'the player who did this').apply(l, i)
+  }
+  const onward = (at: At, i: number) => [asked(at, 'ahead of'), mine(at, i), (l?: Line) => addGroup(l as Cond), ticked(at, i)]
 
   let at = atFor(b.def, 'where.slide')
   save('where.slide', line(() => asked(at, 'next to')(nowhere), choose(at, 0, 'Which way', 'diagonally'), noneOf(at, 'Stones on the chosen space'), ...onward(at, 2)))
   at = atFor(b.def, 'where.jump')
   save('where.jump', line(() => asked(at, 'in a line from')(nowhere), choose(at, 0, 'Which way', 'diagonally'), choose(at, 0, 'How far', 'exactly'), noneOf(at, 'Stones on the chosen space'),
     (l?: Line) => pick(conditionLefts(b.def, at), "Stones on the space between this Stone's space and the chosen space").apply(addTest(l as Cond, 'and'), 2),
-    theirs(at, 2), ...onward(at, 3)))
+    choose(at, 2, 'There is, or how many', 'there is a'), theirs(at, 2), ...onward(at, 3)))
 
   at = atFor(b.def, 'actions.slide')
   save('actions.slide', line(move(at, 'the Stone you chose', 'the space you chose')), line(pick(verbs(at), 'End the turn').apply))
@@ -748,6 +759,9 @@ function hop() {
     let l = pick(verbs(at), 'If…').apply()
     l = pick(conditionLefts(b.def, at), 'where this space is').apply(l)
     l = choose(at, 0, 'Where it is', 'on the edge')(l)
+    l = choose(at, 0, 'Which edge', 'on the far side')(l)
+    const who = testParts({ def: b.def, at }, (l as Cond).cond.tests[0]!).find((p): p is Extract<Part, { slot: 'value' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'value')!
+    l = pick(who.options(), "the arrived piece's owner").apply(l)
     const option = pick(setTargets(b.def, at), "the arrived piece's Crowned")
     return literal(at, true, 'set', 'yes').apply(option.apply(l))
   }
@@ -1385,6 +1399,7 @@ function reveal() {
   alone = { ...scoring, then: [{ ...(scoring.then[0] as Extract<Do, { do: 'each' }>), lines: [winner] }] }
 
   let enough = about(b, at, 'players')()
+  enough = s.test(enough, 0, ['There is, or how many', 'there is a'])
   enough = s.filter(enough, 0)
   enough = s.test(enough, 0, ['What is tested', 'their Score'], ['Compare', '≥'], ['Compared with', 'Rounds to win'])
   enough = pick(endWinners(b.def, at, enough), 'that player').apply(enough, 0)

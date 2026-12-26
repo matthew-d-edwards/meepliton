@@ -25,21 +25,26 @@ export function withCond(line: Conditional, cond: Cond): Line {
 export const addTest = (line: Conditional, join: Cond['join']): Line =>
   withCond(line, { join, tests: [...line.cond.tests, EMPTY] })
 
-/** "or" for the last test, among tests that must all hold. */
-export function addEither(line: Conditional): Line {
+const other = (join: Cond['join']): Cond['join'] => (join === 'and' ? 'or' : 'and')
+
+/** One more test joined the other way, bracketed with the last one. */
+export function addGroup(line: Conditional): Line {
   const tests = [...line.cond.tests]
   const last = tests.pop()!
-  return withCond(line, { join: 'and', tests: [...tests, { t: 'either', tests: [...(last.t === 'either' ? last.tests : [last]), EMPTY] }] })
+  return withCond(line, { join: line.cond.join, tests: [...tests, { t: 'group', join: other(line.cond.join), tests: [...(last.t === 'group' ? last.tests : [last]), EMPTY] }] })
 }
 
 export function setJoin(line: Line, join: Cond['join']): Line {
-  return isConditional(line) ? withCond(line, { ...line.cond, join }) : line
+  return isConditional(line) ? withCond(line, { join, tests: line.cond.tests.map(t => (t.t === 'group' ? { ...t, join: other(join) } : t)) }) : line
 }
 
 /** Takes test `i` off a line. */
 export function dropTest(line: Line, i: number): Line {
   if (!isConditional(line)) return line
   const tests = line.cond.tests.filter((_, n) => n !== i)
+  // Brackets left alone are no brackets.
+  const [only] = tests
+  if (tests.length === 1 && only!.t === 'group') return withCond(line, { join: only!.join, tests: only!.tests })
   return withCond(line, { join: tests.length > 1 ? line.cond.join : 'and', tests })
 }
 
