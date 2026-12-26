@@ -1062,8 +1062,8 @@ names anything they cannot see; its reason is the line that in fact refuses it, 
 choice the pick's `from` leaves out has no reason and is not listed.
 
 **The log.** `log` holds the lines this viewer was given, and `logTotal` (once old lines are dropped) how many they were ever
-given. The engine's own lines (41.4) say to anyone but the mover only what this same projection showed them change: in a game
-that hides anything they are worked out from the viewer's view before the move and after it, and from nothing else.
+given. The engine's own lines (41.4) say to anyone but the mover only what this same projection showed them change: in every
+game they are worked out from the viewer's view before the move and after it, and from nothing else.
 
 ### 13.8 Example games proving the evaluation model
 
@@ -1775,8 +1775,7 @@ engine features so every game gets them the same way; a designer only switches t
   shortcuts announced in their accessible names; "End turn" is the default action when a
   change is pending. *Superseded: "End turn" is now the built-in prompt of 20.5 and 20.6, with the choices "End turn" and "Take back".*
 - Other players see moves as they happen (they are real); when a move is taken back the
-  table shows it reverting and the log says "Bob took back: Play 7♠" (public wording never
-  reveals hidden information the move itself did not).
+  table shows it reverting and the log says "Bob took back a move" (Bob alone reads which: 41.4).
 
 ### 20.5 Prompts: the game asks, a player answers (supersedes 20.1's client-only confirm)
 
@@ -1877,7 +1876,7 @@ power?" and "Which of these two do you keep?" are all prompts.
   - `$tick` is still what makes a deadline take effect when nobody acts; it is unchanged, and is still refused with "Nothing is due yet." when nothing has run out.
 - The host's limit on clock checks (`CustomGameModule`): at most one `$tick` a second that fired something per room, and at most one `$tick` a second looked at per player. A check that was refused does not count against the room, so a check sent just before a deadline cannot make another player's check at the deadline "too soon".
 - Taking back never buys time. A move cannot be taken back (nor the moves before it) when it started a clock: it started a timer or started one again, it asked a question that has a `timeLimit`, or a phase time limit began to run (a new phase, or the same phase with other players to act). Taken back and done again, each would get its full time once more. Stopping a timer can be taken back: the timer returns with the due time it always had, and fires at once if that has passed. A move made while clocks run, which starts none, can be taken back as before.
-- Taking back keeps the clock, never lowers the log counters, bumps the turn counter, and adds the public log line "X took back: <action>" (the action is named only in an open game, else "a move": 41.4). A confirmed prompt answer makes the mark the state before the question was asked. Simultaneous phases withdraw the submission.
+- Taking back keeps the clock, never lowers the log counters, bumps the turn counter, and adds the log line "X took back a move" (only the one who made the move reads which: 41.4). A confirmed prompt answer makes the mark the state before the question was asked. Simultaneous phases withdraw the submission.
 - Bots never use `$undo`; they do answer prompts. The action log endpoint hides taken-back moves from everyone but the actor.
 - The view field `undo` is `null` for non-actors. Prompt entries carry `param` (`"choice"` or `"picked"`) naming the answer parameter to send.
 
@@ -3372,35 +3371,46 @@ follows ` → `; anything else follows `, `. A link is named by its two ends (`H
 its label. The mover's own name is not repeated on their pieces (`Bob: Slide Stone → row 3, column 2`, not `Bob's Stone`).
 A typed number or word is never written.
 
-**Who reads what.** Whether a game is **open** is decided once, from its definition alone: it is open when it has no hidden
-information of any kind. That is: every value (the game's, a player's, a piece's, a place's) is `public`; every zone and board
-is `public` with `public` counts; no set of pieces is `faceDown`; no rule calls `reveal` or `canSee`; `view.card.backLabel` is
-not written; no phase is `simultaneous`; and every prompt is `public`. When in doubt a game is not open.
+**Who reads what.** The same rule holds in every game; there is no kind of game in which it is relaxed, and nothing about
+the definition is looked up to apply it.
 
-- **An open game:** everyone reads the line above.
-- **Any other game:** the mover reads the line above (a piece they cannot see themselves is not named; when none of what was
-  chosen may be named the line ends ` (a hidden piece)`). **Everyone else, onlookers included, reads a line worked out from
-  three things only: their own view (section 3) before the move, their own view after it, and the mover's name.** It never
-  holds the action's name, what was chosen or typed, or why something was refused. Two tables that look the same to a reader
-  therefore give that reader the same line, whatever differs out of their sight. This holds for every accepted move,
-  including one that only asked or answered a question (the mover reads nothing for those), so that whether a line appears
-  says nothing either.
+- **The mover** reads the line above (a piece they cannot see themselves is not named; when none of what was chosen may be
+  named the line ends ` (a hidden piece)`).
+- **Everyone else, onlookers included, reads a line worked out from three things only: their own view (section 3) before the
+  move, their own view after it, and the mover's name.** It never holds the action's name, what was chosen or typed, or why
+  something was refused. Two tables that look the same to a reader therefore give that reader the same line, whatever differs
+  out of their sight. This holds for every accepted move, including one that only asked or answered a question (the mover
+  reads nothing for those), so that whether a line appears says nothing either.
 
   The line is `<mover>: <change>; <change>; …`, or `<mover> acted` when the reader saw nothing change. The changes, in this
   order, at most four (then `; …`), the whole line at most 160 characters, each name at most 24:
-  - pieces: `<piece> <from> → <to>` for one the reader sees in both places; `<piece> → <to>` for one that came into their
-    sight; `<piece> left <from>` for one that went out of it. A piece is named by its label in the reader's view; a player's
-    place is `<player>'s <place>`. Several pieces that went the same way are `<n> pieces`.
+  - pieces: `<piece>, <from> → <to>` for one the reader sees in both places (`Player 1: Pawn, Path 1 → Path 4`);
+    `<piece> → <to>` for one that came into their sight; `<piece> left <from>` for one that went out of it. A piece is named
+    by its label in the reader's view; a player's place is `<player>'s <place>`. Several pieces that went the same way are
+    `<n> pieces`.
   - values and counts: `<name> <old> → <new>` for a shown value (a player's is `<player>'s <name>`), a place's or a piece's
     value, and the count of a place whose pieces the reader does not see. A choice, player, piece or place is given by its
     label; an empty text or no value is `nothing`; a list or a map is `<name> changed`.
   - `stage <label>` when the phase changed, then `<player>'s turn` when the current player changed.
+  - The mover's own name is not said twice: their places, values and pieces go without `<player>'s`
+    (`Player 2: Points 3 → 4`, `Ann: Fox, Hand → Table`).
+- **Time that ran out is nobody's move.** What a timer, a time limit or a question's time limit did when it ran out (15.3) is
+  one line that every reader, the one whose clock check found it included, gets worked out the same way from their own two
+  views, with `Time ran out` where the mover's name would be: `Time ran out: n 0 → 1`, or just `Time ran out` when they saw
+  nothing change. When it is found by a player's action instead of a clock check, that line comes first and the action's own
+  line, worked out from the table as it stood after the time ran out, second.
 - **A choice that was skipped** when choices resolve (16) is read only by the player who made it:
   `<name>'s '<action>' was skipped: <reason>`. Nobody else gets a line for it: that a choice could not be carried out can say
   what it was. Each reader's `logTotal` counts only the lines that reader was given.
-- **"Took back"** names the action only in an open game; in any other it is `<name> took back: a move`.
+- **"Took back"** is `<name> took back a move` for everyone but the one who took it back, who reads
+  `<name> took back: <the move, in their own words>`.
 
 A game that writes its own log lines gets none of these: what its `log` commands write is the designer's, and everyone reads it.
+Whether it does is read from the checked rules (a `log` command somewhere in them), never from how the definition is spelled.
+
+**Nothing is decided by spelling.** The engine and the host never search the text of a stored definition or state. A table's
+state comes back from the database with other spacing and its keys in another order; the game loaded from it behaves, hides
+and logs exactly as before. `when`, `options` and `extends` are found as keys of the parsed definition.
 
 ### 41.5 What the table does by itself (renderer, no format keys)
 

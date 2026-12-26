@@ -4,42 +4,41 @@ namespace Meepliton.Engine;
 
 /// <summary>
 /// The line the engine writes for a move in a game that writes none itself (format reference, 41.4). The mover reads what they
-/// did. In a game with nothing hidden (<see cref="CompiledGame.Open"/>) so does everyone. In any other game everyone else reads
-/// <see cref="Seen"/>: a function of nothing but their own view before the move, their own view after it, and who moved.
+/// did. Everyone else, in every game, reads <see cref="Seen"/>: a function of nothing but their own view before the move, their
+/// own view after it, and who moved. Nothing about the game is looked up to decide that, so there is nothing to get wrong.
 /// </summary>
 internal static class AutoLog
 {
     private const int MaxParts = 4, MaxLength = 160, MaxWord = 24;
     private const char Whole = '\u0001'; // marks a list or a map, kept whole only to tell whether it changed
 
+    /// <summary>What is written where a mover's name would be when nobody moved: a timer or a time limit ran out.</summary>
+    public const string TimeRanOut = "Time ran out";
+
+    /// <summary>The line for the change from <paramref name="before"/> to <paramref name="after"/>.</summary>
+    /// <param name="mover">Who moved; null when nobody did (time ran out), and then every reader, whoever sent the clock check, reads only what they saw change.</param>
     /// <param name="action">The action taken; null for a move that only asked or answered a question, which the mover reads nothing about.</param>
-    public static void Say(CompiledGame game, GameState before, GameState after, string player, ActionRequest request, ActionDef? action, EngineLimits limits)
+    public static LogLine Line(CompiledGame game, GameState before, GameState after, EnginePlayer? mover, ActionRequest request, ActionDef? action, EngineLimits limits)
     {
-        if (!after.PlayerById.TryGetValue(player, out var who)) return;
-        var own = action is null ? null : Own(game.Model, before, after, who, request, action);
-        if (game.Open)
-        {
-            if (own is not null) after.AddLog(own);
-            return;
-        }
-        string Line(string viewer)
+        string For(string viewer)
         {
             try
             {
                 using var was = JsonDocument.Parse(Projection.Project(game, before, viewer, limits, tableOnly: true));
                 using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true));
-                return Seen(was.RootElement, now.RootElement, who.Name);
+                return Seen(was.RootElement, now.RootElement, mover?.Name);
             }
             catch (RuleException)
             {
-                return $"{who.Name} acted"; // a table that cannot be drawn shows no change
+                return Seen(default, default, mover?.Name); // a table that cannot be drawn shows no change
             }
         }
-        var onlooker = Line("");
-        var seats = new Dictionary<string, string?> { [player] = own };
-        foreach (var p in after.Players.Where(p => p.Id != player))
-            if (Line(p.Id) is var line && line != onlooker) seats[p.Id] = line;
-        after.AddLog(new LogLine(onlooker, seats));
+        var onlooker = For("");
+        var seats = new Dictionary<string, string?>();
+        foreach (var p in after.Players)
+            if (p.Id == mover?.Id) seats[p.Id] = action is null ? null : Own(game.Model, before, after, mover, request, action);
+            else if (For(p.Id) is var line && line != onlooker) seats[p.Id] = line;
+        return new LogLine(onlooker, seats);
     }
 
     /// <summary>The mover's own line: the action's label and what they chose, less any piece they cannot see themselves.</summary>
@@ -67,12 +66,13 @@ internal static class AutoLog
 
     /// <summary>
     /// What one reader saw change, from their two views and the mover's name alone: pieces that moved, appeared or went, counts and
-    /// values that changed, a new stage, a new turn. <c>&lt;name&gt; acted</c> when they saw nothing change.
+    /// values that changed, a new stage, a new turn. <c>&lt;name&gt; acted</c> when they saw nothing change. With no mover the line
+    /// begins <see cref="TimeRanOut"/> and is only that when nothing changed.
     /// </summary>
-    public static string Seen(JsonElement before, JsonElement after, string actor)
+    public static string Seen(JsonElement before, JsonElement after, string? actor)
     {
         var names = Each(after, "players").ToDictionary(p => Text(p, "id"), p => Text(p, "name"));
-        var (was, now) = (new Table(before, names), new Table(after, names));
+        var (was, now) = (new Table(before, names, actor), new Table(after, names, actor));
         var parts = new List<string>();
 
         // Pieces, grouped by where they went from and to.
@@ -89,7 +89,7 @@ internal static class AutoLog
             {
                 ("", var to) => $"{what} \u2192 {to}",
                 (var from, "") => $"{what} left {from}",
-                var (from, to) => $"{what} {from} \u2192 {to}",
+                var (from, to) => $"{what}, {from} \u2192 {to}",
             });
         }
         // Counts and values, in the order the view lists them.
@@ -101,8 +101,8 @@ internal static class AutoLog
         if (Text(before, "currentPlayerId") != Text(after, "currentPlayerId") && names.TryGetValue(Text(after, "currentPlayerId"), out var next))
             parts.Add($"{next}'s turn");
 
-        if (parts.Count == 0) return $"{actor} acted";
-        var line = $"{actor}: {string.Join("; ", parts.Take(MaxParts))}{(parts.Count > MaxParts ? "; \u2026" : "")}";
+        if (parts.Count == 0) return actor is null ? TimeRanOut : $"{actor} acted";
+        var line = $"{actor ?? TimeRanOut}: {string.Join("; ", parts.Take(MaxParts))}{(parts.Count > MaxParts ? "; \u2026" : "")}";
         return line.Length <= MaxLength ? line : line[..(MaxLength - 1)] + "\u2026";
     }
 
@@ -112,10 +112,12 @@ internal static class AutoLog
         public readonly Dictionary<string, (string Place, string Label)> Pieces = [];
         public readonly Dictionary<string, (string Name, string Value)> Values = [];
         private readonly Dictionary<string, string> _names;
+        private readonly string? _actor;
 
-        public Table(JsonElement view, Dictionary<string, string> names)
+        public Table(JsonElement view, Dictionary<string, string> names, string? actor)
         {
-            _names = names;
+            (_names, _actor) = (names, actor);
+            if (view.ValueKind != JsonValueKind.Object) return;
             foreach (var p in Each(view, "players"))
                 foreach (var v in Each(p, "vars")) Value(Text(p, "id"), Owned(Text(p, "id"), Text(v, "label")), v);
             foreach (var v in Each(view, "globals")) Value("", Short(Text(v, "label")), v);
@@ -128,7 +130,8 @@ internal static class AutoLog
             }
         }
 
-        private string Owned(string owner, string label) => _names.TryGetValue(owner, out var name) ? $"{name}'s {Short(label)}" : Short(label);
+        /// <summary>A player's thing is theirs by name, except the mover's own: the line already begins with their name.</summary>
+        private string Owned(string owner, string label) => _names.TryGetValue(owner, out var name) && name != _actor ? $"{name}'s {Short(label)}" : Short(label);
 
         private void Value(string owner, string name, JsonElement v) =>
             Values[$"{owner} {Text(v, "id")}"] = (name, v.TryGetProperty("valueLabel", out var label) ? Short(label.GetString() ?? "") : Word(v.GetProperty("value")));
@@ -149,6 +152,7 @@ internal static class AutoLog
         private void Piece(JsonElement card, string place)
         {
             var (id, label) = (Text(card, "id"), Text(card, "label"));
+            if (_actor is not null && label.StartsWith(_actor + "'s ", StringComparison.Ordinal)) label = label[(_actor.Length + 3)..];
             Pieces[id] = (place, label);
             if (card.TryGetProperty("props", out var props))
                 foreach (var v in props.EnumerateObject()) Values[$"{id} {v.Name}"] = ($"{Short(label)} {Short(v.Name)}", Word(v.Value));
@@ -157,10 +161,10 @@ internal static class AutoLog
     }
 
     private static IEnumerable<JsonElement> Each(JsonElement of, string name) =>
-        of.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
+        of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray() : [];
 
     private static string Text(JsonElement of, string name) =>
-        of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
+        of.ValueKind == JsonValueKind.Object && of.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : "";
 
     private static string Short(string words) => words.Length == 0 ? "nothing" : words.Length <= MaxWord ? words : words[..(MaxWord - 1)] + "\u2026";
 

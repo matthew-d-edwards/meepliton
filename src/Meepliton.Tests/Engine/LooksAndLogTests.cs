@@ -113,7 +113,6 @@ public class LooksAndLogTests
     public void A_move_that_writes_nothing_is_logged_for_the_mover_by_name_with_what_was_chosen()
     {
         var game = Compile(WithSections(Moves.Replace("LOG", "me.bid = 0;")));
-        Assert.False(game.Open); // a hand only its owner sees
         var state = Start(game);
         var card = Zone(state, "box")[0];
         var name = Card(game, state, "p1", "box", card);
@@ -234,41 +233,18 @@ public class LooksAndLogTests
     }
 
     [Fact]
-    public void In_a_game_with_nothing_hidden_everyone_reads_the_move()
+    public void In_a_game_with_nothing_hidden_others_still_read_only_what_they_saw_change()
     {
         var game = Compile(WithSections("""
             "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "table", "scope": "shared", "visibility": "public" } ],
             "phases": [ { "id": "main", "actions": ["put"] } ],
             "actions": [ { "id": "put", "label": "Put", "params": [ { "name": "c", "kind": "pick", "from": "box" } ], "effect": "move(c, table);" } ]
             """));
-        Assert.True(game.Open);
         var state = Start(game);
         var card = Zone(state, "box")[0];
         var label = Card(game, state, "p2", "box", card);
-        AutoLogTests.Move(game, ref state, "p1", "put", new { c = card });
-        foreach (var seat in Seats) Assert.Equal($"Player 1: Put {label}", LastLine(game, state, seat));
-    }
-
-    [Theory]
-    [InlineData("\"visibility\": \"public\" } ]", "\"visibility\": \"public\" }, { \"id\": \"hand\", \"scope\": \"player\", \"visibility\": \"owner\" } ]")] // a place not everyone sees into
-    [InlineData("\"visibility\": \"public\" }, { \"id\": \"table\"", "\"visibility\": \"top\" }, { \"id\": \"table\"")]
-    [InlineData("\"visibility\": \"public\" }, { \"id\": \"table\"", "\"visibility\": \"public\", \"counts\": \"hidden\" }, { \"id\": \"table\"")]
-    [InlineData("\"phases\"", "\"vars\": [ { \"id\": \"s\", \"scope\": \"player\", \"initial\": 0, \"visibility\": \"owner\" } ], \"phases\"")]
-    [InlineData("\"actions\": [\"put\"] }", "\"actions\": [\"put\"] }, { \"id\": \"all\", \"mode\": \"simultaneous\", \"active\": \"all\", \"actions\": [\"put\"] }")]
-    [InlineData("move(c, table);", "move(c, table); reveal(c, me);")]
-    [InlineData("move(c, table);", "if (canSee(me, c)) { move(c, table); }")]
-    [InlineData("\"phases\"", "\"prompts\": [ { \"id\": \"q\", \"text\": \"\\\"?\\\"\", \"choices\": [ { \"id\": \"ok\", \"label\": \"OK\" } ] } ], \"phases\"")]
-    [InlineData("\"phases\"", "\"components\": [ { \"id\": \"things\", \"zone\": \"box\", \"count\": 3, \"faceDown\": true } ], \"phases\"")]
-    public void Anything_hidden_at_all_makes_a_game_not_open(string from, string to)
-    {
-        const string open = """
-            "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "table", "scope": "shared", "visibility": "public" } ],
-            "phases": [ { "id": "main", "actions": ["put"] } ],
-            "actions": [ { "id": "put", "label": "Put", "params": [ { "name": "c", "kind": "pick", "from": "box" } ], "effect": "move(c, table);" } ]
-            """;
-        Assert.Contains(from, open);
-        Assert.True(Compile(WithSections(open)).Open);
-        Assert.False(Compile(WithSections(open.Replace(from, to))).Open);
+        Assert.Equal([$"Player 1: Put {label}"], AutoLogTests.Move(game, ref state, "p1", "put", new { c = card }));
+        foreach (var seat in Seats.Skip(1)) Assert.Equal($"Player 1: {label}, box \u2192 table", LastLine(game, state, seat));
     }
 
     [Fact]

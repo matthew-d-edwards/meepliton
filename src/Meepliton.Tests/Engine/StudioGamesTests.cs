@@ -669,9 +669,12 @@ public class StudioHopTests
     {
         var (mine, _) = Two();
         Lay(("3,2", mine));
-        var who = _state.RootElement.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == Me).GetProperty("name").GetString();
+        var me = Me;
+        var who = _state.RootElement.GetProperty("players").EnumerateArray().Single(p => p.GetProperty("id").GetString() == me).GetProperty("name").GetString();
         Assert.Null(Act("slide", mine, "2,1"));
-        Assert.Equal($"{who}: Slide Stone \u2192 row 3, column 2", _state.RootElement.GetProperty("log").EnumerateArray().Last().GetString());
+        Assert.Equal($"{who}: Slide Stone \u2192 row 3, column 2", GameEngine.Project(_game, _state.RootElement, me).RootElement.GetProperty("log").EnumerateArray().Last().GetString());
+        // Everyone else reads what they saw change, the mover's name not said twice there either.
+        Assert.StartsWith($"{who}: Stone, row 4, column 3 \u2192 row 3, column 2", GameEngine.Project(_game, _state.RootElement, "").RootElement.GetProperty("log").EnumerateArray().Last().GetString());
     }
 
     private string[] Targets(string type, string stone) => GameEngine.GetLegalActions(_game, _state.RootElement, Me)

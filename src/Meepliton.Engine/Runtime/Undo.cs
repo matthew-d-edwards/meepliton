@@ -78,7 +78,9 @@ internal static class Undo
             using var doc = JsonDocument.Parse(mark.Snapshot);
             restored = StateJson.Read(model, doc.RootElement);
             restored.Undo = log.Marks.Count > 1 ? new UndoLog(player, log.Marks[..^1]) : null;
-            restored.AddLog($"{state.PlayerById[player].Name} took back: {mark.PublicLabel}");
+            // Everyone reads that something was taken back; only the one who made the move reads which (41.4).
+            var name = state.PlayerById[player].Name;
+            restored.AddLog(new LogLine($"{name} took back a move", new Dictionary<string, string?> { [player] = $"{name} took back: {mark.Label}" }));
             sink?.Add("do", "undo", $"{state.PlayerById[player].Name} took back: {mark.Label}.");
         }
         // Time and numbering never go backwards; the random stream does (it was not used since the mark, or the mark would be gone).
@@ -214,8 +216,6 @@ internal static class Undo
         var hidden = new HiddenIds(model, before, player);
         var words = action is null ? [] : action.Params.Where(p => parameters.ContainsKey(p.Name)).Select(p => Words(model, before, hidden, look, parameters[p.Name])).ToList();
         var label = action is null ? "answer" : words.Count == 0 ? action.Label : $"{action.Label} ({string.Join(", ", words)})";
-        // Everyone reads the take-back, so it names the move only in a game with nothing hidden (41.4).
-        var told = !game.Open ? "a move" : action?.Label ?? "an answer";
-        return new Checkpoint(label, told, StateJson.Write(game, source, snapshot: true));
+        return new Checkpoint(label, StateJson.Write(game, source, snapshot: true));
     }
 }

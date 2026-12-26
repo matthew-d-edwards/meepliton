@@ -8,8 +8,8 @@ using static Meepliton.Tests.Engine.TestKit;
 namespace Meepliton.Tests.Engine;
 
 /// <summary>
-/// The automatic log (format reference, 41.4). In a game that hides anything, what anyone but the mover reads of a move is a
-/// function of their own two views and the mover's name, so two tables that look alike to a reader stay alike to them.
+/// The automatic log (format reference, 41.4). What anyone but the mover reads of a move is a function of their own two views
+/// and the mover's name, so two tables that look alike to a reader stay alike to them.
 /// </summary>
 public class AutoLogTests
 {
@@ -27,8 +27,8 @@ public class AutoLogTests
         state.RootElement.GetProperty("players").EnumerateArray().Select(p => p.GetProperty("id").GetString()!).Where(p => p != mover).Append(Onlooker);
 
     /// <summary>
-    /// Makes a move and holds the engine to the rule: everyone reads what the mover reads in a game with nothing hidden; otherwise
-    /// everyone else reads exactly one line, the one worked out from their own two views. Returns the mover's new lines.
+    /// Makes a move and holds the engine to the rule, in every game: everyone but the mover reads exactly one line, the one worked
+    /// out from their own two views. Returns the mover's new lines.
     /// </summary>
     internal static string[] Move(CompiledGame game, ref JsonDocument state, string mover, string type, object? args = null)
     {
@@ -45,7 +45,7 @@ public class AutoLogTests
             var after = View(game, state, reader);
             // The one thing a reader is told besides: that their own choice was skipped, and why.
             var fresh = Fresh(before[reader], after).Where(l => !(l.Contains("' was skipped: ") && reader != Onlooker)).ToArray();
-            Assert.Equal(game.Open ? own : [GameEngine.SeenChange(before[reader], after, name)], fresh);
+            Assert.Equal([GameEngine.SeenChange(before[reader], after, name)], fresh);
         }
         return own;
     }
@@ -56,7 +56,6 @@ public class AutoLogTests
     /// </summary>
     private static void LooksTheSame(CompiledGame game, ref JsonDocument one, ref JsonDocument two, string mover, (string Type, object? Args) first, (string Type, object? Args) second, params string[] readers)
     {
-        Assert.False(game.Open);
         var (was, also) = (one, two);
         foreach (var reader in readers) Assert.Equal(View(game, was, reader).GetRawText(), View(game, also, reader).GetRawText());
         Move(game, ref one, mover, first.Type, first.Args);
@@ -95,7 +94,7 @@ public class AutoLogTests
     }
 
     /// <summary>A listed move with whatever it still asks for filled in at random; null for one this test does not know how to fill in.</summary>
-    private static Dictionary<string, JsonElement>? Filled(LegalAction action, Random dice)
+    internal static Dictionary<string, JsonElement>? Filled(LegalAction action, Random dice)
     {
         var args = action.Params.ToDictionary(kv => kv.Key, kv => kv.Value);
         foreach (var input in action.Inputs ?? [])
@@ -186,7 +185,7 @@ public class AutoLogTests
         LooksTheSame(game, ref state, ref other, "p1", ("show", new { c = card, p = "p2" }), ("show", new { c = card, p = "p3" }), Onlooker);
 
         Assert.StartsWith("Player 1: Show ", View(game, state, "p1").GetProperty("log")[0].GetString());
-        Assert.EndsWith("\u2192 Player 1's hand", View(game, state, "p2").GetProperty("log")[0].GetString()); // Bob reads what Bob now sees
+        Assert.EndsWith("\u2192 hand", View(game, state, "p2").GetProperty("log")[0].GetString()); // Player 2 reads what Player 2 now sees: it is in the mover's hand
         Assert.Equal("Player 1 acted", View(game, state, "p3").GetProperty("log")[0].GetString());
     }
 
@@ -256,10 +255,14 @@ public class AutoLogTests
             boards = Array.Empty<object>(),
         });
         Assert.Equal("Ann acted", GameEngine.SeenChange(Table(1, "hand", 9), Table(1, "hand", 9), "Ann"));
-        Assert.Equal("Ann: Fox Ann's Hand \u2192 Table", GameEngine.SeenChange(Table(1, "hand", 9), Table(1, "table", 9), "Ann"));
+        // Someone else's thing is theirs by name; nobody's move (time ran out) names everyone's.
+        Assert.Equal("Bob: Fox, Ann's Hand \u2192 Table; Ann's Score 1 \u2192 3", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 9), "Bob"));
+        Assert.Equal("Time ran out: Ann's Score 1 \u2192 3", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 9), null));
+        Assert.Equal("Time ran out", GameEngine.SeenChange(Table(1, "hand", 9), Table(1, "hand", 9), null));
+        Assert.Equal("Ann: Fox, Hand \u2192 Table", GameEngine.SeenChange(Table(1, "hand", 9), Table(1, "table", 9), "Ann"));
         Assert.Equal("Ann: Fox \u2192 Table", GameEngine.SeenChange(Table(1, "", 9), Table(1, "table", 9), "Ann"));
         Assert.Equal("Ann: Fox left Table", GameEngine.SeenChange(Table(1, "table", 9), Table(1, "", 9), "Ann"));
-        Assert.Equal("Ann: Ann's Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; Bob's turn", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
-        Assert.Equal("Ann: Fox Ann's Hand \u2192 Table; Ann's Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; \u2026", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
+        Assert.Equal("Ann: Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; Bob's turn", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
+        Assert.Equal("Ann: Fox, Hand \u2192 Table; Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; \u2026", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
     }
 }
