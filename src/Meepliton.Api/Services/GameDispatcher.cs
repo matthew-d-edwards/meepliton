@@ -16,11 +16,19 @@ public class GameDispatcher(
     IHubContext<GameHub> hubContext,
     ILogger<GameDispatcher> logger)
 {
-    public JsonDocument ProjectStateForPlayerOrFull(string gameId, JsonDocument fullState, string playerId)
+    /// <summary>Null when the module will not project just now (<see cref="GameBusyException"/>): send nothing, never the full state.</summary>
+    public JsonDocument? ProjectStateForPlayerOrFull(string gameId, JsonDocument fullState, string playerId)
     {
         var module = modules.FirstOrDefault(m => m.GameId == gameId);
         if (module is null || !module.HasStateProjection) return fullState;
-        return module.ProjectStateForPlayer(fullState, playerId) ?? fullState;
+        try
+        {
+            return module.ProjectStateForPlayer(fullState, playerId) ?? fullState;
+        }
+        catch (GameBusyException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

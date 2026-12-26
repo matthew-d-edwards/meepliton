@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text.Json;
 using Meepliton.Api.Data;
 using Meepliton.Api.Services;
+using Meepliton.Contracts;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 
@@ -24,19 +25,24 @@ public class GameHub(GameDispatcher dispatcher, PlatformDbContext db, Definition
 
         var playerId = Context.UserIdentifier!;
 
+        var busy = false;
         // Check if player has an existing seat (reconnect scenario)
         var room = await db.Rooms.FindAsync(roomId);
         if (room?.GameState is not null)
         {
             // Push current state to reconnecting client only (projected if module uses per-player state)
             var stateToSend = dispatcher.ProjectStateForPlayerOrFull(room.GameId, room.GameState, playerId);
-            await Clients.Caller.SendAsync("StateUpdated", stateToSend);
+            if (stateToSend is null) busy = true;
+            else await Clients.Caller.SendAsync("StateUpdated", stateToSend);
         }
 
         // Notify other players this player connected
         await Clients.OthersInGroup(roomId).SendAsync("PlayerConnected", playerId);
 
         logger.LogInformation("Player {PlayerId} joined/rejoined room {RoomId}", playerId, roomId);
+
+        // Joined, but with nothing to show yet: the caller is told to ask again.
+        if (busy) throw new HubException(GameBusyException.Text);
     }
 
     /// <summary>
@@ -51,7 +57,8 @@ public class GameHub(GameDispatcher dispatcher, PlatformDbContext db, Definition
         var room = await db.Rooms.FindAsync(roomId);
         if (room?.GameState is not null)
         {
-            var stateToSend = dispatcher.ProjectStateForPlayerOrFull(room.GameId, room.GameState, playerId);
+            var stateToSend = dispatcher.ProjectStateForPlayerOrFull(room.GameId, room.GameState, playerId)
+                ?? throw new HubException(GameBusyException.Text);
             await Clients.Caller.SendAsync("StateUpdated", stateToSend);
         }
     }

@@ -86,11 +86,14 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
     public JsonDocument? ProjectStateForPlayer(JsonDocument fullState, string playerId)
     {
         // Never null: null would send the whole state. When this player may not have the game compiled just now, nothing is sent.
-        var game = Load(fullState.RootElement, playerId) ?? throw new InvalidOperationException(Loading);
+        var game = Load(fullState.RootElement, playerId) ?? throw new GameBusyException();
         return GameEngine.Project(game, fullState.RootElement, playerId);
     }
 
-    private const string Loading = "The game is being loaded. Try again in a moment.";
+    private const string Loading = GameBusyException.Text;
+
+    /// <summary>For tests only: runs as a player's turn to load begins, so a test can hold it there.</summary>
+    internal Action<string>? BeforeLoad { get; set; }
 
     private sealed class Turn { public int Asking; }
 
@@ -116,7 +119,11 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
         }
         try
         {
-            lock (turn) return GameEngine.LoadFromState(state);
+            lock (turn)
+            {
+                BeforeLoad?.Invoke(playerId);
+                return GameEngine.LoadFromState(state);
+            }
         }
         finally
         {

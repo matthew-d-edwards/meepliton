@@ -9,6 +9,7 @@ import { RoomSubNav } from './RoomSubNav'
 import './room.css'
 import { RoomWaitingScreen, ActionRejectedToast } from '@meepliton/ui'
 import { roomChrome } from '../../games/custom/theme'
+import { GAME_LOADING, isLoading, quietRetry } from './loadingRetry'
 
 interface RoomData {
   id: string
@@ -49,6 +50,11 @@ export default function RoomPage({ join }: { join?: boolean }) {
   const [actionLog, setActionLog] = useState<ActionLogEntry[]>([])
   const [actionLogError, setActionLogError] = useState(false)
   const hubRef = useRef<signalR.HubConnection | null>(null)
+  // A move turned away because the game is still loading is sent again, twice, before anyone is told.
+  const lastAction = useRef<unknown>(null)
+  const actionRetry = useRef(quietRetry([700, 1800]))
+  // Set when the table still cannot be shown after a couple of quiet tries.
+  const [stillLoading, setStillLoading] = useState(false)
 
   // Join by code if needed. React's development double-run of effects must not send the request twice, or the player is seated twice.
   const joinSent = useRef<string | null>(null)
@@ -122,11 +128,31 @@ export default function RoomPage({ join }: { join?: boolean }) {
       .withAutomaticReconnect()
       .build()
 
-    hub.on('StateUpdated', (state) => { if (isCurrent) { setGameState(state); setRejectedReason(null) } })
-    hub.on('StateChanged', () => {
-      if (isCurrent) hub.invoke('GetState', roomId).catch(() => { /* ignore — reconnect will recover */ })
+    const viewRetry = quietRetry([700, 1800, 4000])
+    const actions = actionRetry.current
+    // A view the server will not build just now is asked for until it comes.
+    const askAgain = (e: unknown) => {
+      if (!isCurrent || !isLoading(e)) return
+      if (viewRetry.tries >= 2) setStillLoading(true)
+      viewRetry.later(pull, true)
+    }
+    const pull = () => { if (isCurrent) hub.invoke('GetState', roomId).catch(askAgain) }
+    const join = () => hub.invoke('JoinRoom', roomId).catch(askAgain)
+
+    hub.on('StateUpdated', (state) => {
+      if (!isCurrent) return
+      viewRetry.reset()
+      setStillLoading(false)
+      setGameState(state)
+      setRejectedReason(null)
     })
-    hub.on('ActionRejected', ({ reason }: { reason: string }) => { if (isCurrent) { setRejectedReason(reason); setRejectionId(n => n + 1) } })
+    hub.on('StateChanged', pull)
+    hub.on('ActionRejected', ({ reason }: { reason: string }) => {
+      if (!isCurrent) return
+      if (reason === GAME_LOADING && actions.later(() => hub.invoke('SendAction', roomId, lastAction.current))) return
+      setRejectedReason(reason)
+      setRejectionId(n => n + 1)
+    })
     hub.on('PlayerJoined', (p: PlayerInfo) => { if (isCurrent) setPlayers(prev => [...prev.filter(x => x.id !== p.id), p]) })
     hub.on('PlayerLeft', (playerId: string) => { if (isCurrent) setPlayers(prev => prev.filter(x => x.id !== playerId)) })
     hub.on('PlayerConnected', (playerId: string) => {
@@ -139,28 +165,30 @@ export default function RoomPage({ join }: { join?: boolean }) {
       if (!isCurrent) return
       setRoom(r => r ? { ...r, status: 'InProgress' } : r)
       // JoinRoom handles group membership and sends initial projected state.
-      hub.invoke('JoinRoom', roomId).catch(() => { /* ignore if already joined */ })
+      join()
       // GetState is an additional pull to ensure projected state reaches this client
       // even if the JoinRoom side-effects cause ordering issues.
-      hub.invoke('GetState', roomId).catch(() => { /* ignore — JoinRoom covers it */ })
+      pull()
     })
     hub.on('HostTransferred', ({ newHostId }: { newHostId: string; oldHostId: string }) => {
       if (isCurrent) setRoom(r => r ? { ...r, hostId: newHostId } : r)
     })
 
     hub.onreconnected(() => {
-      if (isCurrent) hub.invoke('JoinRoom', roomId).catch(() => { /* ignore — will retry on next reconnect */ })
+      if (isCurrent) join()
     })
 
-    hub.start().then(() => { if (isCurrent) hub.invoke('JoinRoom', roomId) })
+    hub.start().then(() => { if (isCurrent) join() })
     hubRef.current = hub
 
-    return () => { isCurrent = false; hub.stop() }
+    return () => { isCurrent = false; viewRetry.reset(); actions.reset(); hub.stop() }
   }, [roomId])
 
   const dismissRejection = useCallback(() => setRejectedReason(null), [])
 
   function dispatch(action: unknown) {
+    actionRetry.current.reset()
+    lastAction.current = action
     hubRef.current?.invoke('SendAction', roomId, action)
   }
 
@@ -220,7 +248,7 @@ export default function RoomPage({ join }: { join?: boolean }) {
   // but it is raw DB JSON that may be stale or have a different casing than what
   // the module's projection produces. The hub re-projects and re-serializes on
   // JoinRoom, so we wait for that authoritative copy.
-  if (!gameState) return <RoomLoadingScreen label="Loading game state…" />
+  if (!gameState) return <RoomLoadingScreen label={stillLoading ? GAME_LOADING : 'Loading game state…'} />
 
   const ctx: GameContext<unknown> = {
     state:      gameState,

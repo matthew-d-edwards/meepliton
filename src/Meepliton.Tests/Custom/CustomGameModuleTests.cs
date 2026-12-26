@@ -71,30 +71,43 @@ public class CustomGameModuleTests
         var module = new CustomGameModule();
         var states = Enumerable.Range(0, 8).Select(Unloaded).ToList();
         var other = Unloaded(99);
-        using var together = new Barrier(states.Count + 1);
+        var fresh = Unloaded(100);
+        // user-0's first load is held open until everyone else has arrived, so the overlap does not depend on thread timing.
+        using var release = new ManualResetEventSlim();
+        using var turnedAway = new CountdownEvent(states.Count - 2);
+        module.BeforeLoad = player => { if (player == "user-0") release.Wait(TimeSpan.FromSeconds(60)); };
         var outcomes = new System.Collections.Concurrent.ConcurrentBag<string>();
         var threads = states.Select(state => new Thread(() =>
         {
-            together.SignalAndWait();
             try { outcomes.Add(module.ProjectStateForPlayer(state, "user-0") is null ? "the whole state" : "view"); }
-            catch (InvalidOperationException e) { outcomes.Add(e.Message); }
+            catch (GameBusyException e)
+            {
+                outcomes.Add(e.Message);
+                turnedAway.Signal();
+            }
         })).ToList();
-        string? theirs = null;
-        threads.Add(new Thread(() =>
-        {
-            together.SignalAndWait();
-            theirs = module.ProjectStateForPlayer(other, "user-1") is null ? "the whole state" : "view";
-        }));
         threads.ForEach(t => t.Start());
+        try
+        {
+            turnedAway.Wait(TimeSpan.FromSeconds(30)).Should().BeTrue("one is being compiled, one waits, and the other six are turned away");
+            module.ProjectStateForPlayer(other, "user-1").Should().NotBeNull("somebody else is not held up");
+            // A turn that is turned away says so and changes nothing.
+            var refused = module.Handle(Ctx(fresh, "user-0", """{ "type": "no-such-action" }"""));
+            refused.RejectionReason.Should().Be("The game is being loaded. Try again in a moment.");
+            refused.NewState.Should().BeSameAs(fresh);
+            // The hub and the room endpoint are given nothing to send, never the whole state.
+            new Meepliton.Api.Services.GameDispatcher(null!, [module], [], null!, null!)
+                .ProjectStateForPlayerOrFull("custom", fresh, "user-0").Should().BeNull();
+        }
+        finally
+        {
+            release.Set();
+        }
         threads.ForEach(t => t.Join());
 
-        outcomes.Should().NotContain("the whole state", "a request turned away is given nothing, never everything");
-        outcomes.Should().Contain("view");
-        outcomes.Should().Contain("The game is being loaded. Try again in a moment.");
-        theirs.Should().Be("view");
-        // A turn that is turned away says so and changes nothing.
-        var fresh = Unloaded(100);
-        module.Handle(Ctx(fresh, "user-0", """{ "type": "no-such-action" }""")).RejectionReason.Should().NotBe("The game is being loaded. Try again in a moment.");
+        outcomes.Should().BeEquivalentTo(
+            new[] { "view", "view" }.Concat(Enumerable.Repeat("The game is being loaded. Try again in a moment.", 6)),
+            "a request turned away is given nothing, never everything");
     }
 
     [Fact]

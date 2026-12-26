@@ -11,4 +11,8 @@
     <ProjectReference Include="..\..\Meepliton.Engine\Meepliton.Engine.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Meepliton.Tests" />
+  </ItemGroup>
+
 </Project>
