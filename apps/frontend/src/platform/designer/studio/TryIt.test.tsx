@@ -18,4 +18,11 @@ describe('Try it', () => {
     act(() => createRoot(host).render(<TryIt def={blank('g')} onShow={() => undefined} />))
     expect(host.textContent).toContain('replayed 3 of 5 moves. Move 4 is no longer allowed (Plant: Sack is empty).')
   })
+
+  it('starts with the most players the game allows', () => {
+    const def = blank('g')
+    const host = document.body.appendChild(document.createElement('div'))
+    act(() => createRoot(host).render(<TryIt def={{ ...def, meta: { ...def.meta, minPlayers: 2, maxPlayers: 5 } }} onShow={() => undefined} />))
+    expect(host.querySelector('select')!.value).toBe('5')
+  })
 })

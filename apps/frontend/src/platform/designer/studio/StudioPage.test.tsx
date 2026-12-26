@@ -4,7 +4,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addKind, addMethod, addPlace, blank, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, type Def } from './model/objects'
 import StudioPage from './StudioPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -141,5 +141,37 @@ describe('the Studio page', () => {
     pick('— nothing')
     expect(host.querySelector('h1')!.textContent).toBe('Game')
     expect(host.textContent).toContain('Grab')
+  })
+
+  it('renames the game only on purpose: Esc gives up, Enter saves', () => {
+    open(blank('Old'))
+    const name = () => host.querySelector<HTMLInputElement>('[aria-label="Game name"] input')!
+    const key = (k: string) => act(() => { name().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })) })
+    click('Rename Old')
+    type(name(), 'Stray')
+    key('Escape')
+    expect(button('Rename Old').textContent).toBe('Old')
+    click('Rename Old')
+    type(name(), 'New')
+    key('Enter')
+    expect(button('Rename New').textContent).toBe('New')
+  })
+
+  it('offers the place form where there is no place yet to start in', () => {
+    open(blank('g'))
+    click('+ Piece kind')
+    click('Starts in: New place…')
+    expect(field('New place name')).not.toBeNull()
+  })
+
+  it('counts a number property up in one step', () => {
+    const def = piece()
+    open(addProperty(def, { kind: def.components[0]!.id, name: 'rank', type: 'number' }))
+    click('Coin')
+    for (let i = 0; i < 2; i++) click('+ Piece')
+    click('rank: count up from 1')
+    const ranks = [...host.querySelectorAll<HTMLInputElement>('input[aria-label^="rank, row"]')].map(x => x.value)
+    expect(ranks).toEqual(ranks.map((_, i) => String(i + 1)))
+    expect(ranks.length).toBeGreaterThan(1)
   })
 })

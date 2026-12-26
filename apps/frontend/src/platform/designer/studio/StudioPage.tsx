@@ -179,7 +179,7 @@ function Studio({ id }: { id: string }) {
       <p className="sr-only" role="status">{said}</p>
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
-        <Namer className="st-game" label="Game name" initial={def.meta.name} disabled={readOnly} title="Rename" onName={name => commit('Rename', { ...def, meta: { ...def.meta, name } })}>{def.meta.name || '(no name)'}</Namer>
+        <Namer className="st-game" label="Game name" initial={def.meta.name} disabled={readOnly} title="Rename" aria-label={`Rename ${def.meta.name}`} onName={name => commit('Rename', { ...def, meta: { ...def.meta, name } })}>{def.meta.name || '(no name)'}</Namer>
         <span className="st-type" role="status">{readOnly ? 'View only' : saveState === 'failed' || saveState === 'conflict' ? editor.saveMessage : dirty || saveState === 'saving' ? 'Saving…' : half ? '' : 'Saved'}</span>
         {half && <button type="button" className="st-link" onClick={() => toLine(half)}>{half.words}</button>}
  {saveState === 'failed' && <button type="button" className="st-quiet" onClick={() => void save()}>Save again</button>}

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { readRuleset, writeMethod, writeRuleset, type Line } from './model/lines'
 import { ref, same } from './model/ast'
-import { addKind, addMethod, addPlace, addProperty, blank, setRuleset, startIn, turnStays, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, setPlace, setRuleset, startIn, turnStays, type Def } from './model/objects'
 import { problems } from './model/problems'
 import { atFor, doParts, lineWords, moveWheres, ruledOut, testParts, verbs, type Part } from './model/reach'
 
@@ -109,5 +109,17 @@ describe('a hand nothing is ever put into', () => {
     const what = doParts({ def, at, line: inner }, inner.do).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'What moves') as Extract<Part, { slot: 'pick' }>
     const dealt: Line = { ...line, do: { ...line.do, var: 'each', each: { op: 'ref', name: 'players' }, lines: [what.options(def).find(o => o.words === 'the top of Deck')!.apply(inner, 0)] } as never }
     expect(problems(setRuleset(def, { ref: 'setup', lines: [dealt] }), [])).toEqual([])
+  })
+})
+
+describe('a newcomer finding their way', () => {
+  it('lists the verbs under a few headings', () => {
+    expect([...new Set(verbs({ ruleset: 'setup' } as unknown as Parameters<typeof verbs>[0], undefined, true).map(o => o.group))]).toEqual(['Check', 'Change', 'Move', 'Flow'])
+  })
+
+  it('leaves how a place is laid out alone when there comes to be one for each player', () => {
+    const def = addPlace(blank('g'), { name: 'Hand', each: false, sees: 'everyone', layout: 'row' })
+    const out = setPlace(def, { id: def.zones[0]!.id, each: true })
+    expect('def' in out && out.def.zones[0]).toMatchObject({ scope: 'player', layout: 'row' })
   })
 })
