@@ -121,15 +121,8 @@ internal static class Undo
         after.Undo = new UndoLog(player, marks);
     }
 
-    /// <summary>A move that wrote nothing in the log gets one line (<see cref="AutoLog"/>).</summary>
-    public static void Say(GameModel model, GameState before, GameState after, string player, ActionRequest request)
-    {
-        if (after.LogTotal != before.LogTotal || IsDeclined(before, request)) return;
-        if (ActionOf(model, before, request) is { } action) AutoLog.Say(model, before, after, player, request, action);
-    }
-
     /// <summary>"No" to a confirmation changes nothing.</summary>
-    private static bool IsDeclined(GameState before, ActionRequest request) =>
+    internal static bool IsDeclined(GameState before, ActionRequest request) =>
         request.Type == EvaluationCycle.AnswerAction && request.Params.GetValueOrDefault("choice") as string == "no"
         && before.Prompts.Any(p => p.Id == request.Params.GetValueOrDefault("prompt") as string && p.PromptId == PromptInstance.Confirm);
 
@@ -169,7 +162,7 @@ internal static class Undo
     }
 
     /// <summary>The action a move was, looking through an answer to a confirmation to the action it held.</summary>
-    private static ActionDef? ActionOf(GameModel model, GameState before, ActionRequest request)
+    internal static ActionDef? ActionOf(GameModel model, GameState before, ActionRequest request)
     {
         if (request.Type != EvaluationCycle.AnswerAction) return model.ActionById.GetValueOrDefault(request.Type);
         var open = before.Prompts.FirstOrDefault(p => p.Id == request.Params.GetValueOrDefault("prompt") as string);
@@ -221,8 +214,8 @@ internal static class Undo
         var hidden = new HiddenIds(model, before, player);
         var words = action is null ? [] : action.Params.Where(p => parameters.ContainsKey(p.Name)).Select(p => Words(model, before, hidden, look, parameters[p.Name])).ToList();
         var label = action is null ? "answer" : words.Count == 0 ? action.Label : $"{action.Label} ({string.Join(", ", words)})";
-        // Everyone reads the take-back, so it names the move only where everyone may know which it was.
-        var told = action is null ? "an answer" : AutoLog.NameIsSecret(model, before, after, player) ? "a move" : action.Label;
+        // Everyone reads the take-back, so it names the move only in a game with nothing hidden (41.4).
+        var told = !game.Open ? "a move" : action?.Label ?? "an answer";
         return new Checkpoint(label, told, StateJson.Write(game, source, snapshot: true));
     }
 }

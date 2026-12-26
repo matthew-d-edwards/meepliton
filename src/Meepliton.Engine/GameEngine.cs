@@ -290,6 +290,12 @@ public static class GameEngine
         JsonDocument.Parse(Projection.Project(game, StateJson.Read(game.Model, state), playerId, EngineLimits.Default));
 
     /// <summary>
+    /// The log line a reader other than the mover gets for a move in a game that hides something (format reference, 41.4): worked
+    /// out from that reader's view before the move, their view after it, and the mover's name, and from nothing else.
+    /// </summary>
+    public static string SeenChange(JsonElement viewBefore, JsonElement viewAfter, string moverName) => AutoLog.Seen(viewBefore, viewAfter, moverName);
+
+    /// <summary>
     /// Lists what <paramref name="playerId"/> may do right now (at most 500 actions). An action with a pickMany, order,
     /// number or text parameter is listed once, with <see cref="LegalAction.Inputs"/> describing what is left to fill in.
     /// </summary>

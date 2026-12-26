@@ -25,6 +25,22 @@ public sealed class CompiledGame
     /// <summary>True when a rule of the game writes in the log itself; such a game's log is left to it (format reference 41.4).</summary>
     internal bool WritesLog => _writesLog ??= NormalizedBytes.AsSpan().IndexOf("\"op\":\"do\",\"fn\":\"log\""u8) >= 0;
 
+    private bool? _open;
+    /// <summary>
+    /// True when the game has no hidden information of any kind, read from the definition alone (format reference 41.4): every
+    /// value, place and count is public, no piece starts face down, nothing is revealed, hidden or asked about sight, no back says
+    /// anything, no stage has everyone choose at once, and no question is asked in private. When in doubt, false.
+    /// </summary>
+    public bool Open => _open ??= !Model.HasHidden
+        && Model.Containers.All(c => c.Visibility == "public")
+        && !Model.ComponentSets.Any(s => s.FaceDown)
+        && Model.View.CardBackLabel is null
+        && !Model.PhaseById.Values.Any(p => p.Simultaneous)
+        && Model.PromptById.Values.All(p => p.Public)
+        && !SightCalls.Any(fn => NormalizedBytes.AsSpan().IndexOf(fn) >= 0);
+
+    private static readonly byte[][] SightCalls = [.. new[] { "reveal", "canSee" }.Select(fn => System.Text.Encoding.UTF8.GetBytes($"\"fn\":\"{fn}\""))];
+
     /// <summary>
     /// The same game keeping <paramref name="stored"/> as its definition: a saved game hands its definition on exactly as it was
     /// stored, even if a later build would write it out differently.
