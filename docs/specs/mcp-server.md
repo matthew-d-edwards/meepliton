@@ -59,14 +59,22 @@ existing service guards (1 simulation at a time per user, 4 per process; 1 previ
 compiled). Daily per-user budgets, counted from the audit table's `units` over the last 24 h: 2,000 simulated games, 5,000
 preview actions, 300 saves, 20 test rooms. Over budget: error `budget_exhausted` with the reset time.
 Checking or compiling a definition is processor time too, so every call that does it goes through one gate: `validate_game`,
-`create_game`, `update_game`, `patch_game` (with `dry_run`) and the picture tools that save, and the editor's
-own validate, create and save requests. Creating a copy holds the slot only while the new game is checked, never while its art is
+`create_game`, `update_game`, `patch_game` (with `dry_run`), the save at the end of `upload_picture` and `rename_picture`, and
+the editor's own validate, create and save requests. The picture tools hold a slot for nothing else: a picture is stored
+(under its owner's lock) and the database read before any slot is taken, and where a tool has to know whether rules add
+spaces, the slot is held only while the rules are read. Creating a copy holds the slot only while the new game is checked, never while its art is
 copied or the owner's lock is waited for. A save checks each expansion of the game (at most 25) once, under its default setting
 only, so the work of one save in a slot is bounded. Starting a room (`create_test_room`, the editor's play request) is not
 checking a design and has slots of its own (`Mcp:RoomsAtOnce`, 8; same waiting rule), so people checking games cannot keep
-anyone from playing; taking a turn compiles nothing and waits for no slot. 2 checks run at once on a host (`Mcp:ValidationsAtOnce`), 1 per user; a call waits for
-that user's earlier one and then for a slot, at most 2 s together (`Mcp:ValidationQueueMilliseconds`; the editor's requests
-10 s), then answers `busy` (the editor: 429) and costs nothing. Each `validate_game` that runs takes 1 unit of the
+anyone from playing. A room is checked as the table it is: with its options as chosen, once for each number of players it
+may seat (at most 8 compiles), not under every setting the game has. Starting it compiles its game once however often it is
+asked, and taking a turn compiles nothing and waits for no slot: the game is in the engine's cache (256 games, one compile
+for a game however many ask at once). When it is not (after a restart), one person's requests have games compiled one at
+a time, one more of theirs waits, and any further one is told the game is being loaded.
+2 checks run at once on a host (`Mcp:ValidationsAtOnce`). **Each user has at most one call in a gate and one waiting behind
+it; any further call of theirs is refused at once** (`busy`, the editor: 429), so requests cannot pile up waiting for
+themselves. The one that waits does so for the earlier call and then for a slot, at most 2 s together
+(`Mcp:ValidationQueueMilliseconds`; the editor's requests 10 s), then answers `busy` (the editor: 429) and costs nothing. Each `validate_game` that runs takes 1 unit of the
 simulated-games budget, and the editor's reader is stopped after 2 s or 128 MB.
 A budgeted tool first writes its audit row (outcome `pending`, units reserved) under a per-user lock (Postgres advisory lock
 plus an in-process semaphore); if that row cannot be written the tool does not run (`internal_error`). When the call ends the
@@ -91,10 +99,10 @@ definition object, max 256 KB). Tool failures return `isError: true` with `{ "co
 | `patch_game` | `{ game_id, revision, ops: Op[] (1-200), dry_run?: bool }` | `{ revision, valid, problems }`; with `dry_run`, no save and `revision` unchanged |
 | `delete_game` | `{ game_id, confirm_name }` | `{ deleted: true }` |
 | `validate_game` | `{ game_id \| content, options?, expansions?: string[] }` | `{ valid, problems, editor: { opens, why?, advanced: [{ where, ref, code }], notShown: string[] } }` |
-| `list_pictures` | `{ game_id }` | `{ revision, mayBeUsedByRules, pictures: [{ id, name, contentType, size, width, height, usedIn }] }` |
+| `list_pictures` | `{ game_id }` | `{ revision, mayBeUsedByRules, pictures: [{ id, name, contentType, size, width, height, usedIn, usedInCount }] }`; `usedIn` is at most 20 places in words (engine format 8.3) |
 | `upload_picture` | `{ game_id, revision, name, data }` (base64 or `data:` URL; PNG, JPEG, WebP by the file's bytes) | `{ revision, valid, problems, picture }` |
-| `rename_picture` | `{ game_id, revision, name, new_name }` | `{ revision, valid, problems, mayBeUsedByRules }`; every field that names it follows, in the game and in the owner's own expansions of it, in one transaction |
-| `delete_picture` | `{ game_id, revision, name, confirm? }` | `{ revision, mayBeUsedByRules }`; `conflict` with `usedIn` while a field of the game or of an own expansion names it, and with `mayBeUsedByRules: true` until `confirm: true` when rules build picture names (engine format 8.3) |
+| `rename_picture` | `{ game_id, revision, name, new_name }` | `{ revision, valid, problems, mayBeUsedByRules }`; every field that names it follows, in the game and in the expansions of it the caller may edit (no other expansion is read or changed), in one transaction |
+| `delete_picture` | `{ game_id, revision, name, confirm? }` | `{ revision, mayBeUsedByRules }`; `conflict` with `usedIn` and `usedInCount` while a field of the game or of an expansion the caller may edit names it, and with `mayBeUsedByRules: true` until `confirm: true` when rules build picture names (engine format 8.3); open rooms do not stop it |
 | `parse_rule_text` | `{ text (≤16 KB), kind: "expr"\|"script" }` | `{ node, problems }` |
 | `format_rule` | `{ node, kind }` | `{ text }` |
 | `simulate_games` | `{ game_id \| content, players, games: 1-200 = 50, options?, expansions?, first_game_log?: bool }` | `{ games, completed, deadEnds, limitHits, ruleErrors, averageActions, winsBySeat, draws, endReasons, sampleLog, firstGameLog? }` |

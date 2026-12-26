@@ -242,8 +242,10 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
             (await p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))).EnsureSuccessStatusCode();
             (await p.Session.PutAsync($"/api/designer/definitions/{id}", JsonContent.Create(new { content, revision }))).EnsureSuccessStatusCode();
         }
+        // Sent all at once, one runs and one waits for it; any more of the same person's are told to try again, and none fails otherwise.
         var together = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))));
-        together.Should().OnlyContain(r => r.IsSuccessStatusCode);
+        together.Should().OnlyContain(r => r.IsSuccessStatusCode || r.StatusCode == HttpStatusCode.TooManyRequests);
+        together.Should().Contain(r => r.IsSuccessStatusCode);
 
         // A call that arrives while the same person's earlier one is running waits its turn.
         var held = new TaskCompletionSource<string>();
@@ -253,6 +255,101 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
         held.SetResult("");
         await holding;
         (await waiting).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task OnePerson_HasOneCallInAGate_AndOneWaiting_AndAnyFurtherOneIsRefusedAtOnce()
+    {
+        var gate = new WorkGate(4);
+        var held = new TaskCompletionSource<string>();
+        var long_ = TimeSpan.FromSeconds(30);
+        var running = gate.RunAsync("ann", long_, () => held.Task, CancellationToken.None);
+        var waiting = gate.RunAsync("ann", long_, () => Task.FromResult("second"), CancellationToken.None);
+        waiting.IsCompleted.Should().BeFalse();
+
+        // However many more arrive, each is answered at once: none of them waits, holding its request, for the first two.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 1000; i++)
+            (await gate.RunAsync("ann", long_, () => Task.FromResult("more"), CancellationToken.None)).Refused.Should().Be(WorkGate.Refusal.AlreadyRunning);
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+        (await gate.RunAsync("bob", long_, () => Task.FromResult("other"), CancellationToken.None)).Result.Should().Be("other"); // the limit is each person's own
+
+        held.SetResult("first");
+        (await running).Result.Should().Be("first");
+        (await waiting).Result.Should().Be("second");
+        (await gate.RunAsync("ann", TimeSpan.Zero, () => Task.FromResult("again"), CancellationToken.None)).Result.Should().Be("again");
+
+        // One who gives up waiting leaves the place behind the running call free for the next.
+        held = new TaskCompletionSource<string>();
+        running = gate.RunAsync("ann", long_, () => held.Task, CancellationToken.None);
+        (await gate.RunAsync("ann", TimeSpan.FromMilliseconds(50), () => Task.FromResult("late"), CancellationToken.None)).Refused.Should().Be(WorkGate.Refusal.AlreadyRunning);
+        using var gone = new CancellationTokenSource();
+        var leaving = gate.RunAsync("ann", long_, () => Task.FromResult("left"), gone.Token);
+        gone.Cancel();
+        await FluentActions.Awaiting(() => leaving).Should().ThrowAsync<OperationCanceledException>();
+        waiting = gate.RunAsync("ann", long_, () => Task.FromResult("next"), CancellationToken.None);
+        held.SetResult("");
+        await running;
+        (await waiting).Result.Should().Be("next");
+    }
+
+    [Fact]
+    public async Task APersonsThirdCheckAtOnce_IsRefusedOverHttp_WithoutWaiting()
+    {
+        var p = await McpTestUsers.CreateAsync(baseFactory, "third");
+        var content = new { meta = new { name = "Third" } };
+        var held = new TaskCompletionSource<string>();
+        var holding = baseFactory.Services.GetRequiredService<CheckGate>().RunAsync(p.Id, TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        var waiting = p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }));
+        await Task.Delay(200); // the second has arrived and waits
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        (await p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "the editor's queue time is ten seconds: this did not wait for it");
+        held.SetResult("");
+        await holding;
+        (await waiting).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task PictureWork_HoldsACheckSlotOnlyWhileRulesAreRead_NeverAcrossTheDatabaseOrTheOwnersLock()
+    {
+        var f = With(("Mcp:ValidationsAtOnce", "1"), ("Mcp:ValidationQueueMilliseconds", "0"));
+        var p = await McpTestUsers.CreateAsync(f, "pictureslots");
+        var id = (await p.CallAsync("create_game", new { name = "Slots" })).Ok().Body.GetProperty("id").GetString()!;
+        var png = Convert.ToBase64String(TestImages.Png());
+        (await p.CallAsync("upload_picture", new { game_id = id, revision = 1, name = "mat", data = png })).Ok();
+        (await p.CallAsync("upload_picture", new { game_id = id, revision = 2, name = "rug", data = png })).Ok();
+
+        // An upload waiting for the owner's lock holds no slot: the one slot is free for the same person's check meanwhile.
+        var owners = await AssetService.LockOwnerAsync(p.Id, CancellationToken.None);
+        var uploading = p.CallAsync("upload_picture", new { game_id = id, revision = 3, name = "felt", data = png });
+        await Task.Delay(300);
+        uploading.IsCompleted.Should().BeFalse();
+        (await p.CallAsync("validate_game", new { game_id = id })).Ok();
+        owners.Dispose();
+        (await uploading).Ok();
+
+        // The one slot is taken by somebody else. What needs no rule read goes through all the same.
+        var held = new TaskCompletionSource<string>();
+        var holding = f.Services.GetRequiredService<CheckGate>().RunAsync("somebody", TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        var looks = System.Text.Json.Nodes.JsonNode.Parse("""{ "style": { "cover": "mat" }, "view": { "card": { "image": "card.art" } } }""");
+        var uses = await p.Session.PostAsync("/api/designer/picture-uses", JsonContent.Create(new { name = "mat", content = looks }));
+        uses.StatusCode.Should().Be(HttpStatusCode.OK);                                                               // a look by rule says it already
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 4, name = "felt", confirm = true })).Ok();  // confirmed: the rules are not read
+        // What does need the rules read is told to try again, having changed nothing.
+        var plain = System.Text.Json.Nodes.JsonNode.Parse("""{ "style": { "cover": "mat" } }""");
+        (await p.Session.PostAsync("/api/designer/picture-uses", JsonContent.Create(new { name = "mat", content = plain }))).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await p.CallAsync("list_pictures", new { game_id = id })).Fails("busy");
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 5, name = "rug" })).Fails("busy");
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            (await db.GameAssets.CountAsync(x => x.DefinitionId == id)).Should().Be(2);
+            (await db.GameDefinitions.SingleAsync(d => d.Id == id)).Revision.Should().Be(5);
+        }
+        held.SetResult("");
+        await holding;
+        (await p.CallAsync("delete_picture", new { game_id = id, revision = 5, name = "rug" })).Ok();
     }
 
     [Fact]

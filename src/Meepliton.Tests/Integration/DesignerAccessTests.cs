@@ -303,8 +303,9 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
         var def = await Json(await u.Client.GetAsync($"/api/designer/definitions/{id}"));
         var content = def.GetProperty("content");
 
-        var busy = factory.Services.GetRequiredService<SimulationGate>().Users;
-        busy[u.Id] = 0; // as if this user already had a simulation running
+        var held = new TaskCompletionSource<string>();
+        var gate = factory.Services.GetRequiredService<SimulationGate>();
+        var running = gate.RunAsync(u.Id, TimeSpan.Zero, () => held.Task, CancellationToken.None); // this user has a simulation running
         try
         {
             var refused = await factory.SimulateAsync(u.Id, new { content, players = 2, games = 2 });
@@ -313,11 +314,15 @@ public class DesignerAccessTests(AuthApiFactory factory) : IClassFixture<AuthApi
             (await factory.SimulateAsync(other.Id, new { content, players = 2, games = 2 }))
                 .StatusCode.Should().Be(HttpStatusCode.OK, "the limit is per user");
         }
-        finally { busy.TryRemove(u.Id, out _); }
+        finally
+        {
+            held.SetResult("");
+            await running;
+        }
 
         (await factory.SimulateAsync(u.Id, new { content, players = 2, games = 2 }))
             .StatusCode.Should().Be(HttpStatusCode.OK);
-        busy.ContainsKey(u.Id).Should().BeFalse("the slot is released afterwards");
+        (await gate.RunAsync(u.Id, TimeSpan.Zero, () => Task.FromResult("free"), CancellationToken.None)).Refused.Should().Be(WorkGate.Refusal.None, "the slot is released afterwards");
     }
 
     // ---------------------------------------------------------------- room endpoints

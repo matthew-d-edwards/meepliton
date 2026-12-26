@@ -35,6 +35,68 @@ public class CustomGameModuleTests
         return all;
     }
 
+    /// <summary>A game nobody has loaded yet, large enough that compiling it takes a while: a state as the database would hand it back.</summary>
+    private static JsonDocument Unloaded(int n)
+    {
+        var d = System.Text.Json.Nodes.JsonNode.Parse(ExampleDefinitions.All.Single(e => e.Id == "brownout").Json)!;
+        d["meta"]!["description"] = "Unloaded " + n + " " + Guid.NewGuid();
+        using var options = JsonDocument.Parse($"{{\"definition\":{d.ToJsonString()}}}");
+        var state = new CustomGameModule().CreateInitialState(Players(3), options);
+        // Spelled as the database spells it, so the engine's cache has never seen this text.
+        return Meepliton.Tests.Engine.LogAfterStorageTests.Stored(state);
+    }
+
+    [Fact]
+    public void AGameNotInTheCache_IsCompiledOnce_AndThenFound()
+    {
+        var state = Unloaded(0);
+        GameEngine.TryLoadFromState(state.RootElement, out _).Should().BeFalse();
+        Module.ProjectStateForPlayer(state, "user-0").Should().NotBeNull();
+        GameEngine.TryLoadFromState(state.RootElement, out var loaded).Should().BeTrue();
+        GameEngine.LoadFromState(state.RootElement).Should().BeSameAs(loaded);
+    }
+
+    [Fact]
+    public void StartingTheSameTableAgain_CompilesItsGameOnce()
+    {
+        using var definition = JsonDocument.Parse(ExampleDefinitions.All.Single(e => e.Id == "checkers").Json);
+        GameEngine.CompileOnce(definition.RootElement).Should().BeSameAs(GameEngine.CompileOnce(definition.RootElement));
+        var together = Enumerable.Range(0, 8).AsParallel().Select(_ => GameEngine.CompileOnce(definition.RootElement)).ToList();
+        together.Should().OnlyContain(g => ReferenceEquals(g, together[0]));
+    }
+
+    [Fact]
+    public void OnePersonCannotHaveManyGamesCompiledAtOnce_TheRestOfTheirRequestsAreTurnedAway_AndNobodyElseIs()
+    {
+        var module = new CustomGameModule();
+        var states = Enumerable.Range(0, 8).Select(Unloaded).ToList();
+        var other = Unloaded(99);
+        using var together = new Barrier(states.Count + 1);
+        var outcomes = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var threads = states.Select(state => new Thread(() =>
+        {
+            together.SignalAndWait();
+            try { outcomes.Add(module.ProjectStateForPlayer(state, "user-0") is null ? "the whole state" : "view"); }
+            catch (InvalidOperationException e) { outcomes.Add(e.Message); }
+        })).ToList();
+        string? theirs = null;
+        threads.Add(new Thread(() =>
+        {
+            together.SignalAndWait();
+            theirs = module.ProjectStateForPlayer(other, "user-1") is null ? "the whole state" : "view";
+        }));
+        threads.ForEach(t => t.Start());
+        threads.ForEach(t => t.Join());
+
+        outcomes.Should().NotContain("the whole state", "a request turned away is given nothing, never everything");
+        outcomes.Should().Contain("view");
+        outcomes.Should().Contain("The game is being loaded. Try again in a moment.");
+        theirs.Should().Be("view");
+        // A turn that is turned away says so and changes nothing.
+        var fresh = Unloaded(100);
+        module.Handle(Ctx(fresh, "user-0", """{ "type": "no-such-action" }""")).RejectionReason.Should().NotBe("The game is being loaded. Try again in a moment.");
+    }
+
     [Fact]
     public void Metadata_MatchesContract()
     {

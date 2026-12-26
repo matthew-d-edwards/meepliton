@@ -68,7 +68,7 @@ public static class McpResultMapper
         };
         JsonObject? extra = null;
         if (code == "conflict")
-            foreach (var key in new[] { "revision", "usedIn", "mayBeUsedByRules" })
+            foreach (var key in new[] { "revision", "usedIn", "usedInCount", "mayBeUsedByRules" })
                 if (body?[key] is { } said) (extra ??= [])[key] = said.DeepClone();
         if (code == "invalid_input" && body?["diagnostics"] is { } diag)
         {

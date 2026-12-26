@@ -82,18 +82,18 @@ public static class DesignerEndpoints
             svc.RemoveMemberAsync(id, userId, Caller(ctx), ct));
 
         // Where a game the editor holds (saved or not) uses one of its pictures, in words: asked before the editor takes one out.
-        g.MapPost("/picture-uses", async (HttpContext ctx, CancellationToken ct) =>
+        // The body is no larger than a definition may be saved, and is gone over once. Only reading its rules takes a check's slot.
+        g.MapPost("/picture-uses", async (HttpContext ctx, AssetService svc, CancellationToken ct) =>
         {
-            var (body, error) = await ReadBodyAsync<PictureUsesRequest>(ctx.Request, 512 * 1024, null, ct);
+            var (body, error) = await ReadBodyAsync<PictureUsesRequest>(ctx.Request, MaxBodyBytes, null, ct);
             if (error is not null) return error;
             if (body!.Content.ValueKind != JsonValueKind.Object || !AssetService.IsName(body.Name))
                 return Results.BadRequest(new { message = "content and name are required." });
-            return await CheckedAsync(ctx, () =>
-            {
-                var game = System.Text.Json.Nodes.JsonObject.Create(body.Content)!;
-                var found = PictureRefs.Read(game, ct);
-                return Task.FromResult(Results.Ok(new { uses = found.Of([body.Name!]).Select(p => PictureRefs.Friendly(game, p)).Distinct().ToList(), mayBeUsedByRules = found.BuiltByRules }));
-            }, ct);
+            var game = System.Text.Json.Nodes.JsonObject.Create(body.Content)!;
+            var found = PictureRefs.Read(game);
+            var use = found.Of([body.Name!]);
+            var may = found.BuiltByLooks ? true : await svc.AddSpacesAsync(Caller(ctx), [game], ct);
+            return may is null ? AssetService.Busy() : Results.Ok(new { uses = use.Where, usesCount = use.Count, mayBeUsedByRules = may.Value });
         });
 
         g.MapGet("/definitions/{id}/assets", (string id, HttpContext ctx, AssetService svc, CancellationToken ct) =>

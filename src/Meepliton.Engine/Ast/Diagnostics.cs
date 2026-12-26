@@ -8,6 +8,9 @@ internal sealed class DiagnosticBag
     /// <summary>When set, collects each rule slot that was written as text: where it is, and its tree as JSON.</summary>
     public Dictionary<string, string>? Trees { get; init; }
 
+    /// <summary>When set, every command a script slot calls is noted here as it is read, whether written as text or as a tree.</summary>
+    public HashSet<string>? Commands { get; init; }
+
     public IReadOnlyList<Diagnostic> Items => _items;
     public bool HasErrors => _items.Any(d => d.Severity == Diagnostic.Error);
 

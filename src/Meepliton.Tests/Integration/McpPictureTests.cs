@@ -116,7 +116,8 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         (await p.CallAsync("patch_game", new { game_id = id, revision = 3, ops = new[] { new { op = "add", path = "/style", value = new JsonObject { ["cardBackImage"] = "back" } } } })).Ok();
 
         var refused = (await p.CallAsync("delete_picture", new { game_id = id, revision = 4, name = "back" })).Fails("conflict");
-        refused.Body.GetProperty("usedIn")[0].GetString().Should().Be("style.cardBackImage");
+        refused.Body.GetProperty("usedIn")[0].GetString().Should().Be("the backs");
+        refused.Body.GetProperty("usedInCount").GetInt32().Should().Be(1);
         (await p.CallAsync("rename_picture", new { game_id = id, revision = 4, name = "back", new_name = "spare" })).Fails("conflict");
         (await p.CallAsync("rename_picture", new { game_id = id, revision = 4, name = "back", new_name = "../x" })).Fails("invalid_input");
 
@@ -159,11 +160,11 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     }
 
     [Theory]
-    [InlineData("/table", """{ "widgets": [ { "id": "w", "type": "picture", "image": "mat", "x": 1, "y": 1, "w": 2, "h": 2 } ] }""", "table.widgets[0].image")]
-    [InlineData("/style", """{ "icons": { "kind": "mat" } }""", "style.icons.kind")]
-    [InlineData("/style", """{ "zones": { "box": { "image": "mat#2" } } }""", "style.zones.box.image")]
-    [InlineData("/view", """{ "card": { "image": { "op": "lit", "value": "mat" } } }""", "view.card.image.value")]
-    [InlineData("/view", """{ "card": { "back": "\"mat#coin\"" } }""", "view.card.back.value")] // stored as a tree
+    [InlineData("/table", """{ "widgets": [ { "id": "w", "type": "picture", "image": "mat", "x": 1, "y": 1, "w": 2, "h": 2 } ] }""", "the table layout")]
+    [InlineData("/style", """{ "icons": { "kind": "mat" } }""", "the word kind")]
+    [InlineData("/style", """{ "zones": { "box": { "image": "mat#2" } } }""", "box")]
+    [InlineData("/view", """{ "card": { "image": { "op": "lit", "value": "mat" } } }""", "the faces of pieces")]
+    [InlineData("/view", """{ "card": { "back": "\"mat#coin\"" } }""", "the faces of pieces")] // stored as a tree
     public async Task APictureAFieldNames_IsNotDeleted_EvenWhenConfirmed(string path, string value, string usedIn)
     {
         var p = await PersonAsync();
@@ -179,6 +180,9 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
 
     private static PictureRefs.Found Read(string game) => PictureRefs.Read(JsonNode.Parse(game)!.AsObject());
 
+    /// <summary>What "mayBeUsedByRules" is made of: a look worked out by a rule, or a rule that adds spaces.</summary>
+    private static bool Built(string game) => Read(game).BuiltByLooks || PictureRefs.AddsSpaces(JsonNode.Parse(game)!.AsObject());
+
     [Theory]
     [InlineData("""{ "prompts": [ { "choices": [ { "id": "a", "image": "mat#coin" } ] } ] }""")]
     [InlineData("""{ "boards": [ { "spaces": [ { "id": "a", "image": "mat" } ] } ] }""")]
@@ -189,12 +193,14 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     public void APictureAFieldHoldsOutright_IsInUse_AndNothingIsBuilt(string game)
     {
         Read(game).Uses.Keys.Should().Equal("mat");
-        Read(game).BuiltByRules.Should().BeFalse();
+        Built(game).Should().BeFalse();
     }
 
     [Theory]
     [InlineData("""{ "setup": [ { "op": "do", "fn": "addSpace", "args": [ { "op": "lit", "value": "mat#coin" } ] } ] }""")]
-    [InlineData("""{ "setup": "addSpace(b, \"s\", { image: \"mat\" });" }""")]
+    [InlineData("""{ "setup": "addSpace(b, \"s\", put(map(), \"image\", \"mat\"));" }""")]
+    [InlineData("""{ "setup": "addSpace  (b, \"s\");" }""")]                                              // however it is spaced
+    [InlineData("""{ "extends": "g", "actions": [ { "id": "a", "effect": "if (true) { addSpace(b, \"s\"); }" } ] }""")] // an expansion on its own
     [InlineData("""{ "view": { "card": { "image": { "op": "binary", "operator": "+", "left": { "op": "lit", "value": "ma" }, "right": { "op": "ref", "name": "x" } } } } }""")]
     [InlineData("""{ "view": { "card": { "image": "card.n > 1 ? \"mat\" : \"\"" } } }""")]
     [InlineData("""{ "view": { "card": { "partImage": "p => \"mat\"" } } }""")]
@@ -202,7 +208,7 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     public void APictureNameARuleBuilds_IsNotGuessed_TheGameIsOnlySaidToBuildThem(string game)
     {
         Read(game).Uses.Should().BeEmpty();
-        Read(game).BuiltByRules.Should().BeTrue();
+        Built(game).Should().BeTrue();
     }
 
     [Theory]
@@ -214,7 +220,7 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     public void AWordThatOnlyLooksLikeAPicturesName_IsNotAUse_NorAReasonToAsk(string game)
     {
         Read(game).Uses.Should().BeEmpty();
-        Read(game).BuiltByRules.Should().BeFalse();
+        Built(game).Should().BeFalse();
     }
 
     [Fact]
@@ -223,15 +229,8 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         var words = string.Join(",", Enumerable.Repeat("\"mat\"", 512 * 1024 / 6));
         var game = JsonNode.Parse($$"""{ "zones": [{{words}}], "style": { "icons": { "a": "mat" } } }""")!.AsObject();
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        PictureRefs.Read(game).Uses["mat"].Should().Equal("style.icons.a");
+        PictureRefs.Read(game).Uses["mat"].Where.Should().Equal("the word a");
         watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
-    }
-
-    [Fact]
-    public void ReadingStopsWhenTheCallerHasGone()
-    {
-        var game = JsonNode.Parse("""{ "zones": [ "a", "b" ] }""")!.AsObject();
-        FluentActions.Invoking(() => PictureRefs.Read(game, new CancellationToken(true))).Should().Throw<OperationCanceledException>();
     }
 
     [Fact]
@@ -245,6 +244,7 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         }));
         var body = JsonNode.Parse(await asked.Content.ReadAsStringAsync())!;
         body["uses"]!.AsArray().Select(u => u!.GetValue<string>()).Should().Equal("the cover");
+        body["usesCount"]!.GetValue<int>().Should().Be(1);
         body["mayBeUsedByRules"]!.GetValue<bool>().Should().BeTrue();
     }
 
@@ -338,7 +338,7 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
             mine = await AddDefinitionAsync(db, p.Id, id, """{ "style": { "cover": "mat#coin" } }""");
         }
         var refused = (await p.CallAsync("delete_picture", new { game_id = id, revision = 2, name = "mat" })).Fails("conflict");
-        refused.Body.GetProperty("usedIn").EnumerateArray().Select(u => u.GetString()).Should().Equal("an expansion: style.cover");
+        refused.Body.GetProperty("usedIn").EnumerateArray().Select(u => u.GetString()).Should().Equal("an expansion: the cover");
         using (var scope = p.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
@@ -350,8 +350,12 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         Rows(p, id).Should().Be(0);
     }
 
+    /// <summary>
+    /// A room may open at any moment, so "no room is open" could only ever be checked too early. It is not checked: a picture
+    /// that is gone never stops a game (the engine's side of that is BoardGrowthTests), and the table asks for it and is told 404.
+    /// </summary>
     [Fact]
-    public async Task AnExpansionsPicture_IsKeptWhileARoomPlaysIt()
+    public async Task APictureNothingNames_IsDeleted_WhetherOrNotARoomIsOpen_AndTheTableIsToldItIsGone()
     {
         var p = await PersonAsync();
         var id = await NewGameAsync(p);
@@ -368,13 +372,181 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
             });
             await db.SaveChangesAsync();
         }
-        using (var scope = p.Services.CreateScope())
+        string assetId;
+        using (var scope = p.Services.CreateScope()) assetId = AssetId(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), expansion);
+        (await p.Session.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        (await PatchAsync(p, expansion, 2, new { op = "remove", path = "/assets/0" })).Ok();
+        (await p.Session.DeleteAsync($"/api/designer/definitions/{expansion}/assets/{assetId}")).StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        Rows(p, expansion).Should().Be(0);
+        (await p.Session.GetAsync($"/api/assets/{assetId}")).StatusCode.Should().Be(System.Net.HttpStatusCode.NotFound);
+    }
+
+    // ---- who is looking: a picture is answered for, and followed, only through what the caller may edit ----
+
+    private static async Task MakeEditorAsync(McpPerson owner, string definition, McpPerson editor)
+    {
+        using var scope = owner.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        db.GameDefinitionMembers.Add(new GameDefinitionMember { DefinitionId = definition, UserId = editor.Id, Role = "editor" });
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<(int Revision, string Content)> StoredAsync(McpPerson p, string definition)
+    {
+        using var scope = p.Services.CreateScope();
+        var d = await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().GameDefinitions.AsNoTracking().SingleAsync(d => d.Id == definition);
+        return (d.Revision, d.Content.RootElement.GetRawText());
+    }
+
+    [Fact]
+    public async Task AnEditor_IsToldNothingOfTheOwnersPrivateExpansion_AndCannotChangeIt()
+    {
+        var owner = await PersonAsync();
+        var editor = await PersonAsync();
+        var id = await NewGameAsync(owner);
+        (await UploadAsync(owner, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        (await UploadAsync(owner, id, 2, "rug", B64(TestImages.Png()))).Ok();
+        await MakeEditorAsync(owner, id, editor);
+        string secret;
+        using (var scope = owner.Services.CreateScope())
         {
-            var assetId = AssetId(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), expansion);
-            var rest = await p.Session.DeleteAsync($"/api/designer/definitions/{expansion}/assets/{assetId}");
-            rest.StatusCode.Should().Be(System.Net.HttpStatusCode.Conflict);
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            secret = await AddDefinitionAsync(db, owner.Id, id, """{ "style": { "zones": { "secret-ending-vault": { "image": "mat" } }, "cover": "rug" } }""");
         }
-        Rows(p, expansion).Should().Be(1);
+        var before = await StoredAsync(owner, secret);
+        (await editor.CallAsync("get_game", new { game_id = secret })).Fails("not_found");
+
+        // The owner is told, and held back, by their own expansion.
+        var told = (await owner.CallAsync("delete_picture", new { game_id = id, revision = 3, name = "mat" })).Fails("conflict");
+        told.Body.GetProperty("usedIn")[0].GetString().Should().Be("an expansion: secret-ending-vault");
+
+        // The editor's rename goes through the game alone; the expansion they cannot see is not rewritten, nor moved on.
+        var renamed = (await editor.CallAsync("rename_picture", new { game_id = id, revision = 3, name = "mat", new_name = "zap" })).Ok();
+        renamed.Body.ToString().Should().NotContain("secret");
+        (await StoredAsync(owner, secret)).Should().Be(before);
+
+        // Nor does it keep a picture from the editor, or show in what they are told.
+        var listed = (await editor.CallAsync("list_pictures", new { game_id = id })).Ok().Body;
+        listed.ToString().Should().NotContain("secret").And.NotContain("expansion");
+        var deleted = (await editor.CallAsync("delete_picture", new { game_id = id, revision = 4, name = "rug" })).Ok();
+        deleted.Body.ToString().Should().NotContain("secret");
+        (await StoredAsync(owner, secret)).Should().Be(before);
+        Rows(owner, id).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task AnEditorOfTheExpansionToo_IsToldOfIt_AndTheirRenameFollowsIntoIt()
+    {
+        var owner = await PersonAsync();
+        var editor = await PersonAsync();
+        var id = await NewGameAsync(owner);
+        (await UploadAsync(owner, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        await MakeEditorAsync(owner, id, editor);
+        string shared;
+        using (var scope = owner.Services.CreateScope())
+            shared = await AddDefinitionAsync(scope.ServiceProvider.GetRequiredService<PlatformDbContext>(), owner.Id, id, """{ "style": { "cover": "mat" } }""");
+        await MakeEditorAsync(owner, shared, editor);
+
+        var refused = (await editor.CallAsync("delete_picture", new { game_id = id, revision = 2, name = "mat" })).Fails("conflict");
+        refused.Body.GetProperty("usedIn")[0].GetString().Should().Be("an expansion: the cover");
+        (await editor.CallAsync("rename_picture", new { game_id = id, revision = 2, name = "mat", new_name = "zap" })).Ok();
+        var (revision, content) = await StoredAsync(owner, shared);
+        revision.Should().Be(2);
+        JsonNode.Parse(content)!["style"]!["cover"]!.GetValue<string>().Should().Be("zap");
+    }
+
+    // ---- nothing a designer names can hide a picture, or pass for one ----
+
+    public static TheoryData<string> Reserved() =>
+        new("props", "initial", "options", "meta", "assets", "product", "view", "op", "fn", "icons", "pictures", "image", "icon", "value", "builder", "style", "vars", "table");
+
+    [Theory]
+    [MemberData(nameof(Reserved))]
+    public void APlaceOrAWordNamedLikeAKeyOfTheFormat_StillShowsItsPicture(string word)
+    {
+        foreach (var game in new[]
+        {
+            $$"""{ "zones": [ { "id": "{{word}}" } ], "style": { "zones": { "{{word}}": { "image": "mat" } } } }""",
+            $$"""{ "boards": [ { "id": "{{word}}", "label": "{{word}}" } ], "style": { "boards": { "{{word}}": { "image": "mat#2" } } } }""",
+            $$"""{ "style": { "icons": { "{{word}}": "mat" } } }""",
+            $$"""{ "vars": [ { "id": "{{word}}", "icon": "mat" } ] }""",
+            $$"""{ "boards": [ { "id": "b", "spaces": [ { "id": "{{word}}", "image": "mat" } ] } ] }""",
+            $$"""{ "builder": { "studio": { "kinds": { "{{word}}": { "look": { "back": "mat" } } } } } }""",
+        })
+        {
+            var use = Read(game).Uses.Should().ContainKey("mat", game).WhoseValue;
+            use.Count.Should().Be(1, game);
+        }
+    }
+
+    [Fact]
+    public async Task AZoneCalledProps_KeepsItsPicture_FromADeleteThatIsNotEvenAsked()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        (await PatchAsync(p, id, 2, new { op = "add", path = "/zones/-", value = new { id = "props", scope = "shared" } },
+            new { op = "add", path = "/style", value = new { zones = new { props = new { image = "mat" } } } })).Ok();
+        var refused = (await p.CallAsync("delete_picture", new { game_id = id, revision = 3, name = "mat", confirm = true })).Fails("conflict");
+        refused.Body.GetProperty("usedIn")[0].GetString().Should().Be("props");
+        Rows(p, id).Should().Be(1);
+    }
+
+    // ---- the work and the memory are in step with what was sent ----
+
+    [Fact]
+    public void ManyFieldsNamingOnePicture_AreCounted_AndOnlyAFewAreTold_InShortWords()
+    {
+        var label = new string('k', 100_000);
+        var game = new JsonObject
+        {
+            ["vars"] = new JsonArray([.. Enumerable.Range(0, 2000).Select(i => (JsonNode)new JsonObject { ["id"] = "v" + i, ["label"] = i == 0 ? label : "Value " + i, ["icon"] = "a" })]),
+        };
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var use = PictureRefs.Read(game).Uses["a"];
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        use.Count.Should().Be(2000);
+        use.Where.Should().HaveCount(PictureRefs.MaxUsesTold).And.OnlyContain(w => w.Length <= PictureRefs.MaxWords);
+        allocated.Should().BeLessThan(4 * 1024 * 1024, "nothing as long as the definition is kept for each use");
+    }
+
+    [Fact]
+    public void AKeyNobodyKnows_HoweverLong_IsNotGoneInto()
+    {
+        var json = "{\"" + new string('k', 100_000) + "\":[" + string.Join(",", Enumerable.Repeat("{\"image\":\"a\"}", 2000)) + "]}";
+        var game = JsonNode.Parse(json)!.AsObject();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        PictureRefs.Read(game).Uses.Should().BeEmpty();
+        (GC.GetAllocatedBytesForCurrentThread() - before).Should().BeLessThan(1024 * 1024);
+    }
+
+    [Fact]
+    public void TwiceAsManyPlaces_TakeAboutTwiceAsLong()
+    {
+        static JsonObject Game(int n) => JsonNode.Parse(new JsonObject
+        {
+            ["zones"] = new JsonArray([.. Enumerable.Range(0, n).Select(i => (JsonNode)new JsonObject { ["id"] = "z" + i, ["label"] = "Zone " + i })]),
+            ["style"] = new JsonObject { ["zones"] = new JsonObject(Enumerable.Range(0, n).Select(i => KeyValuePair.Create("z" + i, (JsonNode?)new JsonObject { ["image"] = "a" }))) },
+        }.ToJsonString())!.AsObject();
+        static TimeSpan Time(JsonObject game)
+        {
+            PictureRefs.Read(game);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < 3; i++) PictureRefs.Read(game).Uses["a"].Count.Should().Be(game["zones"]!.AsArray().Count);
+            return watch.Elapsed / 3;
+        }
+        var (small, large) = (Time(Game(4000)), Time(Game(16000)));
+        large.Should().BeLessThan(TimeSpan.FromMilliseconds(500), "16,000 places are more than 256 KB holds");
+        large.Should().BeLessThan(small * 12 + TimeSpan.FromMilliseconds(20), "four times the places is about four times the work, not sixteen");
+    }
+
+    [Fact]
+    public async Task PictureUses_TakesNoMoreThanADefinitionMayBe()
+    {
+        var p = await PersonAsync();
+        var big = new JsonObject { ["style"] = new JsonObject { ["cover"] = "red" }, ["meta"] = new JsonObject { ["description"] = new string('x', 260 * 1024) } };
+        var asked = await p.Session.PostAsync("/api/designer/picture-uses", System.Net.Http.Json.JsonContent.Create(new { name = "red", content = big }));
+        asked.StatusCode.Should().Be(System.Net.HttpStatusCode.RequestEntityTooLarge);
     }
 
     [Fact]

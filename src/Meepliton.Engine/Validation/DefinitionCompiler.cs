@@ -17,7 +17,10 @@ internal static class DefinitionCompiler
     /// True to check the definition under every setting of its options (and player counts) as well as the default one
     /// (format reference, 16.2); false for the default setting only, which is all a table needs.
     /// </param>
-    public static ValidationResult Validate(JsonElement definition, EngineLimits limits, bool matrix = true)
+    /// <param name="otherOptions">
+    /// False to leave the options as they stand and check only the other numbers of players: a table's options have been chosen.
+    /// </param>
+    public static ValidationResult Validate(JsonElement definition, EngineLimits limits, bool matrix = true, bool otherOptions = true)
     {
         var bag = new DiagnosticBag();
         try
@@ -38,7 +41,7 @@ internal static class DefinitionCompiler
             }
             var options = Variants.ReadOptions(node);
             var hasWhen = Variants.HasWhen(node, out var usesPlayerCount);
-            if (!hasWhen && !node.ContainsKey("options")) return Compile(definition, bag, limits, null);
+            if (!hasWhen && (!otherOptions || !node.ContainsKey("options"))) return Compile(definition, bag, limits, null);
             var (min, max) = PlayerRange(node);
             var source = usesPlayerCount ? new VariantSource(raw, min) : null;
 
@@ -60,7 +63,7 @@ internal static class DefinitionCompiler
             var seenDiagnostics = diagnostics.Select(d => (d.Severity, d.Path, d.Message)).ToHashSet();
             var failed = false;
             var optionSettings = 0;
-            foreach (var setting in Variants.Matrix(options, usesPlayerCount, min, max).Where(s => s.Players is not null || ++optionSettings <= MaxCheckedSettings))
+            foreach (var setting in Variants.Matrix(otherOptions ? options : [], usesPlayerCount, min, max).Where(s => s.Players is not null || ++optionSettings <= MaxCheckedSettings))
             {
                 var scenarioBag = new DiagnosticBag();
                 var text = Prepare(node, JsonSerializer.SerializeToElement(setting.Options), setting.Players ?? min, scenarioBag);

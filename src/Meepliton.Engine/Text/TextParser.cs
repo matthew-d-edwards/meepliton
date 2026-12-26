@@ -243,17 +243,21 @@ internal static class TextParser
 /// <summary>Measures AST nesting without recursion, so hostile input cannot overflow the stack.</summary>
 internal static class AstDepth
 {
-    public static bool Exceeds(IEnumerable<Node> roots, int limit)
+    public static bool Exceeds(IEnumerable<Node> roots, int limit) => Walk(roots).Any(n => n.Depth > limit);
+
+    /// <summary>Every node of the trees, the roots included.</summary>
+    public static IEnumerable<Node> All(IEnumerable<Node> roots) => Walk(roots).Select(n => n.Node);
+
+    private static IEnumerable<(Node Node, int Depth)> Walk(IEnumerable<Node> roots)
     {
         var stack = new Stack<(Node Node, int Depth)>();
         foreach (var r in roots) stack.Push((r, 1));
         while (stack.Count > 0)
         {
-            var (node, depth) = stack.Pop();
-            if (depth > limit) return true;
-            foreach (var child in Children(node)) stack.Push((child, depth + 1));
+            var at = stack.Pop();
+            yield return at;
+            foreach (var child in Children(at.Node)) stack.Push((child, at.Depth + 1));
         }
-        return false;
     }
 
     private static IEnumerable<Node> Children(Node node) => node switch

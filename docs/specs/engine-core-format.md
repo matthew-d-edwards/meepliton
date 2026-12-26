@@ -646,22 +646,40 @@ board's or zone's style, of a space, of a `picture` widget and of a prompt's cho
 notes a kind's `back`, `picture`, `symbol` and each value of `pictures`. In a look (`view.card.image`, `back`, `partImage`,
 a `shows` entry's `image`, or its `value` when shown `as: "image"`, and a board's `view.space.image`) what is written is a
 rule, and it names a picture only when it is one text and nothing else. Nothing else is read: not piece `props`, not labels,
-not the text of rules. One pass over the definition finds every picture's uses.
+not the text of rules.
+
+The server goes to each of these fields where the format puts it; it does not look through the definition for keys. So what a
+designer calls a zone, a board, a value or a word (`props`, `initial`, `options`, `meta`, `image`, anything) can neither hide
+a picture nor pass for one. It is one pass over the definition. No path is kept for a use: each is a few words saying where
+(a board's, zone's, space's or value's label, at most 80 characters; `the table`, `the cover`, `the backs`,
+`the word <word>`, `the table layout`, `a question's choices`, `the faces of pieces`, `the look of spaces`, or the kind's
+name for the editor's notes), an expansion's prefixed `an expansion: `. At most 20 different places are told for a picture,
+with the number of fields that name it beside them.
 
 Separately, a definition is said to **build picture names by rule** when a look holds anything but one text, or a rule calls
 `addSpace`. Which pictures such rules come to cannot be listed, so it is one yes or no for the whole definition, given as
-`mayBeUsedByRules`.
+`mayBeUsedByRules`. Whether a rule calls `addSpace` is read by the engine's own reader of rules, from text or tree, never by
+searching what is written; that reads every rule, so it alone is done in a check's slot (the server answers 429, the
+assistant's tools `busy`, when none comes free), and never while the database or a lock is being waited for.
 
-- `DELETE …/assets/{assetId}` answers 409 with `usedIn` while a field of the game, or of an expansion of it **owned by the
-  game's owner**, names the picture under any name it is listed by. Another person's expansion is never read: it neither
-  keeps the picture nor is told of. When nothing names it but `mayBeUsedByRules` holds, it answers 409 with
-  `mayBeUsedByRules: true` until asked again with `?confirm=true`. It also answers 409 while a room is open on the game or
-  plays it as an expansion. On success: 200 `{ revision, mayBeUsedByRules }`.
-- `POST /api/designer/picture-uses` `{ content, name }` → `{ uses: string[], mayBeUsedByRules }` for a definition the
-  editor holds, saved or not.
+- **Whose definitions are read.** A picture is answered for, and a rename followed, through the game and those expansions
+  of it that the **caller may edit** (their own, or ones they are an editor of). Every other expansion is left alone: it
+  neither keeps the picture, nor is told of, nor is changed, whoever owns it. So an editor of a game learns nothing about
+  the owner's private expansion and cannot rewrite it, and nobody is held back by an expansion they could not change.
+- `DELETE …/assets/{assetId}` answers 409 with `usedIn` (at most 20 places, in words) and `usedInCount` while a field of
+  those definitions names the picture under any name it is listed by. When nothing names it but `mayBeUsedByRules` holds,
+  it answers 409 with `mayBeUsedByRules: true` until asked again with `?confirm=true`; asked with it, the rules are not read
+  at all. 429 when the rules had to be read and no check's slot came free. On success: 200 `{ revision, mayBeUsedByRules }`
+  (`mayBeUsedByRules` here is whether the delete was confirmed).
+- **Open rooms do not stop a delete.** A room can open at any moment, so "no room is open" could only be checked too
+  early to mean anything; and a picture that is gone never stops a game (below). The same holds for the bytes of pictures
+  a game no longer lists, which are thrown away when an upload needs the room (a day or more old, and listed neither by
+  the saved game nor by any expansion of it, whoever owns that).
+- `POST /api/designer/picture-uses` `{ content, name }` → `{ uses: string[], usesCount, mayBeUsedByRules }` for a definition
+  the editor holds, saved or not. The body may be as large as a definition may be saved (256 KB; 413 beyond). 429 as above.
 - `PUT …/assets/{assetId}` (new bytes) answers with the picture and the game's new `revision`.
-- Delete, replace and the assistant's rename each move the game (and, for delete and rename, each of the owner's expansions
-  read) on by one revision, in the same transaction as the check and the change. A save that read the game before loses with
+- Delete, replace and the assistant's rename each move the game (and, for delete and rename, each expansion read, which
+  the caller may edit) on by one revision, in the same transaction as the check and the change. A save that read the game before loses with
   409, whichever of the two is written first.
 - **A picture that is gone never stops a game.** A room keeps its own copy of the definition, so its views go on naming the
   picture's id; the bytes answer 404 and the table draws the piece's or place's words instead. A rule that comes to a name

@@ -19,8 +19,9 @@ public class TableSetup(DefinitionAccess access)
     public const int MaxExpansions = 8;
 
     /// <summary>
-    /// Merges the expansions onto the base game, applies the options and checks the result under every setting. Returns the error
-    /// to send back when it cannot be done.
+    /// Merges the expansions onto the base game, applies the options and checks the result as that table: with those options, for
+    /// every number of players (at most <see cref="GameEngine.MaxTableSizes"/> compiles). Returns the error to send back when it
+    /// cannot be done.
     /// </summary>
     /// <param name="baseId">The saved game's id; every expansion must extend it. Null for an unsaved definition being tried out.</param>
     public async Task<(PreparedTable? Table, IResult? Error)> PrepareAsync(
@@ -48,7 +49,8 @@ public class TableSetup(DefinitionAccess access)
         var merged = GameEngine.Merge(baseContent, contents, options, baseId);
         if (merged.Definition is null) return (null, Results.BadRequest(new { diagnostics = Diagnostics(merged.Diagnostics) }));
 
-        var check = GameEngine.Validate(merged.Definition.RootElement);
+        // The options are chosen by now: only this table's own settings are checked, for each number of players it may seat.
+        var check = GameEngine.ValidateTable(merged.Definition.RootElement);
         if (!check.IsValid) return (null, Results.BadRequest(new { diagnostics = Diagnostics(check.Diagnostics) }));
 
         var game = check.Game!;

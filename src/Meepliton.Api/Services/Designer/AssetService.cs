@@ -7,7 +7,7 @@ using static Meepliton.Api.Services.DesignerResults;
 namespace Meepliton.Api.Services;
 
 /// <summary>Uploaded art for a definition: list, upload, replace, delete, and serving the bytes.</summary>
-public class AssetService(PlatformDbContext db, DefinitionAccess access)
+public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGate checks, Microsoft.Extensions.Options.IOptions<McpOptions> limits)
 {
     public const int MaxAssetBytes = 3 * 1024 * 1024;
     public const int MaxAssetsPerGame = 120;
@@ -190,16 +190,17 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
 
     /// <summary>
     /// Taking a picture out of a game in the editor keeps its bytes, so it can be undone. They go when the room is needed: a day
-    /// or more old, not listed by the saved game, and no room open that may still show them.
+    /// or more old and not listed by the saved game or by any expansion of it. This is housekeeping and tells the caller nothing:
+    /// every expansion's list is read, whoever owns it, so that nobody's upload throws away what another person's expansion lists.
+    /// A table still open on an older version may lose such a picture; a picture that is gone never stops a game.
     /// </summary>
     private async Task<bool> ReclaimAsync(GameDefinition game, CancellationToken ct)
     {
-        if (await RoomsOpenAsync(game, ct)) return false;
-        var listed = JsonNode.Parse(game.Content.RootElement.GetRawText()) as JsonObject;
-        var expansions = (await OwnAsync(game, ct)).Skip(1).Select(Read).ToList();
+        var lists = new[] { game.Content }.Concat(await db.GameDefinitions.AsNoTracking().Where(d => d.ExtendsId == game.Id).Select(d => d.Content).ToListAsync(ct))
+            .Select(c => JsonNode.Parse(c.RootElement.GetRawText()) as JsonObject ?? []).ToList();
         var before = DateTimeOffset.UtcNow.AddDays(-1);
         var old = await db.GameAssets.Where(x => x.DefinitionId == game.Id && x.CreatedAt < before).ToListAsync(ct);
-        var gone = old.Where(x => (listed is null || PictureRefs.NameOf(listed, x.Id) is null) && expansions.All(e => PictureRefs.NameOf(e, x.Id) is null)).ToList();
+        var gone = old.Where(x => lists.All(l => PictureRefs.NameOf(l, x.Id) is null)).ToList();
         if (gone.Count == 0) return false;
         db.GameAssets.RemoveRange(gone);
         await db.SaveChangesAsync(ct);
@@ -207,11 +208,16 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
     }
 
     /// <summary>
-    /// The definitions a game's pictures are answered for: the game, then the expansions of it that its own owner owns. Another
-    /// person's expansion is never read, so it neither keeps a picture nor is told of.
+    /// The definitions a picture of a game is answered for and followed through: the game, then the expansions of it that the
+    /// caller may edit. Any other expansion, a private one of someone else above all, is never read: it neither keeps a picture,
+    /// nor is told of, nor is changed.
     /// </summary>
-    private async Task<List<GameDefinition>> OwnAsync(GameDefinition game, CancellationToken ct) =>
-        [game, .. await db.GameDefinitions.Where(d => d.ExtendsId == game.Id && d.OwnerId == game.OwnerId).ToListAsync(ct)];
+    private async Task<List<GameDefinition>> WithinReachAsync(GameDefinition game, DesignerCaller caller, CancellationToken ct)
+    {
+        var editorOf = db.GameDefinitionMembers.Where(m => m.UserId == caller.UserId && m.Role == "editor").Select(m => m.DefinitionId);
+        return [game, .. await db.GameDefinitions
+            .Where(d => d.ExtendsId == game.Id && !d.IsExample && (d.OwnerId == caller.UserId || editorOf.Contains(d.Id))).OrderBy(d => d.Id).ToListAsync(ct)];
+    }
 
     private const string Changed = "This game was changed elsewhere. Reload it and try again.";
 
@@ -260,36 +266,57 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         await db.SaveChangesAsync(ct);
     }
 
-    /// <param name="Uses">The fields that hold the picture's name outright.</param>
-    /// <param name="MayBeUsedByRules">Rules of the game or of an expansion read build picture names, so they may come to this one.</param>
+    /// <param name="Uses">Where fields hold the picture's name outright.</param>
+    /// <param name="BuiltByLooks">A look of the game, or of an expansion read, works its picture out by a rule.</param>
     /// <param name="Read">The definitions read, to be held to the revision they were read at.</param>
-    public sealed record PictureUse(List<string> Uses, bool MayBeUsedByRules, List<GameDefinition> Read);
+    public sealed record PictureUse(PictureRefs.Use Uses, bool BuiltByLooks, List<GameDefinition> Read);
 
     /// <summary>
-    /// Where a picture is used by its game and its owner's own expansions of it (<see cref="OwnAsync"/>), under every name it is
-    /// listed by there or in the game.
+    /// Where a picture is used by its game and the expansions of it within the caller's reach (<see cref="WithinReachAsync"/>),
+    /// under every name it is listed by there or in the game.
     /// </summary>
-    public async Task<PictureUse> UsesAsync(GameDefinition game, string assetId, CancellationToken ct)
+    public async Task<PictureUse> UsesAsync(GameDefinition game, DesignerCaller caller, string assetId, CancellationToken ct)
     {
-        var read = await OwnAsync(game, ct);
+        var read = await WithinReachAsync(game, caller, ct);
         var names = PictureRefs.NamesOf(Read(game), assetId);
-        var uses = new List<string>();
+        var uses = new PictureRefs.Use();
         var built = false;
         foreach (var definition in read)
         {
             var content = Read(definition);
-            var found = PictureRefs.Read(content, ct);
-            built |= found.BuiltByRules;
-            uses.AddRange(definition == game ? found.Of(names) : found.Of(names.Concat(PictureRefs.NamesOf(content, assetId))).Select(u => "an expansion: " + u));
+            var found = PictureRefs.Read(content);
+            built |= found.BuiltByLooks;
+            if (definition == game) found.AddTo(uses, names);
+            else found.AddTo(uses, names.Concat(PictureRefs.NamesOf(content, assetId)), where => "an expansion: " + where);
         }
-        return new PictureUse([.. uses.Distinct()], built, read);
+        return new PictureUse(uses, built, read);
     }
 
     /// <summary>
-    /// Deletes a picture nothing names. One that rules may come to is deleted only when <paramref name="confirm"/> is set.
-    /// The check, the delete and (with <paramref name="unlist"/>) taking it off the game's own list are one transaction, held to
-    /// <paramref name="revision"/> when one is given; the game moves on a revision.
+    /// True when rules of any of these games add spaces, which may name a picture each. That reads every rule, so it is done in a
+    /// slot of the <see cref="CheckGate"/>, and in nothing else: the games were read before and whatever is written comes after,
+    /// so the slot is held across no database work and no lock. Null when no slot came free.
     /// </summary>
+    public async Task<bool?> AddSpacesAsync(DesignerCaller caller, IEnumerable<JsonObject> games, CancellationToken ct)
+    {
+        var (refused, answer) = await checks.RunAsync(caller.UserId, TimeSpan.FromMilliseconds(limits.Value.ValidationQueueMilliseconds * 5),
+            () => Task.FromResult((object)games.Any(PictureRefs.AddsSpaces)), ct);
+        return refused == WorkGate.Refusal.None ? (bool)answer! : null;
+    }
+
+    public static IResult Busy() =>
+        Results.Json(new { message = "Games are being checked already. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
+
+    /// <summary>
+    /// Deletes a picture nothing within the caller's reach names. One that rules may come to is deleted only when
+    /// <paramref name="confirm"/> is set. The delete and (with <paramref name="unlist"/>) taking it off the game's own list are
+    /// one transaction with the revisions of what was read, held to <paramref name="revision"/> when one is given; the game moves
+    /// on a revision.
+    /// </summary>
+    /// <remarks>
+    /// Open rooms are no reason to refuse. A room may open at any moment, so a check for them could only ever be out of date; and
+    /// a picture that is gone never stops a game: the table draws the piece, place or board without it.
+    /// </remarks>
     public async Task<IResult> DeleteAssetAsync(string id, string assetId, DesignerCaller caller, bool confirm, CancellationToken ct, int? revision = null, bool unlist = false)
     {
         var a = await access.LoadAsync(id, caller, ct);
@@ -298,12 +325,18 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
         if (revision is { } held && a.Def.Revision != held) return Results.Conflict(new { message = Changed, revision = a.Def.Revision });
         var asset = await db.GameAssets.FirstOrDefaultAsync(x => x.Id == assetId && x.DefinitionId == id, ct);
         if (asset is null) return Results.NotFound(new { message = "Image not found." });
-        var use = await UsesAsync(a.Def, assetId, ct);
-        if (use.Uses.Count > 0) return Results.Json(new { message = "That picture is still used.", usedIn = use.Uses.Take(20) }, statusCode: StatusCodes.Status409Conflict);
-        if (use.MayBeUsedByRules && !confirm)
-            return Results.Json(new { message = "Rules of this game put picture names together, so they may use this picture. Confirm to delete it anyway.", mayBeUsedByRules = true },
-                statusCode: StatusCodes.Status409Conflict);
-        if (await RoomsOpenAsync(a.Def, ct)) return Conflict("This game has open rooms, which show its pictures. Close them first.");
+        var use = await UsesAsync(a.Def, caller, assetId, ct);
+        if (use.Uses.Count > 0)
+            return Results.Json(new { message = "That picture is still used.", usedIn = use.Uses.Where, usedInCount = use.Uses.Count }, statusCode: StatusCodes.Status409Conflict);
+        // Confirmed, the answer would change nothing: the rules are not read at all.
+        if (!confirm)
+        {
+            var may = use.BuiltByLooks ? true : await AddSpacesAsync(caller, use.Read.Select(Read), ct);
+            if (may is null) return Busy();
+            if (may.Value)
+                return Results.Json(new { message = "Rules of this game put picture names together, so they may use this picture. Confirm to delete it anyway.", mayBeUsedByRules = true },
+                    statusCode: StatusCodes.Status409Conflict);
+        }
         db.GameAssets.Remove(asset);
         if (unlist)
         {
@@ -312,27 +345,27 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access)
                 entry.Parent!.AsArray().Remove(entry);
             (a.Def.Content, a.Def.UpdatedAt) = (System.Text.Json.JsonDocument.Parse(content.ToJsonString()), DateTimeOffset.UtcNow);
         }
-        return await SaveOnAsync(use.Read, () => Results.Ok(new { revision = a.Def.Revision, mayBeUsedByRules = use.MayBeUsedByRules }), ct);
+        return await SaveOnAsync(use.Read, () => Results.Ok(new { revision = a.Def.Revision, mayBeUsedByRules = confirm }), ct);
     }
 
     /// <summary>
-    /// Follows a picture's new name through the owner's own expansions of the game, for the caller's save of the game to write
-    /// in the same transaction. True when rules there build picture names. An expansion that lists another picture under the
-    /// old name is left as it is.
+    /// Follows a picture's new name through the expansions of the game that the caller may edit, for the caller's save of the
+    /// game to write in the same transaction; no other expansion is touched. Gives back what was read, as it was before the
+    /// change. An expansion that lists another picture under the old name is left as it is.
     /// </summary>
-    public async Task<bool> RenameInExpansionsAsync(GameDefinition game, string assetId, string name, string newName, CancellationToken ct)
+    public async Task<List<JsonObject>> RenameInExpansionsAsync(GameDefinition game, DesignerCaller caller, string assetId, string name, string newName, CancellationToken ct)
     {
-        var built = false;
-        foreach (var expansion in (await OwnAsync(game, ct)).Skip(1))
+        var read = new List<JsonObject>();
+        foreach (var expansion in (await WithinReachAsync(game, caller, ct)).Skip(1))
         {
             var content = Read(expansion);
-            built |= PictureRefs.Read(content, ct).BuiltByRules;
+            read.Add(Read(expansion));
             if (PictureRefs.IdOf(content, name) is { } other && other != assetId) continue;
             PictureRefs.Rename(content, assetId, name, newName);
             (expansion.Content, expansion.UpdatedAt) = (System.Text.Json.JsonDocument.Parse(content.ToJsonString()), DateTimeOffset.UtcNow);
             expansion.Revision++;
         }
-        return built;
+        return read;
     }
 
     /// <summary>Forgets what a failed save left to be written.</summary>

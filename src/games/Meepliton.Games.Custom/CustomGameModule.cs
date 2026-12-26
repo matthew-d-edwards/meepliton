@@ -55,7 +55,7 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
         CompiledGame game;
         try
         {
-            game = GameEngine.Compile(definition);
+            game = GameEngine.CompileOnce(definition); // starting the same table again and again compiles its game once
         }
         catch (DefinitionException ex)
         {
@@ -85,8 +85,43 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
 
     public JsonDocument? ProjectStateForPlayer(JsonDocument fullState, string playerId)
     {
-        var game = GameEngine.LoadFromState(fullState.RootElement);
+        // Never null: null would send the whole state. When this player may not have the game compiled just now, nothing is sent.
+        var game = Load(fullState.RootElement, playerId) ?? throw new InvalidOperationException(Loading);
         return GameEngine.Project(game, fullState.RootElement, playerId);
+    }
+
+    private const string Loading = "The game is being loaded. Try again in a moment.";
+
+    private sealed class Turn { public int Asking; }
+
+    private readonly ConcurrentDictionary<string, Turn> _loads = new();
+
+    /// <summary>
+    /// The game of a table. Nearly always it is in the engine's cache and this costs nothing. When it is not (the server has
+    /// restarted, or the cache has moved on) it has to be compiled, and how much of that one person can cause is bounded: their
+    /// compiles run one at a time, one more of their requests may wait for its turn (it then finds the first one's work in the
+    /// cache), and any further one is turned away with null. The engine compiles a game once however many people ask together.
+    /// </summary>
+    private CompiledGame? Load(JsonElement state, string playerId)
+    {
+        if (GameEngine.TryLoadFromState(state, out var cached)) return cached;
+        if (_loads.Count > MaxTrackedRooms)
+            foreach (var (key, idle) in _loads)
+                if (Volatile.Read(ref idle.Asking) == 0) _loads.TryRemove(key, out _);
+        var turn = _loads.GetOrAdd(playerId, _ => new Turn());
+        if (Interlocked.Increment(ref turn.Asking) > 2)
+        {
+            Interlocked.Decrement(ref turn.Asking);
+            return null;
+        }
+        try
+        {
+            lock (turn) return GameEngine.LoadFromState(state);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref turn.Asking);
+        }
     }
 
     private static bool IsTick(JsonElement action) =>
@@ -123,7 +158,8 @@ public sealed class CustomGameModule(TimeProvider clock) : IGameModule, IGameHan
                 return new GameResult(ctx.CurrentState, RejectionReason: "Clock checks are limited to one a second.");
 
             // Every action is given the server's time: one that arrives after a deadline has what ran out fired first (15.3).
-            var game   = GameEngine.LoadFromState(ctx.CurrentState.RootElement);
+            if (Load(ctx.CurrentState.RootElement, ctx.PlayerId) is not { } game)
+                return new GameResult(ctx.CurrentState, RejectionReason: Loading);
             var result = GameEngine.Apply(game, ctx.CurrentState.RootElement, ctx.PlayerId, ctx.Action.RootElement, now);
 
             if (result.NewState is null)
