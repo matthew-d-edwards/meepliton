@@ -353,6 +353,26 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
     }
 
     [Fact]
+    public async Task ADefinitionThatWritesAKeyTwice_IsInvalidInput_OverMcpToo()
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        static System.Text.Json.JsonElement Json(string text) => System.Text.Json.JsonDocument.Parse(text).RootElement;
+        var twice = Json("""{ "meta": { "name": "a", "name": "b" } }""");
+        foreach (var (tool, args) in new (string, object)[]
+        {
+            ("validate_game", new { content = twice }),
+            ("simulate_games", new { players = 2, content = twice }),
+            ("update_game", new { game_id = id, revision = 1, content = twice }),
+            ("patch_game", new { game_id = id, revision = 1, ops = Json("""[ { "op": "add", "path": "/style", "value": { "cover": "a", "cover": "b" } } ]""") }),
+        })
+        {
+            var refused = (await p.CallAsync(tool, args)).Fails("invalid_input");
+            refused.Body.GetProperty("message").GetString().Should().Be("The game data writes the same key twice.", tool);
+        }
+    }
+
+    [Fact]
     public void ANameWithALineBreakAtItsEnd_IsNoName()
     {
         AssetService.IsName("mat").Should().BeTrue();

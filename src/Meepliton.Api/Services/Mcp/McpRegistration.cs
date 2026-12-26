@@ -119,7 +119,7 @@ public static class McpRegistration
             .WithTools<McpTools>()
             .WithResources<McpResources>()
             .WithPrompts<McpPrompts>()
-            .WithRequestFilters(filters => filters.AddCallToolFilter(AuditFilter));
+            .WithRequestFilters(filters => filters.AddCallToolFilter(AuditFilter).AddCallToolFilter(TwiceKeyFilter));
         return services;
     }
 
@@ -135,6 +135,19 @@ public static class McpRegistration
                     PermitLimit = limit, Window = window, QueueLimit = 0, AutoReplenishment = true,
                 });
         });
+
+    /// <summary>
+    /// Refuses arguments that write a key twice, before any tool reads them. It runs inside <see cref="AuditFilter"/>, so the
+    /// refusal is recorded like any other.
+    /// </summary>
+    private static McpRequestHandler<CallToolRequestParams, CallToolResult> TwiceKeyFilter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
+        (request, ct) =>
+        {
+            if (request.Params?.Arguments?.Values.Any(DesignerJson.WritesAKeyTwice) != true) return next(request, ct);
+            if (request.Services!.GetRequiredService<IHttpContextAccessor>().HttpContext is { } http)
+                http.Items[McpCallInfo.ItemKey] = new McpCallInfo { Outcome = "invalid_input" };
+            return ValueTask.FromResult(McpResultMapper.Failure("invalid_input", "The game data writes the same key twice."));
+        };
 
     /// <summary>One audit row per tools/call: who, which token, tool, game id, outcome, time, sizes, units. Never any content.</summary>
     private static McpRequestHandler<CallToolRequestParams, CallToolResult> AuditFilter(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>

@@ -11,9 +11,6 @@ public static class DesignerEndpoints
     /// <summary>One image (512 KB) plus the multipart envelope.</summary>
     public const int MaxUploadBytes = AssetService.MaxAssetBytes + 16 * 1024;
 
-    // A key written twice is refused here: a definition read as a tree of nodes throws on one long after it was accepted.
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { AllowDuplicateProperties = false };
-
     public static void MapDesignerEndpoints(this WebApplication app)
     {
         var g = app.MapGroup("/api/designer").RequireAuthorization();
@@ -184,7 +181,7 @@ public static class DesignerEndpoints
             return whenEmpty is not null ? (whenEmpty, null) : (null, Results.BadRequest(new { message = "A JSON body is required." }));
         try
         {
-            var body = JsonSerializer.Deserialize<T>(buffer.ToArray(), Json);
+            var body = JsonSerializer.Deserialize<T>(buffer.ToArray(), DesignerJson.Web);
             return body is null ? (null, Results.BadRequest(new { message = "A JSON body is required." })) : (body, null);
         }
         catch (JsonException)
