@@ -23,7 +23,12 @@ public static class DesignerEndpoints
         g.MapPost("/definitions", async (HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<CreateDefinitionRequest>(ctx.Request, MaxBodyBytes, new CreateDefinitionRequest(), ct);
-            return error ?? await CheckedAsync(ctx, () => svc.CreateAsync(Caller(ctx), body!.Name, body.TemplateId, ct), ct);
+            // Only the check of the new game takes a slot: copying a game's art, and waiting for the owner's lock, hold none.
+            return error ?? await svc.CreateAsync(Caller(ctx), body!.Name, body.TemplateId, ct, async check =>
+            {
+                var (refused, outcome) = await ctx.RequestServices.GetRequiredService<CheckGate>().RunAsync(Caller(ctx).UserId, PersonQueue(ctx), check, ct);
+                return refused == WorkGate.Refusal.None ? outcome : null;
+            });
         });
 
         g.MapGet("/definitions/{id}", (string id, HttpContext ctx, DefinitionService svc, CancellationToken ct) =>
@@ -53,7 +58,9 @@ public static class DesignerEndpoints
         g.MapPost("/definitions/{id}/play", async (string id, HttpContext ctx, TryOutService svc, CancellationToken ct) =>
         {
             var (body, error) = await ReadBodyAsync<PlayRequest>(ctx.Request, 16 * 1024, new PlayRequest(), ct);
-            return error ?? await CheckedAsync(ctx, () => svc.PlayAsync(id, Caller(ctx), body!.Options, body.Expansions, ct), ct);
+            // Starting a room has slots of its own (PlayGate): people checking games cannot keep anyone from playing.
+            return error ?? await CheckedAsync(ctx, () => svc.PlayAsync(id, Caller(ctx), body!.Options, body.Expansions, ct), ct,
+                ctx.RequestServices.GetRequiredService<PlayGate>(), "Rooms are being started already. Try again in a moment.");
         });
 
         g.MapPut("/definitions/{id}/sharing", async (string id, HttpContext ctx, SharingService svc, CancellationToken ct) =>
@@ -118,15 +125,15 @@ public static class DesignerEndpoints
     /// Runs work that checks or compiles a definition in a slot of the <see cref="CheckGate"/>; 429 when none comes free. The body
     /// has been read by now, so a slow sender holds no slot. A person's calls wait for each other, longer than an assistant's do.
     /// </summary>
-    private static async Task<IResult> CheckedAsync(HttpContext ctx, Func<Task<IResult>> work, CancellationToken ct)
+    private static async Task<IResult> CheckedAsync(HttpContext ctx, Func<Task<IResult>> work, CancellationToken ct,
+        WorkGate? gate = null, string busy = "Games are being checked already. Try again in a moment.")
     {
-        var limits = ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<McpOptions>>().Value;
-        var (refused, answer) = await ctx.RequestServices.GetRequiredService<CheckGate>()
-            .RunAsync(Caller(ctx).UserId, TimeSpan.FromMilliseconds(limits.ValidationQueueMilliseconds * 5), work, ct);
-        return refused == WorkGate.Refusal.None
-            ? answer!
-            : Results.Json(new { message = "Games are being checked already. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
+        var (refused, answer) = await (gate ?? ctx.RequestServices.GetRequiredService<CheckGate>()).RunAsync(Caller(ctx).UserId, PersonQueue(ctx), work, ct);
+        return refused == WorkGate.Refusal.None ? answer! : Results.Json(new { message = busy }, statusCode: StatusCodes.Status429TooManyRequests);
     }
+
+    private static TimeSpan PersonQueue(HttpContext ctx) => TimeSpan.FromMilliseconds(
+        ctx.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<McpOptions>>().Value.ValidationQueueMilliseconds * 5);
 
     /// <summary>Reads the <c>file</c> field of an image upload, refusing a body or file over the limit before it is buffered.</summary>
     private static async Task<(IFormCollection? Form, byte[]? Bytes, IResult? Error)> ReadImageFormAsync(HttpContext ctx, CancellationToken ct)

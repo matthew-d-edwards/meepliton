@@ -34,13 +34,16 @@ public class DefinitionValidation(DefinitionAccess access)
         return Pair(parent.Def, content);
     }
 
-    /// <summary>Checks an expansion against its base without asking who is looking (used when the base changes).</summary>
-    public static ValidationOutcome ValidateStored(Models.GameDefinition parent, JsonElement expansion) => Pair(parent, expansion);
+    /// <summary>
+    /// Checks an expansion against its base without asking who is looking (used when the base changes).
+    /// <paramref name="everySetting"/> false checks the default setting only, which is one compile.
+    /// </summary>
+    public static ValidationOutcome ValidateStored(Models.GameDefinition parent, JsonElement expansion, bool everySetting = true) => Pair(parent, expansion, everySetting);
 
-    private static ValidationOutcome Pair(Models.GameDefinition parent, JsonElement expansion)
+    private static ValidationOutcome Pair(Models.GameDefinition parent, JsonElement expansion, bool everySetting = true)
     {
         if (parent.ExtendsId is not null)
             return ValidationOutcome.Failed("extends", "That game is itself an expansion, so it cannot be expanded again.");
-        return ValidationOutcome.Of(GameEngine.Validate(parent.Content.RootElement, [expansion], parent.Id));
+        return ValidationOutcome.Of(GameEngine.Validate(parent.Content.RootElement, [expansion], parent.Id, everySetting));
     }
 }

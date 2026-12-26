@@ -148,16 +148,87 @@ public class McpLimitsAndAuditTests(AuthApiFactory baseFactory) : IClassFixture<
         {
             ("create_game", new { name = "More" }), ("update_game", new { game_id = id, revision = 1, content }),
             ("patch_game", new { game_id = id, revision = 1, ops }), ("patch_game", new { game_id = id, revision = 1, ops, dry_run = true }),
-            ("create_test_room", new { game_id = id }),
         })
             (await p.CallAsync(tool, args)).Fails("busy");
         var busy = System.Net.HttpStatusCode.TooManyRequests;
         (await p.Session.PostAsync("/api/designer/validate", JsonContent.Create(new { content }))).StatusCode.Should().Be(busy);
         (await p.Session.PostAsync("/api/designer/definitions", JsonContent.Create(new { name = "More" }))).StatusCode.Should().Be(busy);
         (await p.Session.PutAsync($"/api/designer/definitions/{id}", JsonContent.Create(new { content, revision = 1 }))).StatusCode.Should().Be(busy);
-        (await p.Session.PostAsync($"/api/designer/definitions/{id}/play", JsonContent.Create(new { }))).StatusCode.Should().Be(busy);
         held.SetResult("");
         await holding;
+    }
+
+    [Fact]
+    public async Task TwoPeopleFillingEveryCheckSlot_DoNotKeepAThirdFromStartingARoomOrTakingATurn()
+    {
+        var f = With(("Mcp:ValidationsAtOnce", "2"), ("Mcp:ValidationQueueMilliseconds", "0"));
+        var one = await McpTestUsers.CreateAsync(f, "floodone");
+        var two = await McpTestUsers.CreateAsync(f, "floodtwo");
+        var host = await McpTestUsers.CreateAsync(f, "host");
+        var guest = await McpTestUsers.CreateAsync(f, "guest");
+        var id = await NewGameAsync(host, "Played anyway");
+        var second = await NewGameAsync(host, "Played anyway too");
+
+        // Both check slots are taken, by two different people, for as long as this test likes.
+        var held = new TaskCompletionSource<string>();
+        var checks = f.Services.GetRequiredService<CheckGate>();
+        var holding = new[] { one, two }.Select(p => checks.RunAsync(p.Id, TimeSpan.Zero, () => held.Task, CancellationToken.None)).ToArray();
+        (await host.CallAsync("validate_game", new { game_id = id })).Fails("busy"); // checking really is full
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var play = await host.Session.PostAsync($"/api/designer/definitions/{id}/play", JsonContent.Create(new { }));
+        play.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await host.CallAsync("create_test_room", new { game_id = second })).Ok();
+        var room = await play.Content.ReadFromJsonAsync<JsonElement>();
+        var roomId = room.GetProperty("roomId").GetString()!;
+        (await guest.Session.PostAsJsonAsync("/api/rooms/join", new { code = room.GetProperty("joinCode").GetString() })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await host.Session.PostAsync($"/api/rooms/{roomId}/start", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // The turn: the room's stored state through the game's handler, exactly as the dispatcher calls it (the in-memory
+        // database has no transactions, so the dispatcher's own write cannot run here). It compiles nothing and asks no gate.
+        using (var scope = f.Services.CreateScope())
+        {
+            var stored = (await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Rooms.FindAsync(roomId))!;
+            var handler = (Meepliton.Contracts.IGameHandler)scope.ServiceProvider.GetServices<Meepliton.Contracts.IGameModule>().Single(m => m.GameId == "custom");
+            var view = (await (await host.Session.GetAsync($"/api/rooms/{roomId}")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("gameState");
+            var mover = view.GetProperty("legalActions").GetArrayLength() > 0 ? host : guest;
+            var turn = GameDispatcher.InvokeHandler(handler,
+                new Meepliton.Contracts.GameContext(stored.GameState!, JsonDocument.Parse("""{ "type": "scorePoint" }"""), mover.Id, roomId, stored.StateVersion),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+            turn.RejectionReason.Should().BeNull();
+            turn.NewState.Should().NotBeSameAs(stored.GameState);
+        }
+        clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(20)); // nothing here waited for a check slot (they are never given back until below)
+
+        held.SetResult("");
+        await Task.WhenAll(holding);
+    }
+
+    [Fact]
+    public async Task APreview_CompilesInsideItsOwnGate_OneAtATimePerPerson_AndChecksDoNotFillIt()
+    {
+        var f = With(("Mcp:ValidationsAtOnce", "1"), ("Mcp:PreviewsAtOnce", "1"), ("Mcp:ValidationQueueMilliseconds", "0"));
+        var p = await McpTestUsers.CreateAsync(f, "previewer");
+        var other = await McpTestUsers.CreateAsync(f, "otherpreviewer");
+        var body = JsonContent.Create(new { content = TestGames.Playable("Seen").RootElement, players = 2, seed = 1 });
+        Task<HttpResponseMessage> Preview(McpPerson who) => who.Session.PostAsync("/api/designer/preview", body);
+
+        var held = new TaskCompletionSource<string>();
+        var checking = f.Services.GetRequiredService<CheckGate>().RunAsync("somebody", TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        (await Preview(p)).StatusCode.Should().Be(HttpStatusCode.OK); // a full check gate is not the preview's business
+
+        // The person's own preview is running: the next one of theirs is refused before anything is compiled.
+        var previews = f.Services.GetRequiredService<PreviewGate>();
+        var mine = previews.RunAsync(p.Id, TimeSpan.Zero, () => held.Task, CancellationToken.None);
+        var refused = await Preview(p);
+        refused.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        (await refused.Content.ReadAsStringAsync()).Should().Contain("already have a preview running");
+        // And the one slot being taken refuses everybody else.
+        (await Preview(other)).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+
+        held.SetResult("");
+        await Task.WhenAll(checking, mine);
+        (await Preview(other)).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

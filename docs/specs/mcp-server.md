@@ -54,12 +54,17 @@ retention only; when one is added it must delete the user's rows.
 The address is the connection's; `X-Forwarded-For` is honoured only from proxies listed in `ForwardedHeaders:KnownNetworks`
 (comma-separated CIDRs; owner must set this to the ingress range, else all callers share the proxy's address). All counters
 are per replica, so with N replicas the effective limits are up to N times higher. Heavy tools keep the
-existing service guards (1 simulation at a time per user, 4 per process; 2 previews per user, 8 per process; 10 s and 2 s
-budgets). Daily per-user budgets, counted from the audit table's `units` over the last 24 h: 2,000 simulated games, 5,000
+existing service guards (1 simulation at a time per user, 4 per process; 1 preview at a time per user, 8 per process
+(`Mcp:PreviewsAtOnce`), a second one waiting for the first; 10 s and 2 s budgets; in both the slot is taken before the game is
+compiled). Daily per-user budgets, counted from the audit table's `units` over the last 24 h: 2,000 simulated games, 5,000
 preview actions, 300 saves, 20 test rooms. Over budget: error `budget_exhausted` with the reset time.
 Checking or compiling a definition is processor time too, so every call that does it goes through one gate: `validate_game`,
-`create_game`, `update_game`, `patch_game` (with `dry_run`), the picture tools that save and `create_test_room`, and the editor's
-own validate, create, save and play requests. 2 run at once on a host (`Mcp:ValidationsAtOnce`), 1 per user; a call waits for
+`create_game`, `update_game`, `patch_game` (with `dry_run`) and the picture tools that save, and the editor's
+own validate, create and save requests. Creating a copy holds the slot only while the new game is checked, never while its art is
+copied or the owner's lock is waited for. A save checks each expansion of the game (at most 25) once, under its default setting
+only, so the work of one save in a slot is bounded. Starting a room (`create_test_room`, the editor's play request) is not
+checking a design and has slots of its own (`Mcp:RoomsAtOnce`, 8; same waiting rule), so people checking games cannot keep
+anyone from playing; taking a turn compiles nothing and waits for no slot. 2 checks run at once on a host (`Mcp:ValidationsAtOnce`), 1 per user; a call waits for
 that user's earlier one and then for a slot, at most 2 s together (`Mcp:ValidationQueueMilliseconds`; the editor's requests
 10 s), then answers `busy` (the editor: 429) and costs nothing. Each `validate_game` that runs takes 1 unit of the
 simulated-games budget, and the editor's reader is stopped after 2 s or 128 MB.

@@ -82,15 +82,21 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         (game.TryGetProperty("builder", out var builder) && builder.ValueKind == JsonValueKind.Object && builder.TryGetProperty("studio", out _))
         || new[] { "components", "zones", "vars", "actions" }.All(part => !game.TryGetProperty(part, out var all) || all.GetArrayLength() == 0);
 
-    public async Task<IResult> CreateAsync(DesignerCaller caller, string? name, string? templateId, CancellationToken ct)
+    /// <param name="inSlot">
+    /// Runs the check of the new game in a slot of the check gate, null when none came free. Only the check runs there: reading
+    /// and copying the art, and waiting for the owner's lock, hold no slot.
+    /// </param>
+    public async Task<IResult> CreateAsync(DesignerCaller caller, string? name, string? templateId, CancellationToken ct,
+        Func<Func<Task<ValidationOutcome>>, Task<ValidationOutcome?>>? inSlot = null)
     {
         // A copy duplicates art, so it takes the same per-owner lock as uploads: the quota check and the save must not interleave.
-        if (string.IsNullOrWhiteSpace(templateId)) return await CreateCoreAsync(caller, name, templateId, ct);
+        if (string.IsNullOrWhiteSpace(templateId)) return await CreateCoreAsync(caller, name, templateId, inSlot, ct);
         using var _ = await AssetService.LockOwnerAsync(caller.UserId, ct);
-        return await CreateCoreAsync(caller, name, templateId, ct);
+        return await CreateCoreAsync(caller, name, templateId, inSlot, ct);
     }
 
-    private async Task<IResult> CreateCoreAsync(DesignerCaller caller, string? name, string? templateId, CancellationToken ct)
+    private async Task<IResult> CreateCoreAsync(DesignerCaller caller, string? name, string? templateId,
+        Func<Func<Task<ValidationOutcome>>, Task<ValidationOutcome?>>? inSlot, CancellationToken ct)
     {
         if (!caller.IsAdmin &&
             await db.GameDefinitions.CountAsync(d => d.OwnerId == caller.UserId && !d.IsExample, ct) >= MaxOwnedDefinitions)
@@ -142,7 +148,10 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
         def.Visibility = "private";
         if (await ExpansionCapReachedAsync(def, content.RootElement, ct))
             return Results.BadRequest(new { message = $"That game already has {MaxExpansionsPerGame} expansions." });
-        ApplyContent(def, content, await validation.ValidateAsync(content.RootElement, caller, ct), name);
+        var check = () => validation.ValidateAsync(content.RootElement, caller, ct);
+        if ((inSlot is null ? await check() : await inSlot(check)) is not { } outcome)
+            return Results.Json(new { message = "Games are being checked already. Try again in a moment." }, statusCode: StatusCodes.Status429TooManyRequests);
+        ApplyContent(def, content, outcome, name);
         db.GameDefinitions.Add(def);
         db.GameAssets.AddRange(copiedAssets);
         await db.SaveChangesAsync(ct);
@@ -256,14 +265,16 @@ public class DefinitionService(PlatformDbContext db, DefinitionAccess access, De
 
     /// <summary>
     /// When a game changes, each expansion of it is checked against the new version: one that no longer fits is flagged and cannot be
-    /// chosen until its owner fixes it (format reference, 16.3). Only the flag changes; nobody's content is touched.
+    /// chosen until its owner fixes it (format reference, 16.3). Only the flag changes; nobody's content is touched. So that one
+    /// save does a bounded amount of work in its slot, each of the (at most <see cref="MaxExpansionsPerGame"/>) expansions is
+    /// compiled once, under its default setting; its other settings are checked when its owner saves it and when a table is set up.
     /// </summary>
     private async Task RevalidateExpansionsAsync(GameDefinition game, CancellationToken ct)
     {
         if (game.ExtendsId is not null) return;
         foreach (var expansion in await db.GameDefinitions.Where(d => d.ExtendsId == game.Id).ToListAsync(ct))
             expansion.IsValid = DefinitionAccess.MayExtend(game, expansion.OwnerId)
-                && DefinitionValidation.ValidateStored(game, expansion.Content.RootElement).IsValid;
+                && DefinitionValidation.ValidateStored(game, expansion.Content.RootElement, everySetting: false).IsValid;
     }
 
     // ------------------------------------------------------------------ helpers

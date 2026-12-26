@@ -39,13 +39,14 @@ public static class GameEngine
     /// merged game's options like <see cref="Validate(JsonElement)"/>.
     /// </summary>
     /// <param name="baseId">The base game's id; every expansion's <c>extends</c> must match it. Null skips that check.</param>
-    public static ValidationResult Validate(JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, string? baseId = null)
+    /// <param name="everySetting">False to check the default setting only: one compile, whatever the options (format reference, 16.3).</param>
+    public static ValidationResult Validate(JsonElement baseDefinition, IReadOnlyList<JsonElement> expansions, string? baseId = null, bool everySetting = true)
     {
         var bag = new DiagnosticBag();
         var merged = DefinitionResolver.Merge(baseDefinition, expansions, default, baseId, bag);
         if (merged is null) return new ValidationResult(bag.Items, null, null);
         using var doc = JsonDocument.Parse(merged.ToJsonString());
-        var result = DefinitionCompiler.Validate(doc.RootElement, EngineLimits.Default);
+        var result = DefinitionCompiler.Validate(doc.RootElement, EngineLimits.Default, everySetting);
         return new ValidationResult([.. bag.Items, .. result.Diagnostics], result.Normalized, result.Game);
     }
 

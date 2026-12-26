@@ -1328,7 +1328,10 @@ cannot be played alone. Its sections are merged onto the base when a table is cr
 An expansion may be written by someone other than the base game's owner if the base allows
 copying; it is listed under the base game, and its own sharing settings decide who may
 use it. If a base game changes so that an expansion no longer validates against it, the
-expansion is flagged and cannot be chosen until fixed. `when` (16.2) applies after merging.
+expansion is flagged and cannot be chosen until fixed. That check, made when the base is
+saved, is of the expansion's default setting only (one compile for each expansion); its
+other settings are checked when the expansion itself is saved and when a table is set up
+with it. `when` (16.2) applies after merging.
 
 ### 16.4 Platform surface
 

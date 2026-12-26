@@ -46,6 +46,16 @@ public sealed class SimulationGate() : WorkGate(4);
 /// <summary>Checking or compiling a definition on request (engine checks and the editor's reader), from the editor or an assistant: a few at once.</summary>
 public sealed class CheckGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.ValidationsAtOnce);
 
+/// <summary>Starting a room. Its own slots, shared with no check of a game being designed.</summary>
+public sealed class PlayGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.RoomsAtOnce);
+
+/// <summary>"Try it" previews: compiling the game and replaying the actions.</summary>
+public sealed class PreviewGate(Microsoft.Extensions.Options.IOptions<McpOptions> options) : WorkGate(options.Value.PreviewsAtOnce)
+{
+    /// <summary>How long a preview waits for the same person's earlier one and then for a slot: the editor sends them close together.</summary>
+    public TimeSpan Queue { get; } = TimeSpan.FromMilliseconds(options.Value.ValidationQueueMilliseconds * 5);
+}
+
 /// <summary>Language tools (catalog, validate, parse, format), the simulator and "play this game".</summary>
 public class TryOutService(
     DefinitionAccess access, RoomService rooms, TableSetup setup, DefinitionValidation validation, SimulationGate gate,

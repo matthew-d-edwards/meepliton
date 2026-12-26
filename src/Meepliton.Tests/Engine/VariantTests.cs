@@ -199,6 +199,16 @@ public class VariantTests
     }
 
     [Fact]
+    public void Checking_the_default_setting_only_compiles_once_and_does_not_look_under_the_others()
+    {
+        var d = JsonNode.Parse(Harbour)!.AsObject();
+        d["rules"]!.AsArray().Add(JsonNode.Parse("""{ "id": "oops", "when": "option.harbour", "on": "turn", "do": "log(nothingLikeThis);" }"""));
+        var el = El(d.ToJsonString());
+        Assert.True(GameEngine.Validate(el, [], everySetting: false).IsValid); // what a save does for each expansion of the game saved
+        Assert.False(GameEngine.Validate(el, []).IsValid);                      // what the expansion's own save, and a table, do
+    }
+
+    [Fact]
     public void A_problem_that_only_shows_under_one_setting_is_labelled_with_it_and_makes_the_game_invalid()
     {
         var d = JsonNode.Parse(Harbour)!.AsObject();
