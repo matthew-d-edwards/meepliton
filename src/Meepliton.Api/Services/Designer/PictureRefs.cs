@@ -245,6 +245,10 @@ public static class PictureRefs
 
     public static string? IdOf(JsonObject game, string name) => Listed(game, "name", name, "id");
 
+    /// <summary>True when the game lists a picture other than this one under the name.</summary>
+    public static bool ListsAnother(JsonObject game, string name, string assetId) =>
+        (game["assets"] as JsonArray)?.OfType<JsonObject>().Any(x => Text(x["name"]) == name && Text(x["id"]) != assetId) ?? false;
+
     private static string? Listed(JsonObject game, string by, string value, string read) =>
         Text((game["assets"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(x => Text(x[by]) == value)?[read]);
 }

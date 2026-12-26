@@ -352,7 +352,8 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
     /// <summary>
     /// Follows a picture's new name through the expansions of the game that the caller may edit, for the caller's save of the
     /// game to write in the same transaction; no other expansion is touched. Gives back what was read, as it was before the
-    /// change. An expansion that lists another picture under the old name is left as it is.
+    /// change. An expansion that lists another picture under the old name is left as it is. The rename is refused when an expansion
+    /// it would rewrite lists another picture under the new name.
     /// </summary>
     public async Task<List<JsonObject>> RenameInExpansionsAsync(GameDefinition game, DesignerCaller caller, string assetId, string name, string newName, CancellationToken ct)
     {
@@ -363,6 +364,9 @@ public class AssetService(PlatformDbContext db, DefinitionAccess access, CheckGa
             read.Add(Read(expansion));
             if (PictureRefs.IdOf(content, name) is { } other && other != assetId) continue;
             PictureRefs.Rename(content, assetId, name, newName);
+            // Its own picture under the new name would be shown where this one was.
+            if (!JsonNode.DeepEquals(content, read[^1]) && PictureRefs.ListsAnother(read[^1], newName, assetId))
+                throw new McpToolException("conflict", $"The expansion \"{expansion.Name}\" has its own picture called \"{newName}\", so the rename would change what it shows. Pick another name.");
             (expansion.Content, expansion.UpdatedAt) = (System.Text.Json.JsonDocument.Parse(content.ToJsonString()), DateTimeOffset.UtcNow);
             expansion.Revision++;
         }

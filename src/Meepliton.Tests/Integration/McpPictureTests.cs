@@ -313,6 +313,27 @@ public class McpPictureTests(AuthApiFactory factory) : IClassFixture<AuthApiFact
         }
     }
 
+    [Theory]
+    [InlineData("""{ "assets": [ { "name": "zap", "id": "its-own" } ], "style": { "cover": "mat" } }""")]
+    [InlineData("""{ "assets": [ { "name": "mat", "id": "MAT" }, { "name": "zap", "id": "its-own" } ] }""")]
+    public async Task ARenameOntoANameAnExpansionUsesForItsOwnPicture_IsRefused_AndNothingChanges(string expansion)
+    {
+        var p = await PersonAsync();
+        var id = await NewGameAsync(p);
+        (await UploadAsync(p, id, 1, "mat", B64(TestImages.Png()))).Ok();
+        string first, clash;
+        using (var scope = p.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            first = await AddDefinitionAsync(db, p.Id, id, """{ "style": { "cover": "mat" } }""");
+            clash = await AddDefinitionAsync(db, p.Id, id, expansion.Replace("MAT", AssetId(db, id)));
+        }
+        var before = new[] { await StoredAsync(p, id), await StoredAsync(p, first), await StoredAsync(p, clash) };
+        var refused = (await p.CallAsync("rename_picture", new { game_id = id, revision = 2, name = "mat", new_name = "zap" })).Fails("conflict");
+        refused.Text.Should().Contain("has its own picture called").And.Contain("More");
+        new[] { await StoredAsync(p, id), await StoredAsync(p, first), await StoredAsync(p, clash) }.Should().Equal(before);
+    }
+
     private static async Task<string> AddDefinitionAsync(PlatformDbContext db, string owner, string extends, string content)
     {
         var def = new GameDefinition { OwnerId = owner, ExtendsId = extends, Name = "More", Content = System.Text.Json.JsonDocument.Parse(content) };
