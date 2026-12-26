@@ -350,9 +350,10 @@ public static class GameEngine
     /// <summary>
     /// The log line a reader other than the mover gets for a move, in every game (format reference, 41.4): worked out from that
     /// reader's view before the move, their view after it, and the mover's name, and from nothing else. With no name it is the
-    /// line for time that ran out, which is nobody's move.
+    /// line for time that ran out, which is nobody's move; with <paramref name="together"/> it is the line for what came of
+    /// choices made together, which is nobody's either.
     /// </summary>
-    public static string SeenChange(JsonElement viewBefore, JsonElement viewAfter, string? moverName) => AutoLog.Seen(viewBefore, viewAfter, moverName);
+    public static string SeenChange(JsonElement viewBefore, JsonElement viewAfter, string? moverName, bool together = false) => AutoLog.Seen(viewBefore, viewAfter, moverName, together);
 
     /// <summary>
     /// Lists what <paramref name="playerId"/> may do right now (at most 500 actions). An action with a pickMany, order,

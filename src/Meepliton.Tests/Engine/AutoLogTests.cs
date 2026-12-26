@@ -45,7 +45,11 @@ public class AutoLogTests
             var after = View(game, state, reader);
             // The one thing a reader is told besides: that their own choice was skipped, and why.
             var fresh = Fresh(before[reader], after).Where(l => !(l.Contains("' was skipped: ") && reader != Onlooker)).ToArray();
-            Assert.Equal([GameEngine.SeenChange(before[reader], after, name)], fresh);
+            // Where the move was the last of choices made together, locking it in shows nothing and what came of it is nobody's.
+            string[] expected = fresh.Length == 2 && fresh[1].StartsWith("Everyone chose", StringComparison.Ordinal)
+                ? [$"{name} acted", GameEngine.SeenChange(before[reader], after, null, together: true)]
+                : [GameEngine.SeenChange(before[reader], after, name)];
+            Assert.Equal(expected, fresh);
         }
         return own;
     }
@@ -284,5 +288,17 @@ public class AutoLogTests
         // One they never saw, picked from the face-down pile, stays unnamed.
         var steal = View(game, state, "p1").GetProperty("legalActions").EnumerateArray().First(a => a.GetProperty("type").GetString() == "draw").GetProperty("params");
         Assert.Equal("Player 1: Steal (a hidden piece)", Assert.Single(Move(game, ref state, "p1", "draw", steal)));
+    }
+
+    [Fact]
+    public void What_choices_made_together_bring_about_is_credited_to_nobody()
+    {
+        var game = Game(TakeOrPass, 3);
+        var state = Start(game, 3);
+        Move(game, ref state, "p1", "take");
+        Move(game, ref state, "p2", "pass");
+        var own = Move(game, ref state, "p3", "pass");
+        Assert.Equal(["Player 3: Pass", "Everyone chose: stock 1 \u2192 0"], own);
+        Assert.Equal(["Player 3 acted", "Everyone chose: stock 1 \u2192 0"], View(game, state, "p2").GetProperty("log").EnumerateArray().Select(l => l.GetString()!).TakeLast(2));
     }
 }

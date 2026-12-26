@@ -3422,6 +3422,10 @@ the definition is looked up to apply it.
   views, with `Time ran out` where the mover's name would be: `Time ran out: n 0 → 1`, or just `Time ran out` when they saw
   nothing change. When it is found by a player's action instead of a clock check, that line comes first and the action's own
   line, worked out from the table as it stood after the time ran out, second.
+- **What choices made together bring about is nobody's move** (16). The last choice to be locked in reads like every other
+  one: its maker reads what they chose, everyone else `<name> acted`. A second line follows for what carrying all the choices
+  out changed, worked out for every reader, the last chooser included, from their own two views, with `Everyone chose` where
+  the mover's name would be: `Everyone chose: stock 1 → 0`, or just `Everyone chose` when they saw nothing change.
 - **A choice that was skipped** when choices resolve (16) is read only by the player who made it:
   `<name>'s '<action>' was skipped: <reason>`. Nobody else gets a line for it: that a choice could not be carried out can say
   what it was. Each reader's `logTotal` counts only the lines that reader was given.

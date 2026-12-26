@@ -15,10 +15,14 @@ internal static class AutoLog
     /// <summary>What is written where a mover's name would be when nobody moved: a timer or a time limit ran out.</summary>
     public const string TimeRanOut = "Time ran out";
 
+    /// <summary>What is written there when choices made together are carried out: what came of them is nobody's move.</summary>
+    public const string EveryoneChose = "Everyone chose";
+
     /// <summary>The line for the change from <paramref name="before"/> to <paramref name="after"/>.</summary>
-    /// <param name="mover">Who moved; null when nobody did (time ran out), and then every reader, whoever sent the clock check, reads only what they saw change.</param>
+    /// <param name="mover">Who moved; null when nobody did (time ran out, or choices made together were carried out), and then every reader, whoever sent the action, reads only what they saw change.</param>
+    /// <param name="together">True for what came of choices made together.</param>
     /// <param name="action">The action taken; null for a move that only asked or answered a question, which the mover reads nothing about.</param>
-    public static LogLine Line(CompiledGame game, GameState before, GameState after, EnginePlayer? mover, ActionRequest request, ActionDef? action, EngineLimits limits)
+    public static LogLine Line(CompiledGame game, GameState before, GameState after, EnginePlayer? mover, ActionRequest request, ActionDef? action, EngineLimits limits, bool together = false)
     {
         string For(string viewer)
         {
@@ -26,11 +30,11 @@ internal static class AutoLog
             {
                 using var was = JsonDocument.Parse(Projection.Project(game, before, viewer, limits, tableOnly: true));
                 using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true));
-                return Seen(was.RootElement, now.RootElement, mover?.Name);
+                return Seen(was.RootElement, now.RootElement, mover?.Name, together);
             }
             catch (RuleException)
             {
-                return Seen(default, default, mover?.Name); // a table that cannot be drawn shows no change
+                return Seen(default, default, mover?.Name, together); // a table that cannot be drawn shows no change
             }
         }
         var onlooker = For("");
@@ -72,10 +76,12 @@ internal static class AutoLog
     /// <summary>
     /// What one reader saw change, from their two views and the mover's name alone: pieces that moved, appeared or went, counts and
     /// values that changed, a new stage, a new turn. <c>&lt;name&gt; acted</c> when they saw nothing change. With no mover the line
-    /// begins <see cref="TimeRanOut"/> and is only that when nothing changed.
+    /// begins <see cref="TimeRanOut"/>, or <see cref="EveryoneChose"/> when <paramref name="together"/>, and is only that when nothing changed.
     /// </summary>
-    public static string Seen(JsonElement before, JsonElement after, string? actor)
+    public static string Seen(JsonElement before, JsonElement after, string? actor, bool together = false)
     {
+        if (together) actor = null;
+        var nobody = together ? EveryoneChose : TimeRanOut;
         var names = Each(after, "players").ToDictionary(p => Text(p, "id"), p => Text(p, "name"));
         var (was, now) = (new Table(before, names, actor), new Table(after, names, actor));
         var parts = new List<string>();
@@ -106,8 +112,8 @@ internal static class AutoLog
         if (Text(before, "currentPlayerId") != Text(after, "currentPlayerId") && names.TryGetValue(Text(after, "currentPlayerId"), out var next))
             parts.Add($"{next}'s turn");
 
-        if (parts.Count == 0) return actor is null ? TimeRanOut : $"{actor} acted";
-        var line = $"{actor ?? TimeRanOut}: {string.Join("; ", parts.Take(MaxParts))}{(parts.Count > MaxParts ? "; \u2026" : "")}";
+        if (parts.Count == 0) return actor is null ? nobody : $"{actor} acted";
+        var line = $"{actor ?? nobody}: {string.Join("; ", parts.Take(MaxParts))}{(parts.Count > MaxParts ? "; \u2026" : "")}";
         return line.Length <= MaxLength ? line : line[..(MaxLength - 1)] + "\u2026";
     }
 

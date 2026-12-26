@@ -156,6 +156,9 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
 
     // ---- 2. Do ----
 
+    /// <summary>The game with every choice made together locked in and none yet carried out, for the log; null when none were.</summary>
+    public GameState? AllIn { get; private set; }
+
     private void Do(string playerId, ActionDef action, Scope scope)
     {
         var phase = model.PhaseById[state.Phase];
@@ -170,7 +173,9 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             action.Params.ToDictionary(p => p.Name, p => Values.Wire(scope.TryGet(p.Name, out var v) ? v : null)));
         var active = ActivePlayers();
         trace?.Add("do", "submission", $"{NameOf(playerId)} locked in '{action.Label}'; {active.Count(id => !state.Submissions.ContainsKey(id))} still to choose.", path: ActionPath(action));
-        if (active.All(state.Submissions.ContainsKey)) ResolveSubmissions(phase);
+        if (!active.All(state.Submissions.ContainsKey)) return;
+        if (!model.WritesLog) AllIn = state.Clone();
+        ResolveSubmissions(phase);
     }
 
     private void RunEffect(ActionDef action, Scope scope, string playerId)

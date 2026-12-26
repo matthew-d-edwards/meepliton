@@ -255,9 +255,9 @@ public class LooksAndLogTests
         AutoLogTests.Move(game, ref state, "p1", "both");
         Assert.Equal(["Player 1: Leave"], AutoLogTests.Move(game, ref state, "p1", "leave"));
         foreach (var other in Seats.Skip(1)) Assert.Equal("Player 1 acted", LastLine(game, state, other));
-        Assert.Equal(["Player 2: Stay"], AutoLogTests.Move(game, ref state, "p2", "stay"));
-        Assert.Equal("Player 2: Player 1's secret nothing \u2192 leave", LastLine(game, state, "p1")); // their own, now carried out
-        Assert.Equal("Player 2 acted", LastLine(game, state, "onlooker"));
+        Assert.Equal(["Player 2: Stay", "Everyone chose: Player 2's secret nothing \u2192 stay"], AutoLogTests.Move(game, ref state, "p2", "stay"));
+        Assert.Equal("Everyone chose: Player 1's secret nothing \u2192 leave", LastLine(game, state, "p1")); // their own, now carried out
+        Assert.Equal("Everyone chose", LastLine(game, state, "onlooker"));
     }
 
     [Fact]
