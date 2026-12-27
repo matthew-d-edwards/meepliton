@@ -50,16 +50,14 @@ describe('the Studio page', () => {
     expect(writes).toBe(0)
   })
 
-  it('saves by itself a moment after a change, and at once when left', () => {
-    vi.useFakeTimers()
+  // A page that is reloaded or closed right after a change has nothing left to send.
+  it('saves by itself the moment something changes, and once more when left', () => {
     unsaved = true
     open(blank('g'))
-    expect(saves).toBe(0)
-    act(() => { vi.advanceTimersByTime(1000) })
-    expect(saves).toBe(1)
+    const before = saves
+    expect(before).toBeGreaterThan(0)
     act(() => root.render(<MemoryRouter><p /></MemoryRouter>))
-    expect(saves).toBe(2)
-    vi.useRealTimers()
+    expect(saves).toBe(before + 1)
   })
 
   const piece = () => addKind(addPlace(blank('g'), { name: 'Pot', each: false, sees: 'everyone' }), { name: 'Coin' })

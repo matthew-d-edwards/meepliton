@@ -40,6 +40,8 @@ export interface DefinitionEditor {
 }
 
 const VALIDATE_DEBOUNCE_MS = 800
+/** A browser carries 64 KB of such requests at once: the save on its way and the two a closing page sends. */
+const KEPT_ALIVE = 20_000
 /** How long to wait before each new try of a save the server was too busy for. */
 const BUSY_WAITS_MS = [1000, 2000, 4000, 8000, 16000, 30000]
 
@@ -152,7 +154,8 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     validateSeq.current++ // drop in-flight validations; the save response carries fresh diagnostics
     try {
       // What is sent after a wait is the game as it is by then.
-      const res = await whenNotBusy(() => { def = stripAbsent(defRef.current!, absentRef.current); return designerApi.save(id, def, rev) })
+      // Sent so that the browser finishes it even if the page goes away at once (it does so only for a small game).
+      const res = await whenNotBusy(() => { def = stripAbsent(defRef.current!, absentRef.current); return designerApi.save(id, def, rev, JSON.stringify(def).length < KEPT_ALIVE) })
       revRef.current = res.revision // a save that is waiting builds on this one
       setRevision(res.revision)
       setSavedJson(JSON.stringify(def))

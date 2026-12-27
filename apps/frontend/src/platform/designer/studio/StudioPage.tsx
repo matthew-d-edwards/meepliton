@@ -115,12 +115,11 @@ function Studio({ id }: { id: string }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [readOnly, save, step])
 
-  // Autosave: a moment after the last change. A save that failed or met another's waits for the next change or a press.
+  // What is on screen is saved at once (one save on its way, one waiting behind it). A save that failed or met another's waits for the next change or a press.
   const { saveState } = editor
   useEffect(() => {
-    if (!dirty || readOnly || saveState === 'saving' || saveState === 'failed' || saveState === 'conflict') return undefined
-    const soon = setTimeout(() => void save(), 800)
-    return () => clearTimeout(soon)
+    if (!dirty || readOnly || saveState === 'saving' || saveState === 'failed' || saveState === 'conflict') return
+    void save()
   }, [dirty, readOnly, saveState, editor.definition, save])
   // Leaving for another page of the app saves what was still waiting.
   const leaving = useRef(() => {})
