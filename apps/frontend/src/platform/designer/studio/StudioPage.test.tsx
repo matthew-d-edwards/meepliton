@@ -157,11 +157,11 @@ describe('the Studio page', () => {
     expect(button('Rename New').textContent).toBe('New')
   })
 
-  it('offers the place form where there is no place yet to start in', () => {
+  it('says what is needed where there is no place yet to start in, and has one way to make it', () => {
     open(blank('g'))
     click('+ Piece kind')
-    click('Starts in: New place…')
-    expect(field('New place name')).not.toBeNull()
+    const starts = host.querySelector<HTMLSelectElement>('select[aria-label="Starts in"]')!
+    expect([...starts.options].map(o => o.textContent)).toEqual(['choose a place', 'add a place first'])
   })
 
   it('counts a number property up in one step', () => {

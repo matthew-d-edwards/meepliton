@@ -126,7 +126,7 @@ interface SlotProps<O> {
 }
 
 const TYPES: [string, string][] = [['number', 'number'], ['text', 'text'], ['yesno', 'yes/no']]
-const NEW_WORDS: Record<Exclude<NewThing, 'place'>, [words: string, group: string]> = {
+const NEW_WORDS: Record<NewThing, [words: string, group: string]> = {
   ruleset: ['New ruleset…', 'New'], event: ['New event…', 'New'], player: ['New player property…', 'New'], game: ['New game property…', 'New'],
 }
 

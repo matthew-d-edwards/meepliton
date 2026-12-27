@@ -179,7 +179,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
         {object.on === 'piece' && (
           <span className="st-row st-word">Starts in
             <PlacePick def={def} label="Starts in" value={(set => (set ? startPlace(set) : ''))(def.components.find(c => c.id === object.id))}
-              onPick={(place, next) => commit('Starts in', startIn(next, { kind: object.id, place }))} />
+              onPick={place => commit('Starts in', startIn(def, { kind: object.id, place }))} />
           </span>
         )}
         {/* Where on it each one starts is chosen right here. */}
@@ -225,7 +225,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           </ul>
         ) : (object.on === 'player' || object.on === 'place') && <None />}
         {(object.on === 'game' || object.on === 'piece') && (
-          <MethodForm kind={obj.name} key={'id' in object ? object.id : 'game'} def={def} piece={object.on === 'piece'} commit={commit}
+          <MethodForm kind={obj.name} key={'id' in object ? object.id : 'game'} def={def} piece={object.on === 'piece'}
             onAdd={(name, from) => {
               const next = addMethod(def, { on: object, name, from })
               commit('Add method', next)
@@ -359,14 +359,14 @@ function Allowed({ def, stage, commit }: { def: Def; stage: string; commit: Prop
 }
 
 /** A method of a piece kind says which place the piece is in; a method of the game is a button. */
-function MethodForm({ def, kind, piece, commit, onAdd }: { def: Def; kind: string; piece: boolean; commit: Props['commit']; onAdd: (name: string, from?: string) => void }) {
+function MethodForm({ def, kind, piece, onAdd }: { def: Def; kind: string; piece: boolean; onAdd: (name: string, from?: string) => void }) {
   const [from, setFrom] = useState('')
   return (
     <AddForm label="New method" row ready={!piece || places(def).some(z => z.id === from)} onAdd={name => onAdd(name, from || undefined)}>
       {!piece && <span className="st-word st-says">a button players can press</span>}
       {piece && (
         <span className="st-row st-word st-says">players do this with a {kind} from
-          <PlacePick def={def} label="From" value={from} onPick={(place, next) => { if (next !== def) commit('Add place', next); setFrom(place) }} />
+          <PlacePick def={def} label="From" value={from} onPick={setFrom} />
         </span>
       )}
     </AddForm>

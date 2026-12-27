@@ -985,7 +985,7 @@ export type Part = string | ({ said: string; hidden?: boolean } & (
   | { slot: 'grid'; rows: number; cols: number; chosen: string[]; tick: (offset: string) => Option<string>; piece: string }
   | { slot: 'button'; label: string; text: string; option: Option }
 ))
-export type News = Exclude<NewThing, 'place'> | { kind: 'player' | 'game'; numberOnly: true }
+export type News = NewThing | { kind: 'player' | 'game'; numberOnly: true }
 
 /** Said in the sentence, and shown once the slot before it is chosen. */
 const hide = (p: Part): Part => (typeof p === 'string' ? p : { ...p, hidden: true })

@@ -15,7 +15,7 @@ const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calc
 const rank = (g: string) => (!g ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** What an empty list is waiting for. */
-const NONE: Record<string, string> = { Place: 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first' }
+const NONE: Record<string, string> = { Place: 'add a place first', From: 'add a place first', 'Starts in': 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first' }
 
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
@@ -39,16 +39,12 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
   const select = useRef<HTMLSelectElement>(null)
   const [more, setMore] = useState<string[]>([])
   const back = () => focusSoon(() => select.current)
-  if (making?.kind === 'place' && def) {
-    return <PlaceForm def={def} label="New place" onCancel={() => { setMaking(null); back() }}
-      onAdd={(next, id) => { setMaking(null); back(); making.done(next, id) }} />
-  }
   if (making && def) {
     const label = making.words.replace('…', '')
     const sort = type || (making.types?.[0]?.[0] ?? '')
     return (
       <AddForm label={label} onCancel={() => { setMaking(null); back() }}
-        onAdd={name => { const made = create(def, making.kind as Exclude<NewThing, 'place'>, name, sort); setMaking(null); back(); making.done(made.def, made.id) }}>
+        onAdd={name => { const made = create(def, making.kind, name, sort); setMaking(null); back(); making.done(made.def, made.id) }}>
         {making.types && making.types.length > 1 && (
           <select aria-label={`${label} type`} value={sort} onChange={e => setType(e.target.value)}>
             {making.types.map(([value, words]) => <option key={value} value={value}>{words}</option>)}
@@ -56,9 +52,6 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
         )}
       </AddForm>
     )
-  }
-  if (!choices.length && news[0]?.kind === 'place') {
-    return <button type="button" className="st-quiet st-add" data-add="" aria-label={`${label}: ${news[0].words}`} onClick={() => setMaking(news[0]!)}>+ {news[0].words.replace('…', '')}</button>
   }
   const all: Choice[] = [...choices, ...news]
   // Named '', not undefined: a sort leaves what is undefined at the end, and what has no heading comes first.
@@ -149,12 +142,9 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
   )
 }
 
-/** A dropdown of places, ending with "New place…". */
-export function PlacePick({ def, label, value, shown = 'choose a place', onPick }: { def: Def; label: string; value: string; shown?: string; onPick: (place: string, def: Def) => void }) {
-  return (
-    <Pick label={label} def={def} choices={places(def).map(z => ({ words: z.name }))} at={places(def).findIndex(z => z.id === value)}
-      shown={shown} onPick={i => onPick(places(def)[i]!.id, def)} news={[{ words: 'New place…', kind: 'place', group: 'New', done: (next, id) => onPick(id, next) }]} />
-  )
+/** A dropdown of places. */
+export function PlacePick({ def, label, value, onPick }: { def: Def; label: string; value: string; onPick: (place: string) => void }) {
+  return <Pick label={label} shown="choose a place" choices={places(def).map(z => ({ words: z.name }))} at={places(def).findIndex(z => z.id === value)} onPick={i => onPick(places(def)[i]!.id)} />
 }
 
 /** A typed whole number, taken a moment after the typing stops, on Enter or on leaving the field. */
@@ -211,11 +201,8 @@ export function PlaceChoices({ eachWords = 'one for each player', made, grows, e
   )
 }
 
-/**
- * The one form that makes a place: its name, how it is laid out, whose it is and who sees it. Where it stands in the place
- * of a dropdown (`onCancel`) it asks nothing of what starts there.
- */
-export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: string; onAdd: (next: Def, id: string) => void; onCancel?: () => void }) {
+/** The one form that makes a place: its name, how it is laid out, whose it is and who sees it, and what starts there. */
+export function PlaceForm({ def, label, onAdd }: { def: Def; label: string; onAdd: (next: Def, id: string) => void }) {
   const [each, setEach] = useState(false)
   const [sees, setSees] = useState<Sees>('everyone')
   const [kind, setKind] = useState('')
@@ -231,7 +218,7 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
     onAdd(kind && grows ? setMiddle(next, { board: id, kind }) : next, id)
   }
   return (
-    <AddForm label={label} autoFocus onAdd={add} onCancel={onCancel}>
+    <AddForm label={label} autoFocus onAdd={add}>
       {/* A choice not yet made follows "how many": said where the eye is. */}
       <PlaceChoices eachWords={picked ? undefined : 'one for each player, overlapping'} made={made} grows={grows} each={each} sees={sees} onMade={(m, g) => { setMade(m); setGrows(g) }} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
       {grid && !grows && (
@@ -242,7 +229,7 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
       )}
       {grows && <MiddlePick def={def} value={kind} onPick={setKind} />}
       {made === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
-      {!isShape(made) && !onCancel && def.components.length > 0 && (
+      {!isShape(made) && def.components.length > 0 && (
         <label>Starts with
           <select value={kind} onChange={e => setKind(e.target.value)}>
             <option value="">nothing</option>

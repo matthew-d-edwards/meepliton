@@ -95,14 +95,14 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   /** The place an ask's pieces come from and, where each player has one, whose. */
   const from = (p: Param) => {
     const { place, whose } = fromPlaceOf(p)
-    const put = (to: { place?: string; whose?: string }, on: Def = def) => commit('Choose', setFrom(on, { method: action.id, name: p.name, place, whose, ...to }))
+    const put = (to: { place?: string; whose?: string }) => commit('Choose', setFrom(def, { method: action.id, name: p.name, place, whose, ...to }))
     // Whoever was chosen before this, then the players the game remembers.
     const owners = [['', 'mine'],
       ...asks.slice(0, asks.indexOf(p)).filter(q => askOf(q.name)!.sort === 'player').map(q => [q.name, `the ${q.label!.toLowerCase()} chosen above`]),
       ...def.vars.filter(v => v.scope === 'shared' && v.type === 'player').map(v => [v.id, `${v.label ?? v.id}'s`])] as [string, string][]
     return (
       <>
-        <PlacePick def={def} label={`${p.label} from`} value={place} onPick={(to, next) => put({ place: to }, next)} />
+        <PlacePick def={def} label={`${p.label} from`} value={place} onPick={to => put({ place: to })} />
         {places(def).find(z => z.id === place)?.each && owners.length > 1 && (
           <Pick label={`${p.label}: whose`} choices={owners.map(([, words]) => ({ words }))} at={owners.findIndex(([v]) => v === whose)} onPick={i => put({ whose: owners[i]![0] })} />
         )}
