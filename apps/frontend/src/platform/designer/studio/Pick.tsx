@@ -213,7 +213,7 @@ export function PlaceForm({ def, label, onAdd }: { def: Def; label: string; onAd
   const [grows, setGrows] = useState(false)
   const grid = made === 'square' || made === 'hex'
   const add = (name: string) => {
-    const next = addPlace(def, { name, each, sees, layout: made, ...size, ...(grows ? { grows, rows: 1, cols: 1 } : {}), ...(kind && !isShape(made) ? { startsWith: kind } : {}) })
+    const next = addPlace(def, { name, each, sees, layout: made, ...size, ...(grows ? { grows, rows: 1, cols: 1 } : {}) })
     const id = (isShape(made) ? next.boards! : next.zones).at(-1)!.id
     onAdd(kind && grows ? setMiddle(next, { board: id, kind }) : next, id)
   }
@@ -229,14 +229,6 @@ export function PlaceForm({ def, label, onAdd }: { def: Def; label: string; onAd
       )}
       {grows && <MiddlePick def={def} value={kind} onPick={setKind} />}
       {made === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
-      {!isShape(made) && def.components.length > 0 && (
-        <label>Starts with
-          <select value={kind} onChange={e => setKind(e.target.value)}>
-            <option value="">nothing</option>
-            {def.components.map(c => <option key={c.id} value={c.id}>{kindName(def, c.id)}</option>)}
-          </select>
-        </label>
-      )}
     </AddForm>
   )
 }

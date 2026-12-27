@@ -165,7 +165,6 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   const rows = rowsOf(def, kind)
   // Once the game has settings, a row may be left out by one of them.
   const gated = !!def.options?.length && def.components.some(c => c.id === kind)
-  const [pasting, setPasting] = useState<string | null>(null)
   const set = (next: Record<string, unknown>[]) => commit('Pieces', setRows(def, { kind, rows: next }))
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
   const paste = (text: string, row: number, col: number) => commit('Paste', pasteRows(def, { kind, cells: parseTsv(text), row, col }))
@@ -207,17 +206,10 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
       </div>
       <div className="st-row">
         <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); set([...rows, {}]) }}>+ Piece</button>
-        <button type="button" className="st-quiet" aria-expanded={pasting !== null} onClick={() => setPasting(pasting === null ? '' : null)}>Paste rows</button>
         <span className="st-type">{rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</span>
         {blanks > 0 && <span className="st-mark">{blanks} blank</span>}
       </div>
       <Combos props={props} rows={rows} onMake={set} />
-      {pasting !== null && (
-        <form className="st-form" onSubmit={e => { e.preventDefault(); focusAdded(); paste(pasting, rows.length, 0); setPasting(null) }}>
-          <label>Cells from a spreadsheet: {props.map(c => c.name).join(', ')}<textarea rows={6} autoFocus value={pasting} onChange={e => setPasting(e.target.value)} /></label>
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!pasting.trim()}>Add rows</button>
-        </form>
-      )}
     </div>
   )
 }
