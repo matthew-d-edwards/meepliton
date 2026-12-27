@@ -219,6 +219,7 @@ Lambdas are marked `x => …`.
 | `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `entered` rules then run |
 | `log(text)` | Append a public log line (the log keeps the last 50) |
 | `endGame(winners)` | End the game; `winners` is a list of players (empty = draw). No statement after it runs |
+| `eliminate(player)` | The player leaves `order`, and a turn of theirs ends. When one player or one team is left, the game ends and they win. A player already out, or nothing, does nothing |
 | `finishTurn()` | End the turn once everything this caused has happened (13.5): `current = next(current)` is applied later, so the rules set off by the same move or change still see the same player as current |
 | `stop()` | Leave the current ruleset (an action's effect, a rule's or setup script, an ability, a procedure), keeping its changes. Inside `if` or `foreach` it leaves the whole ruleset, not just the block; a procedure returns to its caller, which carries on |
 
@@ -1056,7 +1057,7 @@ The order matters: the end comes first, or the skip would go round until the fir
   called as a command (`dealHand(5);`). They may not call themselves, directly or indirectly.
 - **Order** — the built-in `order` is the list of players still taking part, in turn order;
   it starts as seat order and is assignable (`order = sortBy(players, p => p.score);`,
-  `order = without(order, p);` to eliminate someone). `next(p)` and `prev(p)` follow
+  `order = without(order, p);`; `eliminate(p)` also ends the game for the last one left). `next(p)` and `prev(p)` follow
   `order`. `players` is always everyone.
 - **Teams** — `p.team` is a built-in, assignable player value. `meta.teams: "seatParity"`
   only sets its starting value (`seat % 2`); `teammates(p)` is everyone else with the same

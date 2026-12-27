@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
 import { ref, type Expr } from './model/ast'
 import { addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def } from './model/objects'
-import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, lineMark, setTargets, shufflePlaces, testParts, entryFor } from './model/reach'
+import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, lineMark, setTargets, shufflePlaces, testParts, entryFor, endWinners, needs } from './model/reach'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 
 const words = (all: { words: string }[]) => all.map(o => o.words)
@@ -97,5 +97,24 @@ describe('a line that can never run', () => {
     expect(lineMark(made.def, at, [end, end], 1)).toBe('Never runs: the game has ended above')
     const still = { ...made.def, actions: [], rules: made.def.rules, procedures: [], setup: [], phases: made.def.phases.map(p => ({ ...p, rules: [] })) } as typeof made.def
     expect(lineMark(still, { ...at, event: { name: 'leave', on: { on: 'place', id: 'grid' } } }, [end], 0)).toBe('Never runs: nothing moves or removes a piece')
+  })
+})
+
+describe('who wins and who loses', () => {
+  const made = withEvent(game(), { on: 'game' }, 'a turn starts')
+  const at = atFor(made.def, made.ref)
+
+  it('fills in nobody: the next player after whom is chosen', () => {
+    const line = pick(endWinners(made.def, at), 'the next player after…').apply({ kind: 'do', do: { do: 'end', winners: { who: 'nobody' } } }, 0)
+    expect(needs(made.def, line, at)).toBe('a player')
+  })
+
+  it.each([
+    { do: 'lose', player: ref('current') },
+    { do: 'end', winners: { who: 'except', player: ref('current') } },
+  ])('reads back what it writes: $do', d => {
+    const line = { kind: 'do', do: d } as Line
+    expect(readRuleset(writeRuleset([line]))).toEqual([line])
+    expect(lineWords(made.def, line, at)).toMatch(/the current player loses|everyone except the current player wins/)
   })
 })

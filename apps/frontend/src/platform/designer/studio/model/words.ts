@@ -305,6 +305,7 @@ export const asSubject = (words: string): string => (words === 'me' ? 'I' : word
 export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'
   if (w.who === 'matching') return 'that player wins'
+  if (w.who === 'except') return `everyone except ${say(def, w.player, at)} wins`
   if (w.who === 'player') return `${asSubject(say(def, w.player, at))}${say(def, w.player, at) === 'me' ? ' win' : ' wins'}`
   return `whoever has the ${w.who === 'fewest' ? 'least' : w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} (ties share) wins`
 }

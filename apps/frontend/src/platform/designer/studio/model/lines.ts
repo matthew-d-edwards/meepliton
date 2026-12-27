@@ -38,6 +38,7 @@ export type Winners =
   | { who: 'player'; player: Expr }
   | { who: 'matching'; where: Cond }
   | { who: 'most' | 'fewest'; prop: string }
+  | { who: 'except'; player: Expr }
   | { who: 'nobody' }
 
 export type Do =
@@ -51,6 +52,8 @@ export type Do =
   /** Go to a stage, by its id ('' while not chosen). */
   | { do: 'goto'; stage: string }
   | { do: 'end'; winners: Winners }
+  /** A player is out of the game; the last one left wins. */
+  | { do: 'lose'; player: Expr }
   | { do: 'run'; ruleset: string }
   | { do: 'raise'; event: string }
   /** End the turn: it passes once everything the ruleset caused has happened. */
@@ -82,7 +85,7 @@ export type Line =
 export type Require = NonNullable<ActionDef['require']>[number]
 
 /** Every command of the engine: a `do` of any other name runs a ruleset. */
-export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'endGame', 'finishTurn', 'stop', 'reveal', 'create', 'destroy', 'run',
+export const COMMANDS = ['move', 'shuffle', 'goto', 'enter', 'leave', 'log', 'endGame', 'eliminate', 'finishTurn', 'stop', 'reveal', 'create', 'destroy', 'run',
   'moveAmounts', 'addSpace', 'addLink', 'removeSpace', 'removeLink', 'startTimer', 'cancelTimer', 'prompt', 'hold', 'resume', 'cancel', 'endTurnNow']
 
 const STOP = cmd('stop')
@@ -347,6 +350,7 @@ function parseCond(e: Expr): Cond | null {
 function writeWinners(w: Winners): Expr {
   if (w.who === 'nobody') return list()
   if (w.who === 'player') return list(w.player)
+  if (w.who === 'except') return call('filter', players, lambda('x', bin('!=', ref('x'), w.player)))
   if (w.who === 'matching') return call('filter', players, lambda('x', writeCond(w.where)))
   const prop = path('x', w.prop)
   return call('filter', players, lambda('x', bin('==', prop, call(w.who === 'most' ? 'max' : 'min', call('map', players, lambda('x', prop))))))
@@ -369,6 +373,10 @@ function parseWinners(e: Expr): Winners | null {
       const w: Winners = { who: right.fn === 'max' ? 'most' : 'fewest', prop }
       if (same(writeWinners(w), e)) return w
     }
+  }
+  if (isNode(body) && body.op === 'binary' && body.operator === '!=' && isValue(body.right)) {
+    const w: Winners = { who: 'except', player: body.right }
+    if (same(writeWinners(w), e)) return w
   }
   const where = parseWhere(body)
   return where && { who: 'matching', where }
@@ -398,6 +406,7 @@ export function writeDo(d: Do): Stmt {
     case 'goto': return cmd('goto', lit(d.stage))
     case 'shuffle': return cmd('shuffle', d.place)
     case 'end': return cmd('endGame', writeWinners(d.winners))
+    case 'lose': return cmd('eliminate', d.player)
     case 'run': return cmd(d.ruleset)
     case 'raise': return cmd(d.event)
     case 'pass': return cmd('finishTurn')
@@ -436,6 +445,7 @@ function parseDo(s: Stmt): Do | null {
   }
   if (s.fn === 'shuffle') return a !== undefined && isValue(a) ? { do: 'shuffle', place: a } : null
   if (s.fn === 'finishTurn' && s.args.length === 0) return { do: 'pass' }
+  if (s.fn === 'eliminate') return a !== undefined && isValue(a) && s.args.length === 1 ? { do: 'lose', player: a } : null
   if (s.fn === 'endGame') {
     const winners = a === undefined ? null : parseWinners(a)
     return winners && { do: 'end', winners }

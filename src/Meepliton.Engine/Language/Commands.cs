@@ -132,6 +132,18 @@ internal static partial class Commands
                     }
                     it.RequestEndGame(winners);
                 }),
+            new("eliminate", flow, "A player is out: they leave the turn order, and a turn of theirs ends. When one player (or one team) is left, the game ends and they win. A player already out, or nothing, does nothing.",
+                [E("player")],
+                (it, a) =>
+                {
+                    if (a[0] is null) return;
+                    if (a[0] is not string id || !it.State.PlayerById.ContainsKey(id)) throw new RuleException("eliminate() needs a player.");
+                    if (!it.State.Order.Contains(id)) return;
+                    if (it.State.Current == id) it.State.FinishTurn();
+                    it.State.Order = [.. it.State.Order.Where(p => p != id)];
+                    var left = it.State.Order;
+                    if (left.Count <= 1 || (it.State.Teams[left[0]] is long team && left.All(p => it.State.Teams[p] == team))) it.RequestEndGame([.. left]);
+                }),
             .. BoardCommands(),
             .. ClockCommands(),
             .. PromptCommands(),

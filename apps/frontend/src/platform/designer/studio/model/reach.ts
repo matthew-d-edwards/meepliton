@@ -317,7 +317,7 @@ const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, 
 const VERBS: [string, Do][] = [
   ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }], ['Remove', { do: 'remove', what: HOLE }],
   ['Turn face up or down', { do: 'show', what: HOLE, to: ref('players') }], ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
-  ['Go to stage', { do: 'goto', stage: '' }], ['End the turn', { do: 'pass' }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
+  ['Go to stage', { do: 'goto', stage: '' }], ['End the turn', { do: 'pass' }], ['A player loses', { do: 'lose', player: HOLE }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
 ]
 const HOW_WORDS = { to: 'Set', add: 'Add', subtract: 'Subtract' } as const
 
@@ -996,8 +996,11 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
     ...playerValues(def, at).filter(o => (!looped || pathOf(o.ast)?.join('.') !== looped) && !formOf(o.ast)?.form.id.startsWith('only-')).map(o => {
       const f = formOf(o.ast)
       const rank: Winners | null = f?.form.id === 'most' || f?.form.id === 'fewest' ? { who: f.form.id, prop: String(litOf(f.args['prop']!)) } : null
-      return rank ? end(sayWinners(def, rank, at).replace(/ wins$/, ''), rank, o.group!) : end(o.words, { who: 'player', player: o.ast }, o.group!)
+      // Who is after whom is the designer's to say: nothing is filled in for them.
+      const turn = f?.form.id === 'next' || f?.form.id === 'prev'
+      return rank ? end(sayWinners(def, rank, at).replace(/ wins$/, ''), rank, o.group!) : end(o.words, { who: 'player', player: turn ? f.form.write({ player: HOLE, where: true }) : o.ast }, o.group!)
     }),
+    end('everyone except…', { who: 'except', player: HOLE }, 'Players'),
     end('nobody', { who: 'nobody' }, 'Players'),
   ]
 }
@@ -1227,6 +1230,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   goto: ({ def }, d) => ['Go to stage', pick('Stage', d.stage ? stageName(def, d.stage) : '…', n => n.phases.map(p => doOption(stageName(n, p.id), () => ({ do: 'goto', stage: p.id }))),
     ast => same(ast, d), { filled: !!d.stage, shown: d.stage ? stageName(def, d.stage) : '…' })],
   remove: (c, d) => ['Remove', ...takenParts(c, d)],
+  lose: (c, d) => [...slot(c, want('player'), d.player, p => intoDo({ player: p }), 'Who loses'), 'loses'],
   shuffle: ({ def, at }, d) => ['Shuffle', pick('Place', say(def, d.place, at), n => shufflePlaces(n, at), ast => same(ast, d), { filled: !isHole(d.place) })],
   run: ({ def, at }, d) => ['Run', pick('Ruleset', d.ruleset ? `“${rulesetName(def, `procedures.${d.ruleset}`)}”` : '…', n => runTargets(n, at), ast => same(ast, d),
     { filled: !!d.ruleset, news: ['ruleset'], shown: d.ruleset })],
@@ -1235,6 +1239,10 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   end: (c, d) => {
     const { def, at, line } = c
     const player = d.winners.who === 'player' ? d.winners.player : HOLE
+    if (d.winners.who === 'except') {
+      const rest = pick('Who wins', 'everyone except', n => endWinners(n, at, line), ast => (ast as typeof d).winners.who === 'except', { filled: true, shown: 'everyone except' })
+      return [{ said: 'End the game,', word: 'End the game, who wins' }, rest, ...slot(c, want('player'), d.winners.player, p => intoDo({ winners: { who: 'except', player: p } }), 'Except whom'), 'wins']
+    }
     const who = (text: string, form: boolean): Part => pick('Who wins', form ? text : sayWinners(def, d.winners, at), n => endWinners(n, at, line),
       ast => (form ? same(shape(((ast as typeof d).winners as { player?: Expr }).player), shape(player)) : same(ast, d)),
       { filled: !(d.winners.who === 'player' && isHole(player)), news: [{ kind: 'player', numberOnly: true }], shown: 'players who match' })
@@ -1269,7 +1277,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) 
 const NEEDS: Record<string, string> = {
   'What is tested': 'what to test', 'There is, or the number of': '"there is", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What goes': 'what to remove', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
-  'Who wins': 'who wins', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
+  'Who wins': 'who wins', 'Who loses': 'who loses', 'Except whom': 'who is left out', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',
 }
 const NUMBERS = ['How many', 'How far', 'Distance', 'First number', 'Second number']

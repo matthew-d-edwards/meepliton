@@ -73,4 +73,33 @@ public class RemovalTests
         using var view = GameEngine.Project(reloaded, again.RootElement, "p1");
         Assert.DoesNotContain("frog#2", view.RootElement.GetRawText());
     }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void Eliminating_a_player_ends_the_game_only_when_one_is_left(int players, bool over)
+    {
+        var game = Game("""
+            "phases": [ { "id": "main", "actions": ["out", "wait"] } ],
+            "actions": [ { "id": "out", "effect": "var p = next(me); eliminate(p); eliminate(p); finishTurn();" }, { "id": "wait", "effect": "finishTurn();" } ]
+            """, 2, 3);
+        var state = Start(game, players);
+        var result = Do(game, ref state, "p1", "out");
+        Assert.True(result.Accepted, result.Rejection);
+        Assert.Equal(over, result.GameOver);
+        if (over) Assert.Equal(["p1"], result.Winners);
+        else Assert.Equal("p3", Current(state));
+    }
+
+    [Fact]
+    public void A_player_who_eliminates_themselves_hands_the_turn_on()
+    {
+        var game = Game("""
+            "phases": [ { "id": "main", "actions": ["quit"] } ],
+            "actions": [ { "id": "quit", "effect": "eliminate(me);" } ]
+            """, 3, 3);
+        var state = Start(game, 3);
+        Assert.True(Do(game, ref state, "p1", "quit").Accepted);
+        Assert.Equal("p2", Current(state));
+    }
 }
