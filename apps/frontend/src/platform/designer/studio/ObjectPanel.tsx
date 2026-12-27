@@ -75,6 +75,8 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
   const change = (next: Def, at: RulesetRef) => (lines: Line[], from: Def = next) => {
+    // What is being written stays open when its last unfinished line is finished.
+    setOpen(at.startsWith('where.') ? `actions.${at.slice(6)}` as RulesetRef : at)
     setDraft(at, lines)
     const ruled = setRuleset(from, { ref: at, lines: written(lines) })
     // Lines still to finish are saved beside the rules, so closing the page loses nothing.
