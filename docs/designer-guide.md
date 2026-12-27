@@ -8,7 +8,7 @@ A game is a list of **objects**. Every object has the same three parts.
 
 | Part | What it is |
 |---|---|
-| **Properties** | Values the object holds: a number, text, yes/no, a list, a player, a piece, a place or space |
+| **Properties** | Values the object holds: a number, text, yes/no, a word from a list, a player, a piece, a place or space |
 | **Methods** | What a player can do with it. A method is a button, or a press on a piece |
 | **Events** | What the object listens for: the game starts, a turn starts, a stage starts or ends, a property changes, an event you named |
 
@@ -40,7 +40,7 @@ Press **+ Place**.
 
 A place with spaces is a board. Any place, a board too, can be **one for each player**: the table draws yours large and the others' beside it, and rules say "my Plot" or "each player's Plot". A piece kind with one set for each player can start on a space of its player's own board.
 
-Tick **grows where pieces are put** on a square or hex grid and it has no fixed size: whenever a piece lands on a space, the empty spaces around it appear and can be chosen next.
+Lay a place out as a **square grid that grows** (or a hex grid that grows) and it has no fixed size; choose what it **starts with one** of in the middle: whenever a piece lands on a space, the empty spaces around it appear and can be chosen next.
 
 On a linked board press **+ space**, tick **link two spaces** and press both; type a link's cost on its line. A board's spaces can have properties too: painted on (set by pressing spaces) or changing in play.
 
@@ -85,7 +85,7 @@ Add a line with **+ line**. Each line is a sentence made of dropdowns that list 
 | **End the turn** | The next player is next, or say who is next |
 | **End the game** | Say who wins: a player, or whoever has the most or least of a property |
 
-Values can be counted and worked out in the line: the number of, the total of, the highest, the lowest, +, −, ×, a random number, the steps between two spaces, the biggest group of spaces that match.
+Values can be counted and worked out in the line: the number of, the total of, the highest, the lowest, +, −, ×, the steps between two spaces, the biggest group of spaces that match.
 
 A line that is not finished says **Needs…** and what it needs.
 

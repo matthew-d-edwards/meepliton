@@ -231,3 +231,6 @@ button.st-align-spot:focus-visible { outline: 3px solid var(--accent); outline-o
 /* A form that stands in a narrow column lists its parts down it. */
 .st-list .st-new { flex-direction: column; align-items: stretch; }
 .st-list .st-new input[type=text] { width: 100%; }
+.st-list .st-new fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.st-list .st-new label { align-items: flex-start; flex-wrap: nowrap; min-width: 0; letter-spacing: 0; }
+.st-list .st-new .st-new, .st-list .st-new [role=group] { border: 0; padding: 0; min-width: 0; }
