@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same, type Expr } from './model/ast'
 import { addIf } from './model/lineEdits'
-import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, studioOf, takesAny, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, takesAny, withStudio, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, written, type Line } from './model/lines'
 import { setParts } from './model/events'
@@ -148,7 +148,7 @@ describe('next to a piece', () => {
   it('keeps the test while "there is" is still to be chosen', () => {
     const l = pick(conditionLefts(def, atFor(def, 'where.lay')), 'Tiles next to the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0)
     const saved = setRuleset(def, { ref: 'where.lay', lines: written([l]) })
-    const kept = { ...saved, ui: { studio: { ...studioOf(saved), drafts: { 'where.lay': [l] } } } } as unknown as Def
+    const kept = withStudio(saved, { drafts: { 'where.lay': [l] } })
     expect(shownLines(kept, 'where.lay', [l])).toEqual([l])
   })
 

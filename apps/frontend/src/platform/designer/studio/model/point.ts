@@ -123,7 +123,7 @@ function called(v: unknown, found: Set<string>): Set<string> {
 export function withHelpers(def: Def): Def {
   const { functions = [], ...rest } = def
   // What the editor keeps for itself (lines still to finish) calls nothing yet.
-  const used = called({ ...rest, ui: undefined }, new Set())
+  const used = called({ ...rest, builder: undefined }, new Set())
   const made: Fn[] = []
   for (const board of boards(def).filter(x => hasForward(shapeOf(x)))) {
     const back = used.has(`behind_${board.id}`)
