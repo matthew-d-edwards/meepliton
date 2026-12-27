@@ -71,4 +71,25 @@ public class NewcomerAbilityTests
         var done = GameEngine.Apply(game, after.NewState!.RootElement, "p2", Action("bid"));
         Assert.False(Pending(View(game, done.NewState!, "p2"), 0, 0));
     }
+
+    [Fact]
+    public void A_growing_board_that_renumbers_its_names_logs_only_what_moved()
+    {
+        var game = Compile("""
+            {
+              "schemaVersion": 5,
+              "meta": { "name": "Growing", "minPlayers": 2, "maxPlayers": 2 }, "zones": [ { "id": "bag", "label": "Bag" } ],
+              "boards": [ { "id": "field", "label": "Field", "generate": { "kind": "grid", "rows": 1, "cols": 1, "grows": true } } ],
+              "components": [ { "id": "c", "zone": "field@0,0", "items": [ { "id": "c1" } ] }, { "id": "d", "zone": "bag", "items": [ { "id": "d1" } ] } ],
+              "actions": [ { "id": "lay", "label": "Lay", "effect": "move(bag, space(field, \"0,-1\"));" } ],
+              "phases": [ { "id": "play", "actions": ["lay"] } ]
+            }
+            """);
+        var state = Start(game);
+        var after = GameEngine.Apply(game, state.RootElement, "p1", Action("lay"));
+        Assert.True(after.Accepted, after.Rejection);
+        // The piece already there has a new name for its space (the board grew to its left) and is not said to have moved.
+        var line = GameEngine.Project(game, after.NewState!.RootElement, "p2").RootElement.GetProperty("log")[0].GetString()!;
+        Assert.Equal("Player 1: d1, Bag \u2192 row 2, column 2", line);
+    }
 }

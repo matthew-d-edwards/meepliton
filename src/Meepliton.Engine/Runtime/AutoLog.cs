@@ -91,7 +91,7 @@ internal static class AutoLog
         var moves = new List<(string From, string To, string Piece)>();
         foreach (var (id, at) in now.Pieces)
             if (!was.Pieces.TryGetValue(id, out var old)) moves.Add(("", at.Place, at.Label));
-            else if (old.Place != at.Place) moves.Add((old.Place, at.Place, at.Label));
+            else if (old.Key != at.Key) moves.Add((old.Place, at.Place, at.Label));
         foreach (var (id, old) in was.Pieces)
             if (!now.Pieces.ContainsKey(id)) moves.Add((old.Place, "", old.Label));
         var moved = moves.GroupBy(m => (m.From, m.To)).Select(group =>
@@ -166,7 +166,8 @@ internal static class AutoLog
     /// <summary>One view's table, flattened: where each piece the reader sees is, and every count and value they are shown.</summary>
     private sealed class Table
     {
-        public readonly Dictionary<string, (string Place, string Label)> Pieces = [];
+        /// <summary>Where each piece is: the place's name, and its key, which stays when a growing board renumbers its names.</summary>
+        public readonly Dictionary<string, (string Key, string Place, string Label)> Pieces = [];
         public readonly Dictionary<string, (string Name, string Value)> Values = [];
         private readonly Dictionary<string, string> _names;
         private readonly string? _actor;
@@ -207,17 +208,17 @@ internal static class AutoLog
             if (place.TryGetProperty("state", out var state))
                 foreach (var v in state.EnumerateObject())
                     Values[$"{key} {v.Name}"] = ($"{name} {Short(place.TryGetProperty("stateLabels", out var labels) && labels.TryGetProperty(v.Name, out var label) ? label.GetString()! : v.Name)}", Word(v.Value));
-            foreach (var card in cards) Piece(card, name);
+            foreach (var card in cards) Piece(card, key, name);
         }
 
-        private void Piece(JsonElement card, string place)
+        private void Piece(JsonElement card, string key, string place)
         {
             var (id, label) = (Text(card, "id"), Text(card, "label"));
             if (_actor is not null && label.StartsWith(_actor + "'s ", StringComparison.Ordinal)) label = label[(_actor.Length + 3)..];
-            Pieces[id] = (place, label);
+            Pieces[id] = (key, place, label);
             if (card.TryGetProperty("props", out var props))
                 foreach (var v in props.EnumerateObject()) Values[$"{id} {v.Name}"] = ($"{Short(label)} {Short(v.Name)}", Word(v.Value));
-            foreach (var on in Each(card, "on")) Piece(on, Short(label));
+            foreach (var on in Each(card, "on")) Piece(on, $"{id} on", Short(label));
         }
 
         /// <summary>A value in a word or two, by name where it holds a thing; a list or a map is told apart only by whether it changed.</summary>

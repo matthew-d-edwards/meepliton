@@ -2,7 +2,7 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { boardAt, isBoard, places, spaceIds, spaceName, spacesOf } from './boards'
 import { isValue } from './lines'
-import { askOf, bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, rowsOf, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
@@ -38,7 +38,10 @@ export const kindIn = (place: Expr, kind: string, others = false): Expr =>
 /** Every ⟨kind⟩ whose space is next to this one: by any link, or (`straight`, a square board) edge to edge. */
 export const besideKind = (space: Expr, kind: string, straight = false): Expr => {
   const its = call('spaceOf', ref('n'))
-  return call('filter', call('pieces', lit(kind)), lambda('n', straight ? call('isLine', its, space, list(lit('n'), lit('e'), lit('s'), lit('w')), 1, false) : call('isNext', its, space)))
+  const near = call('isNext', its, space)
+  // By an edge: a neighbour in the same row or column. Asked this way it costs no more than any neighbour does.
+  const edge = bin('||', bin('==', get(its, 'row'), get(space, 'row')), bin('==', get(its, 'col'), get(space, 'col')))
+  return call('filter', call('pieces', lit(kind)), lambda('n', straight ? bin('&&', near, edge) : near))
 }
 
 /** Every player's ⟨place⟩ at once: "anyone's Hand". */
@@ -59,7 +62,8 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
     return typeof kind === 'string' && set.args.length === 1 ? { kind } : null
   }
   if (set.fn !== 'filter' || !a || !b || !isNode(b) || b.op !== 'lambda') return null
-  const near = isNode(b.body) && b.body.op === 'call' && (b.body.fn === 'isNext' || b.body.fn === 'isLine') ? b.body.args[1] as Expr | undefined : undefined
+  const test = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&' ? b.body.left : b.body
+  const near = isNode(test) && test.op === 'call' && test.fn === 'isNext' ? test.args[1] as Expr | undefined : undefined
   const of = near !== undefined && isNode(a) && a.op === 'call' && a.fn === 'pieces' ? litOf(a.args[0] as Expr) : undefined
   if (typeof of === 'string') {
     const straight = !same(set, besideKind(near!, of))
