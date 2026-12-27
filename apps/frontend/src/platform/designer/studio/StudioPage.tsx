@@ -28,14 +28,14 @@ export default function StudioPage() {
 function Studio({ id }: { id: string }) {
   const editor = useDefinitionEditor(id)
   const history = useHistory(editor.definition, `studio:${id}`)
-  // What is in view and which ruleset is open come back after a reload.
-  // Each object keeps what was open on it, also for the next visit.
-  const [at] = useState(() => JSON.parse(localStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; opened?: Record<string, RulesetRef | null>; players?: number })
+  // What is in view and which blocks have been closed come back after a reload. A block is open until its own header
+  // closes it: nothing else does.
+  const [at] = useState(() => JSON.parse(localStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; shut?: RulesetRef[]; players?: number })
   const [selected, setSelected] = useState<ObjRef>(at.selected ?? { on: 'game' })
-  const [openOn, setOpenOn] = useState(at.opened ?? {})
-  const open = openOn[keyOf(selected)] ?? null
+  const [shut, setShut] = useState(at.shut ?? [])
+  const setOpen = useCallback((at: RulesetRef, open: boolean) => setShut(was => (open ? was.filter(x => x !== at) : [...was, at])), [])
   const [players, setPlayers] = useState(at.players)
-  useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, opened: openOn, players })), [id, selected, openOn, players])
+  useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, shut, players })), [id, selected, shut, players])
   const [tab, setTab] = useState<Tab>('edit')
   // `undo`: the note says what was just deleted, and takes it back.
   const [note, setNote] = useState<{ words: string; undo?: boolean } | string | null>(null)
@@ -139,10 +139,9 @@ function Studio({ id }: { id: string }) {
   if (!read)
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to="/designer" className="st-link">← Games</Link></p>
 
-  const setOpen = (at: RulesetRef | null, on = object) => setOpenOn(o => ({ ...o, [keyOf(on)]: at }))
   const show = (object: ObjRef, at?: RulesetRef, move = true) => {
     setSelected(object); setTab('edit'); setNote(null)
-    if (at) setOpen(at, object)
+    if (at) setOpen(at, true)
     if (move) focusSoon(() => (at ? document.querySelector(`[data-ref="${at}"]`)?.querySelector(FIELD) : document.querySelector('.st-head .st-title')))
   }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : selected.on === 'stage' ? def.phases : places(def)).some(x => x.id === selected.id)
@@ -155,10 +154,12 @@ function Studio({ id }: { id: string }) {
   })[0]
   /** Opens the object and the ruleset, with focus on the line's first empty slot. A "to a space" line is inside its method. */
   const toLine = ({ at, i }: { at: RulesetRef; i: number }) => {
-    const where = at.startsWith('where.')
-    show(ruleset(def, at).owner, where ? `actions.${at.slice(6)}` : at, false)
+    const [kind, method, ask] = at.split('.')
+    const where = kind === 'where'
+    const block = where ? `actions.${method}` : at
+    show(ruleset(def, at).owner, block, false)
     focusSoon(() => {
-      const box = document.querySelector(`[data-ref="${where ? `actions.${at.slice(6)}` : at}"]`)
+      const box = document.querySelector(`[data-ref="${ask ? `ask.${method}.${ask}` : block}"]`)
       const line = box?.querySelectorAll(where ? '.st-where' : '.st-ruleset > ol > li')[where ? 0 : i]
       const empty = [...(line?.querySelectorAll('select:not([data-add])') ?? [])].find(s => (s as HTMLSelectElement).value === '-1')
       return empty ?? line?.querySelector(FIELD) ?? box?.querySelector(FIELD)
@@ -207,7 +208,7 @@ function Studio({ id }: { id: string }) {
         </div>
         <main ref={panel} className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
-            <ObjectPanel key={keyOf(object)} def={def} gameId={id} object={object} open={open} setOpen={setOpen} commit={commit} onRemove={onRemove}
+            <ObjectPanel key={keyOf(object)} def={def} gameId={id} object={object} shut={shut} setOpen={setOpen} commit={commit} onRemove={onRemove}
               drafts={allDrafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} />
           </fieldset>
         </main>

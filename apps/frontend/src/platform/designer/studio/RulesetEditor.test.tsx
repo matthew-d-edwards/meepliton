@@ -259,7 +259,7 @@ describe('the ruleset editor', () => {
 describe('the piece table', () => {
   it('edits typed cells', () => {
     let next = def
-    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'item' }} commit={(_, d) => { next = typeof d === 'function' ? d(next) : d }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} open={null} working={() => null} gameId="g" onNote={() => undefined} />))
+    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'item' }} commit={(_, d) => { next = typeof d === 'function' ? d(next) : d }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} shut={[]} working={() => null} gameId="g" onNote={() => undefined} />))
     render()
     const at = <E extends Element>(label: string) => host.querySelector<E>(`[aria-label="${label}"]`)!
     type(at<HTMLInputElement>('Cost, row 1'), '7'); render()
@@ -271,7 +271,7 @@ describe('the piece table', () => {
 
   it('asks how many of identical pieces, not for a row each', () => {
     let next: Def = startIn(addKind(blank('g'), { name: 'Stone' }), { kind: 'stone', place: 'bag' })
-    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'stone' }} commit={(_, d) => { next = typeof d === 'function' ? d(next) : d; render() }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} open={null} working={() => null} gameId="g" onNote={() => undefined} />))
+    const render = () => act(() => root.render(<Properties def={next} object={{ on: 'piece', id: 'stone' }} commit={(_, d) => { next = typeof d === 'function' ? d(next) : d; render() }} onRemove={() => undefined} onUsed={() => undefined} onWhen={() => undefined} onOpen={() => undefined} shut={[]} working={() => null} gameId="g" onNote={() => undefined} />))
     render()
     type(host.querySelector<HTMLInputElement>('[aria-label="How many"]')!, '6')
     expect(rowsOf(next, 'stone')).toHaveLength(6)

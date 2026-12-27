@@ -22,9 +22,9 @@ interface Props {
   /** "When it changes", of a property of the game or a player. */
   onWhen: (prop: string) => void
   /** A worked-out property just made: it is opened to say how it is found. */
-  onOpen: (at: RulesetRef | null) => void
-  /** The ruleset that is open, and what shows how a worked-out value is found. */
-  open: RulesetRef | null
+  onOpen: (at: RulesetRef, open: boolean) => void
+  /** The blocks closed by their headers, and what shows how a worked-out value is found. */
+  shut: RulesetRef[]
   working: (at: RulesetRef) => ReactNode
   gameId: string
   onNote: (words: string) => void
@@ -33,7 +33,7 @@ interface Props {
 /** How a number of the game or a player is drawn on the table. */
 const DRAWN: [string, string][] = [['no', 'no'], ['value', 'a number'], ['die', 'a die'], ['track', 'a track'], ['tokens', 'tokens']]
 
-export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, open, working, gameId, onNote }: Props) {
+export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, shut, working, gameId, onNote }: Props) {
   const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
   const board = object.on === 'place' && isBoard(def, object.id)
@@ -84,7 +84,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           <tbody>
             {listed.map(p => {
               const at = p.worked === undefined ? null : workedRef(object, p.id)
-              const isOpen = open === at
+              const isOpen = !!at && !shut.includes(at)
               return (
                 <Fragment key={p.id}>
                   <tr>
@@ -98,7 +98,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                       {!at && !(board && p.fixed) && limits(p)}
                     </td>
                     <td data-label="Starts at">
-                      {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : at)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
+                      {at ? <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => onOpen(at, !isOpen)}><span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> worked out</button>
                         : board && p.fixed ? <span className="st-type">painted</span>
                         : isRef(p.type) ? <span className="st-type">{p.type === 'player' ? 'nobody' : 'nothing'}</span>
                         : <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} none={!p.fixed} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} />}
@@ -118,7 +118,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
         onAdd={p => {
           const next = addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p })
           commit('Add property', next)
-          if (p.worked) onOpen(workedRef(object, properties(next, object).at(-1)!.id))
+          if (p.worked) onOpen(workedRef(object, properties(next, object).at(-1)!.id), true)
         }} />
     </>
   )

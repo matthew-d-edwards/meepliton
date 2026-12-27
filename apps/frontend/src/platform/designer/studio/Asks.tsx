@@ -30,10 +30,9 @@ interface Props {
   commit: (label: string, next: Def, coalesce?: boolean) => void
   onUsed: (uses: string[]) => void
   onShow: (object: ObjRef, ruleset: RulesetRef) => void
-  setOpen: (at: RulesetRef | null) => void
 }
 
-export function Asks({ def, object, method, isOpen, drafts, change, body, commit, onUsed, onShow, setOpen }: Props) {
+export function Asks({ def, object, method, isOpen, drafts, change, body, commit, onUsed, onShow }: Props) {
   const action = method.action!
   const kind = object.on === 'piece' ? object.id : ''
   // Of a board, only your own of a kind each player has can be picked, and the choice says so.
@@ -51,9 +50,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     if ('uses' in result) return onUsed(result.uses)
     commit('Choose', result.def)
     // A method given another piece, or none, is listed on that object.
-    if (pick === 'target') setOpen(method.ref)
-    else if (to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, method.ref)
-    else setOpen(method.ref)
+    if (pick === 'this' && to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, method.ref)
   }
   const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: 'this' | 'target') => {
     const all = [['', '— nothing'] as const, ...options]
@@ -142,7 +139,6 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     const next = addAsk(def, { method: action.id, sort, kind: of, place })
     const name = next.actions.find(x => x.id === action.id)!.params!.find(p => !action.params?.some(q => q.name === p.name))!.name
     commit('Ask for', sort === 'choice' ? setList(next, { method: action.id, name, of: listsOf(def)[0]!.of }) : next)
-    setOpen(method.ref)
   }
 
   return (

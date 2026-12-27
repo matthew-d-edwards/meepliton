@@ -19,7 +19,7 @@ function Page() {
   const [def, setDef] = useState(cards)
   made = def
   const nothing = () => {}
-  return <Properties def={def} object={{ on: 'piece', id: def.components[0]!.id }} commit={(_, next) => setDef(typeof next === 'function' ? next(def) : next)} onRemove={nothing} onUsed={nothing} onWhen={nothing} onOpen={nothing} open={null} working={() => null} gameId="g" onNote={nothing} />
+  return <Properties def={def} object={{ on: 'piece', id: def.components[0]!.id }} commit={(_, next) => setDef(typeof next === 'function' ? next(def) : next)} onRemove={nothing} onUsed={nothing} onWhen={nothing} onOpen={nothing} shut={[]} working={() => null} gameId="g" onNote={nothing} />
 }
 beforeEach(() => { host = document.body.appendChild(document.createElement('div')); act(() => createRoot(host).render(<Page />)) })
 afterEach(() => host.remove())

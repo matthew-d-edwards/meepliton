@@ -1,6 +1,6 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { HeldSelect } from '../HeldSelect'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
@@ -26,8 +26,9 @@ interface Props {
   /** The game's id on the server: where its pictures are kept. */
   gameId: string
   object: ObjRef
-  open: RulesetRef | null
-  setOpen: (at: RulesetRef | null) => void
+  /** The blocks closed by their headers; every other one is open. */
+  shut: RulesetRef[]
+  setOpen: (at: RulesetRef, open: boolean) => void
   commit: (label: string, next: Change, coalesce?: boolean) => void
   onRemove: (target: Target) => void
   /** Rulesets with a line not finished yet: all their lines, kept in the editor only. */
@@ -69,14 +70,10 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 
 const None = () => <p className="st-none">—</p>
 
-export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
-  // What was just opened or made may be far down the panel.
-  useEffect(() => { if (open) document.querySelector(`[data-ref="${open}"]`)?.scrollIntoView?.({ block: 'nearest' }) }, [open])
+export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
   const change = (next: Def, at: RulesetRef) => (lines: Line[], from: Def = next) => {
-    // What is being written stays open when its last unfinished line is finished.
-    setOpen(at.startsWith('where.') ? `actions.${at.slice(6)}` as RulesetRef : at)
     setDraft(at, lines)
     const ruled = setRuleset(from, { ref: at, lines: written(lines) })
     // Lines still to finish are saved beside the rules, so closing the page loses nothing.
@@ -93,14 +90,13 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
   function row(named: Ruleset, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
-    // A ruleset with a line to finish shows as its form, the empty slot marked.
     const lines = shownLines(def, named.ref, drafts[named.ref])
-    const isOpen = open === named.ref || lines.some(unfinished) || (!!named.action && shownLines(def, `where.${named.action.id}`, drafts[`where.${named.action.id}`]).some(unfinished))
+    const isOpen = !shut.includes(named.ref)
     const label = named.name
     return (
       <li key={named.ref} className="st-behaviour" data-ref={named.ref} data-open={isOpen || undefined}>
         <div className="st-row">
-          <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : named.ref)}>
+          <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => setOpen(named.ref, !isOpen)}>
             <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? label : label || '(no name)'}
           </button>
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
@@ -108,16 +104,11 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
           {named.event?.name === 'start' && together(named.event.on) && <span className="st-type">once, not each round</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
-          {named.event?.name === 'chosen' && lines.length === 0 && (
-            <>
-              <span className="st-mark">Nothing happens next</span>
-              <button type="button" className="st-quiet" data-add="" onClick={() => { setOpen(named.ref); if (def.phases.length > 1) change(def, named.ref)([{ kind: 'do', do: { do: 'goto', stage: '' } }]) }}>{def.phases.length > 1 ? '+ Go to stage' : '+ what happens'}</button>
-            </>
-          )}
+          {named.event?.name === 'chosen' && lines.length === 0 && <span className="st-mark">Nothing happens next</span>}
           {named.action && turnStays(def, named.action.id) && (
             <>
               <span className="st-mark">Turn stays</span>
-              <button type="button" className="st-quiet" data-add="" onClick={() => { setOpen(named.ref); change(def, named.ref)([...lines, { kind: 'do', do: { do: 'pass' } }]) }}>+ End the turn</button>
+              <button type="button" className="st-quiet" data-add="" onClick={() => change(def, named.ref)([...lines, { kind: 'do', do: { do: 'pass' } }])}>+ End the turn</button>
             </>
           )}
           {isOpen && editName && named.ref !== 'setup' && (
@@ -128,7 +119,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>
         {named.action && <Asks def={def} object={object} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
-          commit={commit} onUsed={onUsed} onShow={onShow} setOpen={setOpen} />}
+          commit={commit} onUsed={onUsed} onShow={onShow} />}
         {isOpen && named.action && (
           <span className="st-row st-word">
             <label><input type="checkbox" checked={!!named.action.confirm} onChange={e => commit('Ask to confirm', setConfirm(def, named.action!.id, e.target.checked))} /> ask to confirm</label>
@@ -144,7 +135,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
   }
 
   /** How a worked-out value is found, under its row. */
-  const working = (at: RulesetRef) => body(at, open === at, rulesetName(def, at))
+  const working = (at: RulesetRef) => body(at, !shut.includes(at), rulesetName(def, at))
   const choices = eventChoices(def, object)
   /** Makes the event, or opens it when the game has it already. */
   const add = (choice: EventChoice) => {
@@ -153,12 +144,12 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
       focusAdded()
       commit('Add event', made.def)
     }
-    setOpen(made.ref)
+    setOpen(made.ref, true)
   }
   /** The event a property of the game or a player has, or is offered. */
   const whenChanged = (prop: string) => {
     const has = obj.events.find(e => e.ref !== 'setup' && eventInfo(def, e.ref)?.prop?.id === prop)
-    if (has) setOpen(has.ref)
+    if (has) setOpen(has.ref, true)
     else add(choices.find(c => c.info.prop?.id === prop)!)
   }
   return (
@@ -200,7 +191,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
         {object.on === 'place' && <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />}
         {object.on === 'place' && isBoard(def, object.id) && <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
-        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} open={open} working={working} gameId={gameId} onNote={onNote} />}
+        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} shut={shut} working={working} gameId={gameId} onNote={onNote} />}
         {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} onRemove={onRemove} />}
         {object.on === 'game' && <GameLook def={def} gameId={gameId} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <KindLook def={def} gameId={gameId} kind={object.id} commit={commit} onNote={onNote} />}
@@ -229,7 +220,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
             onAdd={(name, from) => {
               const next = addMethod(def, { on: object, name, from })
               commit('Add method', next)
-              setOpen(`actions.${next.actions[next.actions.length - 1]!.id}`)
+              setOpen(`actions.${next.actions[next.actions.length - 1]!.id}`, true)
             }} />
         )}
       </Section>

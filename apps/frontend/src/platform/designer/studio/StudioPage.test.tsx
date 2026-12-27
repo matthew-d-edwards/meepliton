@@ -66,25 +66,31 @@ describe('the Studio page', () => {
     act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
   }
 
-  it('keeps what was open on each object, also for the next visit', () => {
+  it('keeps a block shut by its header, also for the next visit, and nothing else', () => {
     const def = addMethod(piece(), { on: { on: 'game' }, name: 'Go' })
     open(def)
-    click('▸ Go')
+    click('▾ Go')
     click('Coin')
     click('Game')
-    expect(button('▾ Go').getAttribute('aria-expanded')).toBe('true')
+    expect(button('▸ Go').getAttribute('aria-expanded')).toBe('false')
+    act(() => root.unmount())
+    root = createRoot(host)
+    open(def)
+    click('▸ Go')
     act(() => root.unmount())
     root = createRoot(host)
     open(def)
     expect(button('▾ Go').getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('shows a ruleset with a line to finish as its form, the empty slot marked', () => {
+  it('shuts a block with a line to finish when its header says so, and opens it from the line named at the top', () => {
     open(blank('g'))
     method()
     const verbs = host.querySelector<HTMLSelectElement>('[aria-label^="+ line"]')!
     type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
     click('▾ Go')
+    expect(field('What changes')).toBeNull()
+    act(() => { [...host.querySelectorAll('button')].find(b => b.textContent!.startsWith('Go, line 1'))!.click() })
     expect(field<HTMLSelectElement>('What changes').hasAttribute('data-missing')).toBe(true)
   })
 

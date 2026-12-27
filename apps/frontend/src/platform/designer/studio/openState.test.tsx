@@ -1,24 +1,37 @@
 // @vitest-environment jsdom
-// A method shown open only because a line was unfinished must not shut when that line is finished.
+// A block is open until its own header closes it: no line added, taken off or finished, and no press inside, shuts it.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
-import { ObjectPanel } from './ObjectPanel'
-import { addMethod, blank } from './model/objects'
+import { ObjectPanel, type Drafts } from './ObjectPanel'
+import { addAsk, addKind, addMethod, addPlace, blank, startIn } from './model/objects'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-describe('a ruleset being written', () => {
-  it('is made the open one by a change to its lines', () => {
-    const def = addMethod(blank('g'), { on: { on: 'game' }, name: 'Go' })
+describe('a block of lines', () => {
+  it('opens and shuts only by its header: "+ test" on a second chosen piece keeps it open and adds the row', () => {
+    let def = addPlace(addKind(blank('g'), { name: 'Frog' }), { name: 'Board', each: false, sees: 'everyone', layout: 'hex' })
+    def = startIn(def, { kind: 'frog', place: 'board' })
+    def = addMethod(def, { on: { on: 'piece', id: 'frog' }, name: 'Jump', from: 'board' })
+    def = addAsk(def, { method: 'jump', sort: 'piece', kind: 'frog', place: 'board' })
     const host = document.body.appendChild(document.createElement('div'))
     const root = createRoot(host)
     const setOpen = vi.fn()
-    act(() => root.render(<ObjectPanel def={def} gameId="g" object={{ on: 'game' }} open={null} setOpen={setOpen} commit={() => undefined} onRemove={() => undefined}
-      drafts={{ 'actions.go': [{ kind: 'do', do: { do: 'move', what: { op: 'ref', name: '?' }, to: { op: 'ref', name: '?' } } }] } as never}
-      setDraft={() => undefined} onUsed={() => undefined} onShow={() => undefined} onNote={() => undefined} />))
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Delete line 1"]')!.click())
-    expect(setOpen).toHaveBeenCalledWith('actions.go')
+    let drafts: Drafts = {}
+    const draw = () => act(() => root.render(<ObjectPanel def={def} gameId="g" object={{ on: 'piece', id: 'frog' }} shut={[]} setOpen={setOpen} commit={(_, next) => { def = typeof next === 'function' ? next(def) : next }} onRemove={() => undefined}
+      drafts={drafts} setDraft={(at, lines) => { drafts = { ...drafts, [at]: lines } }} onUsed={() => undefined} onShow={() => undefined} onNote={() => undefined} />))
+    const press = (words: string) => { act(() => [...host.querySelectorAll('button')].find(b => b.textContent === words)!.click()); draw() }
+    draw()
+    const block = () => host.querySelector('[data-ref="actions.jump"]')!
+    expect(block().getAttribute('data-open')).toBe('true')
+    // With its one test taken off, the row is "Any Frog … + test".
+    act(() => host.querySelector<HTMLButtonElement>('[data-ref="ask.jump.askPiece_frog"] button[aria-label^="Remove test 1"]')!.click()); draw()
+    press('+ test')
+    expect(setOpen).not.toHaveBeenCalled()
+    expect(block().getAttribute('data-open')).toBe('true')
+    expect(host.querySelector('[data-ref="ask.jump.askPiece_frog"] [aria-label="What is tested"]')).not.toBeNull()
+    press('▾ Jump')
+    expect(setOpen).toHaveBeenCalledWith('actions.jump', false)
     act(() => root.unmount()); host.remove()
   })
 })
