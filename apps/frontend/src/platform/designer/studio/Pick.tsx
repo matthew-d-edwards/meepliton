@@ -120,6 +120,14 @@ export function Namer({ label, initial, onName, ...button }: { label: string; in
 export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, onCancel, children }: AddProps) {
   const [name, setName] = useState(initial ?? '')
   const blocked = !name.trim() || !ready
+  // Typed and not added is nowhere yet: leaving the page asks first.
+  const unadded = name.trim() !== (initial ?? '')
+  useEffect(() => {
+    if (!unadded) return undefined
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unadded])
   const add = () => {
     if (blocked) return
     if (!onCancel) focusAdded()

@@ -15,7 +15,9 @@ export default function SignInPage() {
   const { user, loading, login } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const next = searchParams.get('next') ?? '/lobby'
+  // Back to the page that sent them here: a path of this site only.
+  const asked = searchParams.get('next')
+  const next = asked && /^\/(?![/\\])/.test(asked) ? asked : '/lobby'
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -30,7 +32,7 @@ export default function SignInPage() {
 
   if (loading) return null
 
-  if (user) return <Navigate to="/lobby" replace />
+  if (user) return <Navigate to={next} replace />
 
   function validate(): boolean {
     let valid = true
