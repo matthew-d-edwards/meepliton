@@ -183,7 +183,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
           ) : line.kind === 'refuse' ? (
             <span className="st-row">
               <span className="st-word">Refuse</span>
-              <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="reason" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
+              <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="why not, told to the player" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
             </span>
           ) : line.kind === 'if' && (
             <>

@@ -158,7 +158,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
       <header className="st-row st-head">
         {object.on === 'piece' || object.on === 'place' || object.on === 'stage' ? (
           <>
-            <input type="text" className="st-title" aria-label="Name" value={obj.name}
+            <input type="text" className="st-title" aria-label="Name" placeholder="Name" value={obj.name}
               onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} />
             <span className="st-type">{object.on === 'piece' ? 'piece kind' : object.on === 'stage' ? 'stage' : isBoard(def, object.id) ? 'board' : 'place'}</span>
             <h1 className="sr-only">{obj.name}</h1>
@@ -181,7 +181,7 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           <label className="st-word"><input type="checkbox" checked={def.meta.undo === 'turn'} onChange={e => commit('Taking back', setTakeBack(def, e.target.checked))} /> Players can take back their move until the turn ends</label>
         )}
         {object.on === 'piece' && (
-          <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down</label>
+          <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down, until it moves</label>
         )}
         {object.on === 'place' && <WhenPick def={def} of={obj.name} value={whenOf(def, { on: 'place', id: object.id })} onPick={w => {
           commit('Only when', setWhen(def, { on: 'place', id: object.id }, w))

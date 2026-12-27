@@ -129,7 +129,7 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
       onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={`${label.replace(/ name$/, '')} name`} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
-        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
+        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
       <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>{initial !== undefined ? 'Save' : onCancel ? label.replace(/^New /, 'Add ').replace(/ name$/, '') : 'Add'}</button>
       {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}

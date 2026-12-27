@@ -1178,7 +1178,7 @@ function takenParts(c: Ctx, d: Extract<Do, { do: 'move' | 'show' }>): Part[] {
   const { def, at } = c
   const last = isNode(d.what) && d.what.op === 'get' ? d.what.prop : pathOf(d.what)?.at(-1)
   const whole = isNamed(d.what) && (allPlaces(def).some(z => z.id === last) || (pathOf(d.what) !== null && !!spaceRoot(def, at, pathOf(d.what)![0]!)))
-  const label = d.do === 'move' ? 'What moves' : 'What is shown'
+  const label = d.do === 'move' ? 'What moves' : 'What turns'
   const moved = slot(c, want('piece'), d.what, x => intoDo({ what: x, top: undefined }), label, { head: (text, form) => {
     const what = form ? text : typeof d.top === 'number' ? sayTop(def, d.top, text)
       : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${text}` : whole ? `everything in ${text}` : text
@@ -1195,7 +1195,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) 
 
 /** What a slot nothing is chosen for asks for, by its label. */
 const NEEDS: Record<string, string> = {
-  'What is tested': 'what to test', 'There is, or how many': '"there is" or "there is no"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What is shown': 'what is shown', 'Which way up': 'which way up', Stage: 'a stage',
+  'What is tested': 'what to test', 'There is, or how many': '"there is" or "there is no"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
   'Who wins': 'who wins', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',

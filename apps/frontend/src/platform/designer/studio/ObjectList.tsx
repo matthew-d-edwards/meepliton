@@ -1,9 +1,9 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
 import { focusSoon } from './focus'
-import { AddForm, PlaceForm, PlacePick } from './Pick'
+import { AddForm, NumberInput, PlaceForm, PlacePick } from './Pick'
 import { places, startPlace } from './model/boards'
-import { addKind, addStage, keyOf as keyOfRef, kindName, objects, startIn, type Def, type ObjRef } from './model/objects'
+import { addKind, addStage, keyOf as keyOfRef, kindName, objects, setCount, startIn, type Def, type ObjRef } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 
@@ -14,6 +14,7 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
   // A new kind of piece says where it starts.
   const [starts, setStarts] = useState('')
   // A second kind kept with the first is often one kind that differs in a property.
+  const [count, setNumber] = useState(1)
   const there = starts ? def.components.filter(c => startPlace(c) === starts) : []
   const item = (ref: ObjRef, name: string) => (
     <li key={keyOfRef(ref)}>
@@ -45,9 +46,12 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
         {group('piece', 'Pieces', 'Piece kind', (
           <AddForm label="Piece kind name" autoFocus ready={places(def).some(z => z.id === starts)} onAdd={name => {
             const next = addKind(def, { name })
-            done('Add piece', startIn(next, { kind: next.components.at(-1)!.id, place: starts }))
+            const kind = next.components.at(-1)!.id
+            done('Add piece', startIn(count === 1 ? next : setCount(next, kind, count), { kind, place: starts }))
+            setNumber(1)
           }}>
             <label>Starts in<PlacePick def={def} label="Starts in" value={starts} shown="choose…" onPick={(place, next) => { if (next !== def) commit('Add place', next); setStarts(place) }} /></label>
+            <label>How many<NumberInput label="How many" min={1} value={count} onCommit={setNumber} />{places(def).find(z => z.id === starts)?.each && 'each'}</label>
             {there.map(c => (
               <button key={c.id} type="button" className="st-link" onClick={() => { setAdding(null); setStarts(''); onSelect({ on: 'piece', id: c.id }) }}>or add a property to {kindName(def, c.id)}</button>
             ))}

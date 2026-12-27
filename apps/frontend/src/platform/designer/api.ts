@@ -14,9 +14,10 @@ export class ApiError extends Error {
 const BASE = '/api/designer'
 
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, keepalive?: boolean): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
     method,
+    keepalive,
     credentials: 'include',
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -55,8 +56,9 @@ export const designerApi = {
   list: () => request<DefinitionSummary[]>('GET', '/definitions'),
   create: (input: { name?: string; templateId?: string }) => request<{ id: string }>('POST', '/definitions', input),
   get: (id: string) => request<DefinitionDetail>('GET', `/definitions/${encodeURIComponent(id)}`),
-  save: (id: string, content: GameDefinition, revision: number) =>
-    request<SaveResult>('PUT', `/definitions/${encodeURIComponent(id)}`, { content, revision }),
+  /** `keepalive`: sent as the page closes; a browser only finishes a small one (64 KB). */
+  save: (id: string, content: GameDefinition, revision: number, keepalive?: boolean) =>
+    request<SaveResult>('PUT', `/definitions/${encodeURIComponent(id)}`, { content, revision }, keepalive),
   remove: (id: string) => request<void>('DELETE', `/definitions/${encodeURIComponent(id)}`),
   validate: (content: GameDefinition) => request<ValidateResult>('POST', '/validate', { content }),
   setSharing: (id: string, body: { visibility: DefinitionVisibility; allowCopy: boolean }) =>

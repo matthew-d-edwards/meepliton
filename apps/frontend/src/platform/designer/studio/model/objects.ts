@@ -432,6 +432,13 @@ export function allow(def: Def, { stage, method, on }: { stage: string; method: 
 
 // ── commands ─────────────────────────────────────────────────────────────
 
+/** How many pieces a kind with nothing of its own is. */
+export function setCount(def: Def, kind: string, n: number): Def {
+  const rows = rowsOf(def, kind)
+  const made = setRows(def, { kind, rows: Array.from({ length: n }, (_, i) => rows[i] ?? {}) })
+  return n ? made : { ...made, components: made.components.map(c => (c.id === kind ? { ...c, count: 0 } : c)) }
+}
+
 export function addKind(def: Def, { name }: { name: string }): Def {
   const id = newId(def, name)
   const set: ComponentSet = { id, zone: '', props: { kind: id }, items: [] }

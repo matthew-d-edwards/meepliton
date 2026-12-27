@@ -3,7 +3,7 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../paste'
 import { boardAt, isBoard, shapeOf } from './model/boards'
-import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
@@ -133,16 +133,28 @@ function outside({ type, min, max }: Prop, v: unknown): string {
 /** Pieces with nothing of their own are only counted. */
 function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props['commit'] }) {
   const { count, ...set } = def.components.find(c => c.id === kind)!
-  const rows = rowsOf(def, kind)
-  const many = (n: number) => {
-    const made = setRows(def, { kind, rows: Array.from({ length: n }, (_, i) => rows[i] ?? {}) })
-    commit('Pieces', n ? made : { ...made, components: made.components.map(c => (c.id === kind ? { ...c, count: 0 } : c)) })
+  const [words, setWords] = useState('')
+  const [each, setEach] = useState(1)
+  const values = [...new Set(words.split(',').map(w => w.trim()).filter(Boolean))]
+  // Pieces that differ by a word are one kind with a property, so one method does for all of them.
+  const make = () => {
+    const withKind = addProperty(def, { kind, name: 'Kind', type: 'list', values })
+    const id = properties(withKind, { on: 'piece', id: kind }).at(-1)!.id
+    commit('Pieces', setRows(withKind, { kind, rows: values.flatMap(v => Array.from({ length: each }, () => ({ [id]: v }))) }))
   }
   return (
-    <span className="st-row st-word">How many
-      <NumberInput label="How many" min={0} value={set.items?.length ? set.items.reduce((n, i) => n + (i.count ?? count ?? 1), 0) : count ?? 1} onCommit={many} />
-      {set.scope === 'player' && 'each'}
-    </span>
+    <>
+      <span className="st-row st-word">How many
+        <NumberInput label="How many" min={0} value={set.items?.length ? set.items.reduce((n, i) => n + (i.count ?? count ?? 1), 0) : count ?? 1} onCommit={n => commit('Pieces', setCount(def, kind, n))} />
+        {set.scope === 'player' && 'each'}
+      </span>
+      <form className="st-row st-word" aria-label="Comes in kinds" onSubmit={e => { e.preventDefault(); if (values.length) make() }}>
+        or comes in kinds
+        <input type="text" aria-label="Kinds" placeholder="apple, bread, …" value={words} onChange={e => setWords(e.target.value)} />
+        ×<NumberInput label="Of each kind" min={1} value={each} onCommit={setEach} />each
+        <button type="submit" className="st-quiet" data-add="" disabled={!values.length}>Make pieces</button>
+      </form>
+    </>
   )
 }
 
@@ -219,19 +231,21 @@ function finite({ type, values, min, max }: Prop): (string | number)[] | undefin
 /** A piece for every combination of the ticked properties' values, in the place of rows with nothing filled in. */
 function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; onMake: (rows: Record<string, unknown>[]) => void }) {
   const [off, setOff] = useState<string[]>([])
+  const [copies, setCopies] = useState(1)
   const choosable = props.filter(finite)
   if (!choosable.length) return null
   const on = choosable.filter(p => !off.includes(p.id))
-  // Only the combinations no row has yet, so that widening a range adds just the new pieces.
+  // Only as many as are not there yet, so that widening a range or a number adds just the new pieces.
   const size = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
   const made = size && size <= 500
-    ? on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}]).filter(c => !rows.some(r => on.every(p => r[p.id] === c[p.id])))
+    ? on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}])
+      .flatMap(c => Array.from({ length: Math.max(0, copies - rows.filter(r => on.every(p => r[p.id] === c[p.id])).length) }, () => c))
     : []
   const make = () => onMake([...rows.filter(row => props.some(p => ![undefined, '', false].includes(row[p.id] as never))), ...made])
   return (
-    <div className="st-row st-word" role="group" aria-label="One of each combination">
-      One of each:
-      {choosable.map(p => <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {p.name}</label>)}
+    <div className="st-row st-word" role="group" aria-label="Pieces for every combination">
+      <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every
+      {choosable.length === 1 ? choosable[0]!.name : choosable.map(p => <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {p.name}</label>)}
       <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>+ {made.length} pieces</button>
     </div>
   )

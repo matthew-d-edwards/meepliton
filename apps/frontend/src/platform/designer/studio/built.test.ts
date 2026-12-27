@@ -1373,7 +1373,7 @@ function reveal() {
   at = atFor(b.def, 'setup')
   const inSetup: At = { ...at, loops: [ref('players')] }
   save('setup', inside(pick(forEachSets(b.def, at), 'each player').apply(),
-    line(slots(b, inSetup).act('Turn face up or down', ['What is shown', 'everything in their Rack'], ['Which way up', 'face up for that player too']))))
+    line(slots(b, inSetup).act('Turn face up or down', ['What turns', 'everything in their Rack'], ['Which way up', 'face up for that player too']))))
 
   // The stage has had this event, empty, since it was made everyone at once.
   const chosen = objects(b.def).find(o => o.ref.on === 'stage')!.events.find(e => e.event!.name === 'chosen')!.ref
@@ -1416,7 +1416,7 @@ function reveal() {
   const [, otherwise] = addElse([enough], 0, true) as [IfLine, IfLine]
 
   save(chosen,
-    inside(forEach(), line(inEach.act('Turn face up or down', ['What is shown', "everything in their Slot"], ['Which way up', 'face up']))),
+    inside(forEach(), line(inEach.act('Turn face up or down', ['What turns', "everything in their Slot"], ['Which way up', 'face up']))),
     line(set(at, "the game's Top", 'Set', a => literal(a, 0, 'set'))),
     inside(forEach(), higher),
     alone,

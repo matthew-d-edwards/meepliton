@@ -184,6 +184,21 @@ export function useDefinitionEditor(id: string): DefinitionEditor {
     return run
   }, [doSave])
 
+  // A page that is closing sends what is unsaved at once. With a save still on its way the server may or may not have it
+  // yet, so the last words are sent for both revisions; one of the two is refused.
+  const unsaved = useRef(false)
+  unsaved.current = dirty && myRole !== 'viewer' && !isExample
+  const sending = saveState === 'saving'
+  useEffect(() => {
+    const flush = () => {
+      if (!unsaved.current || !defRef.current) return
+      const def = stripAbsent(defRef.current, absentRef.current)
+      for (const rev of sending ? [revRef.current, revRef.current + 1] : [revRef.current]) void designerApi.save(id, def, rev, true).catch(() => { /* nobody is left to tell */ })
+    }
+    window.addEventListener('pagehide', flush)
+    return () => window.removeEventListener('pagehide', flush)
+  }, [id, sending])
+
   const moveOn = useCallback(<T extends { revision?: number }>(change: () => Promise<T>) => {
     waiting.current = null // a save asked for from here on goes after the change
     const run = queue.current.then(async () => {
