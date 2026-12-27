@@ -3254,7 +3254,7 @@ off the board. Using such a value does not stop the game:
 | `spaceOf`, `placeOf`, `owner` | nothing |
 | `<`, `<=`, `>`, `>=` with nothing on either side | false |
 | `move(nothing, place)`, `move(piece, nothing)` | nothing moves |
-| `nothing.prop = value` | nothing is set |
+| `nothing.prop = value` | nothing is set, and `value` is not worked out (so `p.gold += 1` on nobody does nothing) |
 
 `==` and `!=` are unchanged (nothing equals only nothing). Arithmetic with nothing is still a rule error.
 

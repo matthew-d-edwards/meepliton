@@ -147,6 +147,9 @@ internal sealed partial class Interpreter : IRuleEvaluator
 
     private void Assign(AssignStmt a, Scope scope)
     {
+        // Whose property is asked first: on nothing, nothing is set, so there is nothing to work out (format reference, 38).
+        object? held = null;
+        if (a.Target is GetExpr of && (held = Evaluate(of.Target, scope)) is null) return;
         var value = Evaluate(a.Value, scope);
         switch (a.Target)
         {
@@ -172,8 +175,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
                     ? $"'{r.Name}' is a derived variable (it has a 'compute') and cannot be assigned."
                     : $"Cannot assign to '{r.Name}'.");
             case GetExpr g:
-                var target = Evaluate(g.Target, scope);
-                if (target is null) return; // there is nothing to set it on (format reference, 38)
+                var target = held!;
                 if (target is string pid && State.PlayerById.ContainsKey(pid))
                 {
                     if (g.Prop == "team")

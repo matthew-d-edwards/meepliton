@@ -29,4 +29,14 @@ public class NothingIsSafeTests
         Assert.Equal(1, TestKit.GlobalVar(state, "seen").GetInt32());
         Assert.Equal(["c1"], TestKit.Zone(state, "box"));
     }
+
+    [Fact]
+    public void A_property_of_nobody_is_neither_set_nor_added_to()
+    {
+        // A tie has no only leader: "add to their score" does nothing, although nothing + 1 alone would be a rule error.
+        var game = TestKit.Compile(Json.Replace("\"effect\": \"move(last(empty), box);", "\"effect\": \"last(empty).mark = last(empty).mark + 1; last(empty).mark = 1 - last(empty).mark; move(last(empty), box);"));
+        var state = TestKit.Start(game, 2, 1);
+        Assert.Null(TestKit.Do(game, ref state, TestKit.Current(state), "poke", null).Rejection);
+        Assert.Equal(1, TestKit.GlobalVar(state, "seen").GetInt32());
+    }
 }

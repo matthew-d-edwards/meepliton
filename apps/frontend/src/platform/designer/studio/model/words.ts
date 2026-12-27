@@ -126,6 +126,8 @@ export const kindOfRoot = (def: Def, at: At, root: string): string => named(def,
 
 /** What a value is: a player, a piece of some kind, or a space of some board. */
 export function whatIs(def: Def, at: At, e: Expr): Pick<Named, 'is' | 'kind' | 'board' | 'link'> {
+  // The only thing left to choose that has properties is a player's ("a player's Score").
+  if (isHole(e)) return { is: 'player' }
   const p = pathOf(e)
   if (p) return heldAt(def, at, p)
   const f = formOf(e)
@@ -208,7 +210,7 @@ export function say(def: Def, e: Expr, at: At): string {
   if (value === '') return '—'
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
-  if (p) return sayPath(def, p, at)
+  if (p && !(isNode(e) && e.op === 'get' && isHole(e.target))) return sayPath(def, p, at)
   return isSet(e) ? sayOne(def, e, at) : sayForm(def, at, e) ?? 'Advanced'
 }
 

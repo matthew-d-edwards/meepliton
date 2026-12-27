@@ -201,7 +201,8 @@ export const FORMS: Form[] = [
   // ── a property of something that has no name of its own ──
   row('prop', 'any', '', '', '[{prop}] of {of}', [S('of', 'any', 'Whose'), PROP], {
     write: ({ of, prop }) => get(of!, String(litOf(prop!))),
-    read: e => (isNode(e) && e.op === 'get' && !pathOf(e) ? { of: e.target, prop: lit(e.prop) } : null),
+    // A name and what it has is a path, not a form; while whose it is stays to be chosen, it is the form.
+    read: e => (isNode(e) && e.op === 'get' && (!pathOf(e) || isHole(e.target)) ? { of: e.target, prop: lit(e.prop) } : null),
   }),
 ]
 

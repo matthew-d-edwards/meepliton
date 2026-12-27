@@ -291,7 +291,7 @@ const HOW_WORDS = { to: 'Set', add: 'Add', subtract: 'Subtract' } as const
 
 const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: HOLE })
 /** "me" or "this card" on its own is not something to test; of places, only where a moved piece was or went. */
-const testable = (e: Entry) => (e.type === 'place' ? e.moved || e.writable : !['me', 'this', 'each', 'x', 'piece', 'thing', 'player', 'self'].includes(pathOf(e.path)?.join('.') ?? ''))
+const testable = (e: Entry) => (e.type === 'place' ? e.moved || e.writable : (e.type === 'player' && /^each\d?$/.test(pathOf(e.path)?.join('.') ?? '')) || !['me', 'this', 'each', 'x', 'piece', 'thing', 'player', 'self'].includes(pathOf(e.path)?.join('.') ?? ''))
 
 /** What can be gone through or asked about, besides the players. */
 const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
@@ -454,6 +454,10 @@ function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean =
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
 
+/** A property of a player who is still to choose: any player that can be named, the one with the most of something among them. */
+const ofAPlayer = (def: Def, type: (p: Prop) => boolean): Option<Expr>[] => properties(def, { on: 'player' }).filter(type)
+  .map(p => choice(`a player’s ${p.name}…`, 'Players', get(HOLE, p.id)))
+
 /** Every player that can be named: those in reach, one chosen by a number of theirs, and one found from another. */
 function playerValues(def: Def, at: At): Option<Expr>[] {
   const ranked = properties(def, { on: 'player' }).filter(p => p.type === 'number').flatMap(p => ['most', 'fewest', 'only-most', 'only-fewest'].map(id => FORM[id]!.write({ prop: lit(p.id) })))
@@ -510,7 +514,8 @@ function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', p
   const roll = chance ? [{ ...choice(FORM['random']!.menu, '', fresh(def, at, FORM['random']!)) }] : []
   // The same object's properties come first.
   const near = (e: Entry) => Number(same(pathOf(e.path)?.slice(0, -1), pathOf(entry.path)?.slice(0, -1)))
-  return [...fixed, ...roll, ...askedFirst(peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ast => youChose(at, ast as Expr)), ...work]
+  const theirs = entry.type === 'number' && !at.within ? ofAPlayer(def, p => p.type === 'number') : []
+  return [...fixed, ...roll, ...askedFirst(peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ast => youChose(at, ast as Expr)), ...theirs, ...work]
 }
 
 /** How many a place holds, when only one kind can be in it, is counted as the place itself: that is shown to those who cannot see into it. */
@@ -611,7 +616,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
       default: {
         const is = spec.takes === 'any' ? whatIs(def, at, v) : undefined
         const type = (is ? (is.board ? 'place' : is.is === 'player' ? 'player' : 'piece') : spec.takes) as T
-        return slot(c, want(type, is?.kind ? { kind: is.kind } : {}), v, into(name), is ? (type === 'place' ? 'Which space' : 'Which piece') : spec.label, { plain: infix(form) })
+        return slot(c, want(type, is?.kind ? { kind: is.kind } : {}), v, into(name), is ? (type === 'place' ? 'Which space' : type === 'player' ? 'Which player' : 'Which piece') : spec.label, { plain: infix(form) })
       }
     }
   }
@@ -816,7 +821,8 @@ export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'):
 
 /** What Set (any property) or Add and Subtract (numbers) can change. */
 export function setTargets(def: Def, at: At, how: 'to' | 'add' | 'subtract' = 'to'): (Option<Do> & { entry: Entry })[] {
-  return reach(def, at).filter(e => e.writable && (how === 'to' || e.type === 'number')).map(e => ({
+  const anyones = ofAPlayer(def, p => p.worked === undefined && (how === 'to' || p.type === 'number')).map(o => ({ ...entryFor(def, at, o.ast), words: o.words, group: o.group! }))
+  return [...reach(def, at).filter(e => e.writable && (how === 'to' || e.type === 'number')), ...anyones].map(e => ({
     deep: e.deep, ...doOption(e.words, old => {
       const was = old?.do === 'set' ? old : undefined
       return { do: 'set', target: keep(was?.target, e.path), how: was?.how ?? how, value: was && fits(def, at, e, was.value) ? was.value : HOLE }

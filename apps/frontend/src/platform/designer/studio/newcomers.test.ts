@@ -4,8 +4,8 @@ import { shape } from './model/forms'
 import { call, ref, same } from './model/ast'
 import { addIf } from './model/lineEdits'
 import { addKind, addMethod, addPlace, addProperty, blank, setRows, startIn, type Def } from './model/objects'
-import { atFor, conditionLefts, rightsFor, setTargets, testParts, type Option } from './model/reach'
-import type { Line } from './model/lines'
+import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
+import { readRuleset, writeDo, type Line } from './model/lines'
 
 const words = (all: { words: string }[]) => all.map(o => o.words)
 const pick = <O extends { words: string }>(all: O[], w: string): O => {
@@ -55,5 +55,33 @@ describe('the pieces of a game', () => {
     const def = setRows(setRows(bag(), { kind: 'grass', rows: [{}, {}] }), { kind: 'grass', rows: [] })
     expect(def.components.find(c => c.id === 'grass')).toMatchObject({ items: [], count: 0 })
     expect(setRows(def, { kind: 'grass', rows: [{}] }).components.find(c => c.id === 'grass')).not.toHaveProperty('count')
+  })
+})
+
+describe('the player with the most of something', () => {
+  const def = addMethod(addProperty(addProperty(blank('g'), { on: 'player', name: 'Bid', type: 'number' }), { on: 'player', name: 'Points', type: 'number' }), { on: { on: 'game' }, name: 'Award' })
+  const at = atFor(def, 'actions.award')
+  const slots = (l: Line) => doParts({ def, at, line: l }, (l as Extract<Line, { kind: 'do' }>).do).filter(p => typeof p !== 'string' && 'slot' in p) as Extract<Part, { slot: 'pick' | 'value' }>[]
+
+  it('can be added to: a player’s property, then which player', () => {
+    let l = pick(verbs(at), 'Add').apply()
+    l = pick(setTargets(def, at, 'add'), 'a player’s Points…').apply(l)
+    expect(needs(def, l, at)).toBe('a value')
+    const who = slots(l).find(p => p.label === 'Which player') as Extract<Part, { slot: 'value' }>
+    l = pick(who.options(), 'the only player with the most Bid').apply(l)
+    const value = slots(l).find(p => p.label === 'Value') as Extract<Part, { slot: 'value' }>
+    l = value.type(2).apply(l)
+    expect(lineWords(def, l, at)).toBe("Add 2 to the only player with the most Bid's Points")
+    expect(writeDo((l as Extract<Line, { kind: 'do' }>).do)).toMatchObject({ op: 'assign', target: { op: 'get', prop: 'points', target: { op: 'cond' } } })
+    expect(readRuleset([writeDo((l as Extract<Line, { kind: 'do' }>).do)])).toEqual([l])
+  })
+
+  it('can be tested while going through the players', () => {
+    const each = inEach(at, ref('players'))
+    let l = pick(conditionLefts(def, each), 'that player').apply(addIf([])[0])
+    const t = (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!
+    const right = testParts({ def, at: each }, t).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as Extract<Part, { slot: 'value' }>
+    l = pick(right.options(), 'the only player with the most Bid').apply(l)
+    expect(lineWords(def, { ...l, kind: 'if', then: [{ do: 'pass' }] } as Line, each)).toBe('If that player is the only player with the most Bid → End the turn')
   })
 })
