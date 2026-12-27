@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same, type Expr } from './model/ast'
 import { addIf } from './model/lineEdits'
-import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, takesAny, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, studioOf, takesAny, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
-import { readRuleset, writeDo, type Line } from './model/lines'
+import { readRuleset, writeDo, written, type Line } from './model/lines'
 import { setParts } from './model/events'
+import { shownLines } from './ObjectPanel'
 import { nextChooser } from '../useTry'
 import type { PreviewResponse } from '../previewApi'
 
@@ -143,6 +144,13 @@ describe('next to a piece', () => {
   def = addProperty(def, { kind: 'tile', name: 'Colour', type: 'list', values: ['grass', 'water'] })
   def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Lay', from: 'hand' })
   def = (setPick(def, { method: 'lay', pick: 'target', place: 'land' }) as { def: Def }).def
+
+  it('keeps the test while "there is" is still to be chosen', () => {
+    const l = pick(conditionLefts(def, atFor(def, 'where.lay')), 'Tiles next to the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0)
+    const saved = setRuleset(def, { ref: 'where.lay', lines: written([l]) })
+    const kept = { ...saved, ui: { studio: { ...studioOf(saved), drafts: { 'where.lay': [l] } } } } as unknown as Def
+    expect(shownLines(kept, 'where.lay', [l])).toEqual([l])
+  })
 
   it('can be asked of the space being chosen', () => {
     const at = atFor(def, 'where.lay')

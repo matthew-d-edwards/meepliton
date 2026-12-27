@@ -122,7 +122,8 @@ function called(v: unknown, found: Set<string>): Set<string> {
 /** The definition with exactly the functions it needs, and each board's forward where it was set or is used. */
 export function withHelpers(def: Def): Def {
   const { functions = [], ...rest } = def
-  const used = called(rest, new Set())
+  // What the editor keeps for itself (lines still to finish) calls nothing yet.
+  const used = called({ ...rest, ui: undefined }, new Set())
   const made: Fn[] = []
   for (const board of boards(def).filter(x => hasForward(shapeOf(x)))) {
     const back = used.has(`behind_${board.id}`)
