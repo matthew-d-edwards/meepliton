@@ -321,6 +321,10 @@ internal sealed class GameState
         Location[component] = toKey;
     }
 
+    /// <summary>True for the id of a piece the game once had: a declared one that was destroyed, or one made in play.</summary>
+    public bool WasPiece(GameModel model, string id) =>
+        Removed.Contains(id) || id.LastIndexOf('#') is > 0 and var at && model.SetById.ContainsKey(id[..at]) && long.TryParse(id[(at + 1)..], out var n) && n <= Spawned;
+
     /// <summary>
     /// Makes <paramref name="count"/> new pieces of a declared type (or of one of its items) on top of a place. Each one is
     /// a <c>Moved</c> from nowhere.

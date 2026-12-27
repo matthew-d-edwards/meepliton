@@ -165,7 +165,8 @@ players in seat order), `phase` (current phase id).
 
 In a view, a shown value declared as a player, piece or place carries `valueLabel`: the player's
 name, the piece's face label (`?` when the viewer may not see it) or the place's label; "nobody"
-or "nothing" while it holds none.
+or "nothing" while it holds none. A value that holds a destroyed piece, declared as holding
+pieces or not, is labelled "a removed piece" (never its id).
 
 `x.prop` where `x` is a player: `name`, `seat`, `team` (seat % 2 when `meta.teams` is
 `"seatParity"`, otherwise `null`), then player variables, then player zones (yielding a zone

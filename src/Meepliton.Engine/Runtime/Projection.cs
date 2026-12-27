@@ -610,6 +610,8 @@ internal static class Projection
         w.WriteEndArray();
     }
 
+    private const string GonePiece = "a removed piece";
+
     private static void WriteVar(Utf8JsonWriter w, GameModel model, GameState state, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value)
     {
         // What the table says for a value: a choice's label, or the name of the player, piece or place it holds.
@@ -617,9 +619,10 @@ internal static class Projection
         {
             { Type: "choice" } choice => choice.LabelOf(held),
             { Type: "player" } => held is string p && state.PlayerById.TryGetValue(p, out var player) ? player.Name : "nobody",
-            { Type: "piece" } => held is not string id ? "nothing" : hidden.Sees(id) && state.Components.ContainsKey(id) ? appearance.Of(id).Label : "?",
+            { Type: "piece" } => held is not string id ? "nothing" : !state.Components.ContainsKey(id) ? GonePiece : hidden.Sees(id) ? appearance.Of(id).Label : "?",
             { Type: "place" } => held is not string key ? "nothing" : state.PlaceOf(model, key)?.Space?.Label ?? model.Where(key).Container.Label,
-            _ => null,
+            // A value with no type can hold a piece too, and keeps its id after the piece is destroyed.
+            _ => held is string was && !state.Components.ContainsKey(was) && state.WasPiece(model, was) ? GonePiece : null,
         };
 
         w.WriteStartObject();

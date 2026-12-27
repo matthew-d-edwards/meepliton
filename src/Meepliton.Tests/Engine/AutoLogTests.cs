@@ -144,6 +144,29 @@ public class AutoLogTests
         Assert.Equal("Player 1: Play", View(game, armed, "p1").GetProperty("log")[0].GetString());
     }
 
+    [Fact]
+    public void A_value_whose_piece_was_destroyed_is_never_written_as_an_id()
+    {
+        var game = Game("""
+            "vars": [ { "id": "kept", "scope": "shared", "type": "piece", "initial": null, "show": true }, { "id": "also", "scope": "shared", "initial": null, "show": true },
+                      { "id": "copy", "scope": "shared", "initial": null, "show": true } ],
+            "phases": [ { "id": "main", "actions": ["keep", "crush", "pass"] } ],
+            "actions": [
+              { "id": "keep", "effect": "kept = first(box); also = first(box);" },
+              { "id": "crush", "effect": "destroy(kept);" },
+              { "id": "pass", "effect": "copy = also;" } ]
+            """, 2);
+        var state = Start(game);
+        Move(game, ref state, "p1", "keep");
+        var id = Zone(state, "box")[0];
+        Move(game, ref state, "p1", "crush");
+        Move(game, ref state, "p1", "pass"); // the piece was gone before this move, so neither view names it
+
+        var lines = View(game, state, "p2").GetProperty("log").EnumerateArray().Select(l => l.GetString()!).ToList();
+        Assert.DoesNotContain(lines, l => l.Contains(id));
+        Assert.EndsWith("\u2192 a removed piece", lines[^1]);
+    }
+
     private const string Hands = """
         "zones": [ { "id": "box", "scope": "shared", "visibility": "public" }, { "id": "hand", "scope": "player", "visibility": "owner" },
                    { "id": "left", "scope": "shared", "visibility": "hidden", "counts": "hidden" }, { "id": "right", "scope": "shared", "visibility": "hidden", "counts": "hidden" } ],
