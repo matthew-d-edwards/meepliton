@@ -22,3 +22,22 @@ describe('a ruleset being written', () => {
     act(() => root.unmount()); host.remove()
   })
 })
+
+describe('a test with a filter', () => {
+  it('keeps its own × on its row, ahead of the filter', async () => {
+    const { RulesetEditor } = await import('./RulesetEditor')
+    const { atFor } = await import('./model/reach')
+    const { call, lambda, lit } = await import('./model/ast')
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    const def = addMethod(blank('g'), { on: { on: 'game' }, name: 'Go' })
+    const any = (name: string) => ({ t: 'any' as const, not: false, set: call('pieces', lit(name)), where: { join: 'and' as const, tests: name === 'a' ? [{ t: 'cmp' as const, left: call('count', call('filter', call('pieces', lit('a')), lambda('x', lit(true)))), op: '==' as const, right: lit(1) }] : [] } })
+    act(() => root.render(<RulesetEditor def={def} at={atFor(def, 'actions.go')} label="Go" onChange={() => undefined}
+      lines={[{ kind: 'if', cond: { join: 'and', tests: [any('a'), any('b')] }, then: [{ do: 'pass' }] }]} />))
+    const first = host.querySelector('button[aria-label="Remove test 1 of line 1"]')!
+    const filter = host.querySelector('.st-filter')!
+    expect(first.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(filter.querySelector('button[data-del="test"]')).toBeNull()
+    act(() => root.unmount()); host.remove()
+  })
+})

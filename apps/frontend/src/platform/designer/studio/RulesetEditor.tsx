@@ -232,15 +232,23 @@ function Tests({ def, at, line, name, onEdit }: { def: Def; at: At; line: Condit
   const tests = line.cond.tests
   return (
     <>
-      {tests.map((t, i) => (
+      {tests.map((t, i) => {
+        const parts = testParts({ def, at }, t)
+        // A filter goes on a row of its own, under the test: the test's × stays with the test.
+        const from = parts.findIndex(p => typeof p !== 'string' && p.said === 'where')
+        const to = from < 0 ? -1 : parts.findIndex((p, n) => n > from && typeof p !== 'string' && 'slot' in p && p.slot === 'button' && p.text === '− where')
+        const [own, filter] = from < 0 || to < 0 ? [parts, []] : [[...parts.slice(0, from), ...parts.slice(to + 1)], parts.slice(from, to + 1)]
+        return (
         <span className="st-row" key={i}>
           {i > 0 && (
             <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
           )}
-          <Parts def={def} line={line} i={i} parts={testParts({ def, at }, t)} onEdit={onEdit} />
+          <Parts def={def} line={line} i={i} parts={own} onEdit={onEdit} />
           {(tests.length > 1 || line.kind === 'where') && <button type="button" className="st-icon" data-del="test" aria-label={`Remove test ${i + 1} of ${name}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
+          {filter.length > 0 && <span className="st-row st-filter"><Parts def={def} line={line} i={i} parts={filter} onEdit={onEdit} /></span>}
         </span>
-      ))}
+        )
+      })}
       {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" data-add="" onClick={() => { focusAdded(); onEdit(addTest(line, 'and')) }}>+ test</button>}
     </>
   )
