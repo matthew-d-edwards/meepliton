@@ -548,6 +548,12 @@ export function addPlace(def: Def, { name, each, sees, startsWith, layout = each
   return startsWith ? startIn(next, { kind: startsWith, place: id }) : next
 }
 
+/** A kind of piece starting in a place of each player's own, made for it: all of them shown, to everyone. */
+export function startInOwn(def: Def, kind: string): Def {
+  const name = `${kindName(def, kind)} supply`
+  return addPlace(def, { name, each: true, sees: 'everyone', startsWith: kind })
+}
+
 const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type === 'yesno' ? false : type === 'text' ? '' : type === 'list' ? (values?.[0] ?? '') : null)
 
 /**

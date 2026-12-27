@@ -8,13 +8,13 @@ import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } fr
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
-  setPlayers, setRuleset, startIn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setPlayers, setRuleset, startIn, startInOwn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
 import { Options, WhenPick } from './Settings'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, MiddlePick, Namer, NumberInput, optionsOf, Pick, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, MiddlePick, Namer, NumberInput, optionsOf, OWN_PLACE, Pick, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -168,7 +168,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
         {object.on === 'piece' && (
           <span className="st-row st-word">Starts in
             <PlacePick def={def} label="Starts in" value={(set => (set ? startPlace(set) : ''))(def.components.find(c => c.id === object.id))}
-              onPick={place => commit('Starts in', startIn(def, { kind: object.id, place }))} />
+              own onPick={place => commit('Starts in', place === OWN_PLACE ? startInOwn(def, object.id) : startIn(def, { kind: object.id, place }))} />
           </span>
         )}
         {/* Where on it each one starts is chosen right here. */}

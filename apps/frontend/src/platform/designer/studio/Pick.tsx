@@ -15,7 +15,7 @@ const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calc
 const rank = (g: string) => (!g ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** What an empty list is waiting for. */
-const NONE: Record<string, string> = { Place: 'add a place first', From: 'add a place first', 'Starts in': 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first' }
+const NONE: Record<string, string> = { Place: 'add a place first', From: 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first' }
 
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
@@ -146,9 +146,13 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
   )
 }
 
-/** A dropdown of places. */
-export function PlacePick({ def, label, value, onPick }: { def: Def; label: string; value: string; onPick: (place: string) => void }) {
-  return <Pick label={label} shown="choose a place" choices={places(def).map(z => ({ words: z.name }))} at={places(def).findIndex(z => z.id === value)} onPick={i => onPick(places(def)[i]!.id)} />
+/** `value` and `onPick` of a place that is not there yet, one for each player: it is made with what starts in it. */
+export const OWN_PLACE = '+each'
+
+/** A dropdown of places. `own`: a kind of piece that may start in a new place each player has. */
+export function PlacePick({ def, label, value, own, onPick }: { def: Def; label: string; value: string; own?: boolean; onPick: (place: string) => void }) {
+  const all = [...places(def).map(z => ({ id: z.id, words: z.name })), ...(own ? [{ id: OWN_PLACE, words: 'a new place each player has' }] : [])]
+  return <Pick label={label} shown="choose a place" choices={all} at={all.findIndex(z => z.id === value)} onPick={i => onPick(all[i]!.id)} />
 }
 
 /** A typed whole number, taken a moment after the typing stops, on Enter or on leaving the field. */

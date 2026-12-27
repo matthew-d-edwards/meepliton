@@ -161,11 +161,11 @@ describe('the Studio page', () => {
     expect(button('Rename New').textContent).toBe('New')
   })
 
-  it('says what is needed where there is no place yet to start in, and has one way to make it', () => {
+  it('offers a kind of piece a place of each player\'s own where there is none yet', () => {
     open(blank('g'))
     click('+ Piece kind')
     const starts = host.querySelector<HTMLSelectElement>('select[aria-label="Starts in"]')!
-    expect([...starts.options].map(o => o.textContent)).toEqual(['choose a place', 'add a place first'])
+    expect([...starts.options].map(o => o.textContent)).toEqual(['choose a place', 'a new place each player has'])
   })
 
   it('counts a number property up in one step', () => {
