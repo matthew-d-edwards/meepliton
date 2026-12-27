@@ -314,7 +314,7 @@ internal sealed partial class Interpreter : IRuleEvaluator
         if (target is MapValue map) return map.Get(prop);
         if (target is string id)
         {
-            if (State.Components.TryGetValue(id, out var component))
+            if (State.Components.TryGetValue(id, out var component) || State.Gone.TryGetValue(id, out component))
             {
                 State.Watch?.Note(id);
                 if (Unseen(id)) return null; // in a look, a piece its viewer is not shown says nothing about itself

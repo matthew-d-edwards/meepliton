@@ -76,7 +76,7 @@ internal static partial class Commands
                     it.State.Create(type, item, place, (int)n);
                     if (n > 0) BoardGrowth.Around(it.State, it.Model, it.Limits, place);
                 }),
-            new("destroy", components, "Remove a piece, or each piece of a list or place, and everything stacked on it, from the game. No moved event is fired; with nothing to remove, nothing happens.", [E("piece")],
+            new("destroy", components, "Remove a piece, or each piece of a list or place, and everything stacked on it, from the game. Each one is a moved event with no 'to'; with nothing to remove, nothing happens.", [E("piece")],
                 (it, a) =>
                 {
                     if (a[0] is null) return;

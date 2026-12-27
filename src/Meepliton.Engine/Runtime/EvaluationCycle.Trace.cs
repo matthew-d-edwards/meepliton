@@ -60,9 +60,10 @@ internal sealed partial class EvaluationCycle
     /// <summary>What happened, as a clause: "<c>c12</c> moved from Hand to Table".</summary>
     private string EventText(GameEvent ev) => ev switch
     {
+        Moved { To: null } m => $"{PieceText(m.Piece)} was removed from {PlaceText(m.From!)}",
         Moved m => m.From is null
-            ? $"{PieceText(m.Piece)} was made on {PlaceText(m.To)}"
-            : $"{PieceText(m.Piece)} moved from {PlaceText(m.From)} to {PlaceText(m.To)}",
+            ? $"{PieceText(m.Piece)} was made on {PlaceText(m.To!)}"
+            : $"{PieceText(m.Piece)} moved from {PlaceText(m.From)} to {PlaceText(m.To!)}",
         Changed c => (c.Owner.Kind switch
         {
             Owner.Game => $"'{c.Name}'",

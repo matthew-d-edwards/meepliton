@@ -362,7 +362,22 @@ internal sealed class GameState
         }
     }
 
-    /// <summary>Removes a piece and everything stacked on it from the game. No <c>Moved</c> event is recorded.</summary>
+    /// <summary>
+    /// Pieces destroyed during the action being processed. They are in no place and no list, but rules that react to their
+    /// going can still read what they were (kind, owner, values). Emptied when the action is over. Never stored.
+    /// </summary>
+    public Dictionary<string, ComponentDef> Gone { get; } = [];
+
+    /// <summary>Forgets what <see cref="Destroy"/> kept readable.</summary>
+    public void Purge()
+    {
+        foreach (var id in Gone.Keys) Pieces.Remove(id);
+        Gone.Clear();
+    }
+
+    /// <summary>
+    /// Removes a piece and everything stacked on it from the game. Each one is a <c>Moved</c> to nowhere.
+    /// </summary>
     public void Destroy(string piece)
     {
         var doomed = new List<string>();
@@ -376,11 +391,12 @@ internal sealed class GameState
 
         Zone(Location[piece]).Remove(piece);
         var gone = doomed.ToHashSet();
+        var left = doomed.Select(id => (Id: id, From: Location[id])).ToList();
         foreach (var id in doomed)
         {
+            Gone[id] = Components[id];
             Location.Remove(id);
             Zones.Remove(OnKey(id));
-            Pieces.Remove(id);
             Entered.Remove(id);
             if (!id.Contains('#')) Removed.Add(id);
         }
@@ -389,6 +405,7 @@ internal sealed class GameState
         var pending = Events.Where(e => e switch { Moved m => !gone.Contains(m.Piece), Changed { Owner.Kind: Owner.Piece } c => !gone.Contains(c.Owner.Id), _ => true }).ToList();
         Events.Clear();
         foreach (var e in pending) Events.Enqueue(e);
+        foreach (var (id, from) in left) Events.Enqueue(new Moved(id, from, null));
     }
 
     /// <summary>

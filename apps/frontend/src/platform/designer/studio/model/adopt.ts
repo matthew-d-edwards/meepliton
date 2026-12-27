@@ -4,7 +4,7 @@
 import type { Scalar } from './ast'
 import { askOf, bin, get, isNode, lit, litOf, path, pathOf, ref, same, type Expr } from './ast'
 import { boards, places, startPlace } from './boards'
-import { here, type EventName } from './events'
+import { here, toSomewhere, type EventName } from './events'
 import { FIXED, OWNER, ROW, type KindLook, type ShapeName, type Shown, type SpacesLook } from './looks'
 import { allRefs, keyOf, linesOf, rulesetName, sync, type Column, type Def, type ObjRef, type RulesetRef, type Studio } from './objects'
 import { readWhen } from '../../options'
@@ -164,9 +164,8 @@ function ruleEntry(def: Def, rule: NonNullable<Def['rules']>[number]): Entry | n
   if (rule.on !== 'moved' || rule.if === undefined) return null
   const test = rule.if
   const kindAt = (e: unknown) => (isNode(e as Expr) ? def.components.find(c => same(e as Expr, bin('==', path('piece', 'kind'), lit(c.id))))?.id : undefined)
-  const alone = kindAt(test)
-  if (alone) return event({ on: 'piece', id: alone }, 'moves')
   if (!isNode(test) || test.op !== 'binary' || test.operator !== '&&' || !kindAt(test.right)) return null
+  if (same(test.left, toSomewhere)) return event({ on: 'piece', id: kindAt(test.right)! }, 'moves')
   for (const z of places(def)) {
     for (const [side, name] of [['to', 'arrive'], ['from', 'leave']] as const) if (same(test.left, here(def, z.id, side))) return event({ on: 'place', id: z.id }, name)
   }

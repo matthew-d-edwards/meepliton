@@ -4,7 +4,7 @@ namespace Meepliton.Engine;
 internal abstract record GameEvent;
 
 /// <summary>A piece changed place (<c>from</c> and <c>to</c> are zone keys; <c>from</c> is null for a piece that was just created).</summary>
-internal sealed record Moved(string Piece, string? From, string To) : GameEvent;
+internal sealed record Moved(string Piece, string? From, string? To) : GameEvent;
 
 /// <summary>Whose a value is: the game, a player, a piece or a place (a zone, a space or a link, by its key).</summary>
 internal readonly record struct Owner(char Kind, string Id)

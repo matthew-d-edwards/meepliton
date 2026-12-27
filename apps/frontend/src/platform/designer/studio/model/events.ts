@@ -31,6 +31,7 @@ const stmtsOf = (script: unknown): Stmt[] => (Array.isArray(script) ? (script as
 // ── guards ────────────────────────────────────────────────────────────────
 
 const isKind = (root: string, kind: string): Expr => bin('==', path(root, 'kind'), lit(kind))
+export const toSomewhere: Expr = bin('!=', ref('to'), lit(null))
 /** `every ⟨kind⟩ in ⟨place⟩`; `others` leaves out the piece the event is about. */
 export const kindIn = (place: Expr, kind: string, others = false): Expr =>
   call('filter', place, lambda('x', others ? bin('&&', isKind('x', kind), bin('!=', ref('x'), ref('piece'))) : isKind('x', kind)))
@@ -275,7 +276,8 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
     const kind = isKind('piece', info.kind!)
     const side = name === 'arrive' ? 'to' : 'from'
     const narrowed = info.space ? bin('&&', bin('==', path(side, info.space.prop), lit(info.space.value)), kind) : kind
-    rule = { id, on: 'moved', if: name === 'moves' ? kind : bin('&&', here(def, info.zone!, side), narrowed), do: [] }
+    // A removal is a move to nowhere: it leaves a place, and is not "moves (anywhere)".
+    rule = { id, on: 'moved', if: name === 'moves' ? bin('&&', toSomewhere, kind) : bin('&&', here(def, info.zone!, side), narrowed), do: [] }
   }
   return done({ ...def, rules: [...rules, rule] }, `rules.${id}`)
 }

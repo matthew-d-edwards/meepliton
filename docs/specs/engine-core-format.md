@@ -969,7 +969,7 @@ rules run, then the new phase's `entered` rules. Phases may be stacked at most 8
 
 | `on` | Fires | Names bound for `if` / `do` |
 |---|---|---|
-| `"moved"` | After a piece changes place | `piece`, `from`, `to` |
+| `"moved"` | After a piece changes place, or is removed by `destroy` (then `to` is nothing; `piece` can still be read) | `piece`, `from`, `to` |
 | `"changed"` | After the value named in `of` changes (21.2) | `thing`, `player` (a player's value), `old`, `new` |
 | `"acted"` | After an action's effect (optionally only the action named in `action`) | `me`, `action` |
 | `"turn"` | After `current` changes | `previous` |
@@ -1146,8 +1146,11 @@ Place key in state and projection: `on@<pieceId>`. In `CustomView`, a `CardView`
 - `create("typeId", place)` / `create("typeId", place, n)` — makes new pieces of a declared
   piece type (ids `typeId#<counter>`, deterministic). Returns nothing; read them with
   `top`/`cards` as usual. Limit: 2,000 pieces alive per game (rule error beyond it).
-- `destroy(piece)` — removes a piece (and everything on it) from the game. Fires no `moved`.
-  Given a list or a place, each piece in it goes; given nothing (`null` or an empty list), nothing happens.
+- `destroy(piece)` — removes a piece (and everything on it) from the game. Removal counts as leaving: each removed piece
+  fires `moved` with `from` = where it was and `to` = nothing, once it is out of that place. Until the action is over,
+  rules can still read the removed piece (its kind, owner and values); after that a value that held it reads as nothing.
+  Given a list or a place, each piece in it goes; given nothing (`null` or an empty list), nothing happens. A rule that
+  means a move only, not a removal, tests `to != null`.
 - `create` fires `moved` with `from = null`.
 
 Unlimited supplies, generated tokens and markers no longer need a pre-counted pile.
@@ -1409,7 +1412,8 @@ These close points the sections above left open. Each is covered by a test.
 - A "piece type" for `create` is a component set. `count: 0` declares a type that only `create` makes. A set with a `product`, or one made for each player, cannot be created from; this is an error in the validator when the type is written as text, and a rule error otherwise.
 - New pieces start with their set's fixed properties and the starting values of its `vars`. Ids are `type#N`; `N` counts every piece ever created in the game and is never reused, even after a `destroy`.
 - Each created piece fires `moved` with `from` null, and triggered rules see it like any other move, so they count towards the limit of 200 triggered firings per action. A rule that must run once per batch should act on the batch (or `create` fewer pieces per action).
-- `destroy` works on any piece, including those from the definition. Moved events still waiting for a destroyed piece are dropped.
+- `destroy` works on any piece, including those from the definition. Moved events still waiting for a destroyed piece are dropped;
+  the one for its removal (no `to`) follows.
 - State gains a `supply` object (`spawned`, `created`, `destroyed`) only once a game has created or destroyed something, so the state of other games is unchanged. Places on pieces appear in `zones` as `on@<pieceId>` only while they hold something.
 - Stacking depth counts the outermost piece (8 pieces in all). Moving a stack counts what it carries. A stored state that stacks pieces in a loop, or deeper than 8, is refused.
 - The place on a piece answers `id` (the piece's id), `kind` (`"piece"`) and no `label`.
@@ -3073,7 +3077,7 @@ more events, and what a phase does on them is a rule written on it.
   rule's own path (`phases[i].rules[j]`). The reason a
   game ended reads `phase script '<phase>'` for a rule written on the phase, and `rule '<id>'` otherwise.
 - **Not folded**: a prompt's `do` / `onEmpty` / `onTimeout` (20.5) and `endTurn.do` (20.3) belong to one question or one
-  held turn and bind its answer; `destroy` is not a move to nowhere, because a `moved` rule would start hearing it with no `to`.
+  held turn and bind its answer.
 
 ## 36. Acting alone, winners against a reference, a worth that depends on the rest, many decks, a new round
 

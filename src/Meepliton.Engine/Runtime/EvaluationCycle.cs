@@ -385,6 +385,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         state.Events.Clear(); // once the game is over nothing else is reacted to
         state.Finishing = null; // and no turn is handed on
+        state.Purge();
         if (state.IsOver)
         {
             state.PendingChange = null;
@@ -523,7 +524,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             case Moved m:
                 scope.Declare("piece", m.Piece);
                 scope.Declare("from", m.From is null ? null : Values.FromKey(model, state, m.From));
-                scope.Declare("to", Values.FromKey(model, state, m.To));
+                scope.Declare("to", m.To is null ? null : Values.FromKey(model, state, m.To));
                 return ("moved", scope, null);
             case Changed c:
                 // One shape for every owner (33.1): the game (thing is nothing), a player, a piece or a place.

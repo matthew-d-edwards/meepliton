@@ -20,7 +20,7 @@ internal static class CatalogBuilder
     /// <summary>Rule events and the names each binds for the rule's 'if' and 'do' (section 13.4).</summary>
     private static readonly (string On, string Doc)[] Events =
     [
-        ("moved", "After a piece changes place."),
+        ("moved", "After a piece changes place, or is removed (no 'to')."),
         ("changed", "After the value named in 'of' changes: a variable (game.x, player.x), a property of every piece of a type (units.wounded), of a zone or of a board's spaces (market.open), or an expression such as count(deck) that is worked out again after things happen. thing is what changed (the piece, place or player), with old and new; player is bound for player variables. Changes made by setup do not count."),
         ("acted", "After an action's effect; set 'action' to react to one action only. me is the acting player."),
         ("turn", "After the current player changes."),

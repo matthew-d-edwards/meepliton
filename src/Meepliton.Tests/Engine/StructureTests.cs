@@ -141,7 +141,7 @@ public class StructureTests
     }
 
     [Fact]
-    public void Destroying_a_piece_removes_everything_on_it_and_fires_no_moved()
+    public void Destroying_a_piece_removes_everything_on_it()
     {
         var game = Game(StructureWith("move(c2, on(c1)); move(c3, on(c2)); destroy(c1); r = count(pool);"));
         using var state = Start(game);
