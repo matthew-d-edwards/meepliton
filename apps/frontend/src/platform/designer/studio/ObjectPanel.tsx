@@ -7,7 +7,7 @@ import { same } from './model/ast'
 import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
@@ -260,13 +260,12 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
                 </ul>
               </>
             )}
-            <h3>Rulesets</h3>
-            <ul className="st-behaviours">{obj.rulesets.map(r => row(r))}</ul>
-            <AddForm label="New ruleset" row onAdd={name => {
-              const next = addRuleset(def, { name })
-              commit('Add ruleset', next)
-              setOpen(`procedures.${next.procedures![next.procedures!.length - 1]!.id}`)
-            }} />
+            {obj.rulesets.length > 0 && (
+              <>
+                <h3>Rulesets</h3>
+                <ul className="st-behaviours">{obj.rulesets.map(r => row(r))}</ul>
+              </>
+            )}
           </>
         )}
       </Section>

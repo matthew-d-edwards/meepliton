@@ -2,8 +2,8 @@
 import { useId, useState, type ReactNode } from 'react'
 import { focusSoon } from './focus'
 import { AddForm, PlaceForm, PlacePick } from './Pick'
-import { places } from './model/boards'
-import { addKind, addStage, keyOf as keyOfRef, objects, startIn, type Def, type ObjRef } from './model/objects'
+import { places, startPlace } from './model/boards'
+import { addKind, addStage, keyOf as keyOfRef, kindName, objects, startIn, type Def, type ObjRef } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 
@@ -13,6 +13,8 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
   const heading = useId()
   // A new kind of piece says where it starts.
   const [starts, setStarts] = useState('')
+  // A second kind kept with the first is often one kind that differs in a property.
+  const there = starts ? def.components.filter(c => startPlace(c) === starts) : []
   const item = (ref: ObjRef, name: string) => (
     <li key={keyOfRef(ref)}>
       <button type="button" className="st-obj" aria-current={keyOfRef(ref) === keyOfRef(selected) ? 'true' : undefined} onClick={() => onSelect(ref)}>{name || '(no name)'}</button>
@@ -46,6 +48,9 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
             done('Add piece', startIn(next, { kind: next.components.at(-1)!.id, place: starts }))
           }}>
             <label>Starts in<PlacePick def={def} label="Starts in" value={starts} shown="choose…" onPick={(place, next) => { if (next !== def) commit('Add place', next); setStarts(place) }} /></label>
+            {there.map(c => (
+              <button key={c.id} type="button" className="st-link" onClick={() => { setAdding(null); setStarts(''); onSelect({ on: 'piece', id: c.id }) }}>or add a property to {kindName(def, c.id)}</button>
+            ))}
           </AddForm>
         ))}
         {group('place', 'Places', 'Place', <PlaceForm def={def} label="Place name" onAdd={next => done('Add place', next)} />)}

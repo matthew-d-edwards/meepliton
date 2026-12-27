@@ -8,7 +8,7 @@ import { addValue, isRef, kindName, needsValues, removeValue, renameValue, setTy
 
 /** The types on offer, by the word each is chosen as: a remembered piece is chosen by its kind (`piece:card`). */
 const typeOptions = (def: Def, remembers: boolean): [value: string, words: string][] => [
-  ['number', 'number'], ['text', 'text'], ['yesno', 'yes/no'], ['list', 'list'],
+  ['number', 'number'], ['text', 'text'], ['yesno', 'yes/no'], ['list', 'a word from a list'],
   ...(remembers ? [['player', 'a player'], ...def.components.map(c => [`piece:${c.id}`, a(kindName(def, c.id))]), ['place', 'a place or space']] as [string, string][] : []),
 ]
 const typeOf = (value: string) => { const [type, of] = value.split(':') as [T, string?]; return { type, ...(of ? { of } : {}) } }
