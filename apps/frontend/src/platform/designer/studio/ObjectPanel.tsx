@@ -102,6 +102,12 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
           </button>
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
+          {named.event?.name === 'chosen' && lines.length === 0 && (
+            <>
+              <span className="st-mark">Nothing happens next</span>
+              <button type="button" className="st-quiet" data-add="" onClick={() => { setOpen(named.ref); if (def.phases.length > 1) change(def, named.ref)([{ kind: 'do', do: { do: 'goto', stage: '' } }]) }}>{def.phases.length > 1 ? '+ Go to stage' : '+ what happens'}</button>
+            </>
+          )}
           {named.action && turnStays(def, named.action.id) && (
             <>
               <span className="st-mark">Turn stays</span>

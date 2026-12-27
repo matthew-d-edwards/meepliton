@@ -6,7 +6,7 @@ import { spaceProps } from './words'
 import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Scalar, type Stmt } from './ast'
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
-import { addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
+import { addEvent, addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
 import { coloursFor, picturesFor, writtenLooks, writtenSpaces, type KindLook, type SpacesLook } from './looks'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
 
@@ -396,11 +396,16 @@ export function addStage(def: Def, { name }: { name: string }): Def {
 }
 
 export function setActs(def: Def, { id, acts }: { id: string; acts: Acts }): Def {
-  return sync({ ...def, phases: def.phases.map(p => {
+  const next = sync({ ...def, phases: def.phases.map(p => {
     if (p.id !== id) return p
     const { mode: _was, ...phase } = p
     return acts === 'all' ? { ...phase, active: 'all', mode: 'simultaneous' as const } : { ...phase, active: (acts === 'turn' ? 'current' : acts === 'any' ? 'all' : acts) as string }
   }) })
+  // Everyone at once has an outcome: its event is there to be written, and goes again if it never was.
+  const on: ObjRef = { on: 'stage', id }
+  const has = eventsOf(next, on).find(at => eventInfo(next, at)!.name === 'chosen')
+  if (acts === 'all') return has ? next : addEvent(next, { info: { name: 'chosen', on } }).def
+  return has && !linesOf(next, has).length && !studioOf(next).drafts?.[has] ? dropRuleset(next, has) : next
 }
 
 export const actsOf = (def: Def, id: string): Acts => {

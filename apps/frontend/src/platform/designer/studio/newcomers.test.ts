@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same } from './model/ast'
 import { addIf } from './model/lineEdits'
-import { addKind, addMethod, addPlace, addProperty, blank, setRows, startIn, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, objects, setActs, setRows, setRuleset, startIn, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, type Line } from './model/lines'
 
@@ -83,5 +83,17 @@ describe('the player with the most of something', () => {
     const right = testParts({ def, at: each }, t).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as Extract<Part, { slot: 'value' }>
     l = pick(right.options(), 'the only player with the most Bid').apply(l)
     expect(lineWords(def, { ...l, kind: 'if', then: [{ do: 'pass' }] } as Line, each)).toBe('If that player is the only player with the most Bid → End the turn')
+  })
+})
+
+describe('a stage where everyone acts at once', () => {
+  const events = (def: Def) => objects(def).find(o => o.ref.on === 'stage')!.events.map(e => e.name)
+  it('has its outcome there to write, and loses it again only while empty', () => {
+    const all = setActs(blank('g'), { id: 'play', acts: 'all' })
+    expect(events(all)).toEqual(['everyone has chosen'])
+    expect(events(setActs(all, { id: 'play', acts: 'all' }))).toHaveLength(1)
+    expect(events(setActs(all, { id: 'play', acts: 'turn' }))).toEqual([])
+    const written = setRuleset(all, { ref: objects(all).find(o => o.ref.on === 'stage')!.events[0]!.ref, lines: [{ kind: 'do', do: { do: 'pass' } }] })
+    expect(events(setActs(written, { id: 'play', acts: 'turn' }))).toHaveLength(1)
   })
 })

@@ -1355,7 +1355,7 @@ function reveal() {
   def = setActs(def, { id: 'play', acts: 'all' })
   def = addMethod(def, { on: { on: 'piece', id: chip }, name: 'Commit', from: 'rack' })
   const b = builder(def)
-  const { set, move, save, event } = b
+  const { set, move, save } = b
 
   save('worked.player.bid', (() => {
     const at = atFor(b.def, 'worked.player.bid')
@@ -1375,7 +1375,8 @@ function reveal() {
   save('setup', inside(pick(forEachSets(b.def, at), 'each player').apply(),
     line(slots(b, inSetup).act('Show', ['What is shown', 'everything in their Rack'], ['Shown to', 'that player']))))
 
-  const chosen = event({ on: 'stage', id: 'play' }, 'everyone has chosen')
+  // The stage has had this event, empty, since it was made everyone at once.
+  const chosen = objects(b.def).find(o => o.ref.on === 'stage')!.events.find(e => e.event!.name === 'chosen')!.ref
   at = atFor(b.def, chosen)
   const each: At = { ...at, loops: [ref('players')] }
   const forEach = () => pick(forEachSets(b.def, at), 'each player').apply()
