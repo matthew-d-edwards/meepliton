@@ -1156,49 +1156,19 @@
                   "op": "binary",
                   "operator": "&&",
                   "left": {
-                    "op": "unary",
-                    "operator": "!",
-                    "operand": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
                       "op": "call",
-                      "fn": "any",
+                      "fn": "count",
                       "args": [
                         {
-                          "op": "call",
-                          "fn": "filter",
-                          "args": [
-                            {
-                              "op": "ref",
-                              "name": "target"
-                            },
-                            {
-                              "op": "lambda",
-                              "param": "x",
-                              "body": {
-                                "op": "binary",
-                                "operator": "==",
-                                "left": {
-                                  "op": "get",
-                                  "target": {
-                                    "op": "ref",
-                                    "name": "x"
-                                  },
-                                  "prop": "kind"
-                                },
-                                "right": {
-                                  "op": "lit",
-                                  "value": "tile"
-                                }
-                              }
-                            }
-                          ]
-                        },
-                        {
-                          "op": "lambda",
-                          "param": "x",
-                          "body": true
+                          "op": "ref",
+                          "name": "target"
                         }
                       ]
-                    }
+                    },
+                    "right": 0
                   },
                   "right": {
                     "op": "binary",
@@ -2479,49 +2449,19 @@
         {
           "op": "if",
           "cond": {
-            "op": "unary",
-            "operator": "!",
-            "operand": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
               "op": "call",
-              "fn": "any",
+              "fn": "count",
               "args": [
                 {
-                  "op": "call",
-                  "fn": "filter",
-                  "args": [
-                    {
-                      "op": "ref",
-                      "name": "row"
-                    },
-                    {
-                      "op": "lambda",
-                      "param": "x",
-                      "body": {
-                        "op": "binary",
-                        "operator": "==",
-                        "left": {
-                          "op": "get",
-                          "target": {
-                            "op": "ref",
-                            "name": "x"
-                          },
-                          "prop": "kind"
-                        },
-                        "right": {
-                          "op": "lit",
-                          "value": "tile"
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "op": "lambda",
-                  "param": "x",
-                  "body": true
+                  "op": "ref",
+                  "name": "row"
                 }
               ]
-            }
+            },
+            "right": 0
           },
           "then": [
             {

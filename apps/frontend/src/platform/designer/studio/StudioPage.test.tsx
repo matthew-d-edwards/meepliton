@@ -84,7 +84,7 @@ describe('the Studio page', () => {
   it('shows a ruleset with a line to finish as its form, the empty slot marked', () => {
     open(blank('g'))
     method()
-    const verbs = field<HTMLSelectElement>('+ new line')
+    const verbs = host.querySelector<HTMLSelectElement>('[aria-label^="+ line"]')!
     type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
     click('▾ Go')
     expect(field<HTMLSelectElement>('What changes').hasAttribute('data-missing')).toBe(true)
@@ -119,7 +119,7 @@ describe('the Studio page', () => {
       act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
     }
     add()
-    const verbs = field<HTMLSelectElement>('+ new line')
+    const verbs = host.querySelector<HTMLSelectElement>('[aria-label^="+ line"]')!
     type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
     expect(host.textContent).toContain('Needs')
     click('Delete Go')

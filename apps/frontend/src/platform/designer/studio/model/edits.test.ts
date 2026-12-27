@@ -17,7 +17,7 @@ describe('editing after creation', () => {
     expect(columns(next, 'item').find(c => c.id === 'power')!.values).toEqual(['Gain 2 points', 'Take one', 'None'])
     expect(rowsOf(next, 'item').filter(r => r['power'] === 'Take one')).toHaveLength(4)
     expect(rowsOf(next, 'item').some(r => r['power'] === 'Draw a card')).toBe(false)
-    expect(play(next).at(-1)).toBe("If this Item's Power is “Take one” → Move the top of Draw pile to my Hand")
+    expect(play(next).at(-1)).toBe("If this Item's Power is “Take one” → Move the top Item of Draw pile to my Hand")
     expect(play(def).at(-1)).toContain('Draw a card')
   })
 

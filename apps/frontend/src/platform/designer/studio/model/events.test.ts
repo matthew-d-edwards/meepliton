@@ -86,7 +86,7 @@ describe('events', () => {
     expect(say(def, ref('piece'), arrive)).toBe('the piece that arrived')
     expect(say(def, ref('to'), arrive)).toBe('this place')
     expect(say(def, ref('from'), arrive)).toBe('where it came from')
-    expect(reach(def, arrive).map(e => e.words)).not.toContain('me')
+    expect(reach(def, arrive).filter(e => e.words === 'me').map(e => (e.path as { name: string }).name)).toEqual(['actor'])
   })
 
   it('has one arrival, asked from the kind of piece or from the place', () => {
@@ -207,6 +207,6 @@ describe('events', () => {
       expect(same(writeRuleset(readRuleset(stmts)), stmts)).toBe(true)
     }
     const inner = { ...at, loops: [call('pieces', lit('item'))] }
-    expect(reach(def, inner).map(e => e.words)).toContain("each Item's Colour")
+    expect(reach(def, inner).map(e => e.words)).toContain('its Colour')
   })
 })

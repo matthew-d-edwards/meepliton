@@ -338,24 +338,50 @@
               "fn": "count",
               "args": [
                 {
-                  "op": "get",
-                  "target": {
-                    "op": "call",
-                    "fn": "first",
-                    "args": [
-                      {
+                  "op": "call",
+                  "fn": "filter",
+                  "args": [
+                    {
+                      "op": "get",
+                      "target": {
                         "op": "call",
-                        "fn": "teammates",
+                        "fn": "first",
                         "args": [
                           {
-                            "op": "ref",
-                            "name": "me"
+                            "op": "call",
+                            "fn": "teammates",
+                            "args": [
+                              {
+                                "op": "ref",
+                                "name": "me"
+                              }
+                            ]
                           }
                         ]
+                      },
+                      "prop": "pile"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "card2"
+                        }
                       }
-                    ]
-                  },
-                  "prop": "pile"
+                    }
+                  ]
                 }
               ]
             }
@@ -427,11 +453,11 @@
         {
           "op": "if",
           "cond": {
-            "op": "unary",
-            "operator": "!",
-            "operand": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
               "op": "call",
-              "fn": "any",
+              "fn": "count",
               "args": [
                 {
                   "op": "ref",
@@ -461,7 +487,8 @@
                   }
                 }
               ]
-            }
+            },
+            "right": 0
           },
           "then": [
             {

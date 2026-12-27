@@ -868,11 +868,11 @@
               "right": null
             },
             "right": {
-              "op": "unary",
-              "operator": "!",
-              "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
                 "op": "call",
-                "fn": "any",
+                "fn": "count",
                 "args": [
                   {
                     "op": "ref",
@@ -896,7 +896,8 @@
                     }
                   }
                 ]
-              }
+              },
+              "right": 0
             }
           },
           "then": [

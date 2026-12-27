@@ -25,11 +25,11 @@ describe('nesting', () => {
     expect(needs(def, line, at)).toBe('a line inside')
     const each = (line as Extract<Line, { kind: 'if' }>).then[0] as Extract<Extract<Line, { kind: 'do' }>['do'], { do: 'each' }>
     const inner = inEach(at, each.each)
-    each.lines = [named(moveWheres(def, inner), "each player's Hand").apply(named(moveWhats(def, inner), 'the top of Draw pile').apply())]
+    each.lines = [named(moveWheres(def, inner), 'their Hand').apply(named(moveWhats(def, inner), 'the top Item of Draw pile').apply())]
     expect(unfinished(line)).toBe(false)
     const next = setRuleset(def, { ref: 'actions.endTurn', lines: [line] })
     expect(linesOf(next, 'actions.endTurn')).toEqual([line])
-    expect(lineWords(next, line, at)).toBe("If my Coins this turn > 0 → For each player → Move the top of Draw pile to each player's Hand")
+    expect(lineWords(next, line, at)).toBe("If my Coins this turn > 0 → For each player → Move the top Item of Draw pile to their Hand")
   })
 
   it('names an inner one of the same sort apart from the outer one', () => {
@@ -49,13 +49,13 @@ describe('any number, any set, its own space', () => {
     const spaces = named(forEachSets(def, at), 'each space on Garden').apply()
     expect(spaces).toMatchObject({ do: { each: call('spaces', ref('garden')) } })
     const inner = inEach(at, call('spaces', ref('garden')))
-    expect(conditionLefts(def, inner).map(o => o.words)).toEqual(expect.arrayContaining(["each space's Rich", 'Crops on each space', 'where each space is']))
+    expect(conditionLefts(def, inner).map(o => o.words)).toEqual(expect.arrayContaining(['its Rich', 'Crops on it', 'where it is']))
     expect(conditionLefts(def, at).map(o => o.words)).toContain('spaces on Garden')
   })
 
   it('takes a worked-out number where a count was typed', () => {
     const at = atFor(def, 'actions.plant')
-    const taken = named(moveWhats(def, at), 'the top of Sack').apply() as Extract<Line, { kind: 'do' }>
+    const taken = named(moveWhats(def, at), 'the top Crop of Sack').apply() as Extract<Line, { kind: 'do' }>
     const line: Line = { kind: 'do', do: { ...(taken.do as Extract<Do, { do: 'move' }>), top: 2 } }
     const slot = doParts({ def, at, line }, (line as Extract<Line, { kind: 'do' }>).do)
       .find((p): p is Extract<Part, { slot: 'value' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === 'How many')!

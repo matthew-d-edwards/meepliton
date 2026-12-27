@@ -123,25 +123,25 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
   let at = atFor(b.def, 'actions.spend')
   save('actions.spend',
     line(set(at, 'my Coins this turn', 'Add', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Coins"))),
-    line(move(at, 'the Item you chose', 'Discard')))
+    line(move(at, 'this Item', 'Discard')))
 
   at = atFor(b.def, 'actions.play')
   save('actions.play',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
     line(set(at, 'my Coins this turn', 'Subtract', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Cost"))),
-    line(move(at, 'the Item you chose', 'Discard')),
+    line(move(at, 'this Item', 'Discard')),
     line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'Add', a => literal(a, 2, 'set'))),
-    line(when(at, "this Item's Power", 'is', DRAW), move(at, 'the top of Draw pile', 'my Hand')))
+    line(when(at, "this Item's Power", 'is', DRAW), move(at, 'the top Item of Draw pile', 'my Hand')))
 
   at = atFor(b.def, 'actions.endTurn')
   save('actions.endTurn',
     line(set(at, 'my Coins this turn', 'Set', a => literal(a, 0, 'set'))),
-    line(when(at, "Draw pile's count", '>', 0), move(at, 'the top of Draw pile', 'my Hand')),
+    line(when(at, "Draw pile's count", '>', 0), move(at, 'the top Item of Draw pile', 'my Hand')),
     line(pick(runTargets(b.def, at), 'After a turn').apply))
 
   at = atFor(b.def, 'setup')
   const each: At = { ...at, loops: [ref('players')] }
-  const deal = line(move(each, 'the top of Draw pile', "each player's Hand"), moveCount(3).apply)
+  const deal = line(move(each, 'the top Item of Draw pile', 'their Hand'), moveCount(3).apply)
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Draw pile').apply),
@@ -154,7 +154,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
       l => pick((testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'there is a').apply(l),
       when(inner, "their Points", '≥', 20),
       l => pick(endWinners(b.def, at, l), 'that player').apply(l)),
-    line(when(at, "Draw pile's count", '=', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Points (ties share)').apply(l)),
+    line(when(at, "Draw pile's count", 'is', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Points (ties share)').apply(l)),
     line(pick(verbs(at), 'End the turn').apply))
   return { def: b.def, lines: b.lines }
 }
@@ -173,18 +173,18 @@ describe('Coin or Power, built from Blank', () => {
       "Subtract this Item's Cost from my Coins this turn",
       'Move this Item to Discard',
       'If this Item\'s Power is “Gain 2 points” → Add 2 to my Points',
-      'If this Item\'s Power is “Draw a card” → Move the top of Draw pile to my Hand',
+      'If this Item\'s Power is “Draw a card” → Move the top Item of Draw pile to my Hand',
     ])
     expect(say('procedures.afterATurn')).toEqual([
       'If there is a player where Points ≥ 20 → End the game, that player wins',
-      "If the number of Items in Draw pile = 0 → End the game, whoever has the most Points (ties share) wins",
+      "If there is no Item in Draw pile → End the game, whoever has the most Points (ties share) wins",
       'End the turn',
     ])
     expect(say('actions.spend')).toEqual(["Add this Item's Coins to my Coins this turn", 'Move this Item to Discard'])
     expect(say('actions.endTurn')).toEqual([
-      'Set my Coins this turn to 0', "If the number of Items in Draw pile > 0 → Move the top of Draw pile to my Hand", 'Run “After a turn”',
+      'Set my Coins this turn to 0', "If the number of Items in Draw pile > 0 → Move the top Item of Draw pile to my Hand", 'Run “After a turn”',
     ])
-    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 of Draw pile to each player's Hand"])
+    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 Items of Draw pile to their Hand"])
   })
 
   it('gives the same lines back through objects()', () => {
@@ -222,7 +222,7 @@ function relay() {
   let at = atFor(b.def, 'actions.place')
   save('actions.place',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "Row's count", '≥', 6), refuseWith('Row is full').apply),
-    line(move(at, 'the Token you chose', 'Row')))
+    line(move(at, 'this Token', 'Row')))
   at = atFor(b.def, 'actions.clearRow')
   save('actions.clearRow', line(move(at, 'everything in Row', 'my Scored')))
 
@@ -231,7 +231,7 @@ function relay() {
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Bag').apply),
-    inside(forEach, ...[line(move(each, 'the top of Bag', "each player's Rack"), moveCount(4).apply)]))
+    inside(forEach, ...[line(move(each, 'the top Token of Bag', 'their Rack'), moveCount(4).apply)]))
 
   const named = addNamedEvent(b.def, 'Token placed')
   b.def = named.def
@@ -259,12 +259,12 @@ function relay() {
   const heard = event({ on: 'game' }, 'when Token placed happens')
   at = atFor(b.def, heard)
   save(heard,
-    line(when(at, "Bag's count", '>', 0), move(at, 'the top of Bag', "the current player's Rack")),
+    line(when(at, "Bag's count", '>', 0), move(at, 'the top Token of Bag', "the current player's Rack")),
     line(pick(verbs(at), 'End the turn').apply))
 
   const turn = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, turn)
-  save(turn, line(when(at, "the current player's Rack's count", '=', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)))
+  save(turn, line(when(at, "the current player's Rack's count", 'is', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)))
 
   return { def: b.def, lines: b.lines, say: b.say, refs: { arrive, streak, heard, turn } }
 }
@@ -284,8 +284,8 @@ describe('Relay, built from Blank', () => {
     ])
     expect(say('actions.place')[0]).toBe("If the number of Tokens in Row ≥ 6 → Refuse “Row is full”")
     expect(say(refs.streak)).toEqual(["If the new value ≥ 3 → Add 5 to this player's Score. Set this player's Streak to 0"])
-    expect(say(refs.heard)).toEqual(["If the number of Tokens in Bag > 0 → Move the top of Bag to the current player's Rack", 'End the turn'])
-    expect(say(refs.turn)).toEqual(["If the number of Tokens in the current player's Rack = 0 → End the game, whoever has the most Score (ties share) wins"])
+    expect(say(refs.heard)).toEqual(["If the number of Tokens in Bag > 0 → Move the top Token of Bag to the current player's Rack", 'End the turn'])
+    expect(say(refs.turn)).toEqual(["If there is no Token in the current player's Rack → End the game, whoever has the most Score (ties share) wins"])
   })
 
   it('gives the same lines back for every ruleset', () => {
@@ -341,7 +341,7 @@ function gemDash() {
   const stop = `actions.${def.actions.find(a => a.label === 'Stop')!.id}`
   at = atFor(b.def, stop)
   save(stop,
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", '=', 0), refuseWith('Roll first').apply),
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", 'is', 0), refuseWith('Roll first').apply),
     line(set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
   at = atFor(b.def, 'where.step')
@@ -358,11 +358,11 @@ function gemDash() {
     ...['-2,0', '2,0', '0,-2', '0,2'].map(o => (l?: Line) => step(at, o).apply(l)),
     and, noPawn(at)))
 
-  for (const [name, needs, op, reason] of [['step', 1, '=', 'Roll first'], ['leap', 2, '<', 'Needs 2 steps']] as const) {
+  for (const [name, needs, op, reason] of [['step', 1, 'is', 'Roll first'], ['leap', 2, '<', 'Needs 2 steps']] as const) {
     at = atFor(b.def, `actions.${name}`)
     save(`actions.${name}`,
       line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
-      line(move(at, 'the Pawn you chose', 'the space you chose')),
+      line(move(at, 'this Pawn', 'the chosen space')),
       line(set(at, "the game's Steps", 'Subtract', a => literal(a, needs, 'set'))))
   }
 
@@ -372,19 +372,19 @@ function gemDash() {
   const each: At = { ...at, loops: [(forEach as { do: { each: Expr } }).do.each] }
   save(arrive,
     inside(forEach,
-      line(set(each, "the current player's Score", 'Add', from("each Gem's Value"))),
-      line(move(each, 'each Gem', "the current player's Pouch")),
+      line(set(each, "the current player's Score", 'Add', from('its Value'))),
+      line(move(each, 'it', "the current player's Pouch")),
     ),
     line(when(at, "this space's Mud", 'is', 'yes'), set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
   const steps = event({ on: 'game' }, 'Steps changes')
   at = atFor(b.def, steps)
   save(steps,
-    line(when(at, 'the new value', '=', 0), and,
+    line(when(at, 'the new value', 'is', 0), and,
       l => pick(conditionLefts(b.def, at), 'Gems on Field').apply(l, 1),
       l => pick((testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[1]!)[0] as Extract<Part, { slot: 'pick' }>).options(b.def), 'there is no').apply(l, 1),
       l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)),
-    line(when(at, 'the new value', '=', 0), l => pick(verbs(at, l), 'End the turn').apply(l, 0)))
+    line(when(at, 'the new value', 'is', 0), l => pick(verbs(at, l), 'End the turn').apply(l, 0)))
 
   return { def: b.def, lines: b.lines, say: b.say, refs: { arrive, steps } }
 }
@@ -398,12 +398,12 @@ describe('Gem Dash, built from Blank', () => {
     expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
     expect(say('where.step')).toEqual(['A space where the chosen space is next to this Pawn straight and there is no Pawn on the chosen space'])
     expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and there is no Pawn on the chosen space'])
-    expect(say('actions.step')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
-    expect(say('actions.stop2')).toEqual(["If the game's Steps = 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
+    expect(say('actions.step')).toEqual(["If the game's Steps is 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
+    expect(say('actions.stop2')).toEqual(["If the game's Steps is 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
     expect(say(refs.arrive).at(-1)).toBe("If this space's Mud is yes → Set the game's Steps to 0")
     expect(say(refs.steps)).toEqual([
-      'If the new value = 0 and there is no Gem on Field → End the game, whoever has the most Score (ties share) wins',
-      'If the new value = 0 → End the turn',
+      'If the new value is 0 and there is no Gem on Field → End the game, whoever has the most Score (ties share) wins',
+      'If the new value is 0 → End the turn',
     ])
   })
 
@@ -486,16 +486,16 @@ function tally() {
   let at = atFor(b.def, 'actions.lay')
   save('actions.lay',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "this Card's Beats pile", 'is', 'no'), refuseWith('Too low').apply),
-    line(move(at, 'the Card you chose', 'Pile')),
+    line(move(at, 'this Card', 'Pile')),
     line(set(at, 'my Score', 'Add', a => literal(a, 1, 'set'))),
-    line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'the player who did this').apply(l)),
-    line(when(at, "Deck's count", '>', 0), move(at, 'the top of Deck', 'my Hand')),
+    line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'me').apply(l)),
+    line(when(at, "Deck's count", '>', 0), move(at, 'the top Card of Deck', 'my Hand')),
     line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.sweep')
   save('actions.sweep',
     line(move(at, 'everything in Pile', 'the bottom of Deck')),
-    line(when(at, "Deck's count", '>', 0), move(at, 'the top of Deck', 'my Hand')),
+    line(when(at, "Deck's count", '>', 0), move(at, 'the top Card of Deck', 'my Hand')),
     line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'setup')
@@ -503,11 +503,11 @@ function tally() {
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Deck').apply),
-    inside(forEach, ...[line(move(each, 'the top of Deck', "each player's Hand"), moveCount(3).apply)]))
+    inside(forEach, ...[line(move(each, 'the top Card of Deck', 'their Hand'), moveCount(3).apply)]))
 
   const turn = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, turn)
-  save(turn, line(when(at, "the current player's Hand's count", '=', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)))
+  save(turn, line(when(at, "the current player's Hand's count", 'is', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)))
 
   return { def: b.def, lines: b.lines, say: b.say, turn, card }
 }
@@ -526,7 +526,7 @@ describe('Tally, built from Blank', () => {
     ])
     expect(say(`worked.piece:${card}.beatsPile`)).toEqual(["If this Card's Points > Pile's Top points → give back yes", 'Otherwise → give back no'])
     expect(say('actions.lay')[0]).toBe("If this Card's Beats pile is no → Refuse “Too low”")
-    expect(say(turn)).toEqual(["If the number of Cards in the current player's Hand = 0 → End the game, whoever has the most Score (ties share) wins"])
+    expect(say(turn)).toEqual(["If there is no Card in the current player's Hand → End the game, whoever has the most Score (ties share) wins"])
   })
 
   it('gives the same lines back for every ruleset, and a worked-out property is never set', () => {
@@ -602,15 +602,15 @@ function harvest() {
 
   at = atFor(b.def, 'actions.plant')
   save('actions.plant',
-    line(refuse(at), sack(at, '='), refuseWith('Sack is empty').apply),
-    line(move(at, 'the top of Sack', 'the space you chose')),
+    line(refuse(at), sack(at, 'is'), refuseWith('Sack is empty').apply),
+    line(move(at, 'the top Crop of Sack', 'the chosen space')),
     line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.pick')
   save('actions.pick',
     line(refuse(at), when(at, "the game's Growing", '<', 3), l => (isConditional(l) ? addTest(l, 'and') : l!),
       sack(at, '>', 1), refuseWith('Let it grow').apply),
-    line(move(at, 'the Crop you chose', 'my Basket')),
+    line(move(at, 'this Crop', 'my Basket')),
     line(pick(verbs(at), 'End the turn').apply))
 
   const leaves = event({ on: 'place', id: garden }, 'a piece leaves a space')
@@ -619,7 +619,7 @@ function harvest() {
 
   const turn = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, turn)
-  save(turn, line(sack(at, '='), l => (isConditional(l) ? addTest(l, 'and') : l!),
+  save(turn, line(sack(at, 'is'), l => (isConditional(l) ? addTest(l, 'and') : l!),
     l => many(at, 'there is no', 1)(pick(conditionLefts(b.def, at), 'Crops on Garden').apply(l, 1)),
     l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)))
 
@@ -635,10 +635,10 @@ describe('Harvest, built from Blank', () => {
     expect(say('worked.player.score')).toEqual(["the total Worth of Crops in this player's Basket"])
     expect(say('worked.game.growing')).toEqual(['the number of Crops on Garden'])
     expect(say('where.plant')).toEqual(['A space where there is no Crop on the chosen space'])
-    expect(say('actions.plant')).toEqual(['If the number of Crops in Sack = 0 → Refuse “Sack is empty”', 'Move the top of Sack to the chosen space', 'End the turn'])
+    expect(say('actions.plant')).toEqual(['If there is no Crop in Sack → Refuse “Sack is empty”', 'Move the top Crop of Sack to the chosen space', 'End the turn'])
     expect(say('actions.pick')).toEqual(["If the game's Growing < 3 and the number of Crops in Sack > 0 → Refuse “Let it grow”", 'Move this Crop to my Basket', 'End the turn'])
     expect(say(leaves)).toEqual(["If this space's Rich is yes → Add 2 to the current player's Bonus"])
-    expect(say(turn)).toEqual(['If the number of Crops in Sack = 0 and there is no Crop on Garden → End the game, whoever has the most Score (ties share) wins'])
+    expect(say(turn)).toEqual(['If there is no Crop in Sack and there is no Crop on Garden → End the game, whoever has the most Score (ties share) wins'])
   })
 
   it('gives a button its space, and no button the hidden pieces', () => {
@@ -705,13 +705,13 @@ function hop() {
     l = (parts().find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(l, i)
     l = pick(last('pick', 'What is tested').options(b.def), 'its owner').apply(l, i)
     l = pick(last('pick', 'Compare').options(b.def), 'is not').apply(l, i)
-    return pick(last('value', 'Compared with').options(), 'the player who did this').apply(l, i)
+    return pick(last('value', 'Compared with').options(), 'me').apply(l, i)
   }
   const nowhere: Line = { kind: 'where', cond: { join: 'and', tests: [] } }
   /** (the chosen space is ahead of this Stone, or this Stone is crowned) */
   const mine = (at: At, i: number) => (l?: Line): Line => {
     const part = testParts({ def: b.def, at }, (l as Cond).cond.tests[i]!).find((p): p is Extract<Part, { slot: 'value' }> => typeof p !== 'string' && 'slot' in p && p.slot === 'value' && p.label === 'For which player')!
-    return pick(part.options(), 'the player who did this').apply(l, i)
+    return pick(part.options(), 'me').apply(l, i)
   }
   const onward = (at: At, i: number) => [asked(at, 'ahead of'), mine(at, i), (l?: Line) => addGroup(l as Cond), ticked(at, i)]
 
@@ -723,7 +723,7 @@ function hop() {
     choose(at, 2, 'There is, or how many', 'there is a'), theirs(at, 2), ...onward(at, 3)))
 
   at = atFor(b.def, 'actions.slide')
-  save('actions.slide', line(move(at, 'the Stone you chose', 'the space you chose')), line(pick(verbs(at), 'End the turn').apply))
+  save('actions.slide', line(move(at, 'this Stone', 'the chosen space')), line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.jump')
   const moved = (label: string, words: string) => (l?: Line): Line => {
@@ -734,7 +734,7 @@ function hop() {
   }
   save('actions.jump',
     line(pick(moveWhats(b.def, at), 'the top one in…').apply, moved('Which', "Stone on the space between this Stone's space and the chosen space"), moved('Where it goes', 'Box')),
-    line(move(at, 'the Stone you chose', 'the space you chose')),
+    line(move(at, 'this Stone', 'the chosen space')),
     line(pick(verbs(at), 'End the turn').apply))
 
   const left = 'worked.player.stonesLeft'
@@ -775,7 +775,7 @@ function hop() {
   const none = () => {
     let l = pick(verbs(at), 'If…').apply()
     l = pick(conditionLefts(b.def, at), "the current player's Stones left").apply(l)
-    return literal(at, 0, 'test').apply(pick(operatorsFor('number', at), '=').apply(l))
+    return literal(at, 0, 'test').apply(pick(operatorsFor('number', at), 'is').apply(l))
   }
   save(turn, most(none()), most(pick(conditionLefts(b.def, at), 'the current player can do nothing').apply(pick(verbs(at), 'If…').apply())))
 
@@ -788,9 +788,9 @@ describe('Hop, built from Blank', () => {
   it('is the recorded definition', () => pinned('hop', def))
 
   it('reads back as sentences', () => {
-    const onward = "(the chosen space is ahead of this Stone for the player who did this or this Stone's Crowned is yes)"
+    const onward = "(the chosen space is ahead of this Stone for me or this Stone's Crowned is yes)"
     expect(say('where.slide')).toEqual([`A space where the chosen space is next to this Stone diagonally and there is no Stone on the chosen space and ${onward}`])
-    expect(say('where.jump')[0]).toContain("there is a Stone on the space between this Stone's space and the chosen space where owner is not the player who did this")
+    expect(say('where.jump')[0]).toContain("there is a Stone on the space between this Stone's space and the chosen space where owner is not me")
     expect(say('where.jump')[0]).toContain('the chosen space is in a line from this Stone diagonally exactly 2 away over anything')
     expect(say('actions.jump')).toEqual([
       "Move the Stone on the space between this Stone's space and the chosen space to Box",
@@ -800,7 +800,7 @@ describe('Hop, built from Blank', () => {
     expect(say('worked.player.stonesLeft')).toEqual(['the number of Stones on Mat where owner is this player'])
     expect(say(refs.arrive)).toEqual(["If this space is on the edge on the far side for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
     expect(say(refs.turn)).toEqual([
-      "If the current player's Stones left = 0 → End the game, whoever has the most Stones left (ties share) wins",
+      "If the current player's Stones left is 0 → End the game, whoever has the most Stones left (ties share) wins",
       'If the current player can do nothing → End the game, whoever has the most Stones left (ties share) wins',
     ])
   })
@@ -876,7 +876,7 @@ function lead() {
   const forEach = pick(forEachSets(b.def, at), 'each player').apply()
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Deck').apply),
-    inside(forEach, ...[line(move(each, 'the top of Deck', "each player's Hand"), moveCount(5).apply)]))
+    inside(forEach, ...[line(move(each, 'the top Card of Deck', 'their Hand'), moveCount(5).apply)]))
 
   at = atFor(b.def, 'actions.play')
   const and = (l?: Line) => (isConditional(l) ? addTest(l, 'and') : l!)
@@ -915,18 +915,18 @@ function lead() {
   save('actions.play',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, ifThe("the game's Played", '>', 0),
       also(1, "this Card's Colour", 'is not', "the game's Led colour"), also(2, 'my Can follow', 'is', 'yes'), refuseWith('Follow the colour').apply),
-    line(move(at, 'the Card you chose', 'Middle')),
-    line(ifThe("the game's Played", '=', 0), setting("the game's Led colour", "this Card's Colour"),
-      setting("the game's Best card", 'the Card you chose'), setting("the game's Best player", 'the player who did this')),
+    line(move(at, 'this Card', 'Middle')),
+    line(ifThe("the game's Played", 'is', 0), setting("the game's Led colour", "this Card's Colour"),
+      setting("the game's Best card", 'this Card'), setting("the game's Best player", 'me')),
     line(ifThe("this Card's Colour", 'is', "the game's Led colour"), also(1, "this Card's Rank", '>', "the game's Best card's Rank"),
-      setting("the game's Best card", 'the Card you chose'), setting("the game's Best player", 'the player who did this')),
+      setting("the game's Best card", 'this Card'), setting("the game's Best player", 'me')),
     line(set(at, "the game's Played", 'Add', a => literal(a, 1, 'set'))),
-    line(ifThe("the game's Played", '=', 'the number of'),
+    line(ifThe("the game's Played", 'is', 'the number of'),
       l => pick(part(testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!), 'pick', 'Which').options(b.def), 'players').apply(l),
       l => pick(moveWheres(b.def, at), "the game's Best player's Won").apply(pick(moveWhats(b.def, at), 'everything in Middle').apply(l, 0), 0),
       setting("the game's Played", 0), setting("the game's Best card", 'nothing')),
-    line(ifThe("the game's Played", '=', 0), nobodyHolds, l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)),
-    line(ifThe("the game's Played", '=', 0), l => then('End the turn', turnTo("the game's Best player"))(l), l => setStop(l!, true)),
+    line(ifThe("the game's Played", 'is', 0), nobodyHolds, l => pick(endWinners(b.def, at, l), 'whoever has the most Score (ties share)').apply(l)),
+    line(ifThe("the game's Played", 'is', 0), l => then('End the turn', turnTo("the game's Best player"))(l), l => setStop(l!, true)),
     line(pick(verbs(at), 'End the turn').apply))
 
   return { def: b.def, lines: b.lines, say: b.say }
@@ -943,12 +943,12 @@ describe('Lead, built from Blank', () => {
     expect(say('actions.play')).toEqual([
       "If the game's Played > 0 and this Card's Colour is not the game's Led colour and my Can follow is yes → Refuse “Follow the colour”",
       'Move this Card to Middle',
-      "If the game's Played = 0 → Set the game's Led colour to this Card's Colour. Set the game's Best card to this Card. Set the game's Best player to the player who did this",
-      "If this Card's Colour is the game's Led colour and this Card's Rank > the game's Best card's Rank → Set the game's Best card to this Card. Set the game's Best player to the player who did this",
+      "If the game's Played is 0 → Set the game's Led colour to this Card's Colour. Set the game's Best card to this Card. Set the game's Best player to me",
+      "If this Card's Colour is the game's Led colour and this Card's Rank > the game's Best card's Rank → Set the game's Best card to this Card. Set the game's Best player to me",
       "Add 1 to the game's Played",
-      "If the game's Played = the number of players → Move everything in Middle to the game's Best player's Won. Set the game's Played to 0. Set the game's Best card to nothing",
-      "If the game's Played = 0 and there is no player where the number of Cards in their Hand > 0 → End the game, whoever has the most Score (ties share) wins",
-      "If the game's Played = 0 → End the turn, next is the game's Best player. Stop",
+      "If the game's Played is the number of players → Move everything in Middle to the game's Best player's Won. Set the game's Played to 0. Set the game's Best card to nothing",
+      "If the game's Played is 0 and there is no player where the number of Cards in their Hand > 0 → End the game, whoever has the most Score (ties share) wins",
+      "If the game's Played is 0 → End the turn, next is the game's Best player. Stop",
       'End the turn',
     ])
   })
@@ -990,7 +990,7 @@ function keeper() {
     const option = pick(setTargets(b.def, at), target)
     return then(at, 'Set', (x, i) => option.apply(x, i), (x, i) => pick(rightsFor(b.def, at, option.entry, 'set'), value).apply(x, i))(l)
   }
-  const kept = (at: At) => [setting(at, "the game's Keeper", 'the player who did this'), setting(at, "the game's Guarded", 'my Shelf')]
+  const kept = (at: At) => [setting(at, "the game's Keeper", 'me'), setting(at, "the game's Guarded", 'my Shelf')]
 
   let at = atFor(b.def, 'worked.player.load')
   let load = linesOf(b.def, 'worked.player.load')[0]!
@@ -1006,7 +1006,7 @@ function keeper() {
   more = heavier.apply(more, 0)
   more = pick(operatorsFor('number', at), '>').apply(more, 0)
   more = pick(rightsFor(b.def, at, entryFor(b.def, at, (heavier.ast as { left: Parameters<typeof entryFor>[2] }).left), 'test'), "the game's Keeper's Load").apply(more, 0)
-  save('actions.take', line(move(at, 'the Token you chose', 'my Shelf')), nobody, line(() => more, ...kept(at)), line(pick(verbs(at), 'End the turn').apply))
+  save('actions.take', line(move(at, 'this Token', 'my Shelf')), nobody, line(() => more, ...kept(at)), line(pick(verbs(at), 'End the turn').apply))
 
   at = atFor(b.def, 'actions.raid')
   const refuse = (left: string, right: string, why: string) =>
@@ -1019,7 +1019,7 @@ function keeper() {
   let turn = pick(verbs(at), 'End the turn').apply()
   turn = pick((doParts({ def: b.def, at, line: turn }, (turn as Extract<Line, { kind: 'do' }>).do)[1] as Extract<Part, { slot: 'pick' }>).options(b.def), 'the next player after…').apply(turn)
   turn = pick(found(d(turn), 'value', 'Which player').options(), "the game's Keeper").apply(turn)
-  save('actions.raid', refuse("the game's Guarded", 'nothing', 'Nothing guarded'), refuse("the game's Keeper", 'the player who did this', 'Your own shelf'), raid, turn)
+  save('actions.raid', refuse("the game's Guarded", 'nothing', 'Nothing guarded'), refuse("the game's Keeper", 'me', 'Your own shelf'), raid, turn)
 
   const starts = event({ on: 'game' }, 'a turn starts')
   at = atFor(b.def, starts)
@@ -1042,13 +1042,13 @@ describe('Keeper, built from Blank', () => {
     expect(say('worked.player.load')).toEqual(["the total Weight of Tokens in this player's Shelf"])
     expect(say('actions.take')).toEqual([
       'Move this Token to my Shelf',
-      "If the game's Keeper is nobody → Set the game's Keeper to the player who did this. Set the game's Guarded to my Shelf",
-      "Otherwise if my Load > the game's Keeper's Load → Set the game's Keeper to the player who did this. Set the game's Guarded to my Shelf",
+      "If the game's Keeper is nobody → Set the game's Keeper to me. Set the game's Guarded to my Shelf",
+      "Otherwise if my Load > the game's Keeper's Load → Set the game's Keeper to me. Set the game's Guarded to my Shelf",
       'End the turn',
     ])
     expect(say('actions.raid')).toEqual([
       "If the game's Guarded is nothing → Refuse “Nothing guarded”",
-      "If the game's Keeper is the player who did this → Refuse “Your own shelf”",
+      "If the game's Keeper is me → Refuse “Your own shelf”",
       "Move the Token in the game's Guarded with the highest Weight to my Shelf",
       "End the turn, next is the next player after the game's Keeper",
     ])
@@ -1141,9 +1141,9 @@ function offer() {
     { ...toBin, then: [(sold as Extract<Line, { kind: 'do' }>).do, (paid() as Extract<Line, { kind: 'do' }>).do] },
     line(set(at, "the game's High", 'Set', a => literal(a, 0, 'set'))),
     line(set(at, "the game's Leader", 'Set', from('nobody'))),
-    inside(forEach, line(set(each, "each player's Out", 'Set', a => literal(a, false, 'set')))),
-    line(when(at, "Stack's count", '=', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Total (ties share)').apply(l)),
-    line(move(at, 'the top of Stack', 'Stand')),
+    inside(forEach, line(set(each, "their Out", 'Set', a => literal(a, false, 'set')))),
+    line(when(at, "Stack's count", 'is', 0), l => pick(endWinners(b.def, at, l), 'whoever has the most Total (ties share)').apply(l)),
+    line(move(at, 'the top Item of Stack', 'Stand')),
     line(pick(verbs(at), 'End the turn').apply))
 
   // Nobody leads and nobody is left, or only the Leader is left: the offer is over. Else the turn moves to the next one in.
@@ -1168,7 +1168,7 @@ function offer() {
   const oneLeft = settles(line(() => when(at, "the game's Leader", 'is not', 'nobody')(second), and,
     l => {
       let made = stillIn('the number of', 1)(l)
-      made = pick(operatorsFor('number', at), '=').apply(made, 1)
+      made = pick(operatorsFor('number', at), 'is').apply(made, 1)
       return literal(at, 1, 'test').apply(made, 1)
     }))
   const [, , last] = addElse([nobodyLeft, oneLeft], 1, false) as [If, If, If]
@@ -1177,13 +1177,13 @@ function offer() {
   at = atFor(b.def, 'actions.raise')
   save('actions.raise',
     line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Out', 'is', 'yes'), refuseWith('You are out').apply),
-    line(set(at, "the game's High", 'Set', from('the number you chose'))),
-    line(set(at, "the game's Leader", 'Set', from('the player who did this'))),
+    line(set(at, "the game's High", 'Set', from('the chosen number'))),
+    line(set(at, "the game's Leader", 'Set', from('me'))),
     run(at, 'Carry on'))
 
   at = atFor(b.def, 'actions.drop')
   save('actions.drop',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Leader", 'is', 'the player who did this'), refuseWith('You lead').apply),
+    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Leader", 'is', 'me'), refuseWith('You lead').apply),
     line(set(at, 'my Out', 'Set', a => literal(a, true, 'set'))),
     run(at, 'Carry on'))
 
@@ -1195,7 +1195,7 @@ function offer() {
   save('worked.player.total', limit)
 
   at = atFor(b.def, 'setup')
-  save('setup', line(pick(shufflePlaces(b.def, at), 'Stack').apply), line(move(at, 'the top of Stack', 'Stand')))
+  save('setup', line(pick(shufflePlaces(b.def, at), 'Stack').apply), line(move(at, 'the top Item of Stack', 'Stand')))
 
   return { def: b.def, lines: b.lines, say: b.say }
 }
@@ -1212,13 +1212,13 @@ describe('Offer, built from Blank', () => {
       [
         "If my Out is yes → Refuse “You are out”",
         "Set the game's High to the chosen number",
-        "Set the game's Leader to the player who did this",
+        "Set the game's Leader to me",
         "Run “Carry on”",
       ]
     `)
     expect(say('actions.drop')).toMatchInlineSnapshot(`
       [
-        "If the game's Leader is the player who did this → Refuse “You lead”",
+        "If the game's Leader is me → Refuse “You lead”",
         "Set my Out to yes",
         "Run “Carry on”",
       ]
@@ -1226,7 +1226,7 @@ describe('Offer, built from Blank', () => {
     expect(say('procedures.carryOn')).toMatchInlineSnapshot(`
       [
         "If the game's Leader is nobody and there is no player where Out is no → Run “Settle”",
-        "Otherwise if the game's Leader is not nobody and the number of players where their Out is no = 1 → Run “Settle”",
+        "Otherwise if the game's Leader is not nobody and the number of players where their Out is no is 1 → Run “Settle”",
         "Otherwise → End the turn, next is the next player after the current player where Out is no",
       ]
     `)
@@ -1236,9 +1236,9 @@ describe('Offer, built from Blank', () => {
         "Otherwise → Move everything in Stand to the game's Leader's Shelf. Subtract the game's High from the game's Leader's Coins",
         "Set the game's High to 0",
         "Set the game's Leader to nobody",
-        "For each player → Set each player's Out to no",
-        "If the number of Items in Stack = 0 → End the game, whoever has the most Total (ties share) wins",
-        "Move the top of Stack to Stand",
+        "For each player → Set their Out to no",
+        "If there is no Item in Stack → End the game, whoever has the most Total (ties share) wins",
+        "Move the top Item of Stack to Stand",
         "End the turn",
       ]
     `)
@@ -1270,9 +1270,9 @@ function ring(): { def: Def; say: (at: string) => string[] } {
   b.save(most, valueSlot(atFor(b.def, most), linesOf(b.def, most)[0]!, 'Value').type(3).apply(linesOf(b.def, most)[0]!))
 
   const at = atFor(b.def, 'actions.go')
-  const ahead = b.move(at, 'the Marker you chose', 'the number you chose steps onwards from where it is')()
-  const go = pick(valueSlot(at, ahead, 'How far').options(), 'the number you chose').apply(ahead)
-  const rich = line(b.when(at, 'my Coins', '≥', 10), l => pick(endWinners(b.def, at, l), 'the player who did this').apply(l))
+  const ahead = b.move(at, 'this Marker', 'the chosen number steps onwards from where it is')()
+  const go = pick(valueSlot(at, ahead, 'How far').options(), 'the chosen number').apply(ahead)
+  const rich = line(b.when(at, 'my Coins', '≥', 10), l => pick(endWinners(b.def, at, l), 'me').apply(l))
   const otherwise = addElse([rich], 0, false)[1]!
   b.save('actions.go',
     go,
@@ -1291,7 +1291,7 @@ describe('Ring, built from Blank', () => {
     expect(say('actions.go')).toEqual([
       "Move this Marker to the space the chosen number onwards from this Marker's space",
       "Add this Marker's space's Gain to my Coins",
-      'If my Coins ≥ 10 → End the game, the player who did this wins',
+      'If my Coins ≥ 10 → End the game, I win',
       'Otherwise → End the turn',
     ])
   })
@@ -1368,12 +1368,12 @@ function reveal() {
   })())
 
   let at = atFor(b.def, 'actions.commit')
-  save('actions.commit', line(move(at, 'the Chip you chose', 'my Slot')))
+  save('actions.commit', line(move(at, 'this Chip', 'my Slot')))
 
   at = atFor(b.def, 'setup')
   const inSetup: At = { ...at, loops: [ref('players')] }
   save('setup', inside(pick(forEachSets(b.def, at), 'each player').apply(),
-    line(slots(b, inSetup).act('Show', ['What is shown', "everything in each player's Rack"], ['Shown to', 'each player']))))
+    line(slots(b, inSetup).act('Show', ['What is shown', 'everything in their Rack'], ['Shown to', 'that player']))))
 
   const chosen = event({ on: 'stage', id: 'play' }, 'everyone has chosen')
   at = atFor(b.def, chosen)
@@ -1382,19 +1382,19 @@ function reveal() {
   const s = slots(b, at)
   const inEach = slots(b, each)
 
-  let higher = about(b, each, "each player's Bid")()
+  let higher = about(b, each, "their Bid")()
   higher = inEach.test(higher, 0, ['Compare', '>'], ['Compared with', "the game's Top"])
-  higher = inEach.act('Set', ['What changes', "the game's Top"], ['Value', "each player's Bid"])(higher)
+  higher = inEach.act('Set', ['What changes', "the game's Top"], ['Value', "their Bid"])(higher)
 
   let alone = about(b, at, 'players')()
   alone = s.test(alone, 0, ['There is, or how many', 'the number of'])
   alone = s.filter(alone, 0)
   alone = s.test(alone, 0, ['What is tested', 'their Bid'], ['Compared with', "the game's Top"])
-  alone = pick(operatorsFor('number', at), '=').apply(alone, 0)
+  alone = pick(operatorsFor('number', at), 'is').apply(alone, 0)
   alone = literal(at, 1, 'test').apply(alone, 0)
-  let winner = about(b, each, "each player's Bid")()
-  winner = inEach.test(winner, 0, ['Compare', '='], ['Compared with', "the game's Top"])
-  winner = pick(setTargets(b.def, each, 'add'), "each player's Score").apply(winner, 0)
+  let winner = about(b, each, "their Bid")()
+  winner = inEach.test(winner, 0, ['Compare', 'is'], ['Compared with', "the game's Top"])
+  winner = pick(setTargets(b.def, each, 'add'), "their Score").apply(winner, 0)
   winner = literal(each, 1, 'set').apply(winner, 0)
   alone = pick(verbs(at, alone), 'For each').apply(alone, 0)
   const scoring = pick(forEachSets(b.def, at), 'each player').apply(alone, 0) as IfLine
@@ -1415,11 +1415,11 @@ function reveal() {
   const [, otherwise] = addElse([enough], 0, true) as [IfLine, IfLine]
 
   save(chosen,
-    inside(forEach(), line(inEach.act('Show', ['What is shown', "everything in each player's Slot"], ['Shown to', 'everyone']))),
+    inside(forEach(), line(inEach.act('Show', ['What is shown', "everything in their Slot"], ['Shown to', 'everyone']))),
     line(set(at, "the game's Top", 'Set', a => literal(a, 0, 'set'))),
     inside(forEach(), higher),
     alone,
-    inside(forEach(), line(move(each, "everything in each player's Slot", 'Used'))),
+    inside(forEach(), line(move(each, "everything in their Slot", 'Used'))),
     enough,
     { ...otherwise, cond: (out as IfLine).cond, then: (out as IfLine).then })
 
@@ -1433,11 +1433,11 @@ describe('Reveal, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say(chosen)).toEqual([
-      "For each player → Show everything in each player's Slot to everyone",
+      "For each player → Show everything in their Slot to everyone",
       "Set the game's Top to 0",
-      "For each player → If each player's Bid > the game's Top → Set the game's Top to each player's Bid",
-      "If the number of players where their Bid = the game's Top = 1 → For each player → If each player's Bid = the game's Top → Add 1 to each player's Score",
-      "For each player → Move everything in each player's Slot to Used",
+      "For each player → If their Bid > the game's Top → Set the game's Top to their Bid",
+      "If the number of players where their Bid is the game's Top is 1 → For each player → If their Bid is the game's Top → Add 1 to their Score",
+      "For each player → Move everything in their Slot to Used",
       "If there is a player where Score ≥ Rounds to win → End the game, that player wins",
       "Otherwise if there is no player where the number of Chips in their Rack > 0 → End the game, whoever has the most Score (ties share) wins",
     ])
@@ -1480,15 +1480,15 @@ function swap() {
   let at = atFor(b.def, 'where.propose.askPlayer')
   save('where.propose.askPlayer', { kind: 'where', cond: (slots(b, at).test(
     { kind: 'where', cond: { join: 'and', tests: [(pick(conditionLefts(b.def, at), 'the chosen player').apply() as IfLine).cond.tests[0]!] } }, 0,
-    ['Compare', 'is not'], ['Compared with', 'the player who did this']) as Extract<Line, { kind: 'where' }>).cond })
+    ['Compare', 'is not'], ['Compared with', 'me']) as Extract<Line, { kind: 'where' }>).cond })
 
   at = atFor(b.def, 'actions.propose')
   let s = slots(b, at)
   save('actions.propose',
-    line(set(at, "the game's Asker", 'Set', from('the player who did this'))),
-    line(set(at, "the game's Asked", 'Set', from('the player you chose'))),
-    line(set(at, "the game's Offered", 'Set', from('the Good you chose'))),
-    line(set(at, "the game's Wanted", 'Set', from('the second Good you chose'))),
+    line(set(at, "the game's Asker", 'Set', from('me'))),
+    line(set(at, "the game's Asked", 'Set', from('the chosen player'))),
+    line(set(at, "the game's Offered", 'Set', from('the chosen Good'))),
+    line(set(at, "the game's Wanted", 'Set', from('the second chosen Good'))),
     line(s.act('Go to stage', ['Stage', 'Answer'])))
 
   at = atFor(b.def, 'actions.pass')
@@ -1549,7 +1549,7 @@ function swap() {
   const each: At = { ...at, loops: [ref('players')] }
   save('setup',
     line(pick(shufflePlaces(b.def, at), 'Deck').apply),
-    inside(pick(forEachSets(b.def, at), 'each player').apply(), line(move(each, 'the top of Deck', "each player's Stock"), moveCount(3).apply)))
+    inside(pick(forEachSets(b.def, at), 'each player').apply(), line(move(each, 'the top Good of Deck', "their Stock"), moveCount(3).apply)))
 
   return { def: b.def, lines: b.lines, say: b.say, turn }
 }
@@ -1567,7 +1567,7 @@ describe('Swap, built from Blank', () => {
         "Otherwise if the game's Turns > 12 → End the game, whoever has the most Best (ties share) wins",
       ],
       [
-        "Set the game's Asker to the player who did this",
+        "Set the game's Asker to me",
         "Set the game's Asked to the chosen player",
         "Set the game's Offered to the chosen Good",
         "Set the game's Wanted to the second chosen Good",

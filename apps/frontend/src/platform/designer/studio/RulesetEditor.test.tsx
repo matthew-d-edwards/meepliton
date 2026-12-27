@@ -48,7 +48,7 @@ const click = (el: HTMLElement) => act(() => { el.click() })
 function control<E extends Element = HTMLSelectElement>(n: number, label: string, nth = 0, within: Element = host): E {
   const list = within.querySelector(':scope > .st-ruleset') ?? within.querySelector(':scope .st-ruleset')!
   const scope = n === 0 ? list.querySelector(':scope > .st-add-line')! : list.querySelectorAll(':scope > .st-lines > li')[n - 1]!
-  const found = scope.querySelectorAll(`[aria-label="${label}"]`)[nth]
+  const found = scope.querySelectorAll(`[aria-label${label === '+ line' ? '^' : ''}="${label}"]`)[nth]
   if (!found) throw new Error(`No “${label}” in line ${n}: ${scope.innerHTML}`)
   return found as E
 }
@@ -62,7 +62,7 @@ function choose(n: number, label: string, words: string, nth = 0, within?: Eleme
   type(select, option.value)
 }
 
-const add = (verb: string, within?: Element) => choose(0, '+ new line', verb, 0, within)
+const add = (verb: string, within?: Element) => choose(0, '+ line', verb, 0, within)
 /** Types a number into the `nth` value slot of a line: "number…" first, then the field beside it. */
 function number(n: number, value: string, nth = 0, within?: Element) {
   const line = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!
@@ -76,7 +76,7 @@ const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ new line'))).toEqual(['+ new line', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Show', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line in actions.spend', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Show', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Needs')
     expect(written(lines)).toEqual([])
@@ -94,7 +94,7 @@ describe('the ruleset editor', () => {
     choose(1, 'What changes', 'my Coins this turn')
     choose(1, 'Value', "this Item's Coins")
     add('Move')
-    choose(2, 'What moves', 'the Item you chose')
+    choose(2, 'What moves', 'this Item')
     choose(2, 'Where it goes', 'Discard')
     expect(lines).toEqual(linesOf(def, 'actions.spend'))
   })
@@ -110,7 +110,7 @@ describe('the ruleset editor', () => {
     choose(2, 'What changes', 'my Coins this turn')
     choose(2, 'Value', "this Item's Cost")
     add('Move')
-    choose(3, 'What moves', 'the Item you chose')
+    choose(3, 'What moves', 'this Item')
     choose(3, 'Where it goes', 'Discard')
     add('If…')
     choose(4, 'What is tested', "this Item's Power")
@@ -122,7 +122,7 @@ describe('the ruleset editor', () => {
     choose(5, 'What is tested', "this Item's Power")
     choose(5, 'Compared with', 'Draw a card')
     choose(5, 'then… what happens to line 5', 'Move')
-    choose(5, 'What moves', 'the top of Draw pile')
+    choose(5, 'What moves', 'the top Item of Draw pile')
     choose(5, 'Where it goes', 'my Hand')
     expect(lines).toEqual(linesOf(def, 'actions.play'))
   })
@@ -138,7 +138,7 @@ describe('the ruleset editor', () => {
     choose(2, 'Compare', '>')
     number(2, '0')
     choose(2, 'then… what happens to line 2', 'Move')
-    choose(2, 'What moves', 'the top of Draw pile')
+    choose(2, 'What moves', 'the top Item of Draw pile')
     choose(2, 'Where it goes', 'my Hand')
     add('Run')
     choose(3, 'Ruleset', 'After a turn')
@@ -153,9 +153,9 @@ describe('the ruleset editor', () => {
     choose(2, 'Each', 'each player')
     const each = host.querySelector(':scope > .st-ruleset > .st-lines > li:nth-child(2) .st-line-body')!
     add('Move', each)
-    choose(1, 'What moves', 'the top of Draw pile', 0, each)
+    choose(1, 'What moves', 'the top Item of Draw pile', 0, each)
     expect(texts(control(1, 'Where it goes', 0, each))).not.toContain("the current player's Hand")
-    choose(1, 'Where it goes', "each player's Hand", 0, each)
+    choose(1, 'Where it goes', 'their Hand', 0, each)
     type(control<HTMLInputElement>(1, 'Typed value', 0, each), '3')
     expect(lines).toEqual(linesOf(def, 'setup'))
   })
@@ -195,7 +195,7 @@ describe('the ruleset editor', () => {
     choose(1, 'Each', 'each player')
     const each = host.querySelector(':scope > .st-ruleset > .st-lines > li .st-line-body')!
     add('If…', each)
-    choose(1, 'What is tested', "each player's Points", 0, each)
+    choose(1, 'What is tested', 'their Points', 0, each)
     choose(1, 'Compare', '≥', 0, each)
     number(1, '4', 0, each)
     choose(1, 'then… what happens to line 1', 'End the game', 0, each)
@@ -203,7 +203,7 @@ describe('the ruleset editor', () => {
     const stmts = writeRuleset(written(lines))
     expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }] }] }])
     expect(readScript(stmts)).toEqual(written(lines))
-    expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe("For each player → If each player's Points ≥ 4 → End the game, that player wins")
+    expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe('For each player → If their Points ≥ 4 → End the game, that player wins')
   })
 
   it('keeps the other slots when one changes and they still fit', () => {
@@ -244,7 +244,7 @@ describe('the ruleset editor', () => {
   it('makes what a dropdown needs, and chooses it', () => {
     open('actions.spend')
     add('Move')
-    choose(1, 'What moves', 'the Item you chose')
+    choose(1, 'What moves', 'this Item')
     // Places are made in the Places list only.
     expect(texts(control(1, 'Where it goes'))).not.toContain('New place…')
     choose(1, 'Where it goes', 'Draw pile')

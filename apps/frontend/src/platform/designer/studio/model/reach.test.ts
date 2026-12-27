@@ -43,7 +43,7 @@ describe('reach', () => {
       "this Item's Coins : number",
       "this Item's Power : list",
       "this Item's owner : player",
-      'the player who did this : player',
+      'me : player',
       'my Points : number *',
       'my Coins this turn : number *',
       'my Hand : place',
@@ -59,14 +59,14 @@ describe('reach', () => {
     ])
   })
 
-  it('has no me outside a method, and "each" only inside For each', () => {
+  it('says me for whoever moved, and "their" only inside For each', () => {
     const rule = atFor(def, 'procedures.afterATurn')
     const words = (at: At) => reach(def, at).map(e => e.words)
     expect(words(rule)).toContain("the current player's Points")
-    expect(words(rule)).not.toContain('my Points')
+    expect(reach(def, rule).find(e => e.words === 'my Points')!.path).toMatchObject({ target: { name: 'actor' } })
     expect(words(rule).some(w => w.startsWith('their'))).toBe(false)
-    expect(words({ ...rule, loops: [ref('players')] })).toContain("each player's Hand")
-    expect(words({ ...rule, loops: [ref('drawPile')] })).toContain("each Item's Cost")
+    expect(words({ ...rule, loops: [ref('players')] })).toContain('their Hand')
+    expect(words({ ...rule, loops: [ref('drawPile')] })).toContain('its Cost')
   })
 
   it('offers a list exactly its values on the right', () => {
@@ -97,7 +97,7 @@ describe('reach', () => {
   it('does not offer the current player\'s places to move to while going through the players', () => {
     const setup = atFor(def, 'setup')
     const where = (at: At) => moveWheres(def, at).map(o => o.words)
-    expect(where({ ...setup, loops: [ref('players')] })).toEqual(["each player's Hand", 'Draw pile', 'Discard', "the bottom of each player's Hand", 'the bottom of Draw pile', 'the bottom of Discard'])
+    expect(where({ ...setup, loops: [ref('players')] })).toEqual(['their Hand', 'Draw pile', 'Discard', 'the bottom of their Hand', 'the bottom of Draw pile', 'the bottom of Discard'])
     expect(where(setup)).toContain("the current player's Hand")
   })
 
@@ -198,7 +198,7 @@ describe('set tests', () => {
   it.each([
     ['Gems on Field', 'there is no', 'there is no Gem on Field'],
     ['Gems on Field', 'there is a', 'there is a Gem on Field'],
-    ['Gems on Field', 'the number of', 'the number of Gems on Field = 0'],
+    ['Gems on Field', 'the number of', 'there is no Gem on Field'],
     ['Pawns on the chosen space', 'there is a', 'there is a Pawn on the chosen space'],
     ['Pawns on the chosen space', 'there is no', 'there is no Pawn on the chosen space'],
     ['Gems anywhere', 'there is no', 'there is no Gem anywhere'],
@@ -219,9 +219,9 @@ describe('set tests', () => {
     expect(button(filtered, 'remove the filter from Gems on Field').option.apply(filtered, 0)).toEqual(line)
   })
 
-  it('keeps the number slot of a count of 0', () => {
+  it('says a count of 0 as there is no, however it was chosen', () => {
     const line = made('Pawns on the chosen space', 'the number of')
-    expect(lineWords(dash, line, at)).toBe('A space where the number of Pawns on the chosen space = 0')
+    expect(lineWords(dash, line, at)).toBe('A space where there is no Pawn on the chosen space')
   })
 
   it('leaves every line of the pinned games finished', () => {

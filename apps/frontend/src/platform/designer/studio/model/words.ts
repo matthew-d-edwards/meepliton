@@ -60,23 +60,27 @@ export function named(def: Def, at: At, root: string): Named {
       : other(`the ${nth}chosen ${kindName(def, ask.kind!)}s`)
   }
   const loop = loopOf(at, root)
-  if (loop) {
+  /** The one gone through or tested: "they" or "it", unless another of its sort is in reach to be told apart from. */
+  const gone = (set: Expr): Named => {
+    const alike = (x: Expr) => sortOf(def, x) === sortOf(def, set)
+    const inner = set === at.within
+    const loops = at.loops ?? []
+    const only = inner || [...loops, ...(at.within ? [at.within] : [])].filter(alike).length < 2
     // An inner one of the same sort as an outer one is the second.
-    const nth = at.loops!.slice(0, at.loops!.indexOf(loop)).some(x => sortOf(def, x) === sortOf(def, loop)) ? 'second ' : ''
-    const board = boardSet(loop)
-    return board ? space(board, `each ${nth}space`, undefined, isLinks(loop)) : isPlayers(loop) ? player(`each ${nth}player`) : piece(kindOfSet(def, loop), name => `each ${nth}${name}`)
+    const nth = !only && loops.slice(0, loops.indexOf(set)).some(alike) ? 'second ' : ''
+    const board = boardSet(set)
+    if (board) return only ? space(board, 'it', 'its', isLinks(set)) : space(board, `each ${nth}space`, undefined, isLinks(set))
+    if (isPlayers(set)) return only ? player('that player', 'their') : player(`each ${nth}player`)
+    const kind = kindOfSet(def, set)
+    return only ? piece(kind, () => 'it', 'its') : piece(kind, name => `each ${nth}${name}`)
   }
+  if (loop) return gone(loop)
   switch (root) {
-    case 'me': return player('the player who did this', 'my')
-    case 'actor': return player('the player who did this', "the acting player's")
+    case 'me': case 'actor': return player('me', 'my')
     case 'current': return player('the current player')
     case 'player': return player('this player')
     case 'players': return player('player')
-    case 'x': {
-      const board = boardSet(at.within)
-      if (board) return space(board, 'it', 'its', isLinks(at.within))
-      return isPlayers(at.within) ? player('they', 'their') : piece(at.within ? kindOfSet(def, at.within) : given, () => 'it', 'its')
-    }
+    case 'x': return at.within ? gone(at.within) : piece(given, () => 'it', 'its')
     case 'this': case 'thing': return piece(root === 'this' && at.owner.on === 'piece' ? at.owner.id : given)
     case 'piece': return event === 'arrive' ? piece(given, () => 'the piece that arrived', "the arrived piece's")
       : event === 'leave' ? piece(given, () => 'the piece that left', "the leaving piece's") : piece(given)
@@ -255,16 +259,21 @@ export function sayStep(offset: string): string {
   return [row && `${Math.abs(row)} ${row < 0 ? 'up' : 'down'}`, col && `${Math.abs(col)} ${col < 0 ? 'left' : 'right'}`].filter(Boolean).join(' ') || 'here'
 }
 
-const SIGN: Record<Cmp, string> = { '==': '=', '!=': '≠', '<': '<', '<=': '≤', '>': '>', '>=': '≥' }
+/** One word for the same test of a number, a word or a thing. */
+export const sayOp = (op: Cmp): string => ({ '==': 'is', '!=': 'is not', '<': '<', '<=': '≤', '>': '>', '>=': '≥' })[op]
 
-/** `=` for numbers, `is` for everything else. */
-export function sayOp(op: Cmp, numeric: boolean): string {
-  return numeric || (op !== '==' && op !== '!=') ? SIGN[op] : op === '==' ? 'is' : 'is not'
+/** "the top Card of Deck", "the top 3 Cards of Deck": the one way the top of a place is said. */
+export function sayTop(def: Def, n: number, of: string): string {
+  const kind = def.components.length === 1 ? kindName(def, def.components[0]!.id) : ''
+  return `the top ${n > 1 ? `${n} ` : ''}${kind && `${kind}${n > 1 && !/s$/i.test(kind) ? 's' : ''} `}of ${of}`
 }
+
+/** "me" where it does the doing. */
+export const asSubject = (words: string): string => (words === 'me' ? 'I' : words)
 
 export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'nobody') return 'nobody wins'
   if (w.who === 'matching') return 'that player wins'
-  if (w.who === 'player') return isPlayers(loopOf(at, pathOf(w.player)?.join('.') ?? '')) ? 'that player wins' : `${say(def, w.player, at)} wins`
+  if (w.who === 'player') return `${asSubject(say(def, w.player, at))}${say(def, w.player, at) === 'me' ? ' win' : ' wins'}`
   return `whoever has the ${w.who === 'fewest' ? 'least' : w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} (ties share) wins`
 }

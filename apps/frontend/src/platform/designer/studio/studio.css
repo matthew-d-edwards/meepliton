@@ -112,7 +112,7 @@
 .st-mark { font-family: var(--font-mono); font-size: .72rem; color: var(--status-warning); }
 .st-line-no { font-family: var(--font-mono); font-size: .75rem; line-height: 32px; font-weight: 400; }
 .st-line-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
-.st-line-body > .st-ruleset { align-self: stretch; }
+.st-line-body > .st-ruleset { align-self: stretch; margin-left: var(--space-3); padding-left: var(--space-2); border-left: 2px solid var(--edge-strong); }
 .st-line .st-row { gap: var(--space-1); }
 /* A rule reads as one sentence: its parts wrap word by word, not group by group. */
 .st-sentence .st-row:not(.st-stop, .st-new) { display: contents; }

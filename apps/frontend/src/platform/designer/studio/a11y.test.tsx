@@ -26,7 +26,7 @@ beforeEach(() => { localStorage.clear(); host = document.body.appendChild(docume
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 const later = () => act(() => new Promise<void>(r => setTimeout(r, 80)))
-const field = <E extends HTMLElement = HTMLSelectElement>(label: string) => host.querySelector<E>(`[aria-label="${label}"]`)!
+const field = <E extends HTMLElement = HTMLSelectElement>(label: string, match = '') => host.querySelector<E>(`[aria-label${match}="${label}"]`)!
 const focused = () => document.activeElement as HTMLElement
 const named = () => focused().getAttribute('aria-label') ?? focused().textContent
 const key = (el: Element, k: string) => act(() => { el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })) })
@@ -87,10 +87,10 @@ describe('focus in Studio', () => {
     open()
     await method('Go')
     expect(focused().textContent).toContain('Go')
-    change(field('+ new line'), 'End the turn')
+    change(field('+ line', '^'), 'End the turn')
     await later()
     expect(named()).toBe('Who is next')
-    change(field('+ new line'), 'Set')
+    change(field('+ line', '^'), 'Set')
     await later()
     expect(focused().closest('li.st-line')!.getAttribute('data-words')).toContain('Set')
     press(field<HTMLButtonElement>('Delete line 1'))
@@ -98,7 +98,7 @@ describe('focus in Studio', () => {
     expect(named()).toBe('Delete line 1')
     press(field<HTMLButtonElement>('Delete line 1'))
     await later()
-    expect(focused()).toBe(field('+ new line'))
+    expect(focused()).toBe(field('+ line', '^'))
     press(field<HTMLButtonElement>('Delete Go'))
     await later()
     expect(focused()).toBe(host.querySelector('[aria-label="New method"] input'))
@@ -107,8 +107,8 @@ describe('focus in Studio', () => {
   it('follows a moved line and says where it went', async () => {
     open()
     await method('Go')
-    change(field('+ new line'), 'End the turn')
-    change(field('+ new line'), 'Set')
+    change(field('+ line', '^'), 'End the turn')
+    change(field('+ line', '^'), 'Set')
     await later()
     press(field<HTMLButtonElement>('Move line 2 up'))
     await later()
@@ -143,7 +143,7 @@ describe('focus in Studio', () => {
     open()
     expect(host.querySelectorAll('[aria-live], p[role="status"]')).toHaveLength(1)
     await method('Go')
-    change(field('+ new line'), 'Set')
+    change(field('+ line', '^'), 'Set')
     await later()
     expect(host.querySelector('p[role="status"]')!.textContent).toMatch(/^Needs /)
   })

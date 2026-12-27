@@ -445,19 +445,38 @@
           "args": [
             {
               "op": "call",
-              "fn": "take",
+              "fn": "last",
               "args": [
                 {
                   "op": "call",
-                  "fn": "reverse",
+                  "fn": "filter",
                   "args": [
                     {
                       "op": "ref",
                       "name": "stack"
+                    },
+                    {
+                      "op": "lambda",
+                      "param": "x",
+                      "body": {
+                        "op": "binary",
+                        "operator": "==",
+                        "left": {
+                          "op": "get",
+                          "target": {
+                            "op": "ref",
+                            "name": "x"
+                          },
+                          "prop": "kind"
+                        },
+                        "right": {
+                          "op": "lit",
+                          "value": "tile"
+                        }
+                      }
                     }
                   ]
-                },
-                1
+                }
               ]
             },
             {
@@ -572,11 +591,11 @@
                   "op": "binary",
                   "operator": "&&",
                   "left": {
-                    "op": "unary",
-                    "operator": "!",
-                    "operand": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
                       "op": "call",
-                      "fn": "any",
+                      "fn": "count",
                       "args": [
                         {
                           "op": "call",
@@ -607,14 +626,10 @@
                               }
                             }
                           ]
-                        },
-                        {
-                          "op": "lambda",
-                          "param": "x",
-                          "body": true
                         }
                       ]
-                    }
+                    },
+                    "right": 0
                   },
                   "right": {
                     "op": "binary",
@@ -1327,11 +1342,11 @@
                     ]
                   },
                   "right": {
-                    "op": "unary",
-                    "operator": "!",
-                    "operand": {
+                    "op": "binary",
+                    "operator": "==",
+                    "left": {
                       "op": "call",
-                      "fn": "any",
+                      "fn": "count",
                       "args": [
                         {
                           "op": "call",
@@ -1362,14 +1377,10 @@
                               }
                             }
                           ]
-                        },
-                        {
-                          "op": "lambda",
-                          "param": "x",
-                          "body": true
                         }
                       ]
-                    }
+                    },
+                    "right": 0
                   }
                 }
               }
@@ -2332,19 +2343,38 @@
               "args": [
                 {
                   "op": "call",
-                  "fn": "take",
+                  "fn": "last",
                   "args": [
                     {
                       "op": "call",
-                      "fn": "reverse",
+                      "fn": "filter",
                       "args": [
                         {
                           "op": "ref",
                           "name": "stack"
+                        },
+                        {
+                          "op": "lambda",
+                          "param": "x",
+                          "body": {
+                            "op": "binary",
+                            "operator": "==",
+                            "left": {
+                              "op": "get",
+                              "target": {
+                                "op": "ref",
+                                "name": "x"
+                              },
+                              "prop": "kind"
+                            },
+                            "right": {
+                              "op": "lit",
+                              "value": "tile"
+                            }
+                          }
                         }
                       ]
-                    },
-                    1
+                    }
                   ]
                 },
                 {
@@ -2358,11 +2388,11 @@
         {
           "op": "if",
           "cond": {
-            "op": "unary",
-            "operator": "!",
-            "operand": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
               "op": "call",
-              "fn": "any",
+              "fn": "count",
               "args": [
                 {
                   "op": "call",
@@ -2393,14 +2423,10 @@
                       }
                     }
                   ]
-                },
-                {
-                  "op": "lambda",
-                  "param": "x",
-                  "body": true
                 }
               ]
-            }
+            },
+            "right": 0
           },
           "then": [
             {

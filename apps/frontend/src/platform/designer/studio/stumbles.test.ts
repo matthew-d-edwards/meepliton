@@ -107,7 +107,7 @@ describe('a hand nothing is ever put into', () => {
     const line = moveWheres(def, at).find(o => o.words === 'each player’s Hand')!.apply(verbs(at).find(o => o.words === 'Move')!.apply(), 0) as unknown as Each
     const inner = line.do.lines[0] as Extract<Line, { kind: 'do' }>
     const what = doParts({ def, at, line: inner }, inner.do).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'What moves') as Extract<Part, { slot: 'pick' }>
-    const dealt: Line = { ...line, do: { ...line.do, var: 'each', each: { op: 'ref', name: 'players' }, lines: [what.options(def).find(o => o.words === 'the top of Deck')!.apply(inner, 0)] } as never }
+    const dealt: Line = { ...line, do: { ...line.do, var: 'each', each: { op: 'ref', name: 'players' }, lines: [what.options(def).find(o => o.words === 'the top Card of Deck')!.apply(inner, 0)] } as never }
     expect(problems(setRuleset(def, { ref: 'setup', lines: [dealt] }), [])).toEqual([])
   })
 })

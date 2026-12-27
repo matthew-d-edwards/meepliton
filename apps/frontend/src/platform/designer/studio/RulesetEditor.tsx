@@ -31,9 +31,9 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
   )
 }
 
-interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void; label: string }
+interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void; label: string; /** What a line added here goes into. */ into?: string }
 
-export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
+export function RulesetEditor({ def, at, lines, onChange, label, into = label.split(' · ').at(-1)! }: Props) {
   const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : dropLine(lines, i), next)
   const worked = at.trigger === 'worked'
   const own = useRef<HTMLDivElement>(null)
@@ -98,7 +98,7 @@ export function RulesetEditor({ def, at, lines, onChange, label }: Props) {
           <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>
         </div>
       ) : lines[0]?.kind !== 'where' && <div className="st-add-line">
-        <Pick label="+ new line" shown="+ new line" add choices={verbs(at, undefined, def.phases.length > 1)} onPick={n => {
+        <Pick label={`+ line in ${into}`} shown={`+ line in ${into}`} add choices={verbs(at, undefined, def.phases.length > 1)} onPick={n => {
           const made = verbs(at, undefined, def.phases.length > 1)[n]!.apply()
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
           const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
@@ -219,7 +219,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
 function Nested({ def, at, d, name, onChange }: { def: Def; at: At; d: Do; name: string; onChange: (d: Do, def?: Def) => void }) {
   if (d.do !== 'if' && !(d.do === 'each' && !isHole(d.each))) return null
   const each = d.do === 'each'
-  return <RulesetEditor def={def} at={each ? inEach(at, d.each) : at} lines={d.lines} label={each ? `For each ${sayOne(def, d.each, at)}` : `If inside ${name}`}
+  return <RulesetEditor def={def} at={each ? inEach(at, d.each) : at} lines={d.lines} label={each ? `For each ${sayOne(def, d.each, at)}` : `If inside ${name}`} into={each ? 'For each' : 'If'}
     onChange={(lines, next) => onChange({ ...d, lines }, next)} />
 }
 

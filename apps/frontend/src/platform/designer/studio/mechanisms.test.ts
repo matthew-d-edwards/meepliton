@@ -58,10 +58,10 @@ function mill(): Def {
   def = addMethod(def, { on: { on: 'piece', id: 'plot' }, name: 'Buy', from: 'lots' })
   def = addMethod(def, { on: { on: 'game' }, name: 'Done' })
   def = rules(def, 'worked.game.price', { say: '6 − the number of Plots in Lots', via: ['−'] })
-  def = rules(def, 'setup', 'Shuffle Stack', 'Move the top 4 of Stack to Lots')
+  def = rules(def, 'setup', 'Shuffle Stack', 'Move the top 4 Plots of Stack to Lots')
   def = rules(def, 'procedures.next',
     "Set the game's Rolled to no",
-    'If the number of Plots in Stack > 0 → Move the top of Stack to Lots',
+    'If the number of Plots in Stack > 0 → Move the top Plot of Stack to Lots',
     'If there is no Plot in Lots → End the game, whoever has the most Grain (ties share) wins',
     'End the turn')
   def = rules(def, 'actions.roll',
@@ -69,7 +69,7 @@ function mill(): Def {
     "Set the game's Die to a random number from 1 to 6",
     "Set the game's Rolled to yes",
     'Add 1 to my Grain',
-    ['For each player', "Add the number of Plots in each player's Farm where Number = the game's Die to each player's Grain"])
+    ['For each player', "Add the number of Plots in their Farm where Number is the game's Die to their Grain"])
   def = rules(def, 'actions.buy',
     "If the game's Rolled is no → Refuse “Roll first”",
     "If my Grain < the game's Price → Refuse “Needs more grain”",
@@ -103,13 +103,13 @@ function trail(): Def {
   def = setRows(def, { kind: card, rows: [...[1, 1, 2, 2, 3, 3].map(steps => ({ steps })), ...[4, 5].map(steps => ({ steps, '@when': writeWhen({ kind: 'toggle', option: long, on: true }) }))] })
   def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
   def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Play', from: 'hand' })
-  def = rules(def, 'setup', ['For each player', "Shuffle each player's Deck", "Move the top 3 of each player's Deck to each player's Hand"])
+  def = rules(def, 'setup', ['For each player', "Shuffle their Deck", "Move the top 3 of their Deck to their Hand"])
   def = rules(def, 'actions.play',
     "Add this Card's Steps to my Score",
-    ['For each Marker where owner is the player who did this', "Move each Marker to the space this Card's Steps onwards from each Marker's space"],
+    ['For each Marker where owner is me', "Move it to the space this Card's Steps onwards from its space"],
     'Move this Card to my Discard',
-    'If my Score ≥ 12 → End the game, the player who did this wins',
-    'If the number of Cards in my Deck = 0 → Move everything in my Discard to my Deck. Shuffle my Deck',
+    'If my Score ≥ 12 → End the game, I win',
+    'If there is no Card in my Deck → Move everything in my Discard to my Deck. Shuffle my Deck',
     'Move the top of my Deck to my Hand',
     'End the turn')
   const turn = event(def, { on: 'game' }, 'a turn starts')
@@ -138,8 +138,8 @@ function snatch(): Def {
   def = rules(def, 'worked.player.haul', "the number of Tiles in this player's Won")
   def = rules(def, 'setup', 'Shuffle Bag')
   def = rules(def, 'actions.turnOver',
-    'Move the top of Bag to Middle',
-    'If the number of Tiles in Bag = 0 → End the game, whoever has the most Haul (ties share) wins')
+    'Move the top Tile of Bag to Middle',
+    'If there is no Tile in Bag → End the game, whoever has the most Haul (ties share) wins')
   def = rules(def, 'actions.snatch',
     'If there is no Tile in Middle → Refuse “Nothing to snatch”',
     "If Shape of the top Tile of Middle is not “Star” → Refuse “Not a star”",
@@ -179,21 +179,21 @@ function rounds(): Def {
   for (const stage of Object.keys(stages)) for (const a of def.actions) if (!stages[stage]!.includes(a.id)) def = allow(def, { stage, method: a.id, on: false })
   def = rules(def, 'limit.offer.askNumber.min', '0')
   def = rules(def, 'limit.offer.askNumber.max', 'my Coins')
-  def = rules(def, 'setup', 'Shuffle Stack', 'Move the top 4 of Stack to Market')
+  def = rules(def, 'setup', 'Shuffle Stack', 'Move the top 4 Goods of Stack to Market')
   def = rules(def, 'procedures.startBuying',
-    ['For each player', "Set each player's Done to no"],
+    ['For each player', "Set their Done to no"],
     'Go to stage Buy',
     'End the turn, next is the first player with the most Bid')
   def = rules(def, 'procedures.startBuilding',
-    ['For each player', "Set each player's Done to no"],
+    ['For each player', "Set their Done to no"],
     'Go to stage Build',
     'End the turn')
   def = rules(def, 'procedures.newRound',
-    ['For each player', "Set each player's Done to no", "Set each player's Bid to 0"],
+    ['For each player', "Set their Done to no", "Set their Bid to 0"],
     "Add 1 to the game's Round",
     "If the game's Round > 4 → End the game, whoever has the most Score (ties share) wins",
     'Move everything in Market to Bin',
-    'Move the top 4 of Stack to Market',
+    'Move the top 4 Goods of Stack to Market',
     'Go to stage Bid',
     'End the turn')
   def = rules(def, 'actions.offer',
@@ -235,7 +235,7 @@ function pairs(): Def {
   def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Give', from: 'hand' })
   menu(def, 'actions.give')
   def = rules(def, 'worked.player.teamScore', { say: "this player's Score + this player's partner's Score", via: ['+'] })
-  def = rules(def, 'setup', 'Shuffle Deck', ['For each player', "Move the top 6 of Deck to each player's Hand"])
+  def = rules(def, 'setup', 'Shuffle Deck', ['For each player', "Move the top 6 Cards of Deck to their Hand"])
   def = rules(def, 'actions.give',
     { say: "If this Card's Value > the number of Cards in my partner's Pile → Add this Card's Value to my Score", via: ['the number of', "Cards in my partner's Pile"] },
     "Move this Card to my partner's Pile",
@@ -283,9 +283,9 @@ function patch(): Def {
   const beside = ways.map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')
   def = rules(def, 'where.lay', `A space where there is no Tile on the chosen space and (${beside})`)
   def = rules(def, 'where.settle', 'A space where there is a Tile on the chosen space where Shrine is yes and there is no Worker on the chosen space')
-  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land where First is yes', 'Move the top of Stack to each space'], 'Move the top 3 of Stack to Row')
+  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land where First is yes', 'Move the top Tile of Stack to it'], 'Move the top 3 of Stack to Row')
   def = rules(def, 'procedures.next',
-    'If the number of Tiles in Stack > 0 → Move the top of Stack to Row',
+    'If the number of Tiles in Stack > 0 → Move the top Tile of Stack to Row',
     'If there is no Tile in Row → End the game, whoever has the most Score (ties share) wins',
     'End the turn')
   const facing: Record<string, string> = { up: 'Down', down: 'Up', left: 'Right', right: 'Left' }
@@ -326,7 +326,7 @@ function reach(): Def {
     "If my Coins < the steps from this Cart's space to the chosen space → Refuse “Too far”",
     "Subtract the steps from this Cart's space to the chosen space from my Coins",
     'Move this Cart to the chosen space',
-    "Set the chosen space's Holder to the player who did this",
+    "Set the chosen space's Holder to me",
     'If there is no space on Map where Holder is nobody → End the game, whoever has the most Land (ties share) wins',
     'Otherwise → End the turn')
   def = rules(def, 'actions.rest', 'Add 2 to my Coins', 'End the turn')
@@ -356,14 +356,14 @@ const plots = once(() => {
   def = (setPick(def, { method: 'plant', pick: 'target', place: 'plot' }) as { def: Def }).def
   menu(def, 'actions.plant')
   def = rules(def, 'setup', 'Shuffle Bag', 'Move the top 3 of Bag to Stall')
-  def = rules(def, 'where.plant', 'A space where the number of pieces on the chosen space = 0')
+  def = rules(def, 'where.plant', 'A space where the number of pieces on the chosen space is 0')
   def = rules(def, 'actions.plant',
     ...['up', 'down', 'left', 'right'].map(w => `If there is a Seed on the space 1 ${w} from the chosen space where Sort is this Seed's Sort → Add 1 to my Score`),
     "If the chosen space's Rich is yes → Add 2 to my Score",
     'Move this Seed to the chosen space',
     'Move the top of Bag to Stall',
     "Set the game's Room to no",
-    ['For each player', "If the number of Seeds on each player's Plot < 8 → Set the game's Room to yes"],
+    ['For each player', "If the number of Seeds on their Plot < 8 → Set the game's Room to yes"],
     "If the game's Room is no → End the game, whoever has the most Score (ties share) wins",
     'Otherwise → End the turn')
   return def
@@ -404,10 +404,10 @@ const lines = once(() => {
   def = rules(def, 'where.claim', "A link where the chosen link's Owner is nobody and the chosen link's cost ≤ my Coins")
   def = rules(def, 'actions.claim',
     "Subtract the chosen link's cost from my Coins",
-    "Set the chosen link's Owner to the player who did this",
+    "Set the chosen link's Owner to me",
     'If there is no link on Map where Owner is nobody → End the game, whoever has the most Chain (ties share) wins',
     'Otherwise → End the turn')
-  def = rules(def, 'where.ride', 'A space where the chosen space is joined to this Rider through links where Owner is the player who did this')
+  def = rules(def, 'where.ride', 'A space where the chosen space is joined to this Rider through links where Owner is me')
   def = rules(def, 'actions.ride', 'If there is a Rider on the chosen space → Refuse “Taken”', 'Move this Rider to the chosen space', "Add the chosen space's Prize to my Coins", 'End the turn')
   def = rules(def, 'actions.rest', 'Add 1 to my Coins', 'End the turn')
   return def
@@ -440,19 +440,19 @@ const spread = once(() => {
   def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Toss', from: 'row' })
   menu(def, 'actions.lay')
   def = rules(def, 'worked.player.group', 'the biggest group of spaces on Land where Holder is this player joined side by side')
-  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land', 'Move the top of Stack to each space'], 'Move the top of Stack to Row')
+  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land', 'Move the top Tile of Stack to it'], 'Move the top Tile of Stack to Row')
   def = rules(def, 'procedures.next',
-    'If the number of Tiles in Stack > 0 → Move the top of Stack to Row',
+    'If the number of Tiles in Stack > 0 → Move the top Tile of Stack to Row',
     'If there is no Tile in Row → End the game, whoever has the most Group (ties share) wins',
     'End the turn')
-  def = rules(def, 'actions.turn', "If this Tile's Turned = 3 → Set this Tile's Turned to 0", "Otherwise → Add 1 to this Tile's Turned")
+  def = rules(def, 'actions.turn', "If this Tile's Turned is 3 → Set this Tile's Turned to 0", "Otherwise → Add 1 to this Tile's Turned")
   const facing: Record<string, string> = { up: 'down', down: 'up', left: 'right', right: 'left' }
   const beside = Object.keys(facing).map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')
   def = rules(def, 'where.lay', `A space where there is no Tile on the chosen space and (${beside})`)
   def = rules(def, 'actions.lay',
     ...Object.keys(facing).map(w => `If there is a Tile on the space 1 ${w} from the chosen space where Facing ${facing[w]} is not this Tile's Facing ${w} → Refuse “Sides differ”`),
     'Move this Tile to the chosen space',
-    "Set the chosen space's Holder to the player who did this",
+    "Set the chosen space's Holder to me",
     'Run “Next”')
   def = rules(def, 'actions.toss', 'Move this Tile to Bin', 'Run “Next”')
   return def
@@ -464,8 +464,8 @@ describe('Spread: a board that grows, and sides that turn', () => {
     const def = spread()
     const ref = 'worked.piece:tile.facingRight'
     expect(linesOf(def, ref).map(l => lineWords(def, l, atFor(def, ref)))).toEqual([
-      "If this Tile's Turned = 0 → give back this Tile's Right", "If this Tile's Turned = 1 → give back this Tile's Up",
-      "If this Tile's Turned = 2 → give back this Tile's Left", "Otherwise → give back this Tile's Down"])
+      "If this Tile's Turned is 0 → give back this Tile's Right", "If this Tile's Turned is 1 → give back this Tile's Up",
+      "If this Tile's Turned is 2 → give back this Tile's Left", "Otherwise → give back this Tile's Down"])
   })
 })
 

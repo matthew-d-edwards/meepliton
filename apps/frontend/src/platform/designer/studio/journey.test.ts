@@ -19,8 +19,8 @@ describe('a race along a path', () => {
   const at = atFor(def, `actions.${def.actions[0]!.id}`)
 
   it('offers what was asked for first, named after the ask', () => {
-    expect(moveWhats(def, at)[0]).toMatchObject({ words: 'the Pawn you chose', group: 'You chose' })
-    expect(moveWheres(def, at)[0]).toMatchObject({ words: 'the number you chose steps onwards from where it is', group: 'You chose' })
+    expect(moveWhats(def, at)[0]).toMatchObject({ words: 'this Pawn', group: 'You chose' })
+    expect(moveWheres(def, at)[0]).toMatchObject({ words: 'the chosen number steps onwards from where it is', group: 'You chose' })
   })
 
   it('writes the usual race move in two choices, along the links as they were drawn', () => {

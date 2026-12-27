@@ -305,49 +305,19 @@
             "op": "unary",
             "operator": "!",
             "operand": {
-              "op": "unary",
-              "operator": "!",
-              "operand": {
+              "op": "binary",
+              "operator": "==",
+              "left": {
                 "op": "call",
-                "fn": "any",
+                "fn": "count",
                 "args": [
                   {
-                    "op": "call",
-                    "fn": "filter",
-                    "args": [
-                      {
-                        "op": "ref",
-                        "name": "middle"
-                      },
-                      {
-                        "op": "lambda",
-                        "param": "x",
-                        "body": {
-                          "op": "binary",
-                          "operator": "==",
-                          "left": {
-                            "op": "get",
-                            "target": {
-                              "op": "ref",
-                              "name": "x"
-                            },
-                            "prop": "kind"
-                          },
-                          "right": {
-                            "op": "lit",
-                            "value": "tile"
-                          }
-                        }
-                      }
-                    ]
-                  },
-                  {
-                    "op": "lambda",
-                    "param": "x",
-                    "body": true
+                    "op": "ref",
+                    "name": "middle"
                   }
                 ]
-              }
+              },
+              "right": 0
             }
           },
           "message": "Nothing to snatch"

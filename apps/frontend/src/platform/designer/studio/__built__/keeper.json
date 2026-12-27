@@ -581,49 +581,19 @@
         {
           "op": "if",
           "cond": {
-            "op": "unary",
-            "operator": "!",
-            "operand": {
+            "op": "binary",
+            "operator": "==",
+            "left": {
               "op": "call",
-              "fn": "any",
+              "fn": "count",
               "args": [
                 {
-                  "op": "call",
-                  "fn": "filter",
-                  "args": [
-                    {
-                      "op": "ref",
-                      "name": "pool"
-                    },
-                    {
-                      "op": "lambda",
-                      "param": "x",
-                      "body": {
-                        "op": "binary",
-                        "operator": "==",
-                        "left": {
-                          "op": "get",
-                          "target": {
-                            "op": "ref",
-                            "name": "x"
-                          },
-                          "prop": "kind"
-                        },
-                        "right": {
-                          "op": "lit",
-                          "value": "token"
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "op": "lambda",
-                  "param": "x",
-                  "body": true
+                  "op": "ref",
+                  "name": "pool"
                 }
               ]
-            }
+            },
+            "right": 0
           },
           "then": [
             {
