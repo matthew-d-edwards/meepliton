@@ -178,8 +178,8 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
 
 /** `+`: a grid that grows where pieces are put. */
 type Layout = Made | 'square+' | 'hex+'
-const LAYOUTS: [Layout, string][] = [['pile', 'stacked, no spaces'], ['row', 'side by side, no spaces'], ['fan', 'overlapping, no spaces'],
-  ['square', 'square grid of spaces'], ['square+', 'square grid that grows'], ['hex', 'hex grid of spaces'], ['hex+', 'hex grid that grows'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
+const LAYOUTS: [Layout, string][] = [['pile', 'none (a pile)'], ['row', 'none (a row)'], ['fan', 'none (a hand)'],
+  ['square', 'square grid'], ['square+', 'square grid that grows'], ['hex', 'hex grid'], ['hex+', 'hex grid that grows'], ['ring', 'a ring'], ['map', 'ones I link']]
 interface ChoicesProps { made: Made; grows?: boolean; each: boolean; sees: Sees; onMade: (made: Made, grows: boolean) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
 
 /** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. */
@@ -197,8 +197,8 @@ export function PlaceChoices({ made, grows, each, sees, onMade, onEach, onSees }
   }
   return (
     <>
-      {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
-      {radios<Layout>('Laid out', grows ? `${made as 'square' | 'hex'}+` : made, LAYOUTS, v => onMade(v.replace('+', '') as Made, v.endsWith('+')))}
+      {radios('Who has one', each ? 'each' : 'one', [['one', 'everyone shares one'], ['each', 'each player has their own']], v => onEach(v === 'each'))}
+      {radios<Layout>('Spaces', grows ? `${made as 'square' | 'hex'}+` : made, LAYOUTS, v => onMade(v.replace('+', '') as Made, v.endsWith('+')))}
       {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
   )

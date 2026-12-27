@@ -151,11 +151,11 @@ export function PropertyForm({ def, label, each, links, onAdd }: { def: Def; lab
         </select>
       </label>
       {!link && (
-        <label>Filled in
+        <label>Value
           <select value={filled} onChange={e => setFilled(e.target.value as typeof filled)}>
             {each && !isRef(type) && <option value="each">{each}</option>}
-            <option value="changes">changes in play</option>
-            <option value="worked">worked out</option>
+            <option value="changes">set by rules</option>
+            <option value="worked">worked out from…</option>
           </select>
         </label>
       )}
