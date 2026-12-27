@@ -244,7 +244,9 @@ function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
 /** Whether a value already chosen still fits what is now on its left; an empty slot always does. */
 function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
   const typed = entry.type === 'number' ? 'number' : entry.type === 'text' ? 'string' : null
-  return isHole(value) || typeof litOf(value) === typed || formOf(value)?.form.gives === entry.type || rightsFor(def, at, entry, 'test').some(o => same(shape(o.ast), shape(value)))
+  // Whoever's property it is, a number of theirs stays a number.
+  const owned = entry.type !== 'list' && formOf(value)?.form.id === 'prop' && entryFor(def, at, value).type === entry.type
+  return isHole(value) || typeof litOf(value) === typed || formOf(value)?.form.gives === entry.type || owned || rightsFor(def, at, entry, 'test').some(o => same(shape(o.ast), shape(value)))
 }
 
 /** The new thing to test, keeping the other slots of the old test wherever they still fit. */

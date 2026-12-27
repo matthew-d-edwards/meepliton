@@ -79,6 +79,15 @@ describe('the player with the most of something', () => {
     expect(readRuleset([writeDo((l as Extract<Line, { kind: 'do' }>).do)])).toEqual([l])
   })
 
+  it('keeps its value when what changes is chosen after it', () => {
+    let l = pick(verbs(at), 'Subtract').apply()
+    const slot = (label: string, n = 0) => slots(l).filter(p => p.label === label)[n] as Extract<Part, { slot: 'value' }>
+    l = pick(slot('Value').options(), 'a player’s Bid…').apply(l)
+    l = pick(slot('Which player').options(), 'the only player with the most Bid').apply(l)
+    l = pick(setTargets(def, at, 'subtract'), 'a player’s Points…').apply(l)
+    expect(lineWords(def, l, at)).toContain("Subtract the only player with the most Bid's Bid")
+  })
+
   it('can be tested while going through the players', () => {
     const each = inEach(at, ref('players'))
     let l = pick(conditionLefts(def, each), 'that player').apply(addIf([])[0])
