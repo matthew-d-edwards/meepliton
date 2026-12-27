@@ -10,7 +10,7 @@ import {
   type Def, type ObjRef, type Ruleset, type RulesetRef,
 } from './model/objects'
 import { atFor, doParts, needs, whereNoun } from './model/reach'
-import { named, plural } from './model/words'
+import { named, placeList, plural } from './model/words'
 import { Pick, PlacePick } from './Pick'
 import { Parts } from './RulesetEditor'
 import { shownLines, type Drafts } from './ObjectPanel'
@@ -123,6 +123,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
   const rows: Record<AskSort, (p: Param) => ReactNode> = {
     number: p => <><span className="st-word">a number from</span>{limit(p, 'min')}<span className="st-word">to</span>{limit(p, 'max')}</>,
     player: () => <span className="st-word">a player</span>,
+    place: p => <span className="st-word">one of {placeList(def, p.from as Expr)?.map(id => placeName(def, id)).join(', ')}</span>,
     piece: p => <><span className="st-word">{named(def, atFor(def, `actions.${action.id}`), p.name).word.replace(/ chosen /, ' ')}:</span>{which(p)}<span className="st-word">from</span>{from(p)}</>,
     choice: p => <ListAsk def={def} method={action.id} param={p} commit={commit} />,
     several: p => {
@@ -147,6 +148,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     ...(target ? [] : spaces.map(([value, words]) => ({ words, go: () => set('target', value) }))),
     ...(['number', 'player'] as const).map(sort => ({ words: `a ${sort}`, go: () => add(sort) })),
     ...(listsOf(def).length ? [{ words: 'one of a list', go: () => add('choice') }] : []),
+    ...(def.zones.filter(z => z.scope !== 'player').length > 1 ? [{ words: 'one of the places', go: () => add('place') }] : []),
     ...pieces.map(x => ({ words: `several ${plural(kindName(def, x.kind))} from ${placeName(def, x.place)}`, go: () => add('several', x.kind, x.place) })),
   ]
   function add(sort: AskSort, of?: string, place?: string) {

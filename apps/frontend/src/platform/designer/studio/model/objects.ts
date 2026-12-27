@@ -1272,6 +1272,8 @@ export function addAsk(def: Def, { method, sort, kind, place }: { method: string
   const param = sort === 'number' ? { kind: 'number', min: 1, max: 10 }
     : sort === 'player' ? { from: ref('players') }
       : sort === 'choice' ? { from: wordList(['One', 'Two']) }
+        // Every place that is shared and has no spaces: the ones pieces are put straight into.
+        : sort === 'place' ? { from: list(...def.zones.filter(z => z.scope !== 'player').map(z => ref(z.id))) }
         : sort === 'piece' ? { from: ofKind(fromOr(placeOf(def, zone!.id), faceDownPile(def, zone!.id)), kind!) }
           : { kind: 'pickMany', from: ofKind(placeOf(def, zone!.id), kind!), min: 0, max: 2 }
   return withParams(def, method, params => {

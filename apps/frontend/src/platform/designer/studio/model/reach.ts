@@ -8,7 +8,7 @@ import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, rulesetName, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -98,8 +98,14 @@ export function reach(def: Def, at: At): Entry[] {
     })
   }
 
+  /** One of several places gone through: what every one of them has can be read of it. */
+  const placeOfList = (root: string, ids: string[], group = 'Places') => {
+    add(ref(root), 'place', group, { moved: true, writable: true })
+    properties(def, { on: 'place', id: ids[0]! }).filter(p => ids.every(id => properties(def, { on: 'place', id }).some(q => q.id === p.id))).forEach(p => prop(ref(root), p, group))
+  }
+
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
-  const through = (root: string, set: Expr) => (listOf(def, set) ? add(ref(root), 'list', 'The game', { values: listOf(def, set)!.values }) : boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
+  const through = (root: string, set: Expr) => (placeList(def, set) ? placeOfList(root, placeList(def, set)!) : listOf(def, set) ? add(ref(root), 'list', 'The game', { values: listOf(def, set)!.values }) : boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
   ;(at.loops ?? []).map((set, i) => [loopVar(i), set] as const).reverse().forEach(([root, set]) => through(root, set))
   if (at.within) through('x', at.within)
   if (at.trigger === 'worked') {
@@ -141,6 +147,7 @@ export function reach(def: Def, at: At): Entry[] {
     const sort = askOf(x.name)!.sort
     if (sort === 'number') add(ref(x.name), 'number', 'Chosen')
     else if (sort === 'player') player(x.name, 'Chosen')
+    else if (sort === 'place') placeOfList(x.name, placeList(def, x.from!)!, 'Chosen')
     else if (sort === 'choice') add(ref(x.name), 'list', 'Chosen', { values: x.values })
     else if (sort === 'piece' || subject(at, x.name)) piece(x.name, 'Chosen')
   }
@@ -215,7 +222,7 @@ export function lineMark(def: Def, at: At, lines: Line[], i: number): string | n
  * What the method asks the player for that is in reach: all of it in its lines, what was asked before in an ask's limits,
  * and in an ask's filter also the thing itself.
  */
-function asksIn(def: Def, at: At): { name: string; values?: string[] }[] {
+function asksIn(def: Def, at: At): { name: string; values?: string[]; from?: Expr }[] {
   if (at.trigger !== 'method' || !at.ref) return []
   const [section, id, name = 'target'] = at.ref.split('.')
   const params = def.actions.find(a => a.id === id)?.params ?? []
@@ -223,7 +230,7 @@ function asksIn(def: Def, at: At): { name: string; values?: string[] }[] {
   const seen = section === 'where' ? params.slice(0, here + 1) : section === 'limit' ? params.slice(0, here) : params
   return seen.filter(p => askOf(p.name)).map(p => {
     const from = p.from as Expr | undefined
-    return { name: p.name, ...(from !== undefined && isNode(from) && from.op === 'list' ? { values: from.items.map(x => String(litOf(x))) } : {}) }
+    return { name: p.name, from, ...(from !== undefined && isNode(from) && from.op === 'list' ? { values: from.items.map(x => String(litOf(x))) } : {}) }
   })
 }
 
@@ -642,7 +649,7 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
         words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }))), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
       case 'set': {
         const piece = form.gives === 'piece'
-        const has = (s: Expr) => (form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
+        const has = (s: Expr) => (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
         return setSlot(c, v, into(name), spec.label, has, !piece, form.id === 'top' || form.id === 'bottom' ? 'of' : 'in')
       }
       case 'cond': return filterParts(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))
@@ -1008,8 +1015,12 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
 /** What a For each can go through; `at` is where the For each itself stands. */
 export function forEachSets(def: Def, at: At): Option<Expr>[] {
   const words = lists(def).map(p => ({ set: list(...p.values!.map(lit)) as Expr, group: 'The game' }))
-  return [...sets(def, at), ...words].map(({ set, group }) => ({
-    words: listOf(def, set) ? `each ${listOf(def, set)!.name} (${listOf(def, set)!.values!.join(', ')})` : `each ${setWords(def, at, set, group)}`, group, ast: set,
+  // The places that have a property of one name, to go through one after another.
+  const shared = def.zones.filter(z => z.scope !== 'player')
+  const having = [...new Map(shared.flatMap(z => properties(def, { on: 'place', id: z.id })).map(p => [p.id, p.name]))]
+    .map(([id, name]) => ({ set: list(...shared.filter(z => properties(def, { on: 'place', id: z.id }).some(q => q.id === id)).map(z => ref(z.id))) as Expr, group: 'Places', with: name }))
+  return [...sets(def, at), ...having, ...words].map(({ set, group, ...more }) => ({
+    words: 'with' in more ? `each place with ${more.with} (${placeList(def, set)!.map(id => placeName(def, id)).join(', ')})` : listOf(def, set) ? `each ${listOf(def, set)!.name} (${listOf(def, set)!.values!.join(', ')})` : `each ${setWords(def, at, set, group)}`, group, ast: set,
     apply: (line, i = 0) => editDo(line, i, d => ({ do: 'each', var: loopVar(at.loops?.length ?? 0), each: set, lines: d?.do === 'each' ? d.lines : [] })),
   }))
 }

@@ -78,7 +78,7 @@ Add a line with **+ line**. Each line is a sentence made of dropdowns that list 
 | **Set**, **Add**, **Subtract** | Change a property |
 | **Move** | Move a piece, the top of a place, or everything in a place, to a place or space |
 | **Show**, **Shuffle** | Show a piece or place to a player or everyone; shuffle a place |
-| **For each** | Repeat lines for each player, piece or space, with a filter |
+| **For each** | Repeat lines for each player, piece or space, with a filter, or for each place that has a value of one name (each place with Points). A method can ask the player for one of the places, and **the only player with the most…** pieces in a place wins it |
 | **Run** | Run another ruleset |
 | **Raise** | Make a named event happen; every object listening for it runs its ruleset |
 | **Go to stage** | Change stage |

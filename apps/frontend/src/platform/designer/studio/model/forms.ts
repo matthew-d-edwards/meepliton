@@ -179,6 +179,20 @@ export const FORMS: Form[] = [
   // ── players ──
   ...(['most', 'fewest'] as const).flatMap((w, i) => [false, true].map(only =>
     row(only ? `only-${w}` : w, 'player', 'Players', '', `[the ${only ? 'only' : 'first'} player with the ${w === 'fewest' ? 'least' : w} {prop}] {where}`, [PROP, S('where', 'cond', 'Filter')], amongPlayers(best(i ? 'minBy' : 'maxBy', only), true)))),
+  // Of the pieces in a set, whose are the most: nobody when players are level.
+  row('only-owner', 'player', 'Players', 'the only player with the most…', '[the only player with the most] {set}', [SET], {
+    write: ({ set }) => {
+      const owned = call('count', set!, lambda('c', bin('==', get(ref('c'), 'owner'), ref('x'))))
+      const level = call('count', players, x(bin('==', owned, call('max', call('map', players, x(owned))))))
+      return { op: 'cond', if: bin('==', level, 1), then: call('maxBy', players, x(owned)), else: null }
+    },
+    read: e => {
+      const by = isNode(e) && e.op === 'cond' ? args(e.then, 'maxBy', 2) : null
+      const b = by && lambdaBody(by[1])
+      const of = b === undefined || b === null ? null : args(b, 'count', 2)
+      return of ? { set: of[0]! } : null
+    },
+  }),
   row('next', 'player', 'Players', 'the next player after…', '[the next player after] {player} {where}', [PLAYER, S('where', 'cond', 'Filter')], turn('next')),
   row('prev', 'player', 'Players', 'the previous player before…', '[the previous player before] {player} {where}', [PLAYER, S('where', 'cond', 'Filter')], turn('prev')),
   row('partner', 'player', 'Players', 'a player’s partner…', "{player}['s partner]", [PLAYER], {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
 import { ref, type Expr } from './model/ast'
-import { addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def, properties, setPlace, startInOwn } from './model/objects'
+import { addAsk, addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def, properties, setPlace, startInOwn } from './model/objects'
 import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, lineMark, setTargets, shufflePlaces, testParts, entryFor, endWinners, needs } from './model/reach'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 
@@ -138,5 +138,23 @@ describe('a kind that starts in each player\'s own place', () => {
     const made = startInOwn(def, def.components.at(-1)!.id)
     expect(made.zones.at(-1)).toMatchObject({ label: 'Token supply', scope: 'player' })
     expect(made.components.at(-1)).toMatchObject({ zone: made.zones.at(-1)!.id, scope: 'player' })
+  })
+})
+
+describe('places gone through one after another', () => {
+  let made = addPlace(game(), { name: 'North', each: false, sees: 'everyone', id: 'north' })
+  made = addPlace(made, { name: 'East', each: false, sees: 'everyone', id: 'east' })
+  made = addProperty(addProperty(made, { kind: 'north', name: 'Points', type: 'number', start: 3 }), { kind: 'east', name: 'Points', type: 'number', start: 4 })
+  const { def, ref: at } = withEvent(made, { on: 'game' }, 'a turn starts')
+  const set = pick(forEachSets(def, atFor(def, at)), 'each place with Points (North, East)').ast
+  const inside = { ...atFor(def, at), loops: [set] }
+
+  it('lets the line read what every one of them has, and the pieces in it', () => {
+    expect(words(conditionLefts(def, inside))).toContain("that place's Points")
+  })
+
+  it('can be asked of the player by a method', () => {
+    const asked = addAsk(addMethod(addKind(def, { name: 'Token' }), { on: { on: 'piece', id: 'token' }, name: 'Put', from: 'grid' }), { method: 'put', sort: 'place' })
+    expect(asked.actions.at(-1)!.params!.at(-1)).toMatchObject({ name: 'askPlace', from: { op: 'list' } })
   })
 })

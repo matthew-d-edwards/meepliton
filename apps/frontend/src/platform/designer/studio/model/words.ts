@@ -28,14 +28,21 @@ export const loopOf = (at: At, root: string): Expr | undefined => at.loops?.find
 
 export const isPlayers = (set: Expr | undefined): boolean => set !== undefined && pathOf(set)?.[0] === 'players'
 
+/** Places gone through one after another: their ids, when the set is a list of places with no spaces. */
+export const placeList = (def: Def, set: Expr): string[] | null => {
+  if (!isNode(set) || set.op !== 'list') return null
+  const ids = set.items.map(i => pathOf(i)?.join('.') ?? '')
+  return ids.length && ids.every(id => def.zones.some(z => z.id === id)) ? ids : null
+}
+
 export const kindOfSet = (def: Def, set: Expr): string => setParts(filtered(set).base)?.kind ?? def.components[0]?.id ?? ''
 /** A whole place gone through: everything in it. */
 const wholePlace = (set: Expr): Expr | undefined => ((pathOf(set) && !isPlayers(set) && !askOf(pathOf(set)![0]!)) || (viaPartner(set) && isNode(set) && set.op === 'get') ? set : undefined)
 
 /** What a name stands for, in one place: the kind of piece or the board it is, and how it is said alone and as an owner. */
-export interface Named { is: 'player' | 'piece' | 'space' | 'other'; kind?: string; board?: string; /** Of that board, a link and not a space. */ link?: boolean; word: string; whose: string }
+export interface Named { is: 'player' | 'piece' | 'space' | 'other'; kind?: string; board?: string; /** Of that board, a link and not a space. */ link?: boolean; /** Of one place out of several: the first of them, for what they all have. */ zone?: string; word: string; whose: string }
 
-const sortOf = (def: Def, set: Expr): string => (boardSet(set) ? `${isLinks(set) ? '~' : ''}${boardSet(set)}` : isPlayers(set) ? 'player' : kindOfSet(def, set))
+const sortOf = (def: Def, set: Expr): string => (placeList(def, set) ? 'place' : boardSet(set) ? `${isLinks(set) ? '~' : ''}${boardSet(set)}` : isPlayers(set) ? 'player' : kindOfSet(def, set))
 
 export function named(def: Def, at: At, root: string): Named {
   const player = (word: string, whose = `${word}'s`): Named => ({ is: 'player', word, whose })
@@ -58,6 +65,10 @@ export function named(def: Def, at: At, root: string): Named {
     const nth = ['', 'second ', 'third ', 'fourth ', 'fifth ', 'sixth '][ask.n - 1]
     if (ask.sort === 'player') return player(`the ${nth}chosen player`)
     if (ask.sort === 'number') return other(`the ${nth}chosen number`)
+    if (ask.sort === 'place') {
+      const from = def.actions.find(a => a.id === at.ref?.split('.')[1])?.params?.find(p => p.name === root)?.from
+      return { ...other(`the ${nth}chosen place`), zone: placeList(def, from as Expr)?.[0] }
+    }
     if (ask.sort === 'choice') return other(`the chosen ${def.actions.flatMap(a => (at.ref?.split('.')[1] === a.id ? a.params ?? [] : [])).find(p => p.name === root)?.label ?? 'one'}`)
     if (ask.sort === 'piece') return piece(ask.kind!, name => `the ${nth}chosen ${name}`)
     // In its own filter it is each piece that could be chosen; elsewhere all that were.
@@ -75,6 +86,8 @@ export function named(def: Def, at: At, root: string): Named {
     const nth = !only && loops.slice(0, loops.indexOf(set)).some(alike) ? 'second ' : ''
     const list = listOf(def, set)
     if (list) return other(`that ${list.name}`)
+    const held = placeList(def, set)
+    if (held) return { ...other(only ? 'that place' : `each ${nth}place`), zone: held[0] }
     const board = boardSet(set)
     if (board) return only ? space(board, 'it', 'its', isLinks(set)) : space(board, `each ${nth}space`, undefined, isLinks(set))
     if (isPlayers(set)) return only ? player('that player', 'their') : player(`each ${nth}player`)
@@ -123,7 +136,7 @@ function remembered(def: Def, at: At, parts: string[]): Prop | undefined {
 }
 
 /** What stands at a path: a name of the ruleset's own, or what a remembering property holds. */
-export function heldAt(def: Def, at: At, parts: string[]): Pick<Named, 'is' | 'kind' | 'board' | 'link'> {
+export function heldAt(def: Def, at: At, parts: string[]): Pick<Named, 'is' | 'kind' | 'board' | 'link' | 'zone'> {
   if (parts.length === 1) return named(def, at, parts[0]!)
   const p = remembered(def, at, parts)
   return p?.type === 'player' ? { is: 'player' } : p?.type === 'piece' ? { is: 'piece', kind: p.of } : { is: 'other' }
@@ -132,7 +145,7 @@ export function heldAt(def: Def, at: At, parts: string[]): Pick<Named, 'is' | 'k
 export const kindOfRoot = (def: Def, at: At, root: string): string => named(def, at, root).kind ?? at.event?.kind ?? def.components[0]?.id ?? ''
 
 /** What a value is: a player, a piece of some kind, or a space of some board. */
-export function whatIs(def: Def, at: At, e: Expr): Pick<Named, 'is' | 'kind' | 'board' | 'link'> {
+export function whatIs(def: Def, at: At, e: Expr): Pick<Named, 'is' | 'kind' | 'board' | 'link' | 'zone'> {
   // The only thing left to choose that has properties is a player's ("a player's Score").
   if (isHole(e)) return { is: 'player' }
   const p = pathOf(e)
@@ -178,8 +191,8 @@ export const isSpace = (def: Def, at: At, e: Expr): boolean => { const is = what
 
 /** What a player, a piece or a space has. */
 export function propsOf(def: Def, at: At, of: Expr): Prop[] {
-  const { is, kind, board, link } = whatIs(def, at, of)
-  return board ? spaceProps(def, board, link) : is === 'piece' ? properties(def, { on: 'piece', id: kind! }) : is === 'player' ? properties(def, { on: 'player' }) : []
+  const { is, kind, board, link, zone } = whatIs(def, at, of)
+  return zone ? properties(def, { on: 'place', id: zone }) : board ? spaceProps(def, board, link) : is === 'piece' ? properties(def, { on: 'piece', id: kind! }) : is === 'player' ? properties(def, { on: 'player' }) : []
 }
 
 /** A value of a piece or a space, by name. */
@@ -204,7 +217,8 @@ export const spaceProps = (def: Def, board: string, link = false): Prop[] => [
 ]
 
 export function propFor(def: Def, at: At, root: string, id: string): Prop | undefined {
-  const { is, kind, board, link } = named(def, at, root)
+  const { is, kind, board, link, zone } = named(def, at, root)
+  if (zone) return properties(def, { on: 'place', id: zone }).find(p => p.id === id)
   if (board) return spaceProps(def, board, link).find(p => p.id === id)
   if (root === 'self' && at.owner.on === 'place') return properties(def, at.owner).find(p => p.id === id)
   return properties(def, is === 'piece' ? { on: 'piece', id: kind! } : { on: 'player' }).find(p => p.id === id)
@@ -261,6 +275,8 @@ export const lists = (def: Def): Prop[] => [{ on: 'game' }, { on: 'player' }, ..
 export function sayKind(def: Def, set: Expr, many = false): string {
   const list = listOf(def, set)
   if (list) return list.name
+  const held = placeList(def, set)
+  if (held) return `place of ${held.map(id => placeName(def, id)).join(', ')}`
   const name = boardSet(set) ? (isLinks(set) ? 'link' : 'space') : isPlayers(set) ? 'player' : wholePlace(set) && def.components.length !== 1 ? 'piece' : kindName(def, kindOfSet(def, set))
   const chosen = askOf(pathOf(set)?.[0] ?? '') ? 'chosen ' : ''
   return `${chosen}${setParts(set)?.others ? 'other ' : ''}${many ? plural(name) : name}`
