@@ -131,10 +131,13 @@ function outside({ type, min, max }: Prop, v: unknown): string {
 function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props['commit'] }) {
   const { count, ...set } = def.components.find(c => c.id === kind)!
   const rows = rowsOf(def, kind)
-  const many = (n: number) => commit('Pieces', setRows({ ...def, components: def.components.map(c => (c.id === kind ? set : c)) }, { kind, rows: Array.from({ length: n }, (_, i) => rows[i] ?? {}) }))
+  const many = (n: number) => {
+    const made = setRows(def, { kind, rows: Array.from({ length: n }, (_, i) => rows[i] ?? {}) })
+    commit('Pieces', n ? made : { ...made, components: made.components.map(c => (c.id === kind ? { ...c, count: 0 } : c)) })
+  }
   return (
     <span className="st-row st-word">How many
-      <NumberInput label="How many" min={0} value={(set.items ?? []).reduce((n, i) => n + (i.count ?? count ?? 1), 0)} onCommit={many} />
+      <NumberInput label="How many" min={0} value={set.items?.length ? set.items.reduce((n, i) => n + (i.count ?? count ?? 1), 0) : count ?? 1} onCommit={many} />
       {set.scope === 'player' && 'each'}
     </span>
   )

@@ -171,7 +171,7 @@ export const FORMS: Form[] = [
     write: ({ set }) => call('longestTrail', set!, lambda('l', 1)),
     read: e => { const a = args(e, 'longestTrail', 2); return a ? { set: a[0]! } : null },
   }),
-  row('random', 'number', 'Calculations', 'a random number…', '[a random number from] {a} to {b}', [A, B], calls('random', 'a', 'b')),
+  row('random', 'number', 'Calculations', 'a random number from … to …', '[a random number from] {a} to {b}', [A, B], calls('random', 'a', 'b')),
   row('steps', 'number', 'Places', 'the steps between…', '[the steps from] {a} to {b}', [S('a', 'place', 'From'), S('b', 'place', 'To')], {
     write: ({ fn, a, b }) => call(String(litOf(fn!)), a!, b!),
     read: e => (isNode(e) && e.op === 'call' && ['gridSteps', 'travel', 'distance'].includes(e.fn) && e.args.length === 2 ? { fn: lit(e.fn), a: e.args[0] as Expr, b: e.args[1] as Expr } : null),
@@ -238,7 +238,8 @@ export const isFlat = (f: { form: Form; args: Args }): boolean => isEnd(f) || f.
 export function shape(e: unknown): unknown {
   const f = formOf(e as Expr)
   // The pieces in a place that has a name are a choice of their own; in a space found from another, the space is chosen beside it.
-  if (!f || isFlat(f) || (f.form.id === 'in' && isNamed(f.args['place']!))) return e
+  // Likewise the number of pieces in one: "in my Hand" and "in the Bag" are two choices.
+  if (!f || isFlat(f) || (f.form.id === 'in' && isNamed(f.args['place']!)) || (f.form.id === 'count' && pathOf(f.args['set']!) !== null)) return e
   const named = tokens(f.form.words).some(t => 'head' in t && t.prop)
   const under = f.args['of'] === undefined ? undefined : formOf(f.args['of'])
   return [f.form.id, ...Object.entries(f.args).filter(([k]) => !f.form.slots.some(s => s.name === k) || (named && k === 'prop')).map(([, v]) => v),

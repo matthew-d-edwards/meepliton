@@ -467,7 +467,8 @@ export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<s
     }) }
   }
   return sync({
-    ...def, components: def.components.map(c => (c.id === kind ? { ...c, items } : c)),
+    // A set that has never had rows is one piece, so when the last row goes, none is said by its count.
+    ...def, components: def.components.map(c => { if (c.id !== kind) return c; const { count, ...set } = c; const n = items.length ? count || undefined : c.items?.length ? 0 : count; return { ...set, items, ...(n === undefined ? {} : { count: n }) } }),
     ...(def.boards ? { boards: def.boards.map(b => (b.id === kind ? painted(b) : b)) } : {}),
   })
 }
@@ -481,6 +482,7 @@ export function startIn(def: Def, { kind, place, each }: { kind: string; place: 
   const next: Def = { ...def, components: def.components.map(c => {
     if (c.id !== kind) return c
     const { scope, ...set } = c
+    if (board && !set.items?.length) delete set.count
     // What starts on a board each player has is that player's.
     const theirs = board ? boardAt(def, place)!.scope === 'player' || (each ?? scope === 'player') : def.zones.find(z => z.id === place)?.scope === 'player'
     const items = board && !set.items?.length ? [{ id: 'r1', props: Object.fromEntries(columns(def, kind).map(x => [x.id, cell(x, undefined)])) }]

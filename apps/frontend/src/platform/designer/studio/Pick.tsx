@@ -128,10 +128,10 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
       onSubmit={e => { e.preventDefault(); add() }}
       onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
-        ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
+        ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={`${label.replace(/ name$/, '')} name`} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
         : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
-      <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>{initial === undefined ? 'Add' : 'Save'}</button>
+      <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>{initial !== undefined ? 'Save' : onCancel ? label.replace(/^New /, 'Add ').replace(/ name$/, '') : 'Add'}</button>
       {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}
     </Tag>
   )
@@ -146,7 +146,7 @@ export function PlacePick({ def, label, value, shown = 'choose a place', onPick 
 }
 
 /** A typed whole number, taken on Enter or on leaving the field, so no half-typed one is ever applied. */
-export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
+export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, live }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean; /** Applied as it is typed: a rule's own number, where nothing hangs on a half-typed one. */ live?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
   const announce = useContext(Announce)
   const take = () => {
@@ -158,7 +158,7 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
   }
   return (
     <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
-      onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
+      onChange={e => { setTyped(e.target.value); if (live && /^-?\d+$/.test(e.target.value) && Number(e.target.value) !== value) onCommit(Number(e.target.value)) }} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }
 

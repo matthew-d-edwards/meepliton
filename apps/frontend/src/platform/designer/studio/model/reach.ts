@@ -495,18 +495,22 @@ function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', p
           ...formChoices(def, at, 'piece', f => !def.boards?.length && (f.id === 'top' || f.id === 'bottom'))]
     return [choice(entry.type === 'player' ? 'nobody' : 'nothing', '', null), ...askedFirst(all.filter(o => !same(o.ast, entry.path)), ast => youChose(at, ast as Expr))]
   }
+  // What is asked of a filtered piece is asked plainly; chance is for what happens, not for what is asked.
+  const asked = into === 'test' || at.trigger === 'worked' || !!at.ref?.startsWith('limit.')
+  const chance = entry.type === 'number' && !at.within && !asked
   const fixed = entry.type === 'list' ? [...(entry.empty ? [choice('—', '', lit(''))] : []), ...(entry.values ?? []).map(v => choice(v, '', lit(v)))]
     : entry.type === 'yesno' ? [choice('yes', '', true), choice('no', '', false)] : []
   // Lists go together when one holds all the other's words; a value set must fit what it is set on.
   const within = (a: string[] = [], b: string[] = []) => a.every(v => b.includes(v))
-  const peers = reach(def, at).filter(e => e.type === entry.type && !same(e.path, entry.path) &&
+  // What is changed can also be what goes in ("add my Total to my Score, set my Total to 0"); only a test of it against itself says nothing.
+  const peers = reach(def, at).filter(e => e.type === entry.type && (into === 'set' || !same(e.path, entry.path)) &&
     (e.type !== 'list' || within(e.values, entry.values) || (into === 'test' && within(entry.values, e.values))))
-  // What is asked of a filtered piece is asked plainly; chance is for what happens, not for what is asked.
-  const asked = into === 'test' || at.trigger === 'worked' || !!at.ref?.startsWith('limit.')
-  const work = entry.type === 'number' && !at.within ? formChoices(def, at, 'number', f => (plain && infix(f)) || (asked && f.id === 'random')) : []
+  const work = entry.type === 'number' && !at.within ? formChoices(def, at, 'number', f => (plain && infix(f)) || f.id === 'random') : []
+  // A roll is a value of its own: it stands with the typed number, not among the sums.
+  const roll = chance ? [{ ...choice(FORM['random']!.menu, '', fresh(def, at, FORM['random']!)) }] : []
   // The same object's properties come first.
   const near = (e: Entry) => Number(same(pathOf(e.path)?.slice(0, -1), pathOf(entry.path)?.slice(0, -1)))
-  return [...fixed, ...askedFirst(peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ast => youChose(at, ast as Expr)), ...work]
+  return [...fixed, ...roll, ...askedFirst(peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ast => youChose(at, ast as Expr)), ...work]
 }
 
 /** How many a place holds, when only one kind can be in it, is counted as the place itself: that is shown to those who cannot see into it. */
@@ -805,7 +809,7 @@ export function literal(at: At, value: number | string | boolean | null, into: '
 
 /** What can stand on the right of a test (`into` 'test') or be the value of a Set, each put there when chosen. */
 export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'): Option<Expr>[] {
-  return choices(def, at, entry, into).map(o => (o.group === '' ? literal(at, litOf(o.ast)!, into, o.words) : { ...o, apply: (line, i = 0) => (into === 'set'
+  return choices(def, at, entry, into).map(o => (o.group === '' && litOf(o.ast) !== undefined ? literal(at, litOf(o.ast)!, into, o.words) : { ...o, apply: (line, i = 0) => (into === 'set'
     ? editDo(line, i, d => ({ ...d, value: keep((d as { value?: Expr })?.value, o.ast) }) as Do)
     : editTest(line, i, at, t => ({ ...t, right: keep((t as { right?: Expr })?.right, o.ast) }) as Test)) }))
 }
