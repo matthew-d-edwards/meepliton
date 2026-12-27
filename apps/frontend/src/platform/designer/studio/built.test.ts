@@ -1,6 +1,6 @@
 // The spec's worked examples 1 and 2 (object-model.md), built from Blank with only the commands and slot options the UI calls.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dressed } from './dressed'
+import { dressed } from '../testkit/dressed'
 import { describe, expect, it } from 'vitest'
 import { call, ref, type Expr } from './model/ast'
 import { addEvent, addNamedEvent, eventChoices } from './model/events'

@@ -1,7 +1,7 @@
 // Made-up games that each prove a mechanism through the general parts. Every object is made by the commands the screens
 // call, and every rule line is written by `writer.ts`: only what the editor offers, until the line reads as the sentence.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { dressed } from './dressed'
+import { dressed } from '../testkit/dressed'
 import { describe, expect, it } from 'vitest'
 import { addEvent, eventChoices } from './model/events'
 import {
@@ -12,7 +12,7 @@ import { addOption, setOption, setWhen } from './model/settings'
 import { writeWhen } from '../options'
 import { atFor, conditionLefts, endWinners, forEachSets, lineWords, moveWhats, moveWheres, setTargets, stagePlayers, testParts, verbs, type Part } from './model/reach'
 import type { Line } from './model/lines'
-import { rules } from './writer'
+import { rules } from '../testkit/writer'
 
 const file = (name: string) => new URL(`./__built__/${name}.json`, import.meta.url)
 function pinned(name: string, def: Def): void {

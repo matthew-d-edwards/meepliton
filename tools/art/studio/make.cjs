@@ -1,7 +1,7 @@
 // Draws the art of the pinned Studio games: covers, backs, face pictures, board pictures. All of it is original and drawn here in
 // code as SVG, photographed by headless Chromium and saved as small WebP files under out/<game>/<name>.webp.
 //   node tools/art/studio/make.cjs [game ...]
-// The names are the ones each game's look uses (apps/frontend/src/platform/designer/studio/dressed.ts); push.cjs uploads them.
+// The names are the ones each game's look uses (apps/frontend/src/platform/designer/testkit/dressed.ts); push.cjs uploads them.
 const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');

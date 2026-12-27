@@ -1,10 +1,10 @@
 // Test kit: writes a ruleset the way a designer does, one line at a time, choosing only what the editor offers (the verbs,
 // the slot options of `doParts`/`testParts`, typed numbers and text, and the line edits) until the line reads as the sentence
 // asked for. A sentence nobody can reach through the screens cannot be written here either.
-import { addGroup, addElse, addIf, addTest, setStop } from './model/lineEdits'
-import { tested, unfinished, type Do, type Line } from './model/lines'
-import { linesOf, setRuleset, type Def } from './model/objects'
-import { atFor, conditionLefts, doParts, inEach, lineWords, refuseWith, testParts, verbs, type At, type Option, type Part } from './model/reach'
+import { addGroup, addElse, addIf, addTest, setStop } from '../studio/model/lineEdits'
+import { tested, unfinished, type Do, type Line } from '../studio/model/lines'
+import { linesOf, setRuleset, type Def } from '../studio/model/objects'
+import { atFor, conditionLefts, doParts, inEach, lineWords, refuseWith, testParts, verbs, type At, type Option, type Part } from '../studio/model/reach'
 
 type Each = Extract<Do, { do: 'each' }>
 /** A line by its sentence; a For each by its head and the lines inside. */

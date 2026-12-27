@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import { allRefs, linesOf, type Def } from './model/objects'
-import { atFor, lineWords } from './model/reach'
+import { allRefs, linesOf, type Def } from '../studio/model/objects'
+import { atFor, lineWords } from '../studio/model/reach'
 import { rules } from './writer'
 // Every plain ruleset of a pinned game, written again from its own sentences, is the same ruleset.
-const load = (n: string) => JSON.parse(readFileSync(new URL(`./__built__/${n}.json`, import.meta.url), 'utf8')) as Def
+const load = (n: string) => JSON.parse(readFileSync(new URL(`../studio/__built__/${n}.json`, import.meta.url), 'utf8')) as Def
 it.each(['coin-or-power', 'harvest', 'keeper', 'relay', 'tally'])('%s', n => {
   const def = load(n)
   const bad: string[] = []

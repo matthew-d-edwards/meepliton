@@ -1,7 +1,7 @@
 // Looks: every ready-made theme and every pinned game's theme reads at 4.5:1, and a kind's look is written as the engine's own keys.
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { DRESS } from './dressed'
+import { DRESS } from '../testkit/dressed'
 import { hardToRead, stageTheme } from '../../../games/custom/theme'
 import { addAsset, coloursFor, FIXED, PRESETS, removeAsset, renameAsset, ROW, rowPictures, setLook, setPictures, setPlaceLook, setSpaceShown, showsOf, spacesLookOf, usual } from './model/looks'
 import { addKind, addPlace, addProperty, blank, drawBoard, placeSpace, properties, remove, removeValue, renameValue, rowsOf, setRows, sync, updateProperty, type Def } from './model/objects'

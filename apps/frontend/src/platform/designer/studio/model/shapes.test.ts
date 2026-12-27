@@ -1,6 +1,6 @@
 // Boards of two shapes in one game, and which squares count as joined.
 import { describe, expect, it } from 'vitest'
-import { rules } from '../writer'
+import { rules } from '../../testkit/writer'
 import { get, lit, ref } from './ast'
 import { FORM, formOf } from './forms'
 import { readRuleset, writeRuleset } from './lines'

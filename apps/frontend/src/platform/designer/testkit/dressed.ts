@@ -2,8 +2,8 @@
 // and the game's pictures by name. The pictures themselves are drawn by tools/art/studio/make.cjs and uploaded by push.cjs,
 // which also writes the real id of each over the placeholder here.
 import type { BoardStyleDef, PieceSize, ThemeDef } from '../../../engine/types'
-import { addAsset, FIXED, OWNER, ROW, setBoardLook, setDescription, setLook, setPictures, setPlaceLook, setSpaceShown, setTheme, type ShapeName, type Shown } from './model/looks'
-import { placeSpace, updateProperty, type Def } from './model/objects'
+import { addAsset, FIXED, OWNER, ROW, setBoardLook, setDescription, setLook, setPictures, setPlaceLook, setSpaceShown, setTheme, type ShapeName, type Shown } from '../studio/model/looks'
+import { placeSpace, updateProperty, type Def } from '../studio/model/objects'
 
 const PLACEHOLDER = '00000000-0000-0000-0000-000000000000'
 interface Dress {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rules } from '../writer'
+import { rules } from '../../testkit/writer'
 import { firstDry, probe, sayDry } from './dry'
 import { addKind, addPlace, blank, setRows, startIn, type Def } from './objects'
 
