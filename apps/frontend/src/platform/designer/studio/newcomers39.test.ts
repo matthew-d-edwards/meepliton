@@ -54,3 +54,21 @@ describe('jumping over a neighbour on a hex board', () => {
     expect(JSON.stringify(def.actions[0]!.effect)).toContain('"fn":"destroy"')
   })
 })
+
+describe('turning every card back', () => {
+  it('a board is offered to be turned or removed, not to be moved', () => {
+    let def = addPlace(blank('g'), { name: 'Grid', each: false, sees: 'everyone', layout: 'square', rows: 3, cols: 4 })
+    def = startIn(addKind(def, { name: 'Card' }), { kind: 'card', place: 'grid', each: false })
+    def = addMethod(def, { on: { on: 'piece', id: 'card' }, name: 'Turn over', from: 'grid' })
+    const at = 'actions.turnOver'
+    const offered = (verb: string) => {
+      const line = verbs(atFor(def, at)).find(o => o.words === verb)!.apply()
+      const d = (line as Extract<Line, { kind: 'do' }>).do
+      const slot = doParts({ def, at: atFor(def, at), line }, d).find(p => typeof p !== 'string' && 'slot' in p && (p.slot === 'pick' || p.slot === 'value')) as { options: (def: Def) => Option[] }
+      return slot.options(def).map(o => o.words)
+    }
+    expect(offered('Turn face up or down')).toContain('everything on Grid')
+    expect(offered('Remove')).toContain('everything on Grid')
+    expect(offered('Move')).not.toContain('everything on Grid')
+  })
+})

@@ -861,7 +861,8 @@ export function setHows(entry: Entry): Option<'to' | 'add' | 'subtract'>[] {
 /** Pieces go into piles, rows and spaces; a board as a whole is only asked about. */
 const movable = (def: Def, entries: Entry[]) => places(entries).filter(p => !boardNamed(def, p.path))
 
-export function moveWhats(def: Def, at: At): Option<Do>[] {
+/** `boardsToo`: everything on a board can be turned or removed, though not picked up and put down as one. */
+export function moveWhats(def: Def, at: At, boardsToo = false): Option<Do>[] {
   const entries = reach(def, at)
   const move = (words: string, group: string, what: Expr, top?: number): Option<Do> => doOption(words, old => {
     const { top: had, ...rest }: Taking = old?.do === 'move' || old?.do === 'show' || old?.do === 'remove' ? old : { do: 'move', what: HOLE, to: HOLE }
@@ -878,6 +879,7 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
     ...formChoices(def, at, 'piece').map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(sayTop(def, 1, p.words), 'The top of', p.path, 1)),
     ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
+    ...(boardsToo ? places(entries).filter(p => boardNamed(def, p.path)).map(p => move(`everything on ${p.words}`, 'Everything in', p.path)) : []),
   ], ast => youChose(at, (ast as Taking).what))
 }
 
@@ -1227,8 +1229,8 @@ function takenParts(c: Ctx, d: Taking): Part[] {
   const { base, where } = filtered(d.what)
   const moved = slot(c, want('piece'), base, x => intoDo({ what: x, top: undefined }), label, { head: (text, form) => {
     const what = form ? text : typeof d.top === 'number' ? sayTop(def, d.top, text)
-      : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${text}` : whole ? `everything in ${text}` : text
-    return pick(label, what, n => moveWhats(n, at), ast => { const o = ast as typeof d; return same(shape(o.what), shape(d.what)) && (o.top !== undefined) === (d.top !== undefined) },
+      : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${text}` : whole ? `everything ${boardNamed(def, d.what) ? 'on' : 'in'} ${text}` : text
+    return pick(label, what, n => moveWhats(n, at, d.do !== 'move'), ast => { const o = ast as typeof d; return same(shape(o.what), shape(d.what)) && (o.top !== undefined) === (d.top !== undefined) },
       { filled: !isHole(d.what), shown: text })
   } })
   return [...moved, ...(where === undefined ? [] : filterParts(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: '×' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
