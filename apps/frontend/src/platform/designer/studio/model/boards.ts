@@ -79,10 +79,12 @@ export const startsOf = (item: ItemDef): string[] => (item.at === undefined ? []
  * missing or off the board is the first one; where each starts is the designer's to choose.
  */
 export function placed(def: Def): Def {
-  if (!boards(def).length) return def
+  if (!boards(def).length && !def.components.some(c => c.items?.some(it => it.at !== undefined))) return def
+  /** The one square a piece of a kind kept elsewhere may start on: the first of a board that grows. */
+  const middle = (at: ItemDef['at']) => boards(def).some(b => grows(b) && at === middleKey(b.id))
   const components = def.components.map((c): ComponentSet => {
     const b = boardAt(def, startPlace(c))
-    if (!b) return c.items?.some(it => it.at !== undefined) ? { ...c, items: c.items.map(({ at: _at, ...it }) => it) } : c
+    if (!b) return c.items?.some(it => it.at !== undefined && !middle(it.at)) ? { ...c, items: c.items.map(({ at, ...it }) => (middle(at) ? { ...it, at } : it)) } : c
     const each = c.scope === 'player'
     const ids = spaceIds(b)
     const valid = new Set(ids.map(id => `${b.id}@${id}`))
@@ -196,6 +198,8 @@ export function targetOf(action: ActionDef | undefined): { board: string; of: Ex
 
 /** A board that gets a new space wherever a piece is put on its edge. */
 export const grows = (b: StudioBoard | undefined): boolean => !!b?.generate && 'grows' in b.generate && !!b.generate.grows
+/** Where a growing board begins. */
+export const middleKey = (board: string): string => `${board}@0,0`
 
 /** A method that picks a space and then never uses it, so nothing goes there: almost always a missing Move. */
 export function movesNowhere(action: ActionDef): boolean {

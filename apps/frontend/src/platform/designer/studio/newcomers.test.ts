@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same } from './model/ast'
 import { addIf } from './model/lineEdits'
-import { addKind, addMethod, addPlace, addProperty, blank, objects, setActs, setRows, setRuleset, startIn, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, middleOf, objects, setActs, setMiddle, setPlace, setRows, setRuleset, startIn, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, type Line } from './model/lines'
 import { nextChooser } from '../useTry'
@@ -107,5 +107,22 @@ describe('Try it, choosing all at once', () => {
     expect(nextChooser(answer([1, 2]), 2)).toBe(0)
     expect(nextChooser(answer([1]), 0)).toBeNaN()
     expect(nextChooser(answer([]), 2)).toBeNaN()
+  })
+})
+
+describe('a board that grows', () => {
+  const tiles = () => addPlace(startIn(addKind(addPlace(blank('g'), { name: 'Stack', each: false, sees: 'nobody' }), { name: 'Tile' }), { kind: 'tile', place: 'stack' }), { name: 'Land', each: false, sees: 'everyone', layout: 'square', rows: 1, cols: 1, grows: true })
+  it('can begin with one piece in the middle, the rest where the kind starts', () => {
+    const def = setMiddle(setRows(tiles(), { kind: 'tile', rows: [{}, {}] }), { board: 'land', kind: 'tile' })
+    expect(middleOf(def, 'land')).toBe('tile')
+    expect(def.components[0]).toMatchObject({ zone: 'stack', items: [{ at: 'land@0,0' }, {}] })
+    expect(def.components[0]!.items![1]).not.toHaveProperty('at')
+    expect(middleOf(setMiddle(def, { board: 'land', kind: '' }), 'land')).toBe('')
+  })
+  it('is a fixed place made to grow, or the other way about', () => {
+    const made = setPlace(tiles(), { id: 'land', layout: 'square', grows: false })
+    expect('def' in made && made.def.boards![0]!.generate).toMatchObject({ rows: 5, cols: 5 })
+    const back = setPlace((made as { def: Def }).def, { id: 'land', layout: 'square', grows: true })
+    expect('def' in back && back.def.boards![0]!.generate).toMatchObject({ rows: 1, cols: 1, grows: true })
   })
 })

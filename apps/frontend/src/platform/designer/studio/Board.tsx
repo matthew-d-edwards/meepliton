@@ -2,7 +2,7 @@
 import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
-import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS, laidOut } from './model/boards'
+import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS, laidOut, grows } from './model/boards'
 import { cell, drawBoard, kindName, paint, placeSpace, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
 import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
@@ -155,7 +155,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
   }
   return (
     <div className="st-facts">
-      {g && 'rows' in g && (
+      {g && 'rows' in g && !grows(board) && (
         <span className="st-row st-word">
           <NumberInput label="Rows" min={1} value={g.rows} onCommit={rows => resize(resizeBoard(def, { id, rows }))} /> rows ×
           <NumberInput label="Columns" min={1} value={g.cols} onCommit={cols => resize(resizeBoard(def, { id, cols }))} /> columns

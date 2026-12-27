@@ -1,7 +1,7 @@
 // The definition seen as objects with properties, methods and events, and the commands that change it.
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
-import { asWords, linkLook, targetOf, boardAt, boardNamed, boardSet, boards, isBoard, look, pickOf, placed, placeName, placeOf, places, spaceIds, grows, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
+import { asWords, linkLook, middleKey, targetOf, boardAt, boardNamed, boardSet, boards, isBoard, look, pickOf, placed, placeName, placeOf, places, spaceIds, grows, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
 import { spaceProps } from './words'
 import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Scalar, type Stmt } from './ast'
 import { HELPER_NAMES, withHelpers } from './point'
@@ -490,11 +490,25 @@ export function startIn(def: Def, { kind, place, each }: { kind: string; place: 
     if (board && !set.items?.length) delete set.count
     // What starts on a board each player has is that player's.
     const theirs = board ? boardAt(def, place)!.scope === 'player' || (each ?? scope === 'player') : def.zones.find(z => z.id === place)?.scope === 'player'
-    const items = board && !set.items?.length ? [{ id: 'r1', props: Object.fromEntries(columns(def, kind).map(x => [x.id, cell(x, undefined)])) }]
-      : set.items?.map(({ at, ...item }) => (board && at !== undefined ? { ...item, at } : item))
+    const items = board && !set.items?.length ? [{ id: 'r1', props: Object.fromEntries(columns(def, kind).map(x => [x.id, cell(x, undefined)])) }] : set.items
     return { ...set, zone: board ? `${place}@0,0` : place, ...(items ? { items } : {}), ...(theirs ? { scope: 'player' as const } : {}) }
   }) }
   return board || def.boards?.length ? sync(next) : next
+}
+
+/** The kind of which one piece starts in the middle of a growing board; '' for none. */
+export const middleOf = (def: Def, board: string): string => def.components.find(c => startPlace(c) !== board && c.items?.some(i => i.at === middleKey(board)))?.id ?? ''
+
+/** One piece of this kind starts in the middle; the rest stay where the kind starts. */
+export function setMiddle(def: Def, { board, kind }: { board: string; kind: string }): Def {
+  const key = middleKey(board)
+  return sync({ ...def, components: def.components.map((c): ComponentSet => {
+    const items = c.items?.map(i => { if (i.at !== key) return i; const { at: _at, ...rest } = i; return rest })
+    if (c.id !== kind) return items ? { ...c, items } : c
+    const { count: _count, ...set } = c
+    const [first = { id: 'r1', props: {} }, ...more] = items ?? []
+    return { ...set, items: [{ ...first, at: key }, ...more] }
+  }) })
 }
 
 export type Sees = 'everyone' | 'owner' | 'nobody'
@@ -959,7 +973,7 @@ export function setType(def: Def, { target, type, of, values: given }: { target:
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */
 export const seesOf = (z: { visibility?: string; scope?: string }): Sees => (!z.visibility || z.visibility === 'public' ? 'everyone' : z.visibility === 'owner' ? 'owner' : 'nobody')
 
-export function setPlace(def: Def, { id, each, sees, layout }: { id: string; each?: boolean; sees?: Sees; layout?: Made }): { def: Def } | { uses: string[] } {
+export function setPlace(def: Def, { id, each, sees, layout, grows: growing }: { id: string; each?: boolean; sees?: Sees; layout?: Made; grows?: boolean }): { def: Def } | { uses: string[] } {
   const board = boardAt(def, id)
   const z = board ?? def.zones.find(x => x.id === id)!
   const wasEach = z.scope === 'player'
@@ -982,6 +996,7 @@ export function setPlace(def: Def, { id, each, sees, layout }: { id: string; eac
       components: def.components.map(c => (startPlace(c) === id ? { ...c, zone: '', items: c.items?.map(({ at: _at, ...it }) => it) } : c)) }
     const made = addPlace(unshown(without, id), { name, each: isEach, sees: seen, layout, id })
     next = board && !isShape(layout) ? withStudio(made, { kinds: Object.fromEntries(Object.entries(studioOf(made).kinds).filter(([k]) => k !== id)) }) : made
+    if (growing) return setPlace(next, { id, grows: true })
   } else {
     next = board
       ? { ...def, boards: boards(def).map(b => {
@@ -990,6 +1005,12 @@ export function setPlace(def: Def, { id, each, sees, layout }: { id: string; eac
         return { ...rest, ...(isEach ? { scope: 'player' as const } : {}), ...(visibility === 'public' ? {} : { visibility }) }
       }) }
       : { ...def, zones: def.zones.map(x => (x.id === id ? { ...x, scope: isEach ? 'player' : 'shared', visibility, layout: (layout as ZoneLayout | undefined) ?? (x as { layout?: ZoneLayout }).layout } : x)) }
+    // A growing grid starts as one square; a fixed one starts five by five.
+    const now = next.boards?.find(b => b.id === id)
+    if (growing !== undefined && now && growing !== grows(now)) {
+      const size = growing ? 1 : 5
+      next = reshape(next, { ...now, generate: generated(shapeOf(now), { rows: size, cols: size, count: 0 }, growing) }).def
+    }
   }
   return { def: sync(starting.reduce((d, c) => startIn(d, { kind: c.id, place: id }), next)) }
 }

@@ -4,17 +4,17 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
-import { boardAt, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
+import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  actsOf, addMethod, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, addRuleset, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, startIn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
 import { Options, WhenPick } from './Settings'
 import { focusAdded, focusSoon } from './focus'
-import { AddForm, Namer, NumberInput, optionsOf, Pick, PlaceChoices, PlacePick } from './Pick'
+import { AddForm, MiddlePick, Namer, NumberInput, optionsOf, Pick, PlaceChoices, PlacePick } from './Pick'
 import { Asks } from './Asks'
 import { Properties } from './Properties'
 import { RulesetEditor, RulesetWords } from './RulesetEditor'
@@ -277,16 +277,18 @@ export function ObjectPanel({ def, gameId, object, open, setOpen, commit, onRemo
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = boardAt(def, id) ?? def.zones.find(x => x.id === id)!
   const starts = def.components.filter(c => startPlace(c) === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
-  const change = (to: { each?: boolean; sees?: Sees; layout?: Made }) => {
+  const growing = grows(boardAt(def, id))
+  const change = (to: { each?: boolean; sees?: Sees; layout?: Made; grows?: boolean }) => {
     const result = setPlace(def, { id, ...to })
     if ('uses' in result) onUsed(result.uses)
     else commit('Place', result.def)
   }
   return (
     <div className="st-facts">
-      <PlaceChoices made={isBoard(def, id) ? shapeOf(boardAt(def, id)) : (z as { layout?: ZoneLayout }).layout ?? 'pile'} onMade={layout => change({ layout })}
+      <PlaceChoices made={isBoard(def, id) ? shapeOf(boardAt(def, id)) : (z as { layout?: ZoneLayout }).layout ?? 'pile'} grows={growing} onMade={(layout, grows) => change({ layout, grows })}
         each={z.scope === 'player'} sees={seesOf(z)} onEach={each => change({ each })} onSees={sees => change({ sees })} />
       {!isBoard(def, id) && <span>Starts with: {starts.join(', ') || 'nothing'}</span>}
+      {growing && <MiddlePick def={def} value={middleOf(def, id)} onPick={kind => commit('Starts in the middle', setMiddle(def, { board: id, kind }))} />}
     </div>
   )
 }

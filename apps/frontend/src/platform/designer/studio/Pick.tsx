@@ -5,7 +5,7 @@ import { HeldSelect } from '../HeldSelect'
 import { useContext, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
-import { addPlace, create, isShape, keyOf, objects, type Def, type Made, type NewThing, type Sees } from './model/objects'
+import { addPlace, create, isShape, kindName, setMiddle, type Def, type Made, type NewThing, type Sees } from './model/objects'
 
 /** `deep`: reached through something remembered; listed once "more…" is chosen. */
 export interface Choice { words: string; group?: string; deep?: boolean }
@@ -162,12 +162,14 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, l
   )
 }
 
-const LAYOUTS: [Made, string][] = [['pile', 'stacked, no spaces'], ['row', 'side by side, no spaces'], ['fan', 'overlapping, no spaces'],
-  ['square', 'square grid of spaces'], ['hex', 'hex grid of spaces'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
-interface ChoicesProps { eachWords?: string; made: Made; each: boolean; sees: Sees; onMade: (made: Made) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
+/** `+`: a grid that grows where pieces are put. */
+type Layout = Made | 'square+' | 'hex+'
+const LAYOUTS: [Layout, string][] = [['pile', 'stacked, no spaces'], ['row', 'side by side, no spaces'], ['fan', 'overlapping, no spaces'],
+  ['square', 'square grid of spaces'], ['square+', 'square grid that grows'], ['hex', 'hex grid of spaces'], ['hex+', 'hex grid that grows'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
+interface ChoicesProps { eachWords?: string; made: Made; grows?: boolean; each: boolean; sees: Sees; onMade: (made: Made, grows: boolean) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
 
 /** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. */
-export function PlaceChoices({ eachWords = 'one for each player', made, each, sees, onMade, onEach, onSees }: ChoicesProps) {
+export function PlaceChoices({ eachWords = 'one for each player', made, grows, each, sees, onMade, onEach, onSees }: ChoicesProps) {
   const id = useId()
   function radios<V extends string>(legend: string, value: V, options: [V, string, boolean?][], pick: (v: V) => void) {
     return (
@@ -183,7 +185,7 @@ export function PlaceChoices({ eachWords = 'one for each player', made, each, se
     <>
       {/* Asked first: a new player's place starts out overlapping, so this is settled before how it is laid out is read. */}
       {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', eachWords]], v => onEach(v === 'each'))}
-      {radios<Made>('Laid out', made, LAYOUTS, onMade)}
+      {radios<Layout>('Laid out', grows ? `${made as 'square' | 'hex'}+` : made, LAYOUTS, v => onMade(v.replace('+', '') as Made, v.endsWith('+')))}
       {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
   )
@@ -202,32 +204,46 @@ export function PlaceForm({ def, label, onAdd, onCancel }: { def: Def; label: st
   const made = picked ?? (each ? 'fan' : 'pile')
   const [size, setSize] = useState({ rows: 5, cols: 5, count: 10 })
   const [grows, setGrows] = useState(false)
-  const kinds = objects(def).filter(o => o.ref.on === 'piece')
   const grid = made === 'square' || made === 'hex'
   const add = (name: string) => {
-    const next = addPlace(def, { name, each, sees, layout: made, ...size, ...(grid && grows ? { grows } : {}), ...(kind && !isShape(made) ? { startsWith: kind } : {}) })
-    onAdd(next, (isShape(made) ? next.boards! : next.zones).at(-1)!.id)
+    const next = addPlace(def, { name, each, sees, layout: made, ...size, ...(grows ? { grows, rows: 1, cols: 1 } : {}), ...(kind && !isShape(made) ? { startsWith: kind } : {}) })
+    const id = (isShape(made) ? next.boards! : next.zones).at(-1)!.id
+    onAdd(kind && grows ? setMiddle(next, { board: id, kind }) : next, id)
   }
   return (
     <AddForm label={label} autoFocus onAdd={add} onCancel={onCancel}>
       {/* A choice not yet made follows "how many": said where the eye is. */}
-      <PlaceChoices eachWords={picked ? undefined : 'one for each player, overlapping'} made={made} each={each} sees={sees} onMade={setMade} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
-      {grid && (
+      <PlaceChoices eachWords={picked ? undefined : 'one for each player, overlapping'} made={made} grows={grows} each={each} sees={sees} onMade={(m, g) => { setMade(m); setGrows(g) }} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
+      {grid && !grows && (
         <>
           <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
           <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
-          <label><input type="checkbox" checked={grows} onChange={e => setGrows(e.target.checked)} />grows where pieces are put</label>
         </>
       )}
+      {grows && <MiddlePick def={def} value={kind} onPick={setKind} />}
       {made === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
-      {!isShape(made) && !onCancel && kinds.length > 0 && (
+      {!isShape(made) && !onCancel && def.components.length > 0 && (
         <label>Starts with
           <select value={kind} onChange={e => setKind(e.target.value)}>
             <option value="">nothing</option>
-            {kinds.map(k => <option key={keyOf(k.ref)} value={'id' in k.ref ? k.ref.id : ''}>{k.name}</option>)}
+            {def.components.map(c => <option key={c.id} value={c.id}>{kindName(def, c.id)}</option>)}
           </select>
         </label>
       )}
     </AddForm>
+  )
+}
+
+/** The one piece a growing board begins with. */
+export function MiddlePick({ def, value, onPick }: { def: Def; value: string; onPick: (kind: string) => void }) {
+  if (!def.components.length) return null
+  return (
+    <span className="st-row st-word">starts with one
+      <select aria-label="Starts in the middle" value={value} onChange={e => onPick(e.target.value)}>
+        <option value="">— nothing</option>
+        {def.components.map(c => <option key={c.id} value={c.id}>{kindName(def, c.id)}</option>)}
+      </select>
+      in the middle
+    </span>
   )
 }
