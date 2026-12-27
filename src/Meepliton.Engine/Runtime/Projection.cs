@@ -43,6 +43,10 @@ internal static class Projection
         var status = model.View.Status is { } text && Shown(text.Node, new Scope(null)) is { } said ? Values.Str(said) : null;
         if (status is null) w.WriteNull("status"); else w.WriteString("status", status);
 
+        // What a choice still locked in will write over: shown as not yet known for whoever has chosen. Any of the stage's
+        // actions, so that which one was chosen is not told.
+        var choosing = state.Submissions.Count == 0 ? [] : phase.Actions.SelectMany(a => WritesMine(model.ActionById[a].Effect.Statements)).ToHashSet();
+
         w.WriteStartArray("players");
         foreach (var p in state.Players)
         {
@@ -53,7 +57,8 @@ internal static class Projection
             if (state.Teams[p.Id] is { } team) w.WriteNumber("team", team); else w.WriteNull("team");
             w.WriteStartArray("vars");
             foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && hiddenIds.SeesValue(new Owner(Owner.Player, p.Id), v)))
-                WriteVar(w, model, state, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, new Owner(Owner.Player, p.Id), p.Id));
+                WriteVar(w, model, state, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, new Owner(Owner.Player, p.Id), p.Id),
+                    pending: choosing.Contains(v.Id) && state.Submissions.ContainsKey(p.Id));
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -612,7 +617,16 @@ internal static class Projection
 
     private const string GonePiece = "a removed piece";
 
-    private static void WriteVar(Utf8JsonWriter w, GameModel model, GameState state, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value)
+    /// <summary>The player values a script writes as <c>me.name</c>, wherever in it.</summary>
+    private static IEnumerable<string> WritesMine(IReadOnlyList<Stmt> script) => script.SelectMany(s => s switch
+    {
+        AssignStmt { Target: GetExpr { Target: RefExpr { Name: "me" } } mine } => [mine.Prop],
+        IfStmt i => WritesMine(i.Then).Concat(WritesMine(i.Else ?? [])),
+        ForeachStmt f => WritesMine(f.Do),
+        _ => [],
+    });
+
+    private static void WriteVar(Utf8JsonWriter w, GameModel model, GameState state, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value, bool pending = false)
     {
         // What the table says for a value: a choice's label, or the name of the player, piece or place it holds.
         string? LabelOfValue(VarDef of, object? held) => of.Decl switch
@@ -634,6 +648,7 @@ internal static class Projection
         Normalizer.WriteValue(w, hidden.Mask(value));
         if (LabelOfValue(v, value) is { } valueLabel) w.WriteString("valueLabel", valueLabel);
         if (v.Display != "value") w.WriteString("display", v.Display);
+        if (pending) w.WriteBoolean("pending", true);
         // A track or a row of tokens is drawn up to the most the value can be, where the game says what that is.
         if (v.Display is "track" or "tokens" && v.Decl?.Max is { } most) w.WriteNumber("max", most);
         if (v.Display is "track" && v.Decl?.Min is { } least) w.WriteNumber("min", least);

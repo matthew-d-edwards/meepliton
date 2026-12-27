@@ -3,7 +3,7 @@ import { toImageRef } from '../images'
 import look from '../look.module.css'
 import { GameImage } from './GameImage'
 
-type Shown = Pick<VarView, 'value' | 'icon' | 'valueLabel' | 'display' | 'max' | 'min'>
+type Shown = Pick<VarView, 'value' | 'icon' | 'valueLabel' | 'display' | 'max' | 'min' | 'pending'>
 
 /** Where the pips of each face sit on a three by three grid. */
 const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] }
@@ -35,8 +35,8 @@ function Track({ n, min, max }: { n: number; min?: number; max?: number }) {
 /** A value as the game wants it drawn: its number or words (with its icon), a die, a track or a row of tokens. The label next to it stays the accessible name. */
 export function VarValue({ v }: { v: Shown }) {
   const icon = toImageRef(v.icon)
-  const words = v.valueLabel !== undefined && v.valueLabel !== '' ? v.valueLabel : typeof v.value === 'boolean' ? (v.value ? 'yes' : 'no') : String(v.value)
-  const n = typeof v.value === 'number' && Number.isInteger(v.value) && v.value >= 0 ? v.value : null
+  const words = v.pending ? '?' : v.valueLabel !== undefined && v.valueLabel !== '' ? v.valueLabel : typeof v.value === 'boolean' ? (v.value ? 'yes' : 'no') : String(v.value)
+  const n = !v.pending && typeof v.value === 'number' && Number.isInteger(v.value) && v.value >= 0 ? v.value : null
   if (n !== null && v.display === 'die') return <><Die n={n} /><span className="sr-only">{words}</span></>
   if (n !== null && v.display === 'track') return <><Track n={n} min={v.min} max={v.max} /><span className="sr-only">{words}{v.max !== undefined ? ` of ${v.max}` : ''}</span></>
   if (n !== null && v.display === 'tokens') {

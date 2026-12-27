@@ -9,7 +9,7 @@ namespace Meepliton.Engine;
 /// </summary>
 internal static class AutoLog
 {
-    private const int MaxMoves = 3, MaxChanges = 3, MaxLength = 160, MaxWord = 24;
+    private const int MaxLength = 600, MaxWord = 24;
     private const char Whole = '\u0001'; // marks a list or a map, kept whole only to tell whether it changed
     private const string Hidden = "a hidden piece";
 
@@ -115,7 +115,7 @@ internal static class AutoLog
             changed.Add($"{next}'s turn");
 
         if (moved.Count + changed.Count == 0) return actor is null ? nobody : $"{actor} acted";
-        var parts = moved.Take(MaxMoves).Concat(changed.Take(MaxChanges)).ToList();
+        var parts = moved.Concat(changed).ToList();
         // What does not fit is dropped a whole clause at a time, and counted.
         while (true)
         {

@@ -82,9 +82,14 @@ internal static partial class Commands
                 [E("piece"), E("ability"), new ParamSpec("args", Optional: true, Variadic: true)],
                 (it, a) => it.RunAbility(a[0] as string ?? throw new RuleException($"run() needs a piece, not {Values.TypeName(a[0])}."),
                     a[1] as string ?? throw new RuleException("run() needs the ability's name in quotes."), [.. a.Skip(2)])),
-            new("shuffle", components, "Shuffle a zone using the game's seeded random generator.", [E("zone")],
+            new("shuffle", components, "Shuffle a zone, or the pieces of a board among the spaces that hold one, using the game's seeded random generator.", [E("zone")],
                 (it, a) =>
                 {
+                    if (a[0] is BoardRef on && it.State.BoardAt(it.Model, on.Key) is { } board)
+                    {
+                        it.Charge(it.State.ShuffleAmong([.. board.Spaces.Select(board.KeyOf).Concat(board.Links.Where(board.IsPlace).Select(board.KeyOf))]));
+                        return;
+                    }
                     var cards = it.State.Zone(Zone(it, a[0], "shuffle").Key);
                     it.Charge(cards.Count);
                     it.State.Shuffle(cards);

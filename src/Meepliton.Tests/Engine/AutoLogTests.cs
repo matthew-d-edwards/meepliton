@@ -290,8 +290,8 @@ public class AutoLogTests
         Assert.Equal("Ann: Fox, Hand \u2192 Table", GameEngine.SeenChange(Table(1, "hand", 9), Table(1, "table", 9), "Ann"));
         Assert.Equal("Ann: Fox \u2192 Table", GameEngine.SeenChange(Table(1, "", 9), Table(1, "table", 9), "Ann"));
         Assert.Equal("Ann: Fox left Table", GameEngine.SeenChange(Table(1, "table", 9), Table(1, "", 9), "Ann"));
-        Assert.Equal("Ann: Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; +1 more", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
-        Assert.Equal("Ann: Fox, Hand \u2192 Table; Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; +1 more", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
+        Assert.Equal("Ann: Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; Bob's turn", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "hand", 8, "two", "b"), "Ann"));
+        Assert.Equal("Ann: Fox, Hand \u2192 Table; Score 1 \u2192 3; Deck 9 \u2192 8; stage Second; Bob's turn", GameEngine.SeenChange(Table(1, "hand", 9), Table(3, "table", 8, "two", "b"), "Ann"));
     }
 
     [Fact]
@@ -307,7 +307,7 @@ public class AutoLogTests
                 spaces = new[] { new { key = "map@s1", id = "s1", label = "Mill\n", count = 0, cards = Array.Empty<object>() }, new { key = "map@s2", id = "s2", label = "Cove", count = 0, cards = Array.Empty<object>() } },
                 links = new[] { new { key = (string?)null, id = "l1", from = "s1", to = "s2", label = (string?)null, count = 0, cards = Array.Empty<object>() } } } },
         });
-        Assert.Equal("Bob: Who nothing \u2192 Ann; Card nothing \u2192 Fox; At nothing \u2192 Mill; +1 more",
+        Assert.Equal("Bob: Who nothing \u2192 Ann; Card nothing \u2192 Fox; At nothing \u2192 Mill; Road nothing \u2192 Mill \u2013 Cove",
             GameEngine.SeenChange(Table(null, null, null, null), Table("a", "c-7", "map@s1", "map@~l1"), "Bob"));
         Assert.Equal("Bob: Road nothing \u2192 Mill \u2013 Cove",
             GameEngine.SeenChange(Table(null, null, null, null), Table(null, null, null, "map@~l1"), "Bob"));
@@ -319,12 +319,12 @@ public class AutoLogTests
         static JsonElement Table(int n) => JsonSerializer.SerializeToElement(new
         {
             phase = "one", currentPlayerId = "a", players = Array.Empty<object>(),
-            globals = Enumerable.Range(1, 8).Select(i => new { id = $"v{i}", label = new string((char)('a' + i), 24), value = n * 1000000000000L }),
+            globals = Enumerable.Range(1, 20).Select(i => new { id = $"v{i}", label = new string((char)('a' + i), 24), value = n * 1000000000000L }),
             zones = Array.Empty<object>(), boards = Array.Empty<object>(),
         });
         var line = GameEngine.SeenChange(Table(1), Table(2), "Ann");
-        Assert.True(line.Length <= 160, line);
-        Assert.EndsWith("000000000000; +6 more", line);
+        Assert.True(line.Length <= 600, line);
+        Assert.EndsWith("000000000000; +" + (20 - line.Split("; ").Length + 1) + " more", line);
     }
 
     [Fact]

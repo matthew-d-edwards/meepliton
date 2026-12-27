@@ -2,6 +2,21 @@ import { useEffect, useId, useRef, useState } from 'react'
 import styles from '../styles.module.css'
 import { RichText } from '../richText'
 
+/** How many changes of a line are read before the rest is folded away. */
+const SHOWN = 4
+
+function LogLine({ line }: { line: string }) {
+  const [all, setAll] = useState(false)
+  const parts = line.split('; ')
+  if (parts.length <= SHOWN + 1) return <li><RichText text={line} /></li>
+  return (
+    <li>
+      <RichText text={(all ? parts : parts.slice(0, SHOWN)).join('; ')} />{' '}
+      <button type="button" className={styles.logMore} aria-expanded={all} onClick={() => setAll(a => !a)}>{all ? 'less' : `+${parts.length - SHOWN} more`}</button>
+    </li>
+  )
+}
+
 /** `fill`: the log is a table widget: always open, and the list fills the box and scrolls inside it. */
 export function LogPanel({ log, fill = false }: { log: string[]; fill?: boolean }) {
   const id = useId()
@@ -38,7 +53,7 @@ export function LogPanel({ log, fill = false }: { log: string[]; fill?: boolean 
             atBottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 8
           }}
         >
-          {log.map((line, i) => <li key={i}><RichText text={line} /></li>)}
+          {log.map((line, i) => <LogLine key={i} line={line} />)}
         </ol>
       )}
     </section>

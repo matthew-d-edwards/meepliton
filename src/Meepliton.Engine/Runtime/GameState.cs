@@ -303,6 +303,21 @@ internal sealed class GameState
         }
     }
 
+    /// <summary>
+    /// Shuffles the pieces of several places among them: each keeps as many as it had. Nothing is moved as far as rules
+    /// and visibility are concerned. Returns how many pieces there are.
+    /// </summary>
+    public int ShuffleAmong(IReadOnlyList<string> keys)
+    {
+        var places = keys.Select(k => (Key: k, Pieces: Zone(k))).Where(p => p.Pieces.Count > 0).ToList();
+        var all = places.SelectMany(p => p.Pieces).ToList();
+        Shuffle(all);
+        var next = 0;
+        foreach (var (key, pieces) in places)
+            for (var i = 0; i < pieces.Count; i++) Location[pieces[i] = all[next++]] = key;
+        return all.Count;
+    }
+
     /// <summary>Moves a component to the top (or bottom) of a zone.</summary>
     public void Move(string component, string toKey, bool toBottom = false)
     {

@@ -215,7 +215,7 @@ Lambdas are marked `x => …`.
 | Command | Effect |
 |---|---|
 | `move(what, zone)` | Move to the top of `zone`; `move(what, zone, "bottom")` to the bottom. `what` is a piece, a list of pieces (moved one at a time, in list order) or a place (everything in it, bottom first, so the order is kept). `move(take(reverse(deck), n), hand)` moves up to `n` from the top, top first |
-| `shuffle(zone)` | Fisher–Yates with the game's seeded generator |
+| `shuffle(zone)` | Fisher–Yates with the game's seeded generator. `shuffle(board)` shuffles the board's pieces among the spaces and link places that hold one (each keeps as many as it had; no `moved` rule fires, and what was face down stays face down) |
 | `goto("phaseId")` | Switch phase after the current script finishes; the new phase's `entered` rules then run |
 | `log(text)` | Append a public log line (the log keeps the last 50) |
 | `endGame(winners)` | End the game; `winners` is a list of players (empty = draw). No statement after it runs |
@@ -936,7 +936,9 @@ them with one evaluation cycle rather than one feature per game style.
   (trading, reactions, racing to respond).
 - **`simultaneous` mode** — each active player secretly submits one action. A submission is
   checked against `require` and stored; other players only see *that* it was submitted, and
-  a player may replace their own submission until everyone is in. When every active player
+  a player may replace their own submission until everyone is in. A shown player value that an action of the stage writes
+  as `me.name` is marked `"pending": true` in the view for each player who has submitted: its old value is about to be
+  replaced, and a client shows it as hidden. When every active player
   has submitted, the submissions are resolved one at a time in `resolveOrder` (each
   re-checked; one that is no longer allowed is skipped and logged), then the `resolved` rules run.
   If the phase does not change, a new round of submissions begins.
@@ -3406,10 +3408,10 @@ the definition is looked up to apply it.
   out of their sight. This holds for every accepted move, including one that only asked or answered a question (the mover
   reads nothing for those), so that whether a line appears says nothing either.
 
-  The line is `<mover>: <change>; <change>; …`, or `<mover> acted` when the reader saw nothing change. Pieces come first, at
-  most three clauses, then at most three other changes; ` +<n> more` (after `; `) counts the clauses left out. The whole line
-  is at most 160 characters (clauses are dropped from the end, and counted, until it is), each name at most 24, with runs of
-  white space written as one space.
+  The line is `<mover>: <change>; <change>; …`, or `<mover> acted` when the reader saw nothing change. Pieces come first,
+  then the other changes. The whole line is at most 600 characters (clauses are dropped from the end until it is, and
+  ` +<n> more`, after `; `, counts them), each name at most 24, with runs of white space written as one space. A client may
+  fold a long line behind "+N more".
   - pieces: `<piece>, <from> → <to>` for one the reader sees in both places (`Player 1: Pawn, Path 1 → Path 4`);
     `<piece> → <to>` for one that came into their sight; `<piece> left <from>` for one that went out of it. A piece is named
     by its label in the reader's view; a player's place is `<player>'s <place>`. Several pieces that went the same way are

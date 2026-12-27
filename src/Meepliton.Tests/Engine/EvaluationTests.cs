@@ -432,6 +432,8 @@ public class EvaluationTests
         var a = JsonNode.Parse(before.RootElement.GetRawText())!.AsObject();
         var b = JsonNode.Parse(after.RootElement.GetRawText())!.AsObject();
         Assert.Equal(["p1"], b["submittedPlayerIds"]!.AsArray().Select(x => x!.GetValue<string>()));
+        // A value the choice may write over is marked for the one who chose (13.2); it says nothing of the choice.
+        foreach (var value in b["players"]!.AsArray().SelectMany(p => p!["vars"]!.AsArray())) value!.AsObject().Remove("pending");
         a.Remove("submittedPlayerIds");
         b.Remove("submittedPlayerIds");
         Assert.Equal(a.ToJsonString(), b.ToJsonString());

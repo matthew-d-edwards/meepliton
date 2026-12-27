@@ -219,6 +219,7 @@
   font-family: var(--g-f-mono); font-size: .75rem; color: var(--g-text);
 }
 .logToggle:focus-visible, .logList:focus-visible { outline: 2px solid var(--g-ring-b); outline-offset: 2px; box-shadow: 0 0 0 2px var(--g-ring-a); }
+.logMore { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; text-decoration: underline; color: var(--g-bright); }
 .logList {
   list-style: none; margin: 0; padding: var(--space-2) var(--space-3) var(--space-3);
   max-height: 40vh; overflow-y: auto;
