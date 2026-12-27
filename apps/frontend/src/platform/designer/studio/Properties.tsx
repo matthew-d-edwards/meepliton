@@ -244,7 +244,7 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
   const make = () => onMake([...rows.filter(row => props.some(p => ![undefined, '', false].includes(row[p.id] as never))), ...made])
   return (
     <div className="st-row st-word" role="group" aria-label="Pieces for every combination">
-      <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every
+      <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every{' '}
       {choosable.length === 1 ? choosable[0]!.name : choosable.map(p => <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {p.name}</label>)}
       <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>+ {made.length} pieces</button>
     </div>

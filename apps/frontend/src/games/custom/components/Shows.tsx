@@ -56,7 +56,9 @@ function One({ s, alone = false }: { s: ShownView; alone?: boolean }) {
   if (s.as === 'symbols') return <Marks s={s} alone={alone} />
   if (s.as === 'color') { const p = paint(s.color); return <span className={styles.swatch} data-color={p.name} style={p.style} /> }
   if (s.as === 'badge') return <span className={styles.badge}><RichText text={s.text ?? ''} /></span>
-  return <span className={styles.words}><RichText text={s.text ?? ''} /></span>
+  // A long word on a narrow face is written smaller before any of it is cut.
+  const longest = Math.max(1, ...(s.text ?? '').split(/\s+/).map(w => w.length))
+  return <span className={styles.words} style={{ fontSize: `max(7px, min(1em, ${Math.floor(155 / longest)}cqw))` }}><RichText text={s.text ?? ''} /></span>
 }
 
 /**
