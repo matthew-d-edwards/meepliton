@@ -1283,6 +1283,23 @@ export function setFrom(def: Def, { method, name, place, whose, top }: { method:
   }))
 }
 
+const shuffles = (l: Line, place: string): boolean => l.kind === 'do' && l.do.do === 'shuffle' && same(l.do.place, ref(place))
+
+/** The method takes the top of a place it shuffles first: any of its pieces, by chance. */
+export const takesAny = (def: Def, method: string, place: string): boolean => linesOf(def, `actions.${method}`).some(l => shuffles(l, place))
+
+/**
+ * "A random one" is the top one of a shuffled place, said in lines the designer sees: shuffled as the game starts, and
+ * first thing whenever the method runs, so that the next top one is chance again. Unsaying it takes the method's line.
+ */
+export function setRandom(def: Def, { method, place, random }: { method: string; place: string; random: boolean }): Def {
+  const line: Line = { kind: 'do', do: { do: 'shuffle', place: ref(place) } }
+  const at = `actions.${method}`
+  const rest = linesOf(def, at).filter(l => !shuffles(l, place))
+  const next = setRuleset(def, { ref: at, lines: random ? [...rest.filter(l => l.kind === 'refuse'), line, ...rest.filter(l => l.kind !== 'refuse')] : rest })
+  return !random || linesOf(next, 'setup').some(l => shuffles(l, place)) ? next : setRuleset(next, { ref: 'setup', lines: [...linesOf(next, 'setup'), line] })
+}
+
 /** "Up to" some number of pieces, or "exactly" that many. */
 export function setExactly(def: Def, { method, name, exactly }: { method: string; name: string; exactly: boolean }): Def {
   return withParams(def, method, params => params.map(p => (p.name === name ? { ...p, min: exactly ? p.max : 0 } : p)))

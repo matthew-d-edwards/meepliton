@@ -6,7 +6,7 @@ import { a } from './model/events'
 import { askOf, same, type AskSort, type Expr } from './model/ast'
 import type { Line } from './model/lines'
 import {
-  addAsk, faceDownPile, fromOf, isTop, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, studioOf,
+  addAsk, fromOf, isTop, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, setRandom, studioOf, takesAny,
   type Def, type ObjRef, type Ruleset, type RulesetRef,
 } from './model/objects'
 import { atFor, doParts, needs, whereNoun } from './model/reach'
@@ -85,8 +85,9 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     const { place, whose } = fromPlaceOf(p)
     // A board has no top.
     return def.zones.some(z => z.id === place) && (
-      <Pick label={`${p.label}: which one`} choices={[{ words: 'the top one' }, { words: faceDownPile(def, place) ? 'any one' : 'one I choose' }]} at={isTop(p.from) ? 0 : 1}
-        onPick={i => commit('Choose', setFrom(def, { method: action.id, name: p.name, place, whose, top: i === 0 }))} />
+      <Pick label={`${p.label}: which one`} choices={[{ words: 'the top one' }, { words: 'any one I choose' }, ...(whose || def.zones.find(z => z.id === place)!.scope === 'player' ? [] : [{ words: 'a random one' }])]}
+        at={!isTop(p.from) ? 1 : takesAny(def, action.id, place) ? 2 : 0}
+        onPick={i => commit('Choose', setRandom(setFrom(def, { method: action.id, name: p.name, place, whose, top: i !== 1 }), { method: action.id, place, random: i === 2 }))} />
     )
   }
 

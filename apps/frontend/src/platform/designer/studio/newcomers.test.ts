@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same, type Expr } from './model/ast'
 import { addIf } from './model/lineEdits'
-import { addKind, addMethod, addPlace, addProperty, blank, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRows, setRuleset, startIn, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, takesAny, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, type Line } from './model/lines'
 import { setParts } from './model/events'
@@ -140,5 +140,17 @@ describe('next to a piece', () => {
     const l = pick(conditionLefts(def, at), 'Tiles next to the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0) as Extract<Line, { kind: 'where' }>
     expect(lineWords(def, l, at)).toBe('A space where … Tile next to the chosen space')
     expect(setParts((l.cond.tests[0] as { set: Expr }).set)).toMatchObject({ kind: 'tile' })
+  })
+})
+
+describe('a random one of a place', () => {
+  let def = addKind(addPlace(blank('g'), { name: 'Bag', each: false, sees: 'nobody' }), { name: 'Gem' })
+  def = addMethod(startIn(def, { kind: 'gem', place: 'bag' }), { on: { on: 'piece', id: 'gem' }, name: 'Draw', from: 'bag' })
+  it('is its top one, shuffled in lines that can be read', () => {
+    const made = setRandom(def, { method: 'draw', place: 'bag', random: true })
+    expect(takesAny(made, 'draw', 'bag')).toBe(true)
+    expect(linesOf(made, 'setup')).toHaveLength(1)
+    const back = setRandom(made, { method: 'draw', place: 'bag', random: false })
+    expect(linesOf(back, 'actions.draw')).toEqual([])
   })
 })
