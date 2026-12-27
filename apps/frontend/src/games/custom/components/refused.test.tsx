@@ -67,6 +67,13 @@ describe('refused choices', () => {
     expect(texts([go('a', 'Forest')], [no('a', 'Market'), no('b', 'Market'), no('b', 'Forest')])).toEqual(['Market'])
   })
 
+  it('leave a piece on the table to say why itself while others may still be taken', () => {
+    const { index } = collectTargets(crazyEights, describeCard)
+    const [card, other] = crazyEights.zones.flatMap(z => z.cards ?? []).map(c => c.id)
+    const flip = (id: string) => ({ type: 'flip', label: 'Flip', params: { this: id }, paramLabels: {} })
+    expect(buildActionBar([flip(other)], [], index, [{ ...flip(card), reason: 'Already face up' }]).refused).toEqual([])
+  })
+
   it('stop a click taking the only legal action while another is refused for that piece', () => {
     const { index } = collectTargets(crazyEights, describeCard)
     const card = crazyEights.zones.flatMap(z => z.cards ?? [])[0].id

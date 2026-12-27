@@ -89,11 +89,22 @@ internal static class AutoLog
 
         // Pieces, grouped by where they went from and to.
         var moves = new List<(string From, string To, string Piece)>();
+        var turned = new List<string>();
+        var went = was.Pieces.Where(p => !now.Pieces.ContainsKey(p.Key)).Select(p => p.Value).ToList();
         foreach (var (id, at) in now.Pieces)
-            if (!was.Pieces.TryGetValue(id, out var old)) moves.Add(("", at.Place, at.Label));
-            else if (old.Key != at.Key) moves.Add((old.Place, at.Place, at.Label));
-        foreach (var (id, old) in was.Pieces)
-            if (!now.Pieces.ContainsKey(id)) moves.Add((old.Place, "", old.Label));
+        {
+            if (was.Pieces.TryGetValue(id, out var old))
+            {
+                if (old.Key != at.Key) moves.Add((old.Place, at.Place, at.Label));
+                continue;
+            }
+            // A piece turned over where it lies gets a new id on the table (33.2): one hidden and one seen swap places.
+            var i = went.FindIndex(w => w.Key == at.Key && (w.Label == Hidden) != (at.Label == Hidden));
+            if (i < 0) { moves.Add(("", at.Place, at.Label)); continue; }
+            turned.Add(at.Label == Hidden ? $"{Short(went[i].Label)} turned face down" : $"{Short(at.Label)} turned face up");
+            went.RemoveAt(i);
+        }
+        moves.AddRange(went.Select(w => (w.Place, "", w.Label)));
         var moved = moves.GroupBy(m => (m.From, m.To)).Select(group =>
         {
             var what = group.Count() == 1 ? Short(group.First().Piece) : $"{group.Count()} pieces";
@@ -103,7 +114,7 @@ internal static class AutoLog
                 (var from, "") => $"{what} left {from}",
                 var (from, to) => $"{what}, {from} \u2192 {to}",
             };
-        }).ToList();
+        }).Concat(turned).ToList();
 
         // Counts and values, in the order the view lists them.
         var changed = new List<string>();

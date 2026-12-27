@@ -128,6 +128,8 @@ function refusedChoices(refused: RefusedAction[], candidates: LegalAction[], sel
   for (const a of narrowActions(refused, selected)) {
     const k = open(a).at(-1)
     if (candidates.some(c => c.type === a.type && (k === undefined || deepEqual(c.params[k], a.params[k])))) continue
+    // A piece on the table that some other piece may do this instead: pressing it says why not.
+    if (k !== undefined && !isSpace(a.params[k]!, ix) && keyOf(a.params[k]!, ix) !== null && candidates.some(c => c.type === a.type)) continue
     const text = k === undefined ? a.label : a.paramLabels[k] ?? String(a.params[k])
     found.set(`${a.type}|${text}|${a.reason}`, { action: a, text, space: k !== undefined && isSpace(a.params[k]!, ix), off: k !== undefined && keyOf(a.params[k]!, ix) === null })
   }
