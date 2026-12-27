@@ -72,10 +72,11 @@ describe('commands', () => {
     d = addProperty(d, { kind: 'chip', name: 'Sort', type: 'list', values: ['a', 'b'] })
     d = setRows(d, { kind: 'chip', rows: [{}, { title: 'T', worth: '7', red: 'yes', sort: 'zz' }] })
     expect(d.components[0]!.items).toEqual([
-      { id: 'r1', props: { title: '', worth: 0, red: false, sort: 'a' } },
+      // A number or a choice nobody filled in stays blank.
+      { id: 'r1', props: { title: '', red: false } },
       { id: 'r2', props: { title: 'T', worth: 7, red: true, sort: 'a' } },
     ])
-    expect(addProperty(d, { kind: 'chip', name: 'New', type: 'number' }).components[0]!.items![1]!.props).toMatchObject({ worth: 7, new: 0 })
+    expect(addProperty(d, { kind: 'chip', name: 'New', type: 'number' }).components[0]!.items![1]!.props).toEqual({ title: 'T', worth: 7, red: true, sort: 'a' })
   })
 
   it('makes one id per name across the game, and never a reserved one', () => {

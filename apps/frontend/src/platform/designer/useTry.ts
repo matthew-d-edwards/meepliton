@@ -19,8 +19,9 @@ export interface TryState {
   startAgain: () => void
   newShuffle: () => void
   refusal: Refusal | null
-  /** Set when the game changed and the moves made so far were replayed only up to the first one that is no longer allowed. */
-  dropped: { kept: number; total: number; /** The move that was refused and why. */ why?: string } | null
+  /** The game changed and a move made so far is no longer allowed, so play started again. */
+  restarted: boolean
+  dismiss: () => void
   error: string | null
   diagnostics: Diagnostic[]
   seed: number
@@ -35,8 +36,9 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const [response, setResponse] = useState<PreviewResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
-  const [dropped, setDropped] = useState<TryState['dropped']>(null)
+  const [restarted, setRestarted] = useState(false)
   const lastJson = useRef(json0(def))
+  const seated = useRef(players)
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const seq = useRef(0)
@@ -51,8 +53,10 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
 
   useEffect(() => {
     if (!enabled || !def) return
+    // Moves made by one number of players say nothing about another.
+    if (seated.current !== players) { seated.current = players; if (moves.length) { setMoves([]); setRefusal(null); return } }
     const mine = ++seq.current
-    if (lastJson.current !== json) { lastJson.current = json; follow.current = true; setDropped(null); setRefusal(null) }
+    if (lastJson.current !== json) { lastJson.current = json; follow.current = true; setRestarted(false); setRefusal(null) }
     const handle = window.setTimeout(() => previews.put(async giveUp => {
       if (mine !== seq.current) return false
       setLoading(true)
@@ -69,8 +73,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
         if (r.rejection) {
           const keep = Math.max(0, r.rejection.index)
           if (fresh) { refusalId.current++; setRefusal({ id: refusalId.current, reason: r.rejection.reason }) }
-          else { const type = moves[keep]?.action.type; const name = def.actions.find(a => a.id === type)?.label; setDropped({ kept: keep, total: moves.length, why: name && `${name}: ${r.rejection.reason}` }) }
-          setMoves(m => m.slice(0, keep))
+          else setRestarted(true)
+          setMoves(m => (fresh ? m.slice(0, keep) : []))
           return false
         }
         setResponse(r)
@@ -96,14 +100,14 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
     if (!a || typeof a.type !== 'string' || pending.current) return
     pending.current = true
     follow.current = true
-    setRefusal(null); setDropped(null)
+    setRefusal(null); setRestarted(false)
     setMoves(m => [...m, { seat, action: { type: a.type, ...(a.params ? { params: a.params } : {}) } }])
   }, [seat])
 
   return {
-    response, loading, moves, dropped, seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
-    stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves(m => m.slice(0, -1)) },
-    startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves([]) },
-    newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setDropped(null); setMoves([]); setSeed(s => s + 1) },
+    response, loading, moves, restarted, dismiss: () => setRestarted(false), seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
+    stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setRestarted(false); setMoves(m => m.slice(0, -1)) },
+    startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setRestarted(false); setMoves([]) },
+    newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setRestarted(false); setMoves([]); setSeed(s => s + 1) },
   }
 }

@@ -93,13 +93,14 @@ export interface NewProperty { name: string; type: T; of?: string; values?: stri
 type Start = number | string | boolean
 
 /** The starting value of a property, asked for in the way its type is typed. */
-export function StartInput({ label, type, values, value, onChange, none }: { label: string; type: T; values?: string[]; value: unknown; onChange: (v: Start) => void; /** A list may start with nothing. */ none?: boolean }) {
-  if (type === 'number') return <NumberInput label={label} value={Number(value) || 0} onCommit={onChange} />
+export function StartInput({ label, type, values, value, onChange, none, blank }: { label: string; type: T; values?: string[]; value: unknown; onChange: (v: Start) => void; /** A list may start with nothing. */ none?: boolean; /** Not filled in is shown as that. */ blank?: boolean }) {
+  const unset = blank && value === undefined
+  if (type === 'number') return <NumberInput label={label} value={unset ? null : Number(value) || 0} onCommit={onChange} onClear={blank ? () => onChange('') : undefined} />
   if (type === 'yesno') return <input type="checkbox" aria-label={label} checked={value === true} onChange={e => onChange(e.target.checked)} />
   if (type === 'list') return (
-    <HeldSelect aria-label={label} value={String(value ?? values?.[0] ?? '')} onPick={v => onChange(v)}>
+    <HeldSelect aria-label={label} value={unset ? '' : String(value ?? values?.[0] ?? '')} onPick={v => onChange(v)}>
       {values?.map(x => <option key={x} value={x}>{x}</option>)}
-      {none && <option value="">—</option>}
+      {(none || unset) && <option value="">—</option>}
     </HeldSelect>
   )
   return <input type="text" aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />

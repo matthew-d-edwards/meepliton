@@ -11,6 +11,8 @@ import { OptionControls } from '../OptionControls'
 import { defaultValues, fitsOption, type OptionValues } from '../options'
 import { previewable, seatPlayerId } from '../previewApi'
 import { useTry } from '../useTry'
+import { useDry } from './useDry'
+import { sayDry } from './model/dry'
 import { Announce } from './focus'
 import { type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
@@ -24,26 +26,31 @@ interface Props {
   onShow: (object: ObjRef, ruleset?: RulesetRef) => void
   /** The Table view: the table is arranged, not played. */
   arrange?: (label: string, next: Def) => void
+  /** The number of players the designer chose, kept with the game. */
+  picked?: number
+  onPick: (players: number) => void
 }
 
-export function TryIt({ def, onShow, arrange }: Props) {
+export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
   const [screen, setScreen] = useState<Screen>('wide')
   const names = (id: string) => def.zones.find(z => z.id === id)?.label ?? def.boards?.find(b => b.id === id)?.label ?? id
   const { minPlayers, maxPlayers } = def.meta
-  const [picked, setPlayers] = useState(maxPlayers)
   // An arrangement has to hold everyone: until there is one, the table being arranged is the fullest the game allows.
   const full = !!arrange && !written(def)
   // The counts the game allows may have changed since one was picked.
-  const players = full ? maxPlayers : Math.min(maxPlayers, Math.max(minPlayers, picked))
+  const players = full ? maxPlayers : Math.min(maxPlayers, Math.max(minPlayers, picked ?? maxPlayers))
   const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
   const options = def.options ?? []
   const [chosen, setChosen] = useState<OptionValues>({})
   // A setting that was changed or removed since it was picked goes back to the usual.
   const values = defaultValues(options.map(o => ({ ...o, default: fitsOption(o, chosen[o.id]) ? chosen[o.id]! : o.default })))
-  const t = useTry(sent, true, players, options.length ? { options: values, expansions: [] } : undefined)
+  const variant = options.length ? { options: values, expansions: [] } : undefined
+  const t = useTry(sent, true, players, variant)
+  const dry = useDry(def, players, t.moves, t.seed, variant)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
-  const listed = [...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
+  const short: Problem[] = dry.map(d => ({ severity: 'warning', words: sayDry(def, d, d.players), at: d }))
+  const listed = [...short, ...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   // Said by Studio's one live region. The table says for itself what happens in play.
   const announce = useContext(Announce)
@@ -66,7 +73,7 @@ export function TryIt({ def, onShow, arrange }: Props) {
     announce(hid ? 'Hidden' : 'Shown')
     setTimeout(() => { if (document.activeElement === document.body) document.querySelector<HTMLElement>(at)?.focus() })
   }, [gone.join(' ')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const replayed = t.dropped ? `The game changed; replayed ${t.dropped.kept} of ${t.dropped.total} moves. Move ${t.dropped.kept + 1} is no longer allowed${t.dropped.why ? ` (${t.dropped.why})` : ''}.` : ''
+  const replayed = t.restarted ? 'Try it restarted: the rules changed' : ''
   useEffect(() => { if (replayed) announce(replayed) }, [replayed]) // eslint-disable-line react-hooks/exhaustive-deps
   // Passing the turn puts another seat's table in this one's place: say whose it is now and what they would see has
   // happened, and keep the keyboard on the table.
@@ -96,9 +103,10 @@ export function TryIt({ def, onShow, arrange }: Props) {
     <div className="st-try">
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">
         <label className="st-row st-word">Players
-          <select value={players} disabled={full} onChange={e => { setPlayers(Number(e.target.value)); t.startAgain(); t.setSeat(0) }}>
-            {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}</option>)}
+          <select value={players} disabled={full} onChange={e => { onPick(Number(e.target.value)); t.startAgain(); t.setSeat(0) }}>
+            {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}{dry.some(d => d.players === n) ? ' ⚠' : ''}</option>)}
           </select>
+          {dry.length > 0 && <span className="st-mark">⚠ {dry.map(d => d.players).join(', ')}</span>}
         </label>
         <label className="st-row st-word">Seat
           <select value={Math.min(t.seat, players - 1)} onChange={e => t.setSeat(Number(e.target.value))}>
@@ -138,7 +146,7 @@ export function TryIt({ def, onShow, arrange }: Props) {
       )}
       {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
       {t.error && t.diagnostics.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
-      {replayed && <p className="st-msg">{replayed}</p>}
+      {replayed && <p className="st-row st-type">{replayed} <button type="button" className="st-icon" aria-label="Dismiss" onClick={t.dismiss}>×</button></p>}
       {view?.result && (
         <div className="st-msg st-over">
           <strong>Game over.</strong> {winners.length ? `${winnersWord(winners, false)}: ${winners.map((w, i) => between(i, winners.length) + w).join('')}` : 'Draw'}

@@ -30,11 +30,12 @@ function Studio({ id }: { id: string }) {
   const history = useHistory(editor.definition, `studio:${id}`)
   // What is in view and which ruleset is open come back after a reload.
   // Each object keeps what was open on it, also for the next visit.
-  const [at] = useState(() => JSON.parse(localStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; opened?: Record<string, RulesetRef | null> })
+  const [at] = useState(() => JSON.parse(localStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; opened?: Record<string, RulesetRef | null>; players?: number })
   const [selected, setSelected] = useState<ObjRef>(at.selected ?? { on: 'game' })
   const [openOn, setOpenOn] = useState(at.opened ?? {})
   const open = openOn[keyOf(selected)] ?? null
-  useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, opened: openOn })), [id, selected, openOn])
+  const [players, setPlayers] = useState(at.players)
+  useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, opened: openOn, players })), [id, selected, openOn, players])
   const [tab, setTab] = useState<Tab>('edit')
   // `undo`: the note says what was just deleted, and takes it back.
   const [note, setNote] = useState<{ words: string; undo?: boolean } | string | null>(null)
@@ -213,7 +214,7 @@ function Studio({ id }: { id: string }) {
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">
           <h2 className="st-try-title">{arranging ? 'Table' : 'Try it'}</h2>
-          <TryIt def={def} onShow={show} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
+          <TryIt def={def} onShow={show} picked={players} onPick={setPlayers} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
         </aside>
       </div>
     </div>

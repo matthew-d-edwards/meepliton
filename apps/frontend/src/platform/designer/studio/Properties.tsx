@@ -123,7 +123,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
 
 /** "outside 1–4", for a number that is. */
 function outside({ type, min, max }: Prop, v: unknown): string {
-  if (type !== 'number' || (Number(v) >= (min ?? -Infinity) && Number(v) <= (max ?? Infinity))) return ''
+  if (type !== 'number' || v === undefined || (Number(v) >= (min ?? -Infinity) && Number(v) <= (max ?? Infinity))) return ''
   return min === undefined ? `over ${max}` : max === undefined ? `under ${min}` : `outside ${min}–${max}`
 }
 
@@ -151,6 +151,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   const set = (next: Record<string, unknown>[]) => commit('Pieces', setRows(def, { kind, rows: next }))
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
   const paste = (text: string, row: number, col: number) => commit('Paste', pasteRows(def, { kind, cells: parseTsv(text), row, col }))
+  const blanks = rows.flatMap(row => props.filter(c => (c.type === 'number' || c.type === 'list') && row[c.id] === undefined)).length
 
   return (
     <div style={{ display: 'contents' }} data-list="">
@@ -175,7 +176,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
                     e.preventDefault()
                     paste(text, r, n)
                   }}>
-                    <StartInput label={`${c.name}, row ${r + 1}`} type={c.type} values={c.values} value={rows[r]![c.id]} onChange={v => setCell(r, c.id, v)} />
+                    <StartInput blank label={`${c.name}, row ${r + 1}`} type={c.type} values={c.values} value={rows[r]![c.id]} onChange={v => setCell(r, c.id, v)} />
                     {outside(c, rows[r]![c.id]) && <span className="st-mark">{outside(c, rows[r]![c.id])}</span>}
                   </td>
                 ))}
@@ -190,13 +191,41 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
         <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); set([...rows, {}]) }}>+ Piece</button>
         <button type="button" className="st-quiet" aria-expanded={pasting !== null} onClick={() => setPasting(pasting === null ? '' : null)}>Paste rows</button>
         <span className="st-type">{rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</span>
+        {blanks > 0 && <span className="st-mark">{blanks} blank</span>}
       </div>
+      <Combos props={props} rows={rows} onMake={set} />
       {pasting !== null && (
         <form className="st-form" onSubmit={e => { e.preventDefault(); focusAdded(); paste(pasting, rows.length, 0); setPasting(null) }}>
           <label>Cells from a spreadsheet: {props.map(c => c.name).join(', ')}<textarea rows={6} autoFocus value={pasting} onChange={e => setPasting(e.target.value)} /></label>
           <button type="submit" className="btn btn-primary btn-sm" disabled={!pasting.trim()}>Add rows</button>
         </form>
       )}
+    </div>
+  )
+}
+
+/** The values a property can only be one of; none for what is typed freely. */
+function finite({ type, values, min, max }: Prop): (string | number)[] | undefined {
+  if (type === 'list') return values
+  return type === 'number' && min !== undefined && max !== undefined && max >= min && max - min < 50 ? Array.from({ length: max - min + 1 }, (_, i) => min + i) : undefined
+}
+
+/** A piece for every combination of the ticked properties' values, in the place of rows with nothing filled in. */
+function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; onMake: (rows: Record<string, unknown>[]) => void }) {
+  const [off, setOff] = useState<string[]>([])
+  const choosable = props.filter(finite)
+  if (!choosable.length) return null
+  const on = choosable.filter(p => !off.includes(p.id))
+  const count = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
+  const make = () => {
+    const made = on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}])
+    onMake([...rows.filter(row => props.some(p => ![undefined, '', false].includes(row[p.id] as never))), ...made])
+  }
+  return (
+    <div className="st-row st-word" role="group" aria-label="One of each combination">
+      One of each:
+      {choosable.map(p => <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {p.name}</label>)}
+      <button type="button" className="st-quiet" data-add="" disabled={!count || count > 500} onClick={() => { focusAdded(); make() }}>+ {count} pieces</button>
     </div>
   )
 }

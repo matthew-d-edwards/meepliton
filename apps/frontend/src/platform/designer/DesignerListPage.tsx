@@ -10,25 +10,29 @@ import { useTableStarter } from './TableSetup'
 import { whenNotBusy } from './useDefinitionEditor'
 import { Dialog } from './ui'
 import { problems } from './studio/model/problems'
-import type { Def } from './studio/model/objects'
+import { objectName, type Def } from './studio/model/objects'
 import './designer.css'
 
 /** Studio opens the games made in it. */
 const opens = (d: DefinitionSummary): boolean => !d.isExample && !d.extends && !!d.studio
 
-/** A card's standing: ready to play, or how many things Studio lists as still to do. */
+/** A card's standing: ready to play, or in a few words what stands in the way. */
 function Standing({ d }: { d: DefinitionSummary }) {
-  const [n, setN] = useState<number | null>(null)
+  const [what, setWhat] = useState('Not finished')
   useEffect(() => {
     if (d.isValid || !opens(d)) return undefined
     let on = true
     void designerApi.get(d.id)
-      .then(det => whenNotBusy(() => designerApi.validate(det.content)).then(r => { if (on) setN(problems(det.content as unknown as Def, r.diagnostics).length) }))
+      .then(det => whenNotBusy(() => designerApi.validate(det.content)).then(r => {
+        const def = det.content as unknown as Def
+        const at = problems(def, r.diagnostics).find(p => p.severity === 'error')?.at
+        if (on) setWhat(!def.actions.length ? 'Nobody can move' : at ? `Check ${objectName(def, at.object)}` : 'Not finished')
+      }))
       .catch(() => undefined)
     return () => { on = false }
   }, [d.id, d.isValid, d.updatedAt])
   if (d.isValid) return <span className="dz-valid">{'\u2714 Ready to play'}</span>
-  return <span className="dz-todo">{n ? `\u25CB ${n} to do` : '\u25CB Not finished'}</span>
+  return <span className="dz-todo">{`\u25CB ${what}`}</span>
 }
 
 function formatDate(iso: string): string {

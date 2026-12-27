@@ -452,7 +452,9 @@ export const WHEN = '@when'
 export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<string, unknown>[] }): Def {
   const cells = (row: Record<string, unknown>) => Object.fromEntries(columns(def, kind).map(c => [c.id, cell(c, row[c.id])]))
   let last = Math.max(0, ...rows.map(row => Number(/^r(\d+)$/.exec(String(row[ID]))?.[1] ?? 0)))
-  const items = rows.map(row => ({ id: (row[ID] as string | undefined) ?? `r${++last}`, props: cells(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as Expr } : {}) }))
+  // A piece's number or choice not filled in yet stays blank, not a value nobody chose.
+  const typed = (row: Record<string, unknown>) => Object.fromEntries(Object.entries(cells(row)).filter(([id]) => (row[id] ?? '') !== '' || !['number', 'list'].includes(columns(def, kind).find(c => c.id === id)!.type)))
+  const items = rows.map(row => ({ id: (row[ID] as string | undefined) ?? `r${++last}`, props: typed(row), ...(row[AT] ? { at: row[AT] as string | string[] } : {}), ...(row[WHEN] ? { when: row[WHEN] as Expr } : {}) }))
   const painted = (b: StudioBoard): StudioBoard => {
     if (b.id !== kind) return b
     const { spaces, ...rest } = b
