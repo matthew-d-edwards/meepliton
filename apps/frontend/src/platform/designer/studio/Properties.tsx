@@ -216,16 +216,17 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
   const choosable = props.filter(finite)
   if (!choosable.length) return null
   const on = choosable.filter(p => !off.includes(p.id))
-  const count = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
-  const make = () => {
-    const made = on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}])
-    onMake([...rows.filter(row => props.some(p => ![undefined, '', false].includes(row[p.id] as never))), ...made])
-  }
+  // Only the combinations no row has yet, so that widening a range adds just the new pieces.
+  const size = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
+  const made = size && size <= 500
+    ? on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}]).filter(c => !rows.some(r => on.every(p => r[p.id] === c[p.id])))
+    : []
+  const make = () => onMake([...rows.filter(row => props.some(p => ![undefined, '', false].includes(row[p.id] as never))), ...made])
   return (
     <div className="st-row st-word" role="group" aria-label="One of each combination">
       One of each:
       {choosable.map(p => <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {p.name}</label>)}
-      <button type="button" className="st-quiet" data-add="" disabled={!count || count > 500} onClick={() => { focusAdded(); make() }}>+ {count} pieces</button>
+      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>+ {made.length} pieces</button>
     </div>
   )
 }

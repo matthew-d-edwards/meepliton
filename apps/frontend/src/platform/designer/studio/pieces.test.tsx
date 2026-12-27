@@ -38,5 +38,6 @@ describe('many similar pieces', () => {
     expect(rows).toHaveLength(12)
     expect(new Set(rows.map(r => `${r['colour']} ${r['number']}`)).size).toBe(12)
     expect(host.querySelector('.st-mark')).toBeNull()
+    expect([...host.querySelectorAll('button')].find(b => b.textContent === '+ 0 pieces')!.disabled).toBe(true)
   })
 })
