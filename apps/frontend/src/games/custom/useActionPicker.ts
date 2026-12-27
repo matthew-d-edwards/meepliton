@@ -313,13 +313,14 @@ export function useActionPicker(
   const pending = useRef<FormState | null>(null)
 
   const send = useCallback((a: LegalAction) => {
+    // Where it is done comes first: the button only arms the move, and the space or link is clicked before anything is filled in.
+    if (a.input?.button && armed !== a.type && legal.some(l => l.type === a.type && Object.values(l.params).some(v => isSpace(v, ix)))) {
+      setState({ key, items: [], form: null, armed: a.type })
+      return
+    }
     if (a.inputs && a.inputs.length > 0) {
       pending.current = null
       setState({ key, items: [], form: newForm(a, ix) })
-      return
-    }
-    if (a.input?.button && armed !== a.type && legal.some(l => l.type === a.type && Object.values(l.params).some(v => isSpace(v, ix)))) {
-      setState({ key, items: [], form: null, armed: a.type })
       return
     }
     setState({ key, items: [], form: null })
