@@ -14,7 +14,8 @@
 .st-page [aria-pressed=true].st-quiet { border-color: var(--accent); background: var(--surface-float); color: var(--text-bright); font-weight: 600; }
 .st-page[data-table] .st-table-box { --room-h: max(420px, calc(100dvh - 200px)); }
 .st-table-box[data-screen=phone] { width: 390px; max-width: 100%; margin-inline: auto; border-inline: 1px solid var(--edge-strong); }
-.st-area { overflow: auto; min-width: 0; padding: var(--space-3); }
+/* Positioned: what is absolute inside a column (screen-reader words) scrolls with it and never stretches the page. */
+.st-area { position: relative; overflow: auto; min-width: 0; padding: var(--space-3); }
 .st-area + .st-area { border-left: 1px solid var(--edge-subtle); }
 .st-tabs { display: none; }
 .st-lock { border: 0; margin: 0; padding: 0; min-width: 0; }

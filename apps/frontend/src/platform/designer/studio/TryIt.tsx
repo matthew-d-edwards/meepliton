@@ -46,6 +46,9 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
   const values = defaultValues(options.map(o => ({ ...o, default: fitsOption(o, chosen[o.id]) ? chosen[o.id]! : o.default })))
   const variant = options.length ? { options: values, expansions: [] } : undefined
   const t = useTry(sent, true, players, variant)
+  // A table dealt again is a new table: nothing half chosen on the old one stays open over it.
+  const [deal, setDeal] = useState(0)
+  const redo = (run: () => void) => () => { setDeal(n => n + 1); run() }
   const dry = useDry(def, players, t.moves, t.seed, variant)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
@@ -114,9 +117,9 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
             {Array.from({ length: players }, (_, i) => <option key={i} value={i}>{view?.players[i]?.name ?? `Player ${i + 1}`}</option>)}
           </select>
         </label>
-        <button type="button" className="st-quiet" onClick={t.startAgain}>Restart</button>
-        <button type="button" className="st-quiet" onClick={t.newShuffle}>New shuffle</button>
-        <button type="button" className="st-quiet" disabled={t.moves.length === 0} onClick={t.stepBack}>Step back</button>
+        <button type="button" className="st-quiet" onClick={redo(t.startAgain)}>Restart</button>
+        <button type="button" className="st-quiet" onClick={redo(t.newShuffle)}>New shuffle</button>
+        <button type="button" className="st-quiet" disabled={t.moves.length === 0} onClick={redo(t.stepBack)}>Step back</button>
         {t.loading && <span className="st-type">Working…</span>}
       </div>
       {arrange && (
@@ -160,7 +163,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
       <div className="st-table-box" data-screen={arrange ? screen : undefined} ref={box} onFocus={() => { inTable.current = true }}
         onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inTable.current = false }} onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
-        {view && <CustomGame key={t.seat} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
+        {view && <CustomGame key={`${t.seat}.${deal}`} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
           rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={types => ruledOut(def, types)}
           arrange={arrange ? { onChange: (on, widgets) => arrange('Arrange table', arranged(def, on, widgets)) } : undefined} />}
       </div>
