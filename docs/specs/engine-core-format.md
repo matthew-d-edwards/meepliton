@@ -1004,8 +1004,8 @@ do; it then goes back to step 3.
   what `setup` did, it does nothing. From the first phase's `entered` rules on it ends the first turn.
 - A change of `current` made by `setup` chooses who starts; `turn` rules do not hear it. With `"endTurn": "manual"` (20.3) the change is held for "End
   turn" like any other.
-- A standing rule's condition is checked before the turn is handed on, so like any standing rule it has to make its own
-  condition false; `finishTurn()` alone does not.
+- Asked by a standing rule, the turn is handed on as soon as that rule's script ends, so a rule about the current player
+  ("whoever cannot act is skipped") is false for the next one. Any other standing rule is checked before a pending turn end.
 - A question asked on the way does not delay it: the answer's script runs after the turn has ended.
 
 If anything fails on the way — a rule error or a limit — the whole action is rejected and

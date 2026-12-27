@@ -314,7 +314,12 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             _running = $"rule '{rule.Id}'";
             trace?.Add("settle", "rule", $"Standing rule '{rule.Id}' ran: its condition is true.", rule.Id, rule.Path);
             budget.CountStandingFiring();
+            var ending = state.Finishing;
+            state.Finishing = null;
             Execute(rule.Do!, new Scope(scope), me: null);
+            // A turn a standing rule ends is handed on at once: "whoever cannot move is skipped" is then false for the next.
+            if (state.Finishing is not null) HandOn();
+            else state.Finishing = ending;
             return true;
         }
         return false;

@@ -36,6 +36,22 @@ public class CanActTests
     }
 
     [Fact]
+    public void A_standing_rule_may_end_the_turn_of_whoever_cannot_act()
+    {
+        var game = Compile(WithSections("""
+            "vars": [ { "id": "coins", "scope": "player", "initial": 0 } ],
+            "setup": "first(players).coins = 2;",
+            "actions": [ { "id": "noop", "require": [ { "when": "me.coins > 0", "message": "No coins." } ], "effect": "me.coins -= 1; finishTurn();" } ],
+            "rules": [ { "id": "skip", "on": "always", "if": "current != null and not canAct(current) and any(order, p => canAct(p))", "do": "finishTurn();" } ]
+            """));
+        using var state = Start(game);
+        var after = GameEngine.Apply(game, state.RootElement, "p1", JsonSerializer.SerializeToElement(new { type = "noop" }));
+        Assert.Null(after.Rejection);
+        // p2 has nothing to do, so the turn comes straight back.
+        Assert.Equal("p1", after.NewState!.RootElement.GetProperty("current").GetString());
+    }
+
+    [Fact]
     public void A_requirement_may_not_ask_it()
     {
         var game = Compile(WithSections("""

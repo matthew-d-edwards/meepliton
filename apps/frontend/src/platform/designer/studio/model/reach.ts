@@ -892,8 +892,14 @@ export function moveWheres(def: Def, at: At): Option<Expr>[] {
   const players = ref('players')
   const deals = at.loops?.some(isPlayers) ? [] : allPlaces(def).filter(z => z.each && !isBoard(def, z.id)).map(z => {
     const inside = loopVar(at.loops?.length ?? 0)
-    return { ...to(`each player’s ${z.name}`, 'Places', ref(`?${z.id}`)), apply: (line?: Line, i = 0) => editDo(line, i, d => ({ do: 'each', var: inside, each: players,
-      lines: [{ kind: 'do', do: { ...d as Extract<Do, { do: 'move' }>, to: get(ref(inside), z.id) } }] })) }
+    // A whole lot of players' pieces go each to its owner: given to the players one by one, the first would get them all.
+    const owned = def.components.some(c => c.scope === 'player')
+    return { ...to(`each player’s ${z.name}`, 'Places', ref(`?${z.id}`)), apply: (line?: Line, i = 0) => editDo(line, i, d => {
+      const move = d as Extract<Do, { do: 'move' }> | undefined
+      const each = owned && move?.what && pathOf(move.what) ? move.what : players
+      const theirs = each === players ? ref(inside) : get(ref(inside), 'owner')
+      return { do: 'each', var: inside, each, lines: [{ kind: 'do', do: { ...move, do: 'move', what: each === players ? move?.what! : ref(inside), to: get(theirs, z.id) } }] }
+    }) }
   })
   return [...askedFirst([
     ...[false, true].flatMap(bottom => theirs.filter(p => !bottom || !isSpace(def, at, p.path))
