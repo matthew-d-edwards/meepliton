@@ -37,9 +37,15 @@ export function nextChooser(r: PreviewResponse, seat: number): number {
 
 function json0(def: GameDefinition | null): string { return def ? JSON.stringify(def) : '' }
 
-export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant): TryState {
-  const [moves, setMoves] = useState<PlayedMove[]>([])
-  const [seed, setSeed] = useState(1)
+/** `keep`: where the game played so far is kept, so a reload goes on with it. */
+export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant, keep?: string): TryState {
+  const [kept] = useState(() => {
+    const was = JSON.parse((keep && sessionStorage.getItem(keep)) || 'null') as { moves: PlayedMove[]; seed: number; players: number } | null
+    return was?.players === players ? was : { moves: [], seed: was?.seed ?? 1 }
+  })
+  const [moves, setMoves] = useState<PlayedMove[]>(kept.moves)
+  const [seed, setSeed] = useState(kept.seed)
+  useEffect(() => { if (keep) sessionStorage.setItem(keep, JSON.stringify({ moves, seed, players })) }, [keep, moves, seed]) // eslint-disable-line react-hooks/exhaustive-deps
   const [seat, setSeat] = useState(0)
   const [response, setResponse] = useState<PreviewResponse | null>(null)
   const [loading, setLoading] = useState(false)

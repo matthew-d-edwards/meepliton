@@ -214,7 +214,7 @@ function Studio({ id }: { id: string }) {
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">
           <h2 className="st-try-title">{arranging ? 'Table' : 'Try it'}</h2>
-          <TryIt def={def} onShow={show} picked={players} onPick={setPlayers} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
+          <TryIt def={def} keep={`studio:${id}:try`} onShow={show} picked={players} onPick={setPlayers} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
         </aside>
       </div>
     </div>

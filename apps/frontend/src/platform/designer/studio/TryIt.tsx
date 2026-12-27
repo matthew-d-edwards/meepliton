@@ -31,9 +31,10 @@ interface Props {
   /** The number of players the designer chose, kept with the game. */
   picked?: number
   onPick: (players: number) => void
+  keep?: string
 }
 
-export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
+export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
   const [screen, setScreen] = useState<Screen>('wide')
   const names = (id: string) => def.zones.find(z => z.id === id)?.label ?? def.boards?.find(b => b.id === id)?.label ?? id
   const { minPlayers, maxPlayers } = def.meta
@@ -47,7 +48,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
   // A setting that was changed or removed since it was picked goes back to the usual.
   const values = defaultValues(options.map(o => ({ ...o, default: fitsOption(o, chosen[o.id]) ? chosen[o.id]! : o.default })))
   const variant = options.length ? { options: values, expansions: [] } : undefined
-  const t = useTry(sent, true, players, variant)
+  const t = useTry(sent, true, players, variant, keep)
   // A table dealt again is a new table: nothing half chosen on the old one stays open over it.
   const [deal, setDeal] = useState(0)
   const redo = (run: () => void) => () => { setDeal(n => n + 1); run() }
@@ -160,9 +161,10 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
         <div className="st-msg st-over">
           <strong>Game over.</strong> {winners.length ? `${winnersWord(winners, false)}: ${winners.map((w, i) => between(i, winners.length) + w).join('')}` : 'Draw'}
           {/* Why: what each player ended with. */}
-          {view.players.map(p => (
-            <div key={p.id}>{p.name} — {p.vars.filter(v => v.display !== 'none').map((v, i) => <Fragment key={v.id}>{i > 0 && ', '}{v.label} <VarValue v={{ ...v, display: undefined }} /></Fragment>)}</div>
-          ))}
+          {view.players.map(p => {
+            const vars = p.vars.filter(v => v.display !== 'none')
+            return !!vars.length && <div key={p.id}>{p.name} — {vars.map((v, i) => <Fragment key={v.id}>{i > 0 && ', '}{v.label} <VarValue v={{ ...v, display: undefined }} /></Fragment>)}</div>
+          })}
         </div>
       )}
       {/* The table's own links (lobby, profiles) would leave the editor and drop unsaved work. */}
