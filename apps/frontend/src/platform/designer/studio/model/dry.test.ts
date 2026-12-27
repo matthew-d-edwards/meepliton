@@ -18,6 +18,8 @@ describe('a deal that runs a place dry', () => {
 
   it('replays a copy that says which move came up short, leaving the game alone', () => {
     expect(probed.found.map(f => f.line)).toEqual([2, 3])
+    // Only a move that asked for several can warn in play: "the top one" means "if there is one".
+    expect(probed.found.map(f => f.many)).toEqual([true, false])
     expect(JSON.stringify(probed.content)).toContain('dry 1')
     expect(JSON.stringify(def)).not.toContain('dry ')
   })

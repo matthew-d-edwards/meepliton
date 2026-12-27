@@ -279,7 +279,7 @@ export function writeCond(c: Cond): Expr {
 /** The condition of a lambda: `true` asks nothing. */
 export const parseWhere = (body: Expr | undefined): Cond | null => (body === undefined ? null : body === true ? { join: 'and', tests: [] } : parseCond(body))
 
-function parseTest(e: Expr): Test | null {
+export function parseTest(e: Expr): Test | null {
   if (!isNode(e)) return null
   const near = parseNear(e)
   if (near) return near
