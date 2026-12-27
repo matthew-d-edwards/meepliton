@@ -76,8 +76,16 @@ internal static partial class Commands
                     it.State.Create(type, item, place, (int)n);
                     if (n > 0) BoardGrowth.Around(it.State, it.Model, it.Limits, place);
                 }),
-            new("destroy", components, "Remove a piece, and everything stacked on it, from the game. No moved event is fired.", [E("piece")],
-                (it, a) => it.State.Destroy(Component(it, a[0], "destroy"))),
+            new("destroy", components, "Remove a piece, or each piece of a list or place, and everything stacked on it, from the game. No moved event is fired; with nothing to remove, nothing happens.", [E("piece")],
+                (it, a) =>
+                {
+                    if (a[0] is null) return;
+                    var gone = a[0] is string one ? [one] : it.AsList(a[0]).ToList().Select(p => Component(it, p, "destroy")).ToList();
+                    it.Charge(gone.Count);
+                    foreach (var piece in gone)
+                        // One that went with the piece it was lying on is gone already.
+                        if (a[0] is string || it.State.Location.ContainsKey(piece)) it.State.Destroy(Component(it, piece, "destroy"));
+                }),
             new("run", components, "Runs a script ability of a piece (self is the piece). Extra values are passed in as 'args'. A piece without that ability does nothing.",
                 [E("piece"), E("ability"), new ParamSpec("args", Optional: true, Variadic: true)],
                 (it, a) => it.RunAbility(a[0] as string ?? throw new RuleException($"run() needs a piece, not {Values.TypeName(a[0])}."),

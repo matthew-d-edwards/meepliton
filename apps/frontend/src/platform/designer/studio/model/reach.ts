@@ -283,7 +283,7 @@ export function verbs(at: At, line?: Line, staged = false): Option<string>[] {
     ...(line || at.loops || at.trigger !== 'method' ? [] : [make('Refuse… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     ...(line ? [make('If…', (l, i = 0) => editDo(l, i, () => ({ do: 'if', lines: [{ kind: 'if', cond: test, then: [] }] })))] : []),
     ...VERBS.filter(([, d]) => staged || d.do !== 'goto').map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d),
-      d.do === 'set' ? 'Change' : d.do === 'move' || d.do === 'show' || d.do === 'shuffle' ? 'Move' : 'Flow')),
+      d.do === 'set' ? 'Change' : d.do === 'move' || d.do === 'remove' || d.do === 'show' || d.do === 'shuffle' ? 'Move' : 'Flow')),
     ...((at.loops?.length ?? 0) < 3 ? [make('For each', (l, i = 0) => editDo(l, i, () => ({ do: 'each', var: loopVar(at.loops?.length ?? 0), each: HOLE, lines: [] })), 'Flow')] : []),
   ]
 }
@@ -291,7 +291,7 @@ export function verbs(at: At, line?: Line, staged = false): Option<string>[] {
 const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, how, value: HOLE })
 /** Each verb, with its slots empty. `doParts` says what the slots are. */
 const VERBS: [string, Do][] = [
-  ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }],
+  ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }], ['Remove', { do: 'remove', what: HOLE }],
   ['Turn face up or down', { do: 'show', what: HOLE, to: ref('players') }], ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
   ['Go to stage', { do: 'goto', stage: '' }], ['End the turn', { do: 'pass' }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
 ]
@@ -672,7 +672,8 @@ function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   const f = formOf(shown)
   // "a Card's number": which Card is not chosen yet.
   const blank = f?.form.id === 'top' && setParts(f.args['set']!)?.place === HOLE
-  const made = f && !blank && !isFlat(f) ? f : null
+  // A set narrowed by a filter has no words of its own to be taken apart into: it is said in one.
+  const made = f && !blank && !isFlat(f) && f.form.words ? f : null
   const typed = entry.type === 'number' || entry.type === 'text' ? entry.type : undefined
   const to: Put = v => put(sole(def, at, v))
   const all = (): Option[] => {
@@ -863,7 +864,7 @@ const movable = (def: Def, entries: Entry[]) => places(entries).filter(p => !boa
 export function moveWhats(def: Def, at: At): Option<Do>[] {
   const entries = reach(def, at)
   const move = (words: string, group: string, what: Expr, top?: number): Option<Do> => doOption(words, old => {
-    const { top: had, ...rest }: Extract<Do, { do: 'move' | 'show' }> = old?.do === 'move' || old?.do === 'show' ? old : { do: 'move', what: HOLE, to: HOLE }
+    const { top: had, ...rest }: Taking = old?.do === 'move' || old?.do === 'show' || old?.do === 'remove' ? old : { do: 'move', what: HOLE, to: HOLE }
     return { ...rest, what: keep(rest.what, what), ...(top === undefined ? {} : { top: had ?? top }) }
   }, group)
   /** The piece the event is about is what is usually meant. */
@@ -872,10 +873,28 @@ export function moveWhats(def: Def, at: At): Option<Do>[] {
     ...entries.filter(e => e.type === 'piece' && (/^(this|each\d?|piece|thing|askPiece.*)$/.test(root(e)!) || e.writable)).sort((a, b) => about(b) - about(a))
       .map(e => move(e.words, about(e) ? `This ${kindName(def, e.kind!)}` : e.group, e.path)),
     ...chosenSets(def, at).map(x => move(say(def, x.set, at), x.group, x.set)),
+    // What a method's own tests ask about, such as the pieces on the space jumped over.
+    ...testedSets(def, at).map(x => move(x.words, 'Tested', x.set)),
     ...formChoices(def, at, 'piece').map(o => move(o.words, o.group!, o.ast)),
     ...movable(def, entries).map(p => move(sayTop(def, 1, p.words), 'The top of', p.path, 1)),
     ...movable(def, entries).map(p => move(`everything in ${p.words}`, 'Everything in', p.path)),
-  ], ast => youChose(at, (ast as Extract<Do, { do: 'move' }>).what))
+  ], ast => youChose(at, (ast as Taking).what))
+}
+
+type Taking = Extract<Do, { do: 'move' | 'show' | 'remove' }>
+
+/** The sets of pieces a method asks "is there one" of, in its "to a space" and in its own lines, with their filters. */
+function testedSets(def: Def, at: At): { set: Expr; words: string }[] {
+  if (at.trigger !== 'method' || !at.ref?.startsWith('actions.')) return []
+  const lines = [...linesOf(def, `where.${at.ref.slice(8)}`), ...linesOf(def, at.ref as RulesetRef)]
+  const found = lines.flatMap(l => (isConditional(l) ? l.cond.tests : [])).flatMap(t => {
+    const v = viewOf(t)
+    if (!v || (v.t === 'any' ? v.not : litOf(v.right) === 0 && v.op === '==') || !setParts(v.set)) return []
+    const set = v.where.tests.length ? withWhere(v.set, writeCond(v.where)) : v.set
+    const where = v.where.tests.length ? ` where ${sayCond(def, v.where, { ...at, within: v.set })}` : ''
+    return [{ set, words: `${sayOne(def, v.set, at, true)}${where}` }]
+  })
+  return found.filter((x, i) => found.findIndex(y => same(x.set, y.set)) === i)
 }
 
 /** The players who can be the one to act in a stage: those the game can name with nothing else chosen. */
@@ -1181,6 +1200,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   },
   goto: ({ def }, d) => ['Go to stage', pick('Stage', d.stage ? stageName(def, d.stage) : '…', n => n.phases.map(p => doOption(stageName(n, p.id), () => ({ do: 'goto', stage: p.id }))),
     ast => same(ast, d), { filled: !!d.stage, shown: d.stage ? stageName(def, d.stage) : '…' })],
+  remove: (c, d) => ['Remove', ...takenParts(c, d)],
   shuffle: ({ def, at }, d) => ['Shuffle', pick('Place', say(def, d.place, at), n => shufflePlaces(n, at), ast => same(ast, d), { filled: !isHole(d.place) })],
   run: ({ def, at }, d) => ['Run', pick('Ruleset', d.ruleset ? `“${rulesetName(def, `procedures.${d.ruleset}`)}”` : '…', n => runTargets(n, at), ast => same(ast, d),
     { filled: !!d.ruleset, news: ['ruleset'], shown: d.ruleset })],
@@ -1198,18 +1218,20 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
 }
 
 /** The slots of what a move or a show is about: the thing, or so many from the top of it. */
-function takenParts(c: Ctx, d: Extract<Do, { do: 'move' | 'show' }>): Part[] {
+function takenParts(c: Ctx, d: Taking): Part[] {
   const { def, at } = c
   const last = isNode(d.what) && d.what.op === 'get' ? d.what.prop : pathOf(d.what)?.at(-1)
   const whole = isNamed(d.what) && (allPlaces(def).some(z => z.id === last) || (pathOf(d.what) !== null && !!spaceRoot(def, at, pathOf(d.what)![0]!)))
-  const label = d.do === 'move' ? 'What moves' : 'What turns'
-  const moved = slot(c, want('piece'), d.what, x => intoDo({ what: x, top: undefined }), label, { head: (text, form) => {
+  const label = d.do === 'move' ? 'What moves' : d.do === 'show' ? 'What turns' : 'What goes'
+  // A set narrowed by a filter: the set, then the filter it is put to.
+  const { base, where } = filtered(d.what)
+  const moved = slot(c, want('piece'), base, x => intoDo({ what: x, top: undefined }), label, { head: (text, form) => {
     const what = form ? text : typeof d.top === 'number' ? sayTop(def, d.top, text)
       : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${text}` : whole ? `everything in ${text}` : text
     return pick(label, what, n => moveWhats(n, at), ast => { const o = ast as typeof d; return same(shape(o.what), shape(d.what)) && (o.top !== undefined) === (d.top !== undefined) },
       { filled: !isHole(d.what), shown: text })
   } })
-  return [...moved, ...(d.top === undefined ? [] : [{ said: '', word: '×' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
+  return [...moved, ...(where === undefined ? [] : filterParts(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: '×' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
 }
 
 /** The turn ends the usual way: on to the next player. */
@@ -1219,7 +1241,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) 
 
 /** What a slot nothing is chosen for asks for, by its label. */
 const NEEDS: Record<string, string> = {
-  'What is tested': 'what to test', 'There is, or the number of': '"there is", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
+  'What is tested': 'what to test', 'There is, or the number of': '"there is", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What goes': 'what to remove', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
   'Who wins': 'who wins', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',

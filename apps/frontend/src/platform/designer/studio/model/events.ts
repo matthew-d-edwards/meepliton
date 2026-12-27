@@ -152,7 +152,8 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
     case 'blocked': return 'the current player can do nothing'
     case 'stuck': return 'nobody can do anything'
     case 'turn': return info.on.on === 'player' ? "this player's turn starts" : 'a turn starts'
-    case 'start': return 'this stage starts'
+    // Where everyone acts at once, the stage is entered again for every round.
+    case 'start': return def.phases.find(p => info.on.on === 'stage' && p.id === info.on.id)?.mode === 'simultaneous' ? 'each round starts' : 'this stage starts'
     case 'chosen': return 'everyone has chosen'
     case 'end': return 'this stage ends'
     case 'happens': return `when ${namedEvents(def).find(e => e.id === info.named)?.name ?? '…'} happens`

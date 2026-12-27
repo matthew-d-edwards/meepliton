@@ -86,7 +86,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
   const body = (at: RulesetRef, isOpen: boolean, label: string, lines = shownLines(def, at, drafts[at])) => (isOpen
     ? <RulesetEditor def={def} at={atFor(def, at)} lines={lines} label={label} onChange={change(def, at)} />
     : <RulesetWords def={def} at={atFor(def, at)} lines={lines} />)
-  const together = (on: ObjRef) => on.on === 'stage' && def.phases.find(p => p.id === on.id)?.mode === 'simultaneous'
   function row(named: Ruleset, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
@@ -102,7 +101,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.event?.name === 'end' && !/"fn":"(goto|leave)"/.test(JSON.stringify(def)) && <span className="st-mark">Never: nothing leaves this stage</span>}
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
-          {named.event?.name === 'start' && together(named.event.on) && <span className="st-type">once, not each round</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
           {named.event?.name === 'chosen' && lines.length === 0 && <span className="st-mark">Nothing happens next</span>}
           {named.action && turnStays(def, named.action.id) && (

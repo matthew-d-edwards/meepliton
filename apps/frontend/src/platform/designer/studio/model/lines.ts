@@ -44,6 +44,8 @@ export type Do =
   | { do: 'set'; target: Expr; how: 'to' | 'add' | 'subtract'; value: Expr }
   | { do: 'move'; what: Expr; top?: Expr; to: Expr; bottom?: boolean }
   | { do: 'shuffle'; place: Expr }
+  /** Out of the game for good: no longer anywhere, and no longer counted. */
+  | { do: 'remove'; what: Expr; top?: Expr }
   /** `to`: the players (everyone), "nobody", or one player. */
   | { do: 'show'; what: Expr; top?: Expr; to: Expr }
   /** Go to a stage, by its id ('' while not chosen). */
@@ -392,6 +394,7 @@ export function writeDo(d: Do): Stmt {
     case 'set': return { op: 'assign', target: d.target, value: d.how === 'to' ? d.value : bin(d.how === 'add' ? '+' : '-', d.target, d.value) }
     case 'move': return cmd('move', taken(d), d.to, ...(d.bottom ? [lit('bottom')] : []))
     case 'show': return cmd('reveal', taken(d), d.to)
+    case 'remove': return cmd('destroy', taken(d))
     case 'goto': return cmd('goto', lit(d.stage))
     case 'shuffle': return cmd('shuffle', d.place)
     case 'end': return cmd('endGame', writeWinners(d.winners))
@@ -422,6 +425,10 @@ function parseDo(s: Stmt): Do | null {
   if (s.fn === 'reveal') {
     const shown = parseTaken(a)
     return shown && b !== undefined && isValue(b) ? { do: 'show', ...shown, to: b } : null
+  }
+  if (s.fn === 'destroy') {
+    const gone = parseTaken(a)
+    return gone && s.args.length === 1 ? { do: 'remove', ...gone } : null
   }
   if (s.fn === 'goto') {
     const stage = a === undefined ? undefined : litOf(a)

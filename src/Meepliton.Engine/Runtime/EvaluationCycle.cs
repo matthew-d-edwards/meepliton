@@ -223,7 +223,11 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
 
         state.Submissions.Clear();
         Fire(RuleDef.Resolved, phase);
+        _roundPlayed = phase.Id;
     }
+
+    /// <summary>A simultaneous phase whose round has just been resolved: if the game stays in it, the next round begins.</summary>
+    private string? _roundPlayed;
 
     /// <summary>
     /// Something happened to a phase (35.3): its rules for that run here and now, in order: those written on the phase, the
@@ -256,6 +260,13 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             if (CheckWatches()) continue;                               // 3, again: a watched value changed, so its rule reacts
             if (state.Hold is null && FireFirstStandingRule()) continue; // 4 (paused while a change of turn is held), then back to 3
             if (state.PendingChange is not null) { Advance(); continue; } // 5, then back to 3
+            if (_roundPlayed is { } round)                              // 5: the game stayed, so the stage is entered again
+            {
+                _roundPlayed = null;
+                if (round != state.Phase) continue;
+                Fire(RuleDef.Entered, model.PhaseById[round]);
+                continue;
+            }
             if (state.Finishing is not null) { HandOn(); continue; }    // everything has settled: the turn ends, then back to 3
             break;
         }
@@ -330,6 +341,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         var change = state.PendingChange!;
         state.PendingChange = null;
+        _roundPlayed = null; // a change of phase enters the next one itself
         _watchDirty = true;
         budget.CountPhaseChange();
 

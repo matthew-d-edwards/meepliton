@@ -36,6 +36,43 @@ public class CanActTests
     }
 
     [Fact]
+    public void A_move_with_nothing_to_move_is_not_offered_so_nobody_being_able_to_is_noticed()
+    {
+        var game = Compile(WithSections("""
+            "zones": [ { "id": "deck", "layout": "pile" }, { "id": "hand", "scope": "player", "layout": "fan" } ],
+            "components": [ { "id": "card", "zone": "deck", "count": 3 } ],
+            "vars": [ { "id": "r", "scope": "shared", "initial": null } ],
+            "actions": [ { "id": "noop", "effect": "move(take(reverse(deck), 1), me.hand); move(take(reverse(deck), 1), me.hand); finishTurn();" } ],
+            "rules": [ { "id": "nobody", "on": "always", "if": "not any(players, p => canAct(p))", "do": "r = \"out\"; endGame([]);" } ]
+            """));
+        var state = Start(game);
+        foreach (var who in new[] { "p1", "p2" })
+            state = GameEngine.Apply(game, state.RootElement, who, Action("noop")).NewState!;
+        // The third card went to p1's turn alone; with none left there is no draw to offer.
+        Assert.Equal("out", GlobalVar(state, "r").GetString());
+    }
+
+    [Fact]
+    public void A_stage_everyone_takes_together_is_entered_again_for_each_round()
+    {
+        var game = Compile(WithSections("""
+            "vars": [ { "id": "rounds", "scope": "shared", "initial": 0 } ],
+            "phases": [ { "id": "bid", "mode": "simultaneous", "active": "all", "actions": ["noop"],
+                          "rules": [ { "on": "entered", "do": "rounds += 1;" }, { "on": "resolved", "do": "if (rounds == 3) { endGame([]); }" } ] } ],
+            "actions": [ { "id": "noop", "effect": "log(\"x\");" } ]
+            """));
+        var state = Start(game);
+        for (var round = 1; round <= 3; round++)
+        {
+            Assert.Equal(round, GlobalVar(state, "rounds").GetInt32());
+            foreach (var who in new[] { "p1", "p2" })
+                state = GameEngine.Apply(game, state.RootElement, who, Action("noop")).NewState!;
+        }
+        Assert.Equal(JsonValueKind.Object, state.RootElement.GetProperty("result").ValueKind);
+        Assert.Equal(3, GlobalVar(state, "rounds").GetInt32());
+    }
+
+    [Fact]
     public void A_standing_rule_may_end_the_turn_of_whoever_cannot_act()
     {
         var game = Compile(WithSections("""

@@ -157,6 +157,14 @@ public class StructureTests
     }
 
     [Fact]
+    public void Destroying_takes_each_of_a_list_and_nothing_at_all_is_allowed()
+    {
+        var game = Game(StructureWith("move(c2, on(c1)); destroy([c1, c2]); destroy(last(camp)); destroy(filter(pool, x => false)); r = count(pool);"));
+        using var state = Start(game);
+        Assert.Equal(7, Var(state, "r").GetInt32());
+    }
+
+    [Fact]
     public void Destroying_a_created_piece_leaves_no_trace_but_its_number_is_not_reused()
     {
         var game = Game(StructureWith("create(\"flag\", camp, 2); destroy(last(camp)); create(\"flag\", camp);"));

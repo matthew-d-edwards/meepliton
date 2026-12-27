@@ -308,6 +308,8 @@ Rules:
   action, and — when the phase is `active: "current"` — the actor is `current`.
 - A phase with no `actions` must `goto` another phase or end the game in an `entered` rule.
 - A phase change runs the new phase's `entered` rules after the triggering script completes.
+- A simultaneous phase that is still the current one once a round has been resolved and everything it caused has settled is
+  entered again for the next round: its `entered` rules run once per round. (A round that goes elsewhere is not.)
   At most 200 phase changes may happen without a player action.
 
 ### Limits (defaults)
@@ -1033,7 +1035,12 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
 actions if `p` were to act (every `require` and `check` rule is applied, whether or not `p` is active now). It is also true
 while any question is open, and before the first phase begins (during `setup`). Side moves, "End turn" and take-backs do
 not count. It stops at the first legal move and uses the step budget of the action being processed. It may not be used in
-what itself decides whether a move is allowed (`require`, `from`, a `check` rule): that is a rule error. Two standing rules
+what itself decides whether a move is allowed (`require`, `from`, a `check` rule): that is a rule error.
+
+**A move with nothing to move is not offered.** An action whose effect is only `move(…)` statements, with or without
+`finishTurn()`, is refused ("There is nothing to move") while every one of those moves takes from nothing: an empty list or
+place. So "draw two cards" goes away with the empty deck, and `canAct` is then false. An action that does anything else
+as well is offered as before. Two standing rules
 skip whoever has no move and end a blocked game:
 
 ```jsonc
@@ -1140,6 +1147,7 @@ Place key in state and projection: `on@<pieceId>`. In `CustomView`, a `CardView`
   piece type (ids `typeId#<counter>`, deterministic). Returns nothing; read them with
   `top`/`cards` as usual. Limit: 2,000 pieces alive per game (rule error beyond it).
 - `destroy(piece)` — removes a piece (and everything on it) from the game. Fires no `moved`.
+  Given a list or a place, each piece in it goes; given nothing (`null` or an empty list), nothing happens.
 - `create` fires `moved` with `from = null`.
 
 Unlimited supplies, generated tokens and markers no longer need a pre-counted pile.

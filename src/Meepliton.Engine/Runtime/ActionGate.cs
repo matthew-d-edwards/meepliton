@@ -34,6 +34,25 @@ internal sealed class ActionGate(GameModel model, GameState state, IRuleEvaluato
                 ?? throw new RuleException($"The 'if' of rule '{rule.Id}' must be true or false.");
             if (denied) return new Refusal(rule.Deny!, rule.If.Slot.Path, rule.Id);
         }
-        return null;
+        return MovesNothing(action, scope) ? new Refusal("There is nothing to move", action.Effect.Slot.Path) : null;
+    }
+
+    /// <summary>
+    /// A move that would move nothing is not a move: an action that only moves pieces, and perhaps ends the turn, when
+    /// every place it moves from is empty (format reference, 13.5).
+    /// </summary>
+    private bool MovesNothing(ActionDef action, Scope scope)
+    {
+        if (evaluator is not Interpreter look) return false;
+        var moves = 0;
+        foreach (var statement in action.Effect.Statements)
+        {
+            if (statement is DoStmt { Fn: "finishTurn" }) continue;
+            if (statement is not DoStmt { Fn: "move", Args.Count: >= 2 } move) return false;
+            var what = look.Evaluate(move.Args[0], scope);
+            if (what is string || (what is not null && look.CountOf(what) > 0)) return false;
+            moves++;
+        }
+        return moves > 0;
     }
 }
