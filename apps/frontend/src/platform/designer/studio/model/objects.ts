@@ -334,9 +334,13 @@ function face(def: Def, kind: string): { label: Expr; detail: Expr; mark: Expr |
   const lines = shown.reduce<Expr | null>((all, x) => (all === null ? bin('+', x, lit('\n')) : bin('+', all, bin('+', x, lit('\n')))), null)
   // A player's own piece says whose it is, so it is not told by colour alone.
   const theirs = (what: Expr): Expr => (each ? bin('+', bin('+', get(get(ref('card'), 'owner'), 'name'), lit("'s ")), what) : what)
+  // Without a name of its own, a piece that comes in kinds is named by which: "Red Ticket", so two can be told apart.
+  const sorts = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed && p.type === 'list' && !p.empty)
+  const sort = sorts.length === 1 ? sorts[0] : undefined
+  const name = title ? get(ref('card'), title.id) : sort ? bin('+', get(ref('card'), sort.id), lit(` ${kindName(def, kind)}`)) : lit(kindName(def, kind))
   // A yes on the table also marks the face, however small it is drawn.
   const marks = properties(def, { on: 'piece', id: kind }).filter(p => p.type === 'yesno' && !p.fixed && p.show).map(p => asWords(p, get(ref('card'), p.id), ' '))
-  return { label: theirs(title ? get(ref('card'), title.id) : lit(kindName(def, kind))), detail: lines ?? lit(''), mark: marks.length ? marks.reduce((all, m) => bin('+', all, m)) : null }
+  return { label: theirs(name), detail: lines ?? lit(''), mark: marks.length ? marks.reduce((all, m) => bin('+', all, m)) : null }
 }
 
 /** Each stage lists the methods it allows; a method takes only its own kind (on a board, only the mover's own). */

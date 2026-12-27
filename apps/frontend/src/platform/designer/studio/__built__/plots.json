@@ -1207,8 +1207,20 @@
           }
         },
         "then": {
-          "op": "lit",
-          "value": "Seed"
+          "op": "binary",
+          "operator": "+",
+          "left": {
+            "op": "get",
+            "target": {
+              "op": "ref",
+              "name": "card"
+            },
+            "prop": "sort"
+          },
+          "right": {
+            "op": "lit",
+            "value": " Seed"
+          }
         },
         "else": {
           "op": "binary",

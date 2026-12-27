@@ -403,8 +403,20 @@
   "view": {
     "card": {
       "label": {
-        "op": "lit",
-        "value": "Tile"
+        "op": "binary",
+        "operator": "+",
+        "left": {
+          "op": "get",
+          "target": {
+            "op": "ref",
+            "name": "card"
+          },
+          "prop": "shape"
+        },
+        "right": {
+          "op": "lit",
+          "value": " Tile"
+        }
       },
       "detail": {
         "op": "binary",
