@@ -2,8 +2,8 @@
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../paste'
-import { boardAt, isBoard, shapeOf } from './model/boards'
-import { addProperty, isChosen, isRef, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { boardAt, isBoard, shapeOf, spaceIds } from './model/boards'
+import { addProperty, AT, isChosen, isRef, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
@@ -140,7 +140,10 @@ function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props[
   const make = () => {
     const withKind = addProperty(def, { kind, name: 'Kind', type: 'list', values })
     const id = properties(withKind, { on: 'piece', id: kind }).at(-1)!.id
-    commit('Pieces', setRows(withKind, { kind, rows: values.flatMap(v => Array.from({ length: each }, () => ({ [id]: v }))) }))
+    // What starts on a board is dealt one to a space, not all onto the first.
+    const board = boardAt(def, set.zone?.split('@')[0] ?? '')
+    const spots = board && set.scope !== 'player' ? spaceIds(board).map(s => `${board.id}@${s}`) : []
+    commit('Pieces', setRows(withKind, { kind, rows: values.flatMap(v => Array.from({ length: each }, () => v)).map((v, i) => ({ [id]: v, ...(spots[i] ? { [AT]: spots[i] } : {}) })) }))
   }
   return (
     <>

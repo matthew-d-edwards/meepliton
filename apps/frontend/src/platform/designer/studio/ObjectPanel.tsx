@@ -117,7 +117,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>
         {named.action && <Asks def={def} object={object} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
-          commit={commit} onUsed={onUsed} onShow={onShow} />}
+          commit={commit} onUsed={onUsed} onShow={onShow} onNote={onNote} />}
         {isOpen && named.action && (
           <span className="st-row st-word">
             <label><input type="checkbox" checked={!!named.action.confirm} onChange={e => commit('Ask to confirm', setConfirm(def, named.action!.id, e.target.checked))} /> ask to confirm</label>

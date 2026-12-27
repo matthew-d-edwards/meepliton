@@ -30,9 +30,10 @@ interface Props {
   commit: (label: string, next: Def, coalesce?: boolean) => void
   onUsed: (uses: string[]) => void
   onShow: (object: ObjRef, ruleset: RulesetRef) => void
+  onNote: (words: string) => void
 }
 
-export function Asks({ def, object, method, isOpen, drafts, change, body, commit, onUsed, onShow }: Props) {
+export function Asks({ def, object, method, isOpen, drafts, change, body, commit, onUsed, onShow, onNote }: Props) {
   const action = method.action!
   const kind = object.on === 'piece' ? object.id : ''
   // Of a board, only your own of a kind each player has can be picked, and the choice says so.
@@ -50,7 +51,10 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     if ('uses' in result) return onUsed(result.uses)
     commit('Choose', result.def)
     // A method given another piece, or none, is listed on that object.
-    if (pick === 'this' && to !== kind) onShow(to ? { on: 'piece', id: to } : { on: 'game' }, method.ref)
+    if (pick === 'this' && to !== kind) {
+      onShow(to ? { on: 'piece', id: to } : { on: 'game' }, method.ref)
+      onNote(`${action.label} is now listed on ${to ? kindName(def, to) : 'Game'}`)
+    }
   }
   const list = (label: string, value: string, options: readonly (readonly [string, string])[], pick: 'this' | 'target') => {
     const all = [['', '— nothing'] as const, ...options]

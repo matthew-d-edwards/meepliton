@@ -458,7 +458,7 @@ export function cell(c: Pick<Column, 'type' | 'values'>, v: unknown): PropValue 
 }
 
 /** Where a row's piece starts on a board travels with the row under this key, which no column can have. */
-const AT = '@at'
+export const AT = '@at'
 /** A row's id goes with it through every edit, so what is kept for one row (a picture of its own) stays with that row. */
 const ID = '@id'
 
