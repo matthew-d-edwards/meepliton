@@ -76,7 +76,7 @@ const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} 
 describe('the ruleset editor', () => {
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ line'))).toEqual(['+ line in actions.spend', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Show', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line in actions.spend', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Turn face up or down', 'Shuffle', 'Run', 'Raise', 'End the turn', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Needs')
     expect(written(lines)).toEqual([])
@@ -203,7 +203,7 @@ describe('the ruleset editor', () => {
     const stmts = writeRuleset(written(lines))
     expect(stmts).toMatchObject([{ op: 'foreach', var: 'each', do: [{ op: 'if', then: [{ op: 'do', fn: 'endGame', args: [{ op: 'list', items: [{ op: 'ref', name: 'each' }] }] }] }] }])
     expect(readScript(stmts)).toEqual(written(lines))
-    expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe('For each player → If their Points ≥ 4 → End the game, that player wins')
+    expect(lineWords(def, lines[0]!, atFor(def, 'setup'))).toBe('For each player (they) → If their Points ≥ 4 → End the game, that player wins')
   })
 
   it('keeps the other slots when one changes and they still fit', () => {

@@ -286,7 +286,7 @@ const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, 
 /** Each verb, with its slots empty. `doParts` says what the slots are. */
 const VERBS: [string, Do][] = [
   ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }],
-  ['Show', { do: 'show', what: HOLE, to: ref('players') }], ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
+  ['Turn face up or down', { do: 'show', what: HOLE, to: ref('players') }], ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
   ['Go to stage', { do: 'goto', stage: '' }], ['End the turn', { do: 'pass' }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
 ]
 const HOW_WORDS = { to: 'Set', add: 'Add', subtract: 'Subtract' } as const
@@ -403,7 +403,7 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
       const was = old && asSet(def, at, old)
       return was ? asStored(def, at, { ...was, set, where: same(was.set, set) ? was.where : NO_TESTS }) : { t: 'any', set, where: NO_TESTS }
     }) }))
-  const shown = namedPieces(def, at).map(e => testOption(def, `${e.words} is shown to…`, e.group, at, { t: 'shown', piece: e.path, player: HOLE, not: false }))
+  const shown = namedPieces(def, at).map(e => testOption(def, `${e.words} is face up or down…`, e.group, at, { t: 'shown', piece: e.path, player: ref('players'), not: false }))
   return [...simple, ...near, ...ofSets, ...whole, ...stuck, ...shown]
 }
 
@@ -869,7 +869,7 @@ export const stagePlayers = (def: Def): Option<Expr>[] => playerValues(def, { ow
 /** Who a piece can be shown to. */
 export function showTo(def: Def, at: At): Option<Expr>[] {
   const to = (words: string, ast: Expr, group = 'Players'): Option<Expr> => ({ words, group, ast, apply: intoDo({ to: ast }) })
-  return [to('everyone', ref('players')), ...playerValues(def, at).filter(o => !pathOf(o.ast) || pathOf(o.ast)!.join('.') !== 'players').map(o => to(o.words, o.ast, o.group)), to('nobody', lit('nobody'))]
+  return [to('face up', ref('players'), ''), to('face down', lit('nobody'), ''), ...playerValues(def, at).filter(o => !pathOf(o.ast) || pathOf(o.ast)!.join('.') !== 'players').map(o => to(`face up for ${o.words} too`, o.ast, o.group))]
 }
 
 export function moveWheres(def: Def, at: At): Option<Expr>[] {
@@ -1061,10 +1061,16 @@ const tested = (c: Ctx, t: Test, e: Expr, key: 'left' | 'value'): Part[] =>
 const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] } = {
   near: (c, t) => spotParts(c, t, spotOf(c.def, c.at, t)!),
   stuck: (c, t) => [left(c, t, `${asSubject(say(c.def, t.player, c.at))} can do nothing`)],
-  shown: (c, t) => [left(c, t, say(c.def, t.piece, c.at)),
-    pick('Is or is not', t.not ? 'is not shown to' : 'is shown to', () => [false, true].map(no => ({ words: no ? 'is not shown to' : 'is shown to', ast: no,
-      apply: (line, i = 0) => editTest(line, i, c.at, old => ({ ...old as typeof t, not: no })) })), ast => ast === t.not),
-    ...slot(c, want('player'), t.player, p => intoTest(c.at, { player: p }), 'For which player')],
+  shown: (c, t) => {
+    // Of everybody it is which way up the piece lies; of one player, whether they see it.
+    const all = isPlayers(t.player)
+    const ways: [string, boolean, boolean][] = [['is face up', true, false], ['is face down', true, true], ['is shown to', false, false], ['is not shown to', false, true]]
+    const now = ways.find(([, a, no]) => a === all && no === t.not)![0]
+    return [left(c, t, say(c.def, t.piece, c.at)),
+      pick('Is or is not', now, () => ways.map(([words, a, no]) => ({ words, ast: words,
+        apply: (line, i = 0) => editTest(line, i, c.at, old => ({ ...old as typeof t, player: a ? ref('players') : all ? HOLE : t.player, not: no })) })), ast => ast === now),
+      ...(all ? [] : slot(c, want('player'), t.player, p => intoTest(c.at, { player: p }), 'For which player'))]
+  },
   group: (c, t) => {
     const put = (tests: Test[]): Option['apply'] => (line, i = 0) => editTest(line, i, c.at, () => (tests.length === 1 ? tests[0]! : { ...t, tests }))
     return ['(', ...t.tests.flatMap((inner, j): Part[] => [
@@ -1109,7 +1115,9 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   each: (c, d) => {
     const { base, where } = filtered(d.each)
     return ['For', pick('Each', `each ${sayOne(c.def, base, c.at)}`, n => forEachSets(n, c.at), ast => same(ast, base), { filled: !isHole(base) }),
-      ...(isHole(base) ? [] : filterParts(c, base, where, w => intoDo({ each: withWhere(base, w) })))]
+      ...(isHole(base) ? [] : filterParts(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
+      // The one gone through is "they" and "their" in the lines inside: said here, where it is chosen.
+      ...(isPlayers(base) ? ['(they)'] : [])]
   },
   if: () => [],
   // One verb: who is next is the next player, or a player of the designer's choosing (which sets whose turn it is).
@@ -1143,9 +1151,9 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   },
   show: (c, d) => {
     const { def, at } = c
-    const to = (text: string) => (isPlayers(d.to) ? 'everyone' : litOf(d.to) === 'nobody' ? 'nobody' : text)
-    return ['Show', ...takenParts(c, d), 'to', ...slot(c, want('player'), d.to, x => intoDo({ to: x }), 'Shown to',
-      { head: text => pick('Shown to', to(text), n => showTo(n, at), ast => same(shape(ast), shape(d.to)), { filled: !isHole(d.to), shown: to(say(def, d.to, at)) }) })]
+    const to = (text: string) => (isPlayers(d.to) ? 'face up' : litOf(d.to) === 'nobody' ? 'face down' : `face up for ${text} too`)
+    return ['Turn', ...takenParts(c, d), ...slot(c, want('player'), d.to, x => intoDo({ to: x }), 'Which way up',
+      { head: text => pick('Which way up', to(text), n => showTo(n, at), ast => same(shape(ast), shape(d.to)), { filled: !isHole(d.to), shown: to(say(def, d.to, at)) }) })]
   },
   goto: ({ def }, d) => ['Go to stage', pick('Stage', d.stage ? stageName(def, d.stage) : '…', n => n.phases.map(p => doOption(stageName(n, p.id), () => ({ do: 'goto', stage: p.id }))),
     ast => same(ast, d), { filled: !!d.stage, shown: d.stage ? stageName(def, d.stage) : '…' })],
@@ -1187,7 +1195,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) 
 
 /** What a slot nothing is chosen for asks for, by its label. */
 const NEEDS: Record<string, string> = {
-  'What is tested': 'what to test', 'There is, or how many': '"there is" or "there is no"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What is shown': 'what is shown', 'Shown to': 'who sees it', Stage: 'a stage',
+  'What is tested': 'what to test', 'There is, or how many': '"there is" or "there is no"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What is shown': 'what is shown', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
   'Who wins': 'who wins', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',

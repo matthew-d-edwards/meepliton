@@ -496,7 +496,9 @@ export function BoardView({ board: raw, art, selectable, selectedIds, actionName
             {items.map(item => {
               if (item.kind === 'space') {
                 const sp = item.space
-                const ch = choicesAt(sp.key, sp.cards, selectable, selectedIds)
+                // A piece nobody is shown is chosen by pressing its back, where it stands.
+                const under = table.backs?.get(sp.key)
+                const ch = [...choicesAt(sp.key, sp.cards, selectable, selectedIds), ...(under && (selectable.has(under) || selectedIds.has(under)) ? [under] : [])]
                 const multi = ch.length > 1
                 const target = ch.length === 1 ? ch[0] : null
                 const selected = multi ? anySelected(sp.key, sp.cards, selectedIds) : picked(target)

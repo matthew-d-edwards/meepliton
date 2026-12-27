@@ -82,8 +82,10 @@ export function collectTargets(view: CustomView, describe: (c: CardView) => stri
     }
   }
   // A piece nobody can see is chosen by pressing the back of the place it is in.
-  for (const a of view.legalActions) for (const [name, place] of Object.entries(a.backs ?? {}))
-    labels.set(String(a.params[name]), `a hidden piece in ${view.zones.find(z => z.key === place)?.label ?? 'a hidden place'}`)
+  for (const a of view.legalActions) for (const [name, place] of Object.entries(a.backs ?? {})) {
+    const zone = view.zones.find(z => z.key === place)?.label
+    labels.set(String(a.params[name]), zone ? `hidden piece in ${zone}` : 'face-down piece')
+  }
   const ids = new Set<string>()
   for (const k of labels.keys()) if (!k.startsWith(PART_PREFIX)) ids.add(k)
   return { labels, index: { ids, parts } }

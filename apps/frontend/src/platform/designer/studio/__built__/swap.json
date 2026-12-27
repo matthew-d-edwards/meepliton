@@ -531,7 +531,7 @@
         },
         {
           "name": "askPiece2_good",
-          "label": "Good 2",
+          "label": "Good",
           "from": {
             "op": "call",
             "fn": "filter",

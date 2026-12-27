@@ -9,7 +9,7 @@ function deal(): Def {
   d = addKind(d, { name: 'Card' })
   const card = d.components[0]!.id
   d = setRows(startIn(d, { kind: card, place: d.zones[0]!.id }), { kind: card, rows: Array.from({ length: 12 }, () => ({})) })
-  return rules(d, 'setup', 'Shuffle Deck', ['For each player', 'Move the top 4 Cards of Deck to their Hand'], 'Move the top Card of Deck to Pile')
+  return rules(d, 'setup', 'Shuffle Deck', ['For each player (they)', 'Move the top 4 Cards of Deck to their Hand'], 'Move the top Card of Deck to Pile')
 }
 
 describe('a deal that runs a place dry', () => {

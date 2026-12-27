@@ -12,7 +12,7 @@ import { defaultValues, fitsOption, type OptionValues } from '../options'
 import { previewable, seatPlayerId } from '../previewApi'
 import { useTry } from '../useTry'
 import { useDry } from './useDry'
-import { sayDry } from './model/dry'
+import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
 import { type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
@@ -49,7 +49,8 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
   const dry = useDry(def, players, t.moves, t.seed, variant)
   const view = t.response?.views[String(t.seat)] ?? t.response?.views['0'] ?? null
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
-  const short: Problem[] = dry.map(d => ({ severity: 'warning', words: sayDry(def, d, d.players), at: d }))
+  // A deal that comes up short at the start is a mistake; so is a short draw of several while the game still goes on.
+  const short: Problem[] = dry.filter(d => d.ruleset === 'setup' || (d.many && !view?.result)).map(d => ({ severity: 'warning', words: sayDry(def, d, d.players), at: d }))
   const listed = [...short, ...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   // Said by Studio's one live region. The table says for itself what happens in play.
@@ -104,9 +105,9 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">
         <label className="st-row st-word">Players
           <select value={players} disabled={full} onChange={e => { onPick(Number(e.target.value)); t.startAgain(); t.setSeat(0) }}>
-            {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}{dry.some(d => d.players === n) ? ' ⚠' : ''}</option>)}
+            {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}{short.some(d => d.at && (d.at as Dry & { players: number }).players === n) ? ' ⚠' : ''}</option>)}
           </select>
-          {dry.length > 0 && <span className="st-mark">⚠ {dry.map(d => d.players).join(', ')}</span>}
+          {short.length > 0 && <span className="st-mark">⚠ {short.map(d => (d.at as Dry & { players: number }).players).join(', ')}</span>}
         </label>
         <label className="st-row st-word">Seat
           <select value={Math.min(t.seat, players - 1)} onChange={e => t.setSeat(Number(e.target.value))}>
@@ -145,14 +146,14 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
         </ul>
       )}
       {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
-      {t.error && t.diagnostics.length === 0 && <div className="st-msg" role="alert"><strong>Cannot start</strong><details><summary>Details</summary>{t.error}</details></div>}
+      {t.error && t.diagnostics.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {t.error}</p>}
       {replayed && <p className="st-row st-type">{replayed} <button type="button" className="st-icon" aria-label="Dismiss" onClick={t.dismiss}>×</button></p>}
       {view?.result && (
         <div className="st-msg st-over">
           <strong>Game over.</strong> {winners.length ? `${winnersWord(winners, false)}: ${winners.map((w, i) => between(i, winners.length) + w).join('')}` : 'Draw'}
           {/* Why: what each player ended with. */}
           {view.players.map(p => (
-            <div key={p.id}>{p.name} — {p.vars.filter(v => v.display !== 'none').map((v, i) => <Fragment key={v.id}>{i > 0 && ', '}{v.label} <VarValue v={v} /></Fragment>)}</div>
+            <div key={p.id}>{p.name} — {p.vars.filter(v => v.display !== 'none').map((v, i) => <Fragment key={v.id}>{i > 0 && ', '}{v.label} <VarValue v={{ ...v, display: undefined }} /></Fragment>)}</div>
           ))}
         </div>
       )}

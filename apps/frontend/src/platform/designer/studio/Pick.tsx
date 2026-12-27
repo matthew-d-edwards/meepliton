@@ -2,7 +2,7 @@
 // yet can be made from the end of the list: the name field takes the dropdown's place, and the new thing is chosen.
 // The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
 import { HeldSelect } from '../HeldSelect'
-import { useContext, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
 import { addPlace, create, isShape, kindName, setMiddle, type Def, type Made, type NewThing, type Sees } from './model/objects'
@@ -145,20 +145,28 @@ export function PlacePick({ def, label, value, shown = 'choose a place', onPick 
   )
 }
 
-/** A typed whole number, taken on Enter or on leaving the field, so no half-typed one is ever applied. */
-export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, live }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean; /** Applied as it is typed: a rule's own number, where nothing hangs on a half-typed one. */ live?: boolean }) {
+/** A typed whole number, taken a moment after the typing stops, on Enter or on leaving the field. */
+export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
   const announce = useContext(Announce)
+  const n = Math.trunc(Number(typed))
+  const whole = !!typed?.trim() && Number.isFinite(n)
+  const apply = () => { if (whole && (min === undefined || n >= min) && n !== value) onCommit(n) }
+  const soon = useRef(apply)
+  soon.current = apply
+  useEffect(() => {
+    const t = setTimeout(() => soon.current(), 400)
+    return () => clearTimeout(t)
+  }, [typed])
   const take = () => {
-    const n = Math.trunc(Number(typed))
     if (typed !== null && !typed.trim() && value !== null) onClear?.()
-    if (typed?.trim() && Number.isFinite(n) && min !== undefined && n < min) announce(`${label}: at least ${min}`)
-    if (typed?.trim() && Number.isFinite(n) && (min === undefined || n >= min) && n !== value) onCommit(n)
+    if (whole && min !== undefined && n < min) announce(`${label}: at least ${min}`)
+    apply()
     setTyped(null)
   }
   return (
     <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
-      onChange={e => { setTyped(e.target.value); if (live && /^-?\d+$/.test(e.target.value) && Number(e.target.value) !== value) onCommit(Number(e.target.value)) }} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
+      onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }
 

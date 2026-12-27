@@ -408,6 +408,8 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
       const rule = ruledOut(view.legalActions.filter(a => Object.values(a.params).some(v => keyOf(v, targetIx) === held)).map(a => a.type))
       if (rule) why.push(rule)
     }
+    // Trying a game out, a press never does nothing without a word.
+    if (!why.length && ruledOut && !picker.selectable.has(key)) why.push(`Not a choice for ${[...new Set(view.legalActions.map(a => a.label))].join(' or ')}`)
     return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
   }
   // Players whose name is on a piece: their seat number marks their panel, as it marks their shortened pieces.

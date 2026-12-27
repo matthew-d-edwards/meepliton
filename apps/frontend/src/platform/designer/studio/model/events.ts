@@ -2,13 +2,13 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { boardAt, isBoard, places, spaceIds, spaceName, spacesOf } from './boards'
 import { isValue } from './lines'
-import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, rowsOf, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
 } from './objects'
 
-export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'turn' | 'happens' | 'start' | 'chosen' | 'end'
+export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'turn' | 'happens' | 'start' | 'chosen' | 'end' | 'blocked' | 'stuck'
 
 /** An event on an object, with what its ruleset is given. */
 export interface EventInfo {
@@ -132,6 +132,8 @@ export function eventWords(def: Def, info: EventInfo, viewer: ObjRef = info.on):
     case 'leave': return board ? `${piece} leaves ${info.space ? spaceWords(def, info.zone!, info.space) : 'a space'}` : `${piece} leaves here`
     case 'moves': return `this ${kind} moves (anywhere)`
     case 'changes': return info.on.on === 'piece' ? `${info.prop?.name ?? '…'} of this ${kind} changes` : `${info.prop?.name ?? '…'} changes`
+    case 'blocked': return 'the current player can do nothing'
+    case 'stuck': return 'nobody can do anything'
     case 'turn': return info.on.on === 'player' ? "this player's turn starts" : 'a turn starts'
     case 'start': return 'this stage starts'
     case 'chosen': return 'everyone has chosen'
@@ -175,7 +177,7 @@ export function eventsOf(def: Def, on: ObjRef): RulesetRef[] {
 export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   const infos: EventInfo[] = []
   const changes = (more: Partial<EventInfo> = {}) => properties(def, on).filter(p => !p.fixed && !p.worked).forEach(prop => infos.push({ name: 'changes', on, prop, ...more }))
-  if (on.on === 'game') { infos.push({ name: 'turn', on }); changes() }
+  if (on.on === 'game') { infos.push({ name: 'turn', on }, { name: 'blocked', on }, { name: 'stuck', on }); changes() }
   if (on.on === 'player') changes()
   if (on.on === 'piece') { infos.push({ name: 'moves', on, kind: on.id }); changes({ kind: on.id }) }
   if (on.on === 'place') {
@@ -241,7 +243,11 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
   }
   const id = unused(`on ${name}`, new Set(rules.map(r => r.id)))
   let rule: Rule
-  if (on.on === 'stage') {
+  if (name === 'blocked' || name === 'stuck') {
+    const anyone = call('any', ref('players'), lambda('x', call('canAct', ref('x'))))
+    // Skipping one player is only for while somebody else can still do something.
+    rule = { id, on: 'always', if: name === 'stuck' ? not(anyone) : bin('&&', bin('&&', bin('!=', ref('current'), null), not(call('canAct', ref('current')))), anyone), do: [] }
+  } else if (on.on === 'stage') {
     rule = { id, on: name === 'start' ? 'entered' : name === 'chosen' ? 'resolved' : 'left', phase: on.id, do: [] }
   } else if (name === 'changes') {
     const prop = info.prop!.id

@@ -1,13 +1,14 @@
 // Where a rule asks a place for more pieces than it holds. A copy of the game is replayed in which each such move first
 // writes a line saying so; the game itself is never changed.
 import type { GameDefinition } from '../../../../engine/types'
-import { bin, call, cmd, isNode, lit, pathOf, type Expr, type Stmt } from './ast'
+import { bin, call, cmd, isNode, lit, litOf, pathOf, type Expr, type Stmt } from './ast'
 import { setParts } from './events'
 import { readRuleset } from './lines'
 import { places } from './boards'
 import { placeName, rulesetName, whereIs, type Def, type ObjRef, type RulesetRef } from './objects'
 
-export interface Dry { place: string; line: number; object: ObjRef; ruleset: RulesetRef }
+/** `many`: it asked for more than one, not for "the next one, if there is one". */
+export interface Dry { place: string; line: number; object: ObjRef; ruleset: RulesetRef; many: boolean }
 
 const MARK = 'dry '
 
@@ -31,7 +32,7 @@ export function probe(def: Def): { content: GameDefinition; found: Dry[] } | nul
       const made = walk(x, `${path}[${i}]`, s?.op ? here : top)
       if (!from || !at?.ruleset) return [made]
       const zone = pathOf(setParts(from.set)?.place ?? from.set)?.at(-1) ?? ''
-      found.push({ place: places(def).some(z => z.id === zone) ? placeName(def, zone) : 'A place', line: readRuleset(here.list.slice(0, here.i)).length + 1, object: at.object, ruleset: at.ruleset })
+      found.push({ place: places(def).some(z => z.id === zone) ? placeName(def, zone) : 'A place', line: readRuleset(here.list.slice(0, here.i)).length + 1, object: at.object, ruleset: at.ruleset, many: litOf(from.n) !== 1 })
       return [{ op: 'if', cond: bin('<', call('count', from.set), from.n), then: [cmd('log', lit(`${MARK}${found.length - 1}`))] }, made]
     })
     if (typeof v !== 'object' || v === null) return v

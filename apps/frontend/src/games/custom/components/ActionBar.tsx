@@ -3,6 +3,7 @@ import type { ActionBarModel, Selection } from '../useActionPicker'
 import styles from '../styles.module.css'
 import { RichText, spoken } from '../richText'
 import { ariaKey, keyCap } from '../inputs'
+import { a } from '../text'
 
 interface Props {
   bar: ActionBarModel
@@ -26,7 +27,7 @@ export function ActionBar({ bar, targetNoun, spot = 'space', selected, selectedL
   return (
     <div className={styles.actionBar} data-actions="">
       {selected.length === 0 && bar.targetActionLabels.length > 0 && (
-        <p className={styles.hint}><RichText text={bar.targetActionLabels.join(' or ')} />: choose a {targetNoun}</p>
+        <p className={styles.hint}><RichText text={bar.targetActionLabels.join(' or ')} />: choose {a(targetNoun)}</p>
       )}
       {bar.buttons.length > 0 && (
         <div className={styles.buttonRow}>
@@ -40,7 +41,7 @@ export function ActionBar({ bar, targetNoun, spot = 'space', selected, selectedL
       )}
       {bar.groups.map(g => (
         <div key={g.type} className={styles.group} role={multi ? 'group' : undefined} aria-label={multi ? `${spoken(g.label)} options` : undefined}>
-          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && `${selectedLabel ? ', ' : ''}choose a ${spot}`}</p>
+          <p className={styles.hint}><RichText text={g.label} />: {selectedLabel}{g.choices.length === 0 && `${selectedLabel ? ', ' : ''}choose ${a(spot)}`}</p>
           <div className={styles.buttonRow}>
             {g.choices.map(c => (
               <button

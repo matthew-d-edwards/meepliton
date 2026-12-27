@@ -46,7 +46,7 @@ describe('events', () => {
   it('offers each object only what can happen to it, once', () => {
     let def = game()
     def = addNamedEvent(def, 'Done').def
-    expect(words(def, { on: 'game' })).toEqual(['a turn starts', 'Round changes', 'when Done happens'])
+    expect(words(def, { on: 'game' })).toEqual(['a turn starts', 'the current player can do nothing', 'nobody can do anything', 'Round changes', 'when Done happens'])
     expect(words(def, { on: 'player' })).toEqual(['Points changes', 'when Done happens'])
     expect(words(def, item)).toEqual(['this Item moves (anywhere)', 'when Done happens'])
     expect(words(def, hand)).toEqual(['a piece arrives here', 'a piece leaves here', 'when Done happens'])

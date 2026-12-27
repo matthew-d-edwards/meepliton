@@ -77,6 +77,9 @@ export function fitFace(label: string, detail: string | null | undefined, area: 
     const whole = fitLabel(label, area.w, h, measure, { ...opts, maxLines: MAX_LINES })
     if (!whole?.truncated) return whole
     const short = label.replace(/^.+?['’]s\s+(?=\S)/, '')
+    // Smaller still, before any of it is cut away.
+    const tiny = fitLabel(short, area.w, h, measure, { maxFont: MIN_FONT, minFont: 7, maxLines: 1 })
+    if (tiny && !tiny.truncated) return tiny
     const one = fitLabel(short, area.w, h, measure, { ...opts, maxLines: 1 })!
     return one.truncated && one.lines[0]!.length < 4 ? { ...one, lines: [short.charAt(0).toUpperCase()] } : one
   }

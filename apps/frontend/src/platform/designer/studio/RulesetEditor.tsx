@@ -299,7 +299,7 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
       <Pick label={slot.label} choices={[{ words: numeric ? 'number…' : 'text…' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
         onPick={n => { setTyping(n === 0); if (n > 0) onPick(rights[n - 1]!) }} />
       {open && (numeric
-        ? <NumberInput live label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
+        ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
         : <input type="text" aria-label="Typed value" autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => onPick(slot.type(e.target.value))} />)}
     </>
   )

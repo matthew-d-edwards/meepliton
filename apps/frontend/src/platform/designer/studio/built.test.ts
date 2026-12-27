@@ -184,7 +184,7 @@ describe('Coin or Power, built from Blank', () => {
     expect(say('actions.endTurn')).toEqual([
       'Set my Coins this turn to 0', "If the number of Items in Draw pile > 0 → Move the top Item of Draw pile to my Hand", 'Run “After a turn”',
     ])
-    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player → Move the top 3 Items of Draw pile to their Hand"])
+    expect(say('setup')).toEqual(['Shuffle Draw pile', "For each player (they) → Move the top 3 Items of Draw pile to their Hand"])
   })
 
   it('gives the same lines back through objects()', () => {
@@ -1236,7 +1236,7 @@ describe('Offer, built from Blank', () => {
         "Otherwise → Move everything in Stand to the game's Leader's Shelf. Subtract the game's High from the game's Leader's Coins",
         "Set the game's High to 0",
         "Set the game's Leader to nobody",
-        "For each player → Set their Out to no",
+        "For each player (they) → Set their Out to no",
         "If there is no Item in Stack → End the game, whoever has the most Total (ties share) wins",
         "Move the top Item of Stack to Stand",
         "End the turn",
@@ -1373,7 +1373,7 @@ function reveal() {
   at = atFor(b.def, 'setup')
   const inSetup: At = { ...at, loops: [ref('players')] }
   save('setup', inside(pick(forEachSets(b.def, at), 'each player').apply(),
-    line(slots(b, inSetup).act('Show', ['What is shown', 'everything in their Rack'], ['Shown to', 'that player']))))
+    line(slots(b, inSetup).act('Turn face up or down', ['What is shown', 'everything in their Rack'], ['Which way up', 'face up for that player too']))))
 
   // The stage has had this event, empty, since it was made everyone at once.
   const chosen = objects(b.def).find(o => o.ref.on === 'stage')!.events.find(e => e.event!.name === 'chosen')!.ref
@@ -1416,7 +1416,7 @@ function reveal() {
   const [, otherwise] = addElse([enough], 0, true) as [IfLine, IfLine]
 
   save(chosen,
-    inside(forEach(), line(inEach.act('Show', ['What is shown', "everything in their Slot"], ['Shown to', 'everyone']))),
+    inside(forEach(), line(inEach.act('Turn face up or down', ['What is shown', "everything in their Slot"], ['Which way up', 'face up']))),
     line(set(at, "the game's Top", 'Set', a => literal(a, 0, 'set'))),
     inside(forEach(), higher),
     alone,
@@ -1434,11 +1434,11 @@ describe('Reveal, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say(chosen)).toEqual([
-      "For each player → Show everything in their Slot to everyone",
+      "For each player (they) → Turn everything in their Slot face up",
       "Set the game's Top to 0",
-      "For each player → If their Bid > the game's Top → Set the game's Top to their Bid",
-      "If the number of players where their Bid is the game's Top is 1 → For each player → If their Bid is the game's Top → Add 1 to their Score",
-      "For each player → Move everything in their Slot to Used",
+      "For each player (they) → If their Bid > the game's Top → Set the game's Top to their Bid",
+      "If the number of players where their Bid is the game's Top is 1 → For each player (they) → If their Bid is the game's Top → Add 1 to their Score",
+      "For each player (they) → Move everything in their Slot to Used",
       "If there is a player where Score ≥ Rounds to win → End the game, that player wins",
       "Otherwise if there is no player where the number of Chips in their Rack > 0 → End the game, whoever has the most Score (ties share) wins",
     ])
@@ -1488,8 +1488,8 @@ function swap() {
   save('actions.propose',
     line(set(at, "the game's Asker", 'Set', from('me'))),
     line(set(at, "the game's Asked", 'Set', from('the chosen player'))),
-    line(set(at, "the game's Offered", 'Set', from('the chosen Good'))),
-    line(set(at, "the game's Wanted", 'Set', from('the second chosen Good'))),
+    line(set(at, "the game's Offered", 'Set', from('the first Good'))),
+    line(set(at, "the game's Wanted", 'Set', from('the second Good'))),
     line(s.act('Go to stage', ['Stage', 'Answer'])))
 
   at = atFor(b.def, 'actions.pass')
@@ -1570,8 +1570,8 @@ describe('Swap, built from Blank', () => {
       [
         "Set the game's Asker to me",
         "Set the game's Asked to the chosen player",
-        "Set the game's Offered to the chosen Good",
-        "Set the game's Wanted to the second chosen Good",
+        "Set the game's Offered to the first Good",
+        "Set the game's Wanted to the second Good",
         "Go to stage Answer",
       ],
       [

@@ -49,6 +49,11 @@ export function named(def: Def, at: At, root: string): Named {
   const zone = at.event?.zone
   const given = at.event?.kind ?? def.components[0]?.id ?? ''
   const ask = askOf(root)
+  // Two pieces of one kind chosen by one method are the first and the second.
+  const picks = (def.actions.find(a => a.id === at.ref?.split('.')[1])?.params ?? []).filter(p => (p.name === 'this' ? kindName(def, at.owner.on === 'piece' ? at.owner.id : '') : askOf(p.name)?.sort === 'piece' && kindName(def, askOf(p.name)!.kind!)) === p.label)
+  const mine = picks.find(p => p.name === root)
+  const twins = picks.filter(p => p.label === mine?.label)
+  if (mine && twins.length > 1) return piece(ask?.kind ?? (at.owner.on === 'piece' ? at.owner.id : given), name => `the ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth'][twins.indexOf(mine)]} ${name}`)
   if (ask) {
     const nth = ['', 'second ', 'third ', 'fourth ', 'fifth ', 'sixth '][ask.n - 1]
     if (ask.sort === 'player') return player(`the ${nth}chosen player`)
@@ -243,7 +248,7 @@ export function sayOne(def: Def, set: Expr, at: At, many = false, into = 'in'): 
 export function sayKind(def: Def, set: Expr, many = false): string {
   const name = boardSet(set) ? (isLinks(set) ? 'link' : 'space') : isPlayers(set) ? 'player' : wholePlace(set) && def.components.length !== 1 ? 'piece' : kindName(def, kindOfSet(def, set))
   const chosen = askOf(pathOf(set)?.[0] ?? '') ? 'chosen ' : ''
-  return `${chosen}${setParts(set)?.others ? 'other ' : ''}${many && !/s$/i.test(name) ? `${name}s` : name}`
+  return `${chosen}${setParts(set)?.others ? 'other ' : ''}${many ? plural(name) : name}`
 }
 
 /** Where a set's pieces are: on a board and its squares, in everything else; nothing for every piece of a kind. */
@@ -266,10 +271,13 @@ export function sayStep(offset: string): string {
 /** One word for the same test of a number, a word or a thing. */
 export const sayOp = (op: Cmp): string => ({ '==': 'is', '!=': 'is not', '<': '<', '<=': '≤', '>': '>', '>=': '≥' })[op]
 
+/** "Cards"; a name that already ends like a plural, or would need more than an s, is left as it is ("Fish"). */
+export const plural = (name: string): string => (/(s|sh|ch|x)$/i.test(name) ? name : `${name}s`)
+
 /** "the top Card of Deck", "the top 3 Cards of Deck": the one way the top of a place is said. */
 export function sayTop(def: Def, n: number, of: string): string {
   const kind = def.components.length === 1 ? kindName(def, def.components[0]!.id) : ''
-  return `the top ${n > 1 ? `${n} ` : ''}${kind && `${kind}${n > 1 && !/s$/i.test(kind) ? 's' : ''} `}of ${of}`
+  return `the top ${n > 1 ? `${n} ` : ''}${kind && `${n > 1 ? plural(kind) : kind} `}of ${of}`
 }
 
 /** "me" where it does the doing. */

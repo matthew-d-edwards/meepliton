@@ -69,7 +69,7 @@ function mill(): Def {
     "Set the game's Die to a random number from 1 to 6",
     "Set the game's Rolled to yes",
     'Add 1 to my Grain',
-    ['For each player', "Add the number of Plots in their Farm where Number is the game's Die to their Grain"])
+    ['For each player (they)', "Add the number of Plots in their Farm where Number is the game's Die to their Grain"])
   def = rules(def, 'actions.buy',
     "If the game's Rolled is no → Refuse “Roll first”",
     "If my Grain < the game's Price → Refuse “Needs more grain”",
@@ -103,7 +103,7 @@ function trail(): Def {
   def = setRows(def, { kind: card, rows: [...[1, 1, 2, 2, 3, 3].map(steps => ({ steps })), ...[4, 5].map(steps => ({ steps, '@when': writeWhen({ kind: 'toggle', option: long, on: true }) }))] })
   def = addProperty(def, { on: 'player', name: 'Score', type: 'number', start: 0 })
   def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Play', from: 'hand' })
-  def = rules(def, 'setup', ['For each player', "Shuffle their Deck", "Move the top 3 of their Deck to their Hand"])
+  def = rules(def, 'setup', ['For each player (they)', "Shuffle their Deck", "Move the top 3 of their Deck to their Hand"])
   def = rules(def, 'actions.play',
     "Add this Card's Steps to my Score",
     ['For each Marker where owner is me', "Move it to the space this Card's Steps onwards from its space"],
@@ -181,15 +181,15 @@ function rounds(): Def {
   def = rules(def, 'limit.offer.askNumber.max', 'my Coins')
   def = rules(def, 'setup', 'Shuffle Stack', 'Move the top 4 Goods of Stack to Market')
   def = rules(def, 'procedures.startBuying',
-    ['For each player', "Set their Done to no"],
+    ['For each player (they)', "Set their Done to no"],
     'Go to stage Buy',
     'End the turn, next is the first player with the most Bid')
   def = rules(def, 'procedures.startBuilding',
-    ['For each player', "Set their Done to no"],
+    ['For each player (they)', "Set their Done to no"],
     'Go to stage Build',
     'End the turn')
   def = rules(def, 'procedures.newRound',
-    ['For each player', "Set their Done to no", "Set their Bid to 0"],
+    ['For each player (they)', "Set their Done to no", "Set their Bid to 0"],
     "Add 1 to the game's Round",
     "If the game's Round > 4 → End the game, whoever has the most Score (ties share) wins",
     'Move everything in Market to Bin',
@@ -235,7 +235,7 @@ function pairs(): Def {
   def = addMethod(def, { on: { on: 'piece', id: card }, name: 'Give', from: 'hand' })
   menu(def, 'actions.give')
   def = rules(def, 'worked.player.teamScore', { say: "this player's Score + this player's partner's Score", via: ['+'] })
-  def = rules(def, 'setup', 'Shuffle Deck', ['For each player', "Move the top 6 Cards of Deck to their Hand"])
+  def = rules(def, 'setup', 'Shuffle Deck', ['For each player (they)', "Move the top 6 Cards of Deck to their Hand"])
   def = rules(def, 'actions.give',
     { say: "If this Card's Value > the number of Cards in my partner's Pile → Add this Card's Value to my Score", via: ['the number of', "Cards in my partner's Pile"] },
     "Move this Card to my partner's Pile",
@@ -363,7 +363,7 @@ const plots = once(() => {
     'Move this Seed to the chosen space',
     'Move the top of Bag to Stall',
     "Set the game's Room to no",
-    ['For each player', "If the number of Seeds on their Plot < 8 → Set the game's Room to yes"],
+    ['For each player (they)', "If the number of Seeds on their Plot < 8 → Set the game's Room to yes"],
     "If the game's Room is no → End the game, whoever has the most Score (ties share) wins",
     'Otherwise → End the turn')
   return def

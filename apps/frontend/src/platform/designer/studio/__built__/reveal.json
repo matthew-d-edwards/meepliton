@@ -469,14 +469,14 @@
         }
       },
       "rulesets": {
-        "actions.commit": {
-          "on": "piece:chip",
-          "as": "method"
-        },
         "rules.onChosen": {
           "on": "stage:play",
           "as": "event",
           "event": "chosen"
+        },
+        "actions.commit": {
+          "on": "piece:chip",
+          "as": "method"
         }
       }
     }

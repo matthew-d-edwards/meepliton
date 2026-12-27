@@ -259,7 +259,11 @@ const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNea
 
 export function writeTest(t: Test): Expr {
   if (t.t === 'near') return writeNear(t)
-  if (t.t === 'shown') return t.not ? not(call('canSee', t.player, t.piece)) : call('canSee', t.player, t.piece)
+  if (t.t === 'shown') {
+    // Of everybody: face up is shown to all, face down to none.
+    const see = same(t.player, players) ? call(t.not ? 'any' : 'all', players, lambda('x', call('canSee', ref('x'), t.piece))) : call('canSee', t.player, t.piece)
+    return t.not ? not(see) : see
+  }
   if (t.t === 'stuck') return not(call('canAct', t.player))
   if (t.t === 'group') return writeCond(t)
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
@@ -280,6 +284,14 @@ function parseTest(e: Expr): Test | null {
   const near = parseNear(e)
   if (near) return near
   const shown = e.op === 'unary' && e.operator === '!' ? e.operand : e
+  if (isNode(shown) && shown.op === 'call' && (shown.fn === 'all' || shown.fn === 'any') && same(shown.args[0], players)) {
+    const seen = lambdaBody(shown.args[1])
+    const piece = seen && isNode(seen) && seen.op === 'call' && seen.fn === 'canSee' ? seen.args[1] as Expr : undefined
+    if (piece !== undefined) {
+      const t: Test = { t: 'shown', player: players, piece, not: shown !== e }
+      if (same(writeTest(t), e)) return t
+    }
+  }
   if (isNode(shown) && shown.op === 'call' && shown.fn === 'canSee') {
     const [player, piece] = shown.args as Expr[]
     return player && piece && isValue(player) && isValue(piece) ? { t: 'shown', player, piece, not: shown !== e } : null

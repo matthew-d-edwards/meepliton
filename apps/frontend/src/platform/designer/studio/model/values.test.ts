@@ -29,7 +29,7 @@ describe('nesting', () => {
     expect(unfinished(line)).toBe(false)
     const next = setRuleset(def, { ref: 'actions.endTurn', lines: [line] })
     expect(linesOf(next, 'actions.endTurn')).toEqual([line])
-    expect(lineWords(next, line, at)).toBe("If my Coins this turn > 0 → For each player → Move the top Item of Draw pile to their Hand")
+    expect(lineWords(next, line, at)).toBe("If my Coins this turn > 0 → For each player (they) → Move the top Item of Draw pile to their Hand")
   })
 
   it('names an inner one of the same sort apart from the outer one', () => {

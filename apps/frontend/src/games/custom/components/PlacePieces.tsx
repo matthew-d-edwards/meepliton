@@ -91,7 +91,7 @@ export function PlacePieces({ cards, count = null, backLabel, token = false, liv
   const slots = tiny ? null : drawn.map(c => <Slot key={c.id} card={c} token={token} live={live && c === top} taps={taps} onTap={onTap} />)
   return (
     <span ref={ref} className={`${styles.pieces} ${nested ? styles.carried : ''}`} data-up={live || buttons ? 'true' : undefined} aria-hidden={live || buttons ? undefined : 'true'}>
-      {faceDown && <span className={styles.faceDown}>{backLabel ? `${backLabel} ${total}` : total}</span>}
+      {faceDown && <span className={styles.faceDown}>{!backLabel ? total : total > 1 ? `${backLabel} ${total}` : backLabel}</span>}
       {lay.kind === 'grid' ? <span className={styles.grid} style={{ '--cols': lay.cols, '--cell': `${lay.cell}px` } as CSSProperties}>{slots}</span> : slots}
       {counted && (onSee
         ? <button type="button" className={`${styles.badge} ${styles.seeBtn}`} aria-label={seeLabel ? seeLabel(total) : `See the ${total} pieces`} onClick={e => onSee(e.currentTarget)}>{total}</button>

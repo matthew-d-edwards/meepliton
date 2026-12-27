@@ -2,7 +2,7 @@
 // A typed number is taken whole: nothing is applied while it is being typed.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { NumberInput } from './Pick'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -25,4 +25,10 @@ it('takes a number on Enter or on leaving the field, not on each key', () => {
   type('2'); type('20'); leave()
   type(''); leave()
   expect(taken).toEqual([10, 20])
+  // Or a moment after the typing stops, so Try it is never a number behind.
+  vi.useFakeTimers()
+  type('4'); type('42')
+  act(() => { vi.advanceTimersByTime(500) })
+  expect(taken).toEqual([10, 20, 42])
+  vi.useRealTimers()
 })

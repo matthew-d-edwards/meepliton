@@ -90,7 +90,7 @@ describe('a card compared with the top of a pile', () => {
     const at = atFor(def, 'setup')
     const line = verbs(at).find(o => o.words === 'Move')!.apply()
     const made = moveWheres(def, at).find(o => o.words === 'each player’s Hand')!.apply(line, 0)
-    expect(lineWords(def, made, at)).toContain('For each player → Move')
+    expect(lineWords(def, made, at)).toContain('For each player (they) → Move')
   })
 })
 

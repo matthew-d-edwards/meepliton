@@ -2,7 +2,7 @@
 // Behaviour lives only in the engine's own fields; `builder.studio` holds what the engine has no place for.
 import type { ActionDef, BoardDef, ComponentSet, GameDefinition, PropValue, RuleDef, ValueDef, VarDef, ZoneLayout } from '../../../../engine/types'
 import { asWords, linkLook, middleKey, targetOf, boardAt, boardNamed, boardSet, boards, isBoard, look, pickOf, placed, placeName, placeOf, places, spaceIds, grows, shapeOf, type Shape, startPlace, startsOf, toOf } from './boards'
-import { spaceProps } from './words'
+import { plural, spaceProps } from './words'
 import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, path, pathOf, ref, same, type Arg, type Expr, type Scalar, type Stmt } from './ast'
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
@@ -1226,6 +1226,8 @@ function relist(def: Def): Def {
 const withParams = (def: Def, method: string, f: (params: NonNullable<ActionDef['params']>) => NonNullable<ActionDef['params']>): Def =>
   sync({ ...def, actions: def.actions.map(a => (a.id === method ? { ...a, params: f(a.params ?? []) } : a)) })
 
+const differs = (name: string, other: string): Expr => bin('!=', ref(name), ref(other))
+
 const ofKind = (place: Expr, kind: string): Expr => call('filter', place, lambda('x', bin('==', get(ref('x'), 'kind'), lit(kind))))
 
 /** A method asks for one more thing; `from` (a kind and its place) says what "several" are of. */
@@ -1236,14 +1238,20 @@ export function addAsk(def: Def, { method, sort, kind, place }: { method: string
   const num = n > 1 ? String(n) : ''
   const word = `${sort[0]!.toUpperCase()}${sort.slice(1)}`
   const name = `ask${word}${num}${kind ? `_${kind}` : ''}`
-  const label = sort === 'several' ? `${kindName(def, kind!)}s` : sort === 'piece' ? kindName(def, kind!) : sort === 'choice' ? 'Choice' : word
+  const label = sort === 'several' ? plural(kindName(def, kind!)) : sort === 'piece' ? kindName(def, kind!) : sort === 'choice' ? 'Choice' : word
   const zone = places(def).find(z => z.id === place)
   const param = sort === 'number' ? { kind: 'number', min: 1, max: 10 }
     : sort === 'player' ? { from: ref('players') }
       : sort === 'choice' ? { from: wordList(['One', 'Two']) }
         : sort === 'piece' ? { from: ofKind(fromOr(placeOf(def, zone!.id), faceDownPile(def, zone!.id)), kind!) }
           : { kind: 'pickMany', from: ofKind(placeOf(def, zone!.id), kind!), min: 0, max: 2 }
-  return withParams(def, method, params => [...params, { name, label: `${label}${num && ` ${num}`}`, ...param } as (typeof params)[number]])
+  return withParams(def, method, params => {
+    // Another piece of a kind already chosen is a different one: said as a filter, which can be taken off.
+    const before = sort === 'piece' ? params.filter(p => (p.name === 'this' ? p.label === label : askOf(p.name)?.sort === 'piece' && askOf(p.name)!.kind === kind)).at(-1) : undefined
+    const from = before && same((before as { from?: Expr }).from, (param as { from: Expr }).from) ? { from: call('filter', (param as { from: Expr }).from, lambda(name, differs(name, before.name))) } : {}
+    // Which one it is is said by the method ("the second Card"), so the label carries no number there.
+    return [...params, { name, label: sort === 'piece' ? label : `${label}${num && ` ${num}`}`, ...param, ...from } as (typeof params)[number]]
+  })
 }
 
 /** Refused while a line, or another ask, still asks about what was chosen. */
@@ -1279,7 +1287,11 @@ export function setFrom(def: Def, { method, name, place, whose, top }: { method:
     if (name === 'this') return { ...p, from: fromOr(source, first) }
     const set = ofKind(fromOr(source, first && askOf(name)!.sort === 'piece'), askOf(name)!.kind!)
     const { test } = whereOf(p.from as Expr, name)
-    return { ...p, from: test === undefined ? set : call('filter', set, lambda(name, test)) }
+    // "Not the one already chosen" holds only between picks from the same place.
+    const other = params.slice(0, params.indexOf(p)).filter(q => askOf(q.name)?.kind === askOf(name)!.kind || q.name === 'this').at(-1)
+    const own = other && test !== undefined && same(test, differs(name, other.name)) ? undefined : test
+    const to = own === undefined ? set : call('filter', set, lambda(name, own))
+    return { ...p, from: other && own === undefined && same(fromPlace(other.from!), source) ? call('filter', to, lambda(name, differs(name, other.name))) : to }
   }))
 }
 
