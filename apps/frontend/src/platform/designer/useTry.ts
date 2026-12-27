@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Diagnostic, GameDefinition } from '../../engine/types'
 import { latestWins } from './latestWins'
-import { PreviewResponse, Variant, fetchPreview, variantBody } from './previewApi'
+import { PreviewResponse, Variant, fetchPreview, seatPlayerId, variantBody } from './previewApi'
 
 export interface PlayedMove { seat: number; afterSeconds?: number; action: { type: string; params?: Record<string, unknown> } }
 export interface Refusal { id: number; reason: string }
@@ -27,6 +27,14 @@ export interface TryState {
   seed: number
 }
 
+/** After this seat has chosen: the next one round the table that has not; NaN when there is none, or it has not. */
+export function nextChooser(r: PreviewResponse, seat: number): number {
+  const { activePlayerIds = [], submittedPlayerIds = [] } = r.views['0'] ?? {}
+  if (!submittedPlayerIds.includes(seatPlayerId(seat))) return NaN
+  const waiting = (n: number) => activePlayerIds.includes(seatPlayerId(n)) && !submittedPlayerIds.includes(seatPlayerId(n))
+  return Array.from({ length: r.players }, (_, i) => (seat + i + 1) % r.players).find(waiting) ?? NaN
+}
+
 function json0(def: GameDefinition | null): string { return def ? JSON.stringify(def) : '' }
 
 export function useTry(def: GameDefinition | null, enabled: boolean, players: number, variant?: Variant): TryState {
@@ -46,6 +54,8 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   const [previews] = useState(() => latestWins())
   const refusalId = useRef(0)
   const follow = useRef(true)
+  /** Whose turn it was when last answered. */
+  const turn = useRef<string | null | undefined>(undefined)
   /** True from a click until the server has answered, so a quick second click cannot be sent as the wrong seat. */
   const pending = useRef(false)
   const json = json0(def)
@@ -79,9 +89,11 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
         }
         setResponse(r)
         if (follow.current) {
-          const cur = r.views['0']?.currentPlayerId ?? r.views[String(seat)]?.currentPlayerId
-          const m = /^seat-(\d+)$/.exec(cur ?? '')
-          if (m && Number(m[1]) < r.players) setSeat(Number(m[1]))
+          // The seat is the designer's: it moves only when the turn does, or (choosing all at once) to who has yet to choose.
+          const cur = r.views['0']?.currentPlayerId
+          const to = cur !== turn.current ? Number(/^seat-(\d+)$/.exec(cur ?? '')?.[1] ?? NaN) : nextChooser(r, Math.min(seat, r.players - 1))
+          if (to < r.players) setSeat(to)
+          turn.current = cur
           follow.current = false
         }
       } catch {

@@ -6,6 +6,8 @@ import { addIf } from './model/lineEdits'
 import { addKind, addMethod, addPlace, addProperty, blank, objects, setActs, setRows, setRuleset, startIn, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, type Line } from './model/lines'
+import { nextChooser } from '../useTry'
+import type { PreviewResponse } from '../previewApi'
 
 const words = (all: { words: string }[]) => all.map(o => o.words)
 const pick = <O extends { words: string }>(all: O[], w: string): O => {
@@ -95,5 +97,15 @@ describe('a stage where everyone acts at once', () => {
     expect(events(setActs(all, { id: 'play', acts: 'turn' }))).toEqual([])
     const written = setRuleset(all, { ref: objects(all).find(o => o.ref.on === 'stage')!.events[0]!.ref, lines: [{ kind: 'do', do: { do: 'pass' } }] })
     expect(events(setActs(written, { id: 'play', acts: 'turn' }))).toHaveLength(1)
+  })
+})
+
+describe('Try it, choosing all at once', () => {
+  const answer = (submitted: number[]) => ({ players: 3, views: { '0': { activePlayerIds: ['seat-0', 'seat-1', 'seat-2'], submittedPlayerIds: submitted.map(n => `seat-${n}`) } } }) as unknown as PreviewResponse
+  it('goes to the next seat that has yet to choose, and nowhere else', () => {
+    expect(nextChooser(answer([1]), 1)).toBe(2)
+    expect(nextChooser(answer([1, 2]), 2)).toBe(0)
+    expect(nextChooser(answer([1]), 0)).toBeNaN()
+    expect(nextChooser(answer([]), 2)).toBeNaN()
   })
 })
