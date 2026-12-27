@@ -1,0 +1,90 @@
+// The second round of first-time designers: what each screen offered and what it now does.
+import { describe, expect, it } from 'vitest'
+import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
+import { ref, type Expr } from './model/ast'
+import { addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def } from './model/objects'
+import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, saysMe, setTargets, shufflePlaces, testParts, entryFor } from './model/reach'
+import { readRuleset, writeRuleset, type Line } from './model/lines'
+
+const words = (all: { words: string }[]) => all.map(o => o.words)
+const pick = <O extends { words: string }>(all: O[], w: string): O => {
+  const found = all.find(o => o.words === w)
+  if (!found) throw new Error(`No “${w}” among: ${words(all).join(' | ')}`)
+  return found
+}
+const game = (): Def => {
+  let def = addProperty(blank('g'), { on: 'player', name: 'Bid', type: 'number' })
+  def = addPlace(addPlace(def, { name: 'Grid', each: false, sees: 'everyone', layout: 'square', rows: 2, cols: 2 }), { name: 'Hand', each: true, sees: 'owner' })
+  def = addKind(def, { name: 'Tile' })
+  def = startIn(def, { kind: 'tile', place: 'grid' })
+  return setActs(def, { id: def.phases[0]!.id, acts: 'all' })
+}
+const withEvent = (def: Def, on: Parameters<typeof eventChoices>[1], label: string) => addEvent(def, pick(eventChoices(def, on), label))
+
+describe('shuffle', () => {
+  it('takes any place that holds pieces, a grid too', () => {
+    const { def, ref: at } = withEvent(game(), { on: 'game' }, 'a turn starts')
+    expect(words(shufflePlaces(def, atFor(def, at)))).toContain('Grid')
+  })
+})
+
+describe('where nobody is acting', () => {
+  // Everyone at once brings its "everyone has chosen" with it.
+  const def = game()
+  const made = { def, ref: eventsOf(def, { on: 'stage', id: 'play' })[0]! }
+  const at = atFor(made.def, made.ref)
+
+  it('offers no "my", but for each player and the player with the most', () => {
+    const offered = words(conditionLefts(made.def, at))
+    expect(offered.filter(w => /^my |^me\b/.test(w))).toEqual([])
+    expect(words(setTargets(made.def, at)).filter(w => w.startsWith('my '))).toEqual([])
+    expect(words(forEachSets(made.def, at))).toContain('each player')
+    expect(words(conditionLefts(made.def, inEach(at, ref('players'))))).toContain('their Bid')
+  })
+
+  it('marks a line that already says it, and only the line that does', () => {
+    const me: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: { op: 'get', target: { op: 'ref', name: 'actor' }, prop: 'bid' } as Expr, op: '==', right: 1 as never }] }, then: [{ do: 'pass' }] }
+    expect(saysMe(at, me)).toBe(true)
+    expect(saysMe(at, { kind: 'do', do: { do: 'each', var: 'each', each: ref('players'), lines: [me] } })).toBe(false)
+    const method = addMethod(made.def, { on: { on: 'game' }, name: 'Go' })
+    expect(saysMe(atFor(method, 'actions.go'), me)).toBe(false)
+  })
+})
+
+describe('next to on a square board', () => {
+  it('is by edges, or by edges and corners, as chosen', () => {
+    const def = addMethod(game(), { on: { on: 'game' }, name: 'Check' })
+    const spot = { t: 'near' as const, rel: 'next' as const, space: ref('target'), offsets: [], of: ref('target') }
+    const at = atFor(def, 'actions.check')
+    expect(words(relations(def, at, spot)).slice(0, 2)).toEqual(['next to (edges)', 'next to (edges and corners)'])
+    expect(setParts(besideKind(ref('to'), 'tile', true))).toMatchObject({ kind: 'tile', straight: true })
+    expect(setParts(besideKind(ref('to'), 'tile'))).toMatchObject({ kind: 'tile', straight: false })
+  })
+})
+
+describe('nobody has any', () => {
+  it("can be asked of every player's place at once, and reads back", () => {
+    const made = withEvent(game(), { on: 'game' }, 'a turn starts')
+    const at = atFor(made.def, made.ref)
+    const set = pick(conditionLefts(made.def, at), 'Tiles in anyone’s Hand')
+    let line = set.apply()
+    const how = testParts({ def: made.def, at }, (line as Extract<Line, { kind: 'if' }>).cond.tests[0]!)[0]
+    if (typeof how === 'string' || !how || !('slot' in how) || how.slot !== 'pick') throw new Error('no dropdown')
+    line = pick(how.options(made.def) as Option[], 'there is no').apply(line, 0)
+    expect(lineWords(made.def, line, at)).toBe('If there is no Tile in anyone’s Hand → ')
+    expect(JSON.stringify(anyones('hand'))).toContain('flatten')
+  })
+})
+
+describe('for each word of a list', () => {
+  it('goes through the words and offers "that Colour" inside', () => {
+    const d = addProperty(game(), { on: 'player', name: 'Colour', type: 'list', values: ['red', 'blue'] })
+    const made = withEvent(d, { on: 'game' }, 'a turn starts')
+    const at = atFor(made.def, made.ref)
+    const each = pick(forEachSets(made.def, at), 'each Colour (red, blue)').apply() as Extract<Line, { kind: 'do' }>
+    const inside = inEach(at, (each.do as { each: Expr }).each)
+    const colour = entryFor(made.def, inside, { op: 'get', target: { op: 'ref', name: 'current' }, prop: 'colour' } as Expr)
+    expect(words(rightsFor(made.def, inside, colour, 'test'))).toContain('that Colour')
+    expect(readRuleset(writeRuleset([each]))).toEqual([each])
+  })
+})

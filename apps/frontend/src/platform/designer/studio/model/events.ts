@@ -2,7 +2,7 @@
 // procedure called by one (`turn`) or by a named event. `builder.studio` says which object a ruleset sits on.
 import { boardAt, isBoard, places, spaceIds, spaceName, spacesOf } from './boards'
 import { isValue } from './lines'
-import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
+import { askOf, bin, call, cmd, get, isNode, lambda, list, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
 import {
   addRuleset, keyOf, kindName, newId, objOf, placeName, properties, rowsOf, studioOf, unused, withStudio,
   type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
@@ -35,11 +35,21 @@ const isKind = (root: string, kind: string): Expr => bin('==', path(root, 'kind'
 export const kindIn = (place: Expr, kind: string, others = false): Expr =>
   call('filter', place, lambda('x', others ? bin('&&', isKind('x', kind), bin('!=', ref('x'), ref('piece'))) : isKind('x', kind)))
 
-/** Every ⟨kind⟩ whose space is next to this one. */
-export const besideKind = (space: Expr, kind: string): Expr => call('filter', call('pieces', lit(kind)), lambda('n', call('isNext', call('spaceOf', ref('n')), space)))
+/** Every ⟨kind⟩ whose space is next to this one: by any link, or (`straight`, a square board) edge to edge. */
+export const besideKind = (space: Expr, kind: string, straight = false): Expr => {
+  const its = call('spaceOf', ref('n'))
+  return call('filter', call('pieces', lit(kind)), lambda('n', straight ? call('isLine', its, space, list(lit('n'), lit('e'), lit('s'), lit('w')), 1, false) : call('isNext', its, space)))
+}
+
+/** Every player's ⟨place⟩ at once: "anyone's Hand". */
+export const anyones = (zone: string): Expr => call('flatten', call('map', ref('players'), lambda('x', path('x', zone))))
+export const anyonesOf = (e: unknown): string | undefined => {
+  const zone = isNode(e) && e.op === 'call' && e.fn === 'flatten' ? (e as { args: { args?: { body?: { prop?: string } }[] }[] }).args[0]?.args?.[1]?.body?.prop : undefined
+  return zone !== undefined && same(e as Expr, anyones(zone)) ? zone : undefined
+}
 
 /** The kind and place a set of pieces is about: `pieces("k")` or `filter(place, x => x.kind == "k")`. */
-export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean; beside?: Expr } | null {
+export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean; beside?: Expr; straight?: boolean } | null {
   // Several pieces the player chose are a set of their own.
   if (isNode(set) && set.op === 'ref') { const kind = askOf(set.name)?.kind; return kind ? { kind } : null }
   if (!isNode(set) || set.op !== 'call') return null
@@ -49,9 +59,12 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
     return typeof kind === 'string' && set.args.length === 1 ? { kind } : null
   }
   if (set.fn !== 'filter' || !a || !b || !isNode(b) || b.op !== 'lambda') return null
-  const near = isNode(b.body) && b.body.op === 'call' && b.body.fn === 'isNext' ? b.body.args[1] as Expr | undefined : undefined
+  const near = isNode(b.body) && b.body.op === 'call' && (b.body.fn === 'isNext' || b.body.fn === 'isLine') ? b.body.args[1] as Expr | undefined : undefined
   const of = near !== undefined && isNode(a) && a.op === 'call' && a.fn === 'pieces' ? litOf(a.args[0] as Expr) : undefined
-  if (typeof of === 'string') return same(set, besideKind(near!, of)) ? { kind: of, beside: near! } : null
+  if (typeof of === 'string') {
+    const straight = !same(set, besideKind(near!, of))
+    return !straight || same(set, besideKind(near!, of, true)) ? { kind: of, beside: near!, straight } : null
+  }
   if (!isValue(a)) return null
   const others = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&'
   const body = others ? (b.body as { left: Expr }).left : b.body

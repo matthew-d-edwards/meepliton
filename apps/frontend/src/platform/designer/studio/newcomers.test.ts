@@ -146,7 +146,7 @@ describe('next to a piece', () => {
   def = (setPick(def, { method: 'lay', pick: 'target', place: 'land' }) as { def: Def }).def
 
   it('keeps the test while "there is" is still to be chosen', () => {
-    const l = pick(conditionLefts(def, atFor(def, 'where.lay')), 'Tiles next to the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0)
+    const l = pick(conditionLefts(def, atFor(def, 'where.lay')), 'Tiles next to (edges and corners) the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0)
     const saved = setRuleset(def, { ref: 'where.lay', lines: written([l]) })
     const kept = withStudio(saved, { drafts: { 'where.lay': [l] } })
     expect(shownLines(kept, 'where.lay', [l])).toEqual([l])
@@ -154,8 +154,8 @@ describe('next to a piece', () => {
 
   it('can be asked of the space being chosen', () => {
     const at = atFor(def, 'where.lay')
-    const l = pick(conditionLefts(def, at), 'Tiles next to the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0) as Extract<Line, { kind: 'where' }>
-    expect(lineWords(def, l, at)).toBe('A space where … Tile next to the chosen space')
+    const l = pick(conditionLefts(def, at), 'Tiles next to (edges and corners) the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0) as Extract<Line, { kind: 'where' }>
+    expect(lineWords(def, l, at)).toBe('A space where … Tile next to (edges and corners) the chosen space')
     expect(setParts((l.cond.tests[0] as { set: Expr }).set)).toMatchObject({ kind: 'tile' })
   })
 })

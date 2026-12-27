@@ -1,14 +1,14 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
 import { boardAt, boardNamed, boardSet, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, startPlace, WAYS, type Shape } from './boards'
-import { askOf, call, get, HOLE, holes, isHole, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
-import { a, kindIn, besideKind, namedEvents, setParts } from './events'
+import { askOf, call, get, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf, ref, same, type Expr } from './ast'
+import { a, anyones, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, rulesetName, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -99,7 +99,7 @@ export function reach(def: Def, at: At): Entry[] {
   }
 
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
-  const through = (root: string, set: Expr) => (boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
+  const through = (root: string, set: Expr) => (listOf(def, set) ? add(ref(root), 'list', 'The game', { values: listOf(def, set)!.values }) : boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
   ;(at.loops ?? []).map((set, i) => [loopVar(i), set] as const).reverse().forEach(([root, set]) => through(root, set))
   if (at.within) through('x', at.within)
   if (at.trigger === 'worked') {
@@ -175,11 +175,17 @@ export function reach(def: Def, at: At): Entry[] {
     add(ref('current'), 'player', 'The game')
   } else {
     player('current', 'Players')
-    if (at.ref !== 'setup') player('actor', 'Players')
+    if (!nobodyActs(at)) player('actor', 'Players')
   }
   game()
   return out
 }
+
+/** No player's move runs this: there is no "me" to speak of. */
+export const nobodyActs = (at: At): boolean => at.ref === 'setup' || ['start', 'chosen', 'end', 'turn', 'blocked', 'stuck'].includes(at.event?.name ?? '')
+
+/** A line that says "my" or "me" where nobody is acting: it means whoever happened to move last, if anyone. */
+export const saysMe = (at: At, line: Line): boolean => nobodyActs(at) && /"op":"ref","name":"(me|actor)"/.test(JSON.stringify(line, (key, v) => (key === 'lines' ? undefined : v)))
 
 /**
  * What the method asks the player for that is in reach: all of it in its lines, what was asked before in an ask's limits,
@@ -301,20 +307,25 @@ const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
   // The piece that arrived is on the space it arrived on, so of its kind there it is the others that are meant.
   ...places(reach(def, at)).flatMap(p => def.components.map(c => ({ group: 'Places',
     set: kindIn(p.path, c.id, at.event?.name === 'arrive' && at.event.kind === c.id && root(p) === 'to' && !!spaceRoot(def, at, 'to')) }))),
+  // Every player's at once.
+  ...def.zones.filter(z => z.scope === 'player').flatMap(z => def.components.map(c => ({ set: kindIn(anyones(z.id), c.id), group: 'Places' }))),
   // On a space found from another: which is chosen beside it.
   ...def.components.flatMap(c => formChoices(def, at, 'place', f => f.id === 'placeOf').map(o => ({ set: kindIn(o.ast, c.id), group: 'Places' }))),
   // Around a space: what touches it, of each kind.
-  ...namedSpaces(def, at).flatMap(s => def.components.map(c => ({ set: besideKind(s.ast as Expr, c.id), group: 'Places' }))),
+  ...namedSpaces(def, at).flatMap(s => def.components.flatMap(c => (isSquare(def, at, s.ast as Expr) ? [true, false] : [false])
+    .map(straight => ({ set: besideKind(s.ast as Expr, c.id, straight), group: 'Places' })))),
   ...def.components.map(c => ({ set: call('pieces', lit(c.id)), group: 'Pieces' })),
 ]
 
 // ── what is said of a space ────────────────────────────────────────────────
 
+const isSquare = (def: Def, at: At, space: Expr): boolean => shapeOf(boardAt(def, boardOf(def, at, space) ?? def.boards?.[0]?.id ?? '')) === 'square'
+
 /** A test about one space: where it is, what stands on it or a property of it. */
 interface Spot { space: Expr; rel: string }
 
 export function spotOf(def: Def, at: At, t: Test): Spot | null {
-  if (t.t === 'near') return { space: t.space, rel: t.rel }
+  if (t.t === 'near') return { space: t.space, rel: t.rel === 'next' && t.ways !== 'straight' && t.ways ? `next/${t.ways}` : t.rel }
   if (t.t !== 'cmp' || !isNode(t.left)) return null
   if (isDistance(t.left)) return { space: (t.left as unknown as { args: Expr[] }).args[1]!, rel: 'steps' }
   // A named space's property is listed by its name; one related to another is chosen part by part.
@@ -340,7 +351,9 @@ function spotTest(def: Def, at: At, space: Expr, rel: string, old?: Test): Test 
   if (what === 'prop') return { t: 'cmp', left: get(space, id), op: '==', right: HOLE }
   if (what === 'steps') return { t: 'cmp', left: stepsFrom(shapeOf(boardAt(def, boardOf(def, at, space) ?? def.boards![0]!.id)), here(), space), op: '==', right: HOLE }
   const board = boardAt(def, boardOf(def, at, space) ?? def.boards![0]!.id)!
-  const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: rel as Rel, space, offsets: was?.offsets ?? [] }
+  const near: Extract<Test, { t: 'near' }> = { t: 'near', rel: rel.split('/')[0] as Rel, space, offsets: was?.offsets ?? [] }
+  // Edge to edge unless corners are asked for.
+  if (near.rel === 'next') return { ...near, of: was?.of ?? (fromBoard(def, at) && !same(space, here()) ? here() : HOLE), ...(shapeOf(board) !== 'square' || rel === 'next/any' ? {} : { ways: rel === 'next/diagonal' ? 'diagonal' : 'straight' }) }
   if (rel === 'corner') return shapeOf(board) === 'hex' ? { ...near, board: 'hex' } : near
   // Whose edge or way ahead is never assumed.
   const theirs = () => ({ player: was?.player ?? HOLE, board: board.id })
@@ -363,8 +376,10 @@ export function relations(def: Def, at: At, t: Test): Option<string>[] {
     ({ words, group, ast: rel, apply: (line, i = 0) => editTest(line, i, at, old => spotTest(def, at, spot.space, rel, old)) })
   const board = boardOf(def, at, spot.space)
   const shape = shapeOf(boardAt(def, board ?? def.boards![0]!.id))
+  const positions = POSITION.filter(([rel, , on]) => on.includes(shape) && (rel !== 'steps' || fromBoard(def, at))).flatMap(([rel, words]): [string, string][] => (
+    rel === 'next' && shape === 'square' ? [['next', 'next to (edges)'], ['next/any', 'next to (edges and corners)'], ['next/diagonal', 'next to (corners)']] : [[rel, words]]))
   return [
-    ...POSITION.filter(([rel, , on]) => on.includes(shape) && (rel !== 'steps' || fromBoard(def, at))).map(([rel, words]) => make('Position')([rel, words])),
+    ...positions.map(make('Position')),
     ...(board ? spaceProps(def, board) : []).map(p => make('Property')([`prop:${p.id}`, `${p.name} …`])),
   ]
 }
@@ -689,8 +704,10 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
     pick(label, short && !pathOf(e) && isNamed(e) ? say(def, formOf(e)!.args['piece']!, at) : text, () => [...spaceValues(def, at).map(o => ({ ...o, apply: put(keep(e, o.ast)) })), ...others()],
       ast => same(shape(ast), shape(e)), { filled: !isHole(e), shown: isHole(e) ? 'choose…' : text }) })
   const subject = space(s.space, retest, 'What is tested', () => conditionLefts(def, at))
-  const words = relations(def, at, t).find(o => o.ast === s.rel)?.words ?? s.rel
-  const rel = pick('Where it is', words.replace(/ …$/, ''), d => relations(d, at, t), ast => ast === s.rel, { shown: words })
+  // Read back, a next-to with no way said goes by corners too.
+  const now = s.rel === 'next' && t.t === 'near' && !t.ways && shapeOf(boardAt(def, boardOf(def, at, t.space) ?? def.boards![0]!.id)) === 'square' ? 'next/any' : s.rel
+  const words = relations(def, at, t).find(o => o.ast === now)?.words ?? s.rel
+  const rel = pick('Where it is', words.replace(/ …$/, ''), d => relations(d, at, t), ast => ast === now, { shown: words })
   if (t.t === 'cmp') {
     const entry = entryFor(def, at, t.left)
     if (s.rel === 'steps') return [...subject, 'is', rel, `this ${kindName(def, kindOfRoot(def, at, 'this'))}`, ...compare(c, entry, t.op, t.right),
@@ -708,7 +725,7 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
     const now = of.find(([v]) => same(v, value))?.[1]
     return pick(label, now ?? '…', () => of.map(([v, words]) => ({ words, ast: words, apply: set(patch(v)) })), ast => ast === now, { filled: now !== undefined, shown: now })
   }
-  const ways = shape_ === 'square' && (near.rel === 'next' || near.rel === 'line')
+  const ways = shape_ === 'square' && near.rel === 'line'
     ? [choose('Which way', near.ways, [[undefined, 'any way'], ['straight', 'straight'], ['diagonal', 'diagonally']] as [Ways | undefined, string][], v => ({ ways: v }))] : []
   if (near.rel === 'joined' && shape_ === 'square') ways.push(choose('Which way', near.ways, [['straight', 'side by side'], [undefined, 'any way']] as [Ways | undefined, string][], v => ({ ways: v })))
   const narrow: Part[] = near.rel !== 'line' ? [] : [
@@ -910,7 +927,7 @@ export function moveWheres(def: Def, at: At): Option<Expr>[] {
 }
 
 export function shufflePlaces(def: Def, at: At): Option<Do>[] {
-  return movable(def, reach(def, at)).filter(p => !spaceRoot(def, at, root(p)!)).map(p => doOption(p.words, () => ({ do: 'shuffle', place: p.path })))
+  return places(reach(def, at)).filter(p => !spaceRoot(def, at, root(p)!)).map(p => doOption(p.words, () => ({ do: 'shuffle', place: p.path })))
 }
 
 export function runTargets(def: Def, at: At): Option<Do>[] {
@@ -942,8 +959,9 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
 
 /** What a For each can go through; `at` is where the For each itself stands. */
 export function forEachSets(def: Def, at: At): Option<Expr>[] {
-  return sets(def, at).map(({ set, group }) => ({
-    words: `each ${sayOne(def, set, at)}`, group, ast: set,
+  const words = lists(def).map(p => ({ set: list(...p.values!.map(lit)) as Expr, group: 'The game' }))
+  return [...sets(def, at), ...words].map(({ set, group }) => ({
+    words: listOf(def, set) ? `each ${listOf(def, set)!.name} (${listOf(def, set)!.values!.join(', ')})` : `each ${setWords(def, at, set, group)}`, group, ast: set,
     apply: (line, i = 0) => editDo(line, i, d => ({ do: 'each', var: loopVar(at.loops?.length ?? 0), each: set, lines: d?.do === 'each' ? d.lines : [] })),
   }))
 }
@@ -1121,7 +1139,7 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   each: (c, d) => {
     const { base, where } = filtered(d.each)
     return ['For', pick('Each', `each ${sayOne(c.def, base, c.at)}`, n => forEachSets(n, c.at), ast => same(ast, base), { filled: !isHole(base) }),
-      ...(isHole(base) ? [] : filterParts(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
+      ...(isHole(base) || listOf(c.def, base) ? [] : filterParts(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
       // The one gone through is "they" and "their" in the lines inside: said here, where it is chosen.
       ...(isPlayers(base) ? ['(they)'] : [])]
   },

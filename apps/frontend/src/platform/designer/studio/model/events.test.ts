@@ -200,7 +200,7 @@ describe('events', () => {
     const def = game(2)
     const at = atFor(def, 'setup')
     const sets = forEachSets(def, at).map(o => o.words)
-    expect(sets).toEqual(expect.arrayContaining(['each player', 'each Item in Pile', 'each Coin in Pile', 'each Coin in Purse', 'each Item', 'each Coin']))
+    expect(sets).toEqual(expect.arrayContaining(['each player', 'each Item in Pile', 'each Coin in Pile', 'each Coin in Purse', 'each Item anywhere', 'each Coin anywhere']))
     for (const set of [kindIn(ref('pile'), 'coin'), call('pieces', lit('item'))]) {
       const stmts = writeRuleset([{ kind: 'do', do: { do: 'each', var: 'each', each: set, lines: [addRound] } }])
       expect(readRuleset(stmts)[0]).toMatchObject({ do: { do: 'each' } })

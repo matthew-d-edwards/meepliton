@@ -14,6 +14,9 @@ export interface Choice { words: string; group?: string; deep?: boolean }
 const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calculations', 'New']
 const rank = (g: string) => (!g ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
+/** What an empty list is waiting for. */
+const NONE: Record<string, string> = { Place: 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first' }
+
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }
 
@@ -76,6 +79,7 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     <HeldSelect ref={select} data-add={add ? '' : undefined} data-missing={!add && at < 0 && !shown ? '' : undefined} className={add ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={String(at < 0 ? -1 : at)}
       onPick={v => take(Number(v))} keeps={v => Number(v) >= 0 && Number(v) < choices.length}>
       {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
+      {!all.length && <option value={-2} disabled>{NONE[label] ?? 'nothing to choose yet'}</option>}
       {groups.map((g, n) => {
         const here = all.filter(c => (c.group ?? '') === g)
         const mine = here.filter(c => !shut(c, g)).map(option)

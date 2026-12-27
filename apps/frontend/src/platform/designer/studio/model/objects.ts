@@ -7,6 +7,7 @@ import { askOf, type AskSort, bin, call, get, isNode, lambda, list, lit, litOf, 
 import { HELPER_NAMES, withHelpers } from './point'
 import { filtered, formOf } from './forms'
 import { addEvent, addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
+import { listOf } from './words'
 import { coloursFor, picturesFor, writtenLooks, writtenSpaces, type KindLook, type SpacesLook } from './looks'
 import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
 
@@ -740,7 +741,14 @@ function walk(def: Def, visit: (s: Seen) => void, ran: (at: RulesetRef, fn: stri
       else if (st.op === 'var') expr(st.value, env)
       else if (st.op === 'do') { ran(at, st.fn); st.args.forEach(a => expr(a, env)) }
       else if (st.op === 'if') { expr(st.cond, env); script(st.then, env); script(st.else, env) }
-      else { expr(st.in, env); script(st.do, { ...env, [st.var]: rootOf(st.in) }) }
+      else {
+        const of = listOf(def, st.in)
+        const on = of && def.components.find(c => properties(def, { on: 'piece', id: c.id }).some(p => p.id === of.id))?.id
+        const holder = on ?? (of && properties(def, { on: 'player' }).some(p => p.id === of.id) ? 'actor' : undefined)
+        // Read as that property of whoever has it, so its words are renamed here too.
+        if (of) (st.in as { items: Expr[] }).items.forEach(x => beside((holder ? get(ref(holder), of.id) : ref(of.id)) as Expr, x, base))
+        expr(st.in, env); script(st.do, { ...env, [st.var]: rootOf(st.in) })
+      }
     }
   }
   // A `changed` rule's watched value is named by its kind (`item.cost`).

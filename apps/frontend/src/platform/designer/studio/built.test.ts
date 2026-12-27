@@ -345,11 +345,7 @@ function gemDash() {
     line(set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
   at = atFor(b.def, 'where.step')
-  const straight = (l?: Line) => {
-    const way = testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'where' }>).cond.tests[0]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'Which way') as Extract<Part, { slot: 'pick' }>
-    return pick(way.options(b.def), 'straight').apply(l, 0)
-  }
-  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), straight, and, noPawn(at)))
+  save('where.step', line(() => pick(conditionLefts(b.def, at), 'where the chosen space is').apply(nowhere), and, noPawn(at)))
 
   at = atFor(b.def, 'where.leap')
   save('where.leap', line(
@@ -396,7 +392,7 @@ describe('Gem Dash, built from Blank', () => {
 
   it('reads back as sentences', () => {
     expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
-    expect(say('where.step')).toEqual(['A space where the chosen space is next to this Pawn straight and there is no Pawn on the chosen space'])
+    expect(say('where.step')).toEqual(['A space where the chosen space is next to (edges) this Pawn and there is no Pawn on the chosen space'])
     expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and there is no Pawn on the chosen space'])
     expect(say('actions.step')).toEqual(["If the game's Steps is 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
     expect(say('actions.stop2')).toEqual(["If the game's Steps is 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
@@ -716,7 +712,7 @@ function hop() {
   const onward = (at: At, i: number) => [asked(at, 'ahead of'), mine(at, i), (l?: Line) => addGroup(l as Cond), ticked(at, i)]
 
   let at = atFor(b.def, 'where.slide')
-  save('where.slide', line(() => asked(at, 'next to')(nowhere), choose(at, 0, 'Which way', 'diagonally'), noneOf(at, 'Stones on the chosen space'), ...onward(at, 2)))
+  save('where.slide', line(() => asked(at, 'next to (corners)')(nowhere), noneOf(at, 'Stones on the chosen space'), ...onward(at, 2)))
   at = atFor(b.def, 'where.jump')
   save('where.jump', line(() => asked(at, 'in a line from')(nowhere), choose(at, 0, 'Which way', 'diagonally'), choose(at, 0, 'How far', 'exactly'), noneOf(at, 'Stones on the chosen space'),
     (l?: Line) => pick(conditionLefts(b.def, at), "Stones on the space between this Stone's space and the chosen space").apply(addTest(l as Cond, 'and'), 2),
@@ -789,7 +785,7 @@ describe('Hop, built from Blank', () => {
 
   it('reads back as sentences', () => {
     const onward = "(the chosen space is ahead of this Stone for me or this Stone's Crowned is yes)"
-    expect(say('where.slide')).toEqual([`A space where the chosen space is next to this Stone diagonally and there is no Stone on the chosen space and ${onward}`])
+    expect(say('where.slide')).toEqual([`A space where the chosen space is next to (corners) this Stone and there is no Stone on the chosen space and ${onward}`])
     expect(say('where.jump')[0]).toContain("there is a Stone on the space between this Stone's space and the chosen space where owner is not me")
     expect(say('where.jump')[0]).toContain('the chosen space is in a line from this Stone diagonally exactly 2 away over anything')
     expect(say('actions.jump')).toEqual([

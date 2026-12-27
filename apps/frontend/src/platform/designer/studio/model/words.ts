@@ -1,7 +1,7 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
-import { askOf, isHole, isNode, litOf, pathOf, viaPartner, type Expr } from './ast'
+import { askOf, isHole, isNode, litOf, pathOf, same, viaPartner, type Expr } from './ast'
 import { boardAt, boardNamed, boardOfSet, boardSet, hasForward, isBoard, isLinks, LINK_BUILTINS, shapeOf, places, SPACE_BUILTINS, startPlace, targetOf } from './boards'
-import { setParts, type EventInfo } from './events'
+import { anyonesOf, setParts, type EventInfo } from './events'
 import { filtered, formOf, isSet } from './forms'
 import type { Cmp, Winners } from './lines'
 import { isRef, kindName, placeName, properties, ruleset, type Def, type ObjRef, type Prop } from './objects'
@@ -73,6 +73,8 @@ export function named(def: Def, at: At, root: string): Named {
     const only = inner || [...loops, ...(at.within ? [at.within] : [])].filter(alike).length < 2
     // An inner one of the same sort as an outer one is the second.
     const nth = !only && loops.slice(0, loops.indexOf(set)).some(alike) ? 'second ' : ''
+    const list = listOf(def, set)
+    if (list) return other(`that ${list.name}`)
     const board = boardSet(set)
     if (board) return only ? space(board, 'it', 'its', isLinks(set)) : space(board, `each ${nth}space`, undefined, isLinks(set))
     if (isPlayers(set)) return only ? player('that player', 'their') : player(`each ${nth}player`)
@@ -216,6 +218,8 @@ export function say(def: Def, e: Expr, at: At): string {
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
   if (p && !(isNode(e) && e.op === 'get' && isHole(e.target))) return sayPath(def, p, at)
+  const theirs = anyonesOf(e)
+  if (theirs !== undefined) return `anyone’s ${placeName(def, theirs)}`
   return isSet(e) ? sayOne(def, e, at) : sayForm(def, at, e) ?? 'Advanced'
 }
 
@@ -245,7 +249,18 @@ export function sayOne(def: Def, set: Expr, at: At, many = false, into = 'in'): 
   return isHole(set) ? '…' : [sayKind(def, set, many), sayAt(def, set, at, into)].filter(Boolean).join(' ')
 }
 
+/** The list property whose words these are: what "For each Kind" goes through. */
+export function listOf(def: Def, set: Expr): Prop | undefined {
+  if (!isNode(set) || set.op !== 'list') return undefined
+  const words = set.items.map(i => litOf(i))
+  return lists(def).find(p => same(p.values, words as string[]))
+}
+export const lists = (def: Def): Prop[] => [{ on: 'game' }, { on: 'player' }, ...def.components.map(c => ({ on: 'piece', id: c.id }))]
+  .flatMap(on => properties(def, on as ObjRef)).filter(p => p.type === 'list' && !!p.values?.length)
+
 export function sayKind(def: Def, set: Expr, many = false): string {
+  const list = listOf(def, set)
+  if (list) return list.name
   const name = boardSet(set) ? (isLinks(set) ? 'link' : 'space') : isPlayers(set) ? 'player' : wholePlace(set) && def.components.length !== 1 ? 'piece' : kindName(def, kindOfSet(def, set))
   const chosen = askOf(pathOf(set)?.[0] ?? '') ? 'chosen ' : ''
   return `${chosen}${setParts(set)?.others ? 'other ' : ''}${many ? plural(name) : name}`
@@ -256,7 +271,11 @@ export function sayAt(def: Def, set: Expr, at: At, into = 'in'): string {
   const board = boardOfSet(set)
   if (board) return `on ${say(def, board, at)}`
   const parts = setParts(filtered(set).base)
-  if (parts?.beside !== undefined) return `next to ${say(def, parts.beside, at)}`
+  if (parts?.beside !== undefined) {
+    const on = boardOf(def, at, parts.beside)
+    const square = on !== undefined && shapeOf(boardAt(def, on)) === 'square'
+    return `next to ${square ? (parts.straight ? '(edges) ' : '(edges and corners) ') : ''}${say(def, parts.beside, at)}`
+  }
   const place = parts?.place ?? wholePlace(set)
   if (!place) return ''
   return `${boardOf(def, at, place) ? 'on' : into} ${say(def, place, at)}`

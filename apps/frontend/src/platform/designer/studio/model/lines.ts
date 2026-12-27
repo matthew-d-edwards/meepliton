@@ -5,6 +5,7 @@ import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, holes, HOLE, isHole, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
 import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
 import { straightLink } from './boards'
+import { anyonesOf } from './events'
 import { isNamed } from './point'
 
 export { HOLE, isHole, lambdaBody } from './ast'
@@ -161,6 +162,7 @@ export function isValue(e: Arg): e is Expr {
   if (litOf(e) !== undefined) return true
   const p = pathOf(e)
   if (p) return p.length <= 3
+  if (anyonesOf(e) !== undefined) return true
   const f = isNode(e) && e.op !== 'lambda' ? formOf(e) : null
   return !!f && f.form.slots.every(s => fits(s.takes, f.args[s.name]!, f.form))
 }
@@ -408,7 +410,7 @@ function parseDo(s: Stmt): Do | null {
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
     return isValue(value) ? { do: 'set', target, how: 'to', value } : null
   }
-  if (s.op === 'foreach') return isSet(s.in) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
+  if (s.op === 'foreach') return (isSet(s.in) || (isNode(s.in) && s.in.op === 'list')) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
   if (s.op === 'if') { const lines = parseIf(s); return lines && { do: 'if', lines } }
   if (s.op !== 'do') return null
   const [a, b, c] = s.args

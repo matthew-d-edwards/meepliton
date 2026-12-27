@@ -236,17 +236,19 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   const chosen = Math.min(at, pieces.length - 1)
   const name = (p: { row: number; seat: number }) => `${kindName(def, kind)} ${p.row + 1}${each ? `, player ${p.seat + 1}` : ''}`
   const starts = marks(def, board.id)
+  const fill = () => pieces.slice(0, spaceIds(board).length).reduce((d, p, i) => setStart(d, { kind, row: p.row, seat: p.seat, key: `${board.id}@${spaceIds(board)[i]}` }), def)
   return (
     <div className="st-facts">
       <label><input type="checkbox" checked={each} onChange={e => commit('Starts in', startIn(def, { kind, place: board.id, each: e.target.checked }))} />one set for each player</label>
       {each && <span className="st-type">for up to {seats} players</span>}
       {pieces.length > 0 && (
         <>
-          <span className="st-row st-word">Place
+          <span className="st-row st-word">Press a space to put
             <select aria-label="Piece to place" value={chosen} onChange={e => setAt(Number(e.target.value))}>
               {pieces.map((p, i) => <option key={i} value={i}>{name(p)}</option>)}
             </select>
-            on a space
+            there
+            {pieces.length > 1 && <button type="button" className="st-quiet" onClick={() => commit('Start spaces', fill())}>or one on each space, in order</button>}
           </span>
           <BoardPicture board={board} label={`Where each ${kindName(def, kind)} starts`}
             onCell={space => {
