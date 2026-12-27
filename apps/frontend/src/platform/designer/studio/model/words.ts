@@ -250,7 +250,9 @@ export function sayKind(def: Def, set: Expr, many = false): string {
 export function sayAt(def: Def, set: Expr, at: At, into = 'in'): string {
   const board = boardOfSet(set)
   if (board) return `on ${say(def, board, at)}`
-  const place = setParts(filtered(set).base)?.place ?? wholePlace(set)
+  const parts = setParts(filtered(set).base)
+  if (parts?.beside !== undefined) return `next to ${say(def, parts.beside, at)}`
+  const place = parts?.place ?? wholePlace(set)
   if (!place) return ''
   return `${boardOf(def, at, place) ? 'on' : into} ${say(def, place, at)}`
 }

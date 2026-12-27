@@ -35,8 +35,11 @@ const isKind = (root: string, kind: string): Expr => bin('==', path(root, 'kind'
 export const kindIn = (place: Expr, kind: string, others = false): Expr =>
   call('filter', place, lambda('x', others ? bin('&&', isKind('x', kind), bin('!=', ref('x'), ref('piece'))) : isKind('x', kind)))
 
+/** Every ⟨kind⟩ whose space is next to this one. */
+export const besideKind = (space: Expr, kind: string): Expr => call('filter', call('pieces', lit(kind)), lambda('n', call('isNext', call('spaceOf', ref('n')), space)))
+
 /** The kind and place a set of pieces is about: `pieces("k")` or `filter(place, x => x.kind == "k")`. */
-export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean } | null {
+export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean; beside?: Expr } | null {
   // Several pieces the player chose are a set of their own.
   if (isNode(set) && set.op === 'ref') { const kind = askOf(set.name)?.kind; return kind ? { kind } : null }
   if (!isNode(set) || set.op !== 'call') return null
@@ -45,7 +48,11 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
     const kind = a === undefined ? undefined : litOf(a)
     return typeof kind === 'string' && set.args.length === 1 ? { kind } : null
   }
-  if (set.fn !== 'filter' || !a || !b || !isValue(a) || !isNode(b) || b.op !== 'lambda') return null
+  if (set.fn !== 'filter' || !a || !b || !isNode(b) || b.op !== 'lambda') return null
+  const near = isNode(b.body) && b.body.op === 'call' && b.body.fn === 'isNext' ? b.body.args[1] as Expr | undefined : undefined
+  const of = near !== undefined && isNode(a) && a.op === 'call' && a.fn === 'pieces' ? litOf(a.args[0] as Expr) : undefined
+  if (typeof of === 'string') return same(set, besideKind(near!, of)) ? { kind: of, beside: near! } : null
+  if (!isValue(a)) return null
   const others = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&'
   const body = others ? (b.body as { left: Expr }).left : b.body
   const kind = isNode(body) && body.op === 'binary' ? litOf(body.right) : undefined

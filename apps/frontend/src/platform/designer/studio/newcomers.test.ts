@@ -1,11 +1,12 @@
 // What stopped three first-time designers, each as the general thing that was missing.
 import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
-import { call, ref, same } from './model/ast'
+import { call, ref, same, type Expr } from './model/ast'
 import { addIf } from './model/lineEdits'
-import { addKind, addMethod, addPlace, addProperty, blank, middleOf, objects, setActs, setMiddle, setPlace, setRows, setRuleset, startIn, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRows, setRuleset, startIn, type Def } from './model/objects'
 import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, type Line } from './model/lines'
+import { setParts } from './model/events'
 import { nextChooser } from '../useTry'
 import type { PreviewResponse } from '../previewApi'
 
@@ -124,5 +125,20 @@ describe('a board that grows', () => {
     expect('def' in made && made.def.boards![0]!.generate).toMatchObject({ rows: 5, cols: 5 })
     const back = setPlace((made as { def: Def }).def, { id: 'land', layout: 'square', grows: true })
     expect('def' in back && back.def.boards![0]!.generate).toMatchObject({ rows: 1, cols: 1, grows: true })
+  })
+})
+
+describe('next to a piece', () => {
+  let def = addKind(addPlace(blank('g'), { name: 'Land', each: false, sees: 'everyone', layout: 'square' }), { name: 'Tile' })
+  def = addPlace(def, { name: 'Hand', each: true, sees: 'everyone', startsWith: 'tile' })
+  def = addProperty(def, { kind: 'tile', name: 'Colour', type: 'list', values: ['grass', 'water'] })
+  def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Lay', from: 'hand' })
+  def = (setPick(def, { method: 'lay', pick: 'target', place: 'land' }) as { def: Def }).def
+
+  it('can be asked of the space being chosen', () => {
+    const at = atFor(def, 'where.lay')
+    const l = pick(conditionLefts(def, at), 'Tiles next to the chosen space').apply({ kind: 'where', cond: { join: 'and', tests: [] } }, 0) as Extract<Line, { kind: 'where' }>
+    expect(lineWords(def, l, at)).toBe('A space where … Tile next to the chosen space')
+    expect(setParts((l.cond.tests[0] as { set: Expr }).set)).toMatchObject({ kind: 'tile' })
   })
 })

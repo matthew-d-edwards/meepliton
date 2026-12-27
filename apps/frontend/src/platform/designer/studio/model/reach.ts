@@ -2,7 +2,7 @@
 // Nothing is guessed from names.
 import { boardAt, boardNamed, boardSet, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, startPlace, WAYS, type Shape } from './boards'
 import { askOf, call, get, HOLE, holes, isHole, isNode, lit, litOf, pathOf, ref, same, type Expr } from './ast'
-import { a, kindIn, namedEvents, setParts } from './events'
+import { a, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { isConditional, withCond } from './lineEdits'
@@ -301,6 +301,8 @@ const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
     set: kindIn(p.path, c.id, at.event?.name === 'arrive' && at.event.kind === c.id && root(p) === 'to' && !!spaceRoot(def, at, 'to')) }))),
   // On a space found from another: which is chosen beside it.
   ...def.components.flatMap(c => formChoices(def, at, 'place', f => f.id === 'placeOf').map(o => ({ set: kindIn(o.ast, c.id), group: 'Places' }))),
+  // Around a space: what touches it, of each kind.
+  ...namedSpaces(def, at).flatMap(s => def.components.map(c => ({ set: besideKind(s.ast as Expr, c.id), group: 'Places' }))),
   ...def.components.map(c => ({ set: call('pieces', lit(c.id)), group: 'Pieces' })),
 ]
 
