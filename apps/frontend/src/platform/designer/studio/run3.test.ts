@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
 import { ref, type Expr } from './model/ast'
 import { addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def } from './model/objects'
-import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, saysMe, setTargets, shufflePlaces, testParts, entryFor } from './model/reach'
+import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, lineMark, setTargets, shufflePlaces, testParts, entryFor } from './model/reach'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 
 const words = (all: { words: string }[]) => all.map(o => o.words)
@@ -44,10 +44,10 @@ describe('where nobody is acting', () => {
 
   it('marks a line that already says it, and only the line that does', () => {
     const me: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: { op: 'get', target: { op: 'ref', name: 'actor' }, prop: 'bid' } as Expr, op: '==', right: 1 as never }] }, then: [{ do: 'pass' }] }
-    expect(saysMe(at, me)).toBe(true)
-    expect(saysMe(at, { kind: 'do', do: { do: 'each', var: 'each', each: ref('players'), lines: [me] } })).toBe(false)
+    expect(lineMark(made.def, at, [me], 0)).toContain('Nobody is acting')
+    expect(lineMark(made.def, at, [{ kind: 'do', do: { do: 'each', var: 'each', each: ref('players'), lines: [me] } }], 0)).toBeNull()
     const method = addMethod(made.def, { on: { on: 'game' }, name: 'Go' })
-    expect(saysMe(atFor(method, 'actions.go'), me)).toBe(false)
+    expect(lineMark(method, atFor(method, 'actions.go'), [me], 0)).toBeNull()
   })
 })
 
@@ -86,5 +86,16 @@ describe('for each word of a list', () => {
     const colour = entryFor(made.def, inside, { op: 'get', target: { op: 'ref', name: 'current' }, prop: 'colour' } as Expr)
     expect(words(rightsFor(made.def, inside, colour, 'test'))).toContain('that Colour')
     expect(readRuleset(writeRuleset([each]))).toEqual([each])
+  })
+})
+
+describe('a line that can never run', () => {
+  it('is marked: on an event nothing raises, and after the game has ended', () => {
+    const made = withEvent(game(), { on: 'game' }, 'a turn starts')
+    const at = atFor(made.def, made.ref)
+    const end: Line = { kind: 'do', do: { do: 'end', who: { t: 'player', player: ref('current') } } as never }
+    expect(lineMark(made.def, at, [end, end], 1)).toBe('Never runs: the game has ended above')
+    const still = { ...made.def, actions: [], rules: made.def.rules, procedures: [], setup: [], phases: made.def.phases.map(p => ({ ...p, rules: [] })) } as typeof made.def
+    expect(lineMark(still, { ...at, event: { name: 'leave', on: { on: 'place', id: 'grid' } } }, [end], 0)).toBe('Never runs: nothing moves or removes a piece')
   })
 })

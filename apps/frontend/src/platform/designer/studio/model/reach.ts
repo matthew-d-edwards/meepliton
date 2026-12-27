@@ -184,8 +184,32 @@ export function reach(def: Def, at: At): Entry[] {
 /** No player's move runs this: there is no "me" to speak of. */
 export const nobodyActs = (at: At): boolean => at.ref === 'setup' || ['start', 'chosen', 'end', 'turn', 'blocked', 'stuck'].includes(at.event?.name ?? '')
 
-/** A line that says "my" or "me" where nobody is acting: it means whoever happened to move last, if anyone. */
-export const saysMe = (at: At, line: Line): boolean => nobodyActs(at) && /"op":"ref","name":"(me|actor)"/.test(JSON.stringify(line, (key, v) => (key === 'lines' ? undefined : v)))
+/** True when anything in the game runs one of these commands. */
+const does = (def: Def, ...fns: string[]) => fns.some(fn => JSON.stringify([def.actions, def.rules, def.procedures, def.phases, def.setup]).includes(`"fn":"${fn}"`))
+
+/** What makes the event a ruleset is on impossible: nothing in the game could set it off. */
+function unraised(def: Def, { event }: At): string | null {
+  if (event?.name === 'arrive' && !does(def, 'move', 'moveAmounts', 'create')) return 'nothing moves a piece'
+  if (event?.name === 'leave' && !does(def, 'move', 'moveAmounts', 'destroy')) return 'nothing moves or removes a piece'
+  if (event?.name === 'moves' && !does(def, 'move', 'moveAmounts')) return 'nothing moves a piece'
+  if (event?.name === 'happens' && !does(def, event.named!)) return 'nothing raises it'
+  if (event?.name !== 'changes' || !event.prop) return null
+  const sets = (v: unknown): boolean => typeof v === 'object' && v !== null && (Object.values(v).some(sets)
+    || ((v as { op?: string }).op === 'assign' && [event.prop!.id, undefined].includes(((t: { name?: string; prop?: string }) => t.prop ?? t.name)((v as { target: object }).target))))
+  return sets([def.actions, def.rules, def.procedures, def.phases]) ? null : `nothing changes ${event.prop.name}`
+}
+
+/**
+ * What a line is marked with: it can never run, or says "my" or "me" where nobody is acting (which means whoever
+ * happened to move last, if anyone).
+ */
+export function lineMark(def: Def, at: At, lines: Line[], i: number): string | null {
+  const why = unraised(def, at)
+  if (why) return `Never runs: ${why}`
+  if (lines.slice(0, i).some(l => l.kind === 'do' && l.do.do === 'end')) return 'Never runs: the game has ended above'
+  return nobodyActs(at) && /"op":"ref","name":"(me|actor)"/.test(JSON.stringify(lines[i], (key, v) => (key === 'lines' ? undefined : v)))
+    ? 'Nobody is acting here: “my” means no player' : null
+}
 
 /**
  * What the method asks the player for that is in reach: all of it in its lines, what was asked before in an ask's limits,

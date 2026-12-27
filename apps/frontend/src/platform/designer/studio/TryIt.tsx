@@ -16,10 +16,12 @@ import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
 import { type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
+import { eventInfo, eventsOf } from './model/events'
 import { problems, type Problem } from './model/problems'
 import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersToAdd, shown, type Screen } from './model/table'
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
+const STUCK: Problem = { severity: 'warning', words: 'Nobody can move, and no rule says what then — Game › nobody can do anything', at: { object: { on: 'game' } } }
 
 interface Props {
   def: Def
@@ -54,7 +56,10 @@ export function TryIt({ def, onShow, arrange, picked, onPick }: Props) {
   // The preview's own problems: they are about the definition on screen, the editor's last check may not be.
   // A deal that comes up short at the start is a mistake; so is a short draw of several while the game still goes on.
   const short: Problem[] = dry.filter(d => d.ruleset === 'setup' || (d.many && !view?.result)).map(d => ({ severity: 'warning', words: sayDry(def, d, d.players), at: d }))
-  const listed = [...short, ...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : [])]
+  // No seat has a move or a question, and the game has no rule for that.
+  const stuck = !!view && !view.result && Object.values(t.response!.views).every(v => !v.legalActions.length && !v.prompts?.length)
+    && !eventsOf(def, { on: 'game' }).some(at => eventInfo(def, at)?.name === 'stuck')
+  const listed = [...short, ...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : []), ...(stuck ? [STUCK] : [])]
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   // Said by Studio's one live region. The table says for itself what happens in play.
   const announce = useContext(Announce)

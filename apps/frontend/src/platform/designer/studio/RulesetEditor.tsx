@@ -4,7 +4,7 @@ import { litOf, same } from './model/ast'
 import { addGroup, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, inEach, lineWords, needs, refuseWith, saysMe, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, inEach, lineMark, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/forms'
 import { sayOne } from './model/words'
 import { useContext, useRef, useState } from 'react'
@@ -15,8 +15,6 @@ import { StepGrid } from './Board'
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
 type Edit = (line: Line | null, def?: Def) => void
 
-const NOBODY = 'Nobody is acting here: “my” means no player'
-
 /** A ruleset read at a glance: its lines as numbered sentences. */
 export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line[] }) {
   if (lines.length === 0) return null
@@ -26,7 +24,7 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
         <li key={i}>
           {line.kind === 'do' && line.do.do === 'each' ? `For each ${sayOne(def, line.do.each, at)}` : lineWords(def, line, at, lines.length === 1)}
           {unfinished(line) && <span className="st-mark"> Needs {needs(def, line, at)}</span>}
-          {saysMe(at, line) && <span className="st-mark"> {NOBODY}</span>}
+          {lineMark(def, at, lines, i) && <span className="st-mark"> {lineMark(def, at, lines, i)}</span>}
           {line.kind === 'do' && line.do.do === 'each' && <RulesetWords def={def} at={inEach(at, line.do.each)} lines={line.do.lines} />}
         </li>
       ))}
@@ -83,7 +81,7 @@ export function RulesetEditor({ def, at, lines, onChange, label, into = label.sp
                   )}
                   {/* The line as a sentence, or what it still needs. */}
                   {line.kind !== 'raw' && <p className={done ? 'st-says st-said' : 'st-mark st-said'}>{done ? words : `Needs ${lacks.slice(6)}`}</p>}
-                  {saysMe(at, line) && <p className="st-mark st-said">{NOBODY}</p>}
+                  {lineMark(def, at, lines, i) && <p className="st-mark st-said">{lineMark(def, at, lines, i)}</p>}
                 </div>
                 {/* "Otherwise" stays last; a worked-out value's own is always there. */}
                 {line.kind !== 'where' && (isElse(line) || !otherwise(line)) && <span className="st-line-tools">
