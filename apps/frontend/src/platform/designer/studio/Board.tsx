@@ -3,7 +3,9 @@ import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
 import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS, laidOut, grows } from './model/boards'
-import { cell, drawBoard, kindName, paint, placeSpace, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
+import { cell, drawBoard, kindName, linesOf, paint, placeSpace, properties, resizeBoard, rowsOf, setRuleset, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
+import { ref, same } from './model/ast'
+import type { Line } from './model/lines'
 import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
@@ -223,45 +225,90 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
   )
 }
 
+/** Where a set for each player starts on its own side: the first player the bottom row, then the top, the left, the right,
+ *  filling inwards. */
+function nearest(board: StudioBoard, seat: number, i: number): string {
+  const { rows, cols } = board.generate as { rows: number; cols: number }
+  const along = seat % 4 < 2 ? cols : rows
+  const [deep, at] = [Math.floor(i / along), i % along]
+  return `${board.id}@${[[rows - 1 - deep, at], [deep, at], [at, deep], [at, cols - 1 - deep]][seat % 4]!.join()}`
+}
+
 /** A kind of piece that starts on a board: whose set it is, and the square each piece starts on. */
 export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   const set = def.components.find(c => c.id === kind)!
   const board = def.boards?.find(b => b.id === startPlace(set))
-  const [at, setAt] = useState(0)
+  // No piece is in hand until one is chosen, so a press never moves one by surprise.
+  const [at, setAt] = useState(-1)
+  const [picking, setPicking] = useState(false)
   const announce = useContext(Announce)
   if (!board) return null
   const each = set.scope === 'player'
   const seats = each ? def.meta.maxPlayers : 1
-  const pieces = (set.items ?? []).flatMap((item, row) => Array.from({ length: seats }, (_, seat) => ({ row, seat, key: startsOf(item)[seat] })))
-  const chosen = Math.min(at, pieces.length - 1)
+  const piecesOf = (d: Def) => (d.components.find(c => c.id === kind)!.items ?? []).flatMap((item, row) => Array.from({ length: seats }, (_, seat) => ({ row, seat, key: startsOf(item)[seat] })))
+  const pieces = piecesOf(def)
+  const held = pieces[at]
   const name = (p: { row: number; seat: number }) => `${kindName(def, kind)} ${p.row + 1}${each ? `, player ${p.seat + 1}` : ''}`
   const starts = marks(def, board.id)
-  const fill = () => pieces.slice(0, spaceIds(board).length).reduce((d, p, i) => setStart(d, { kind, row: p.row, seat: p.seat, key: `${board.id}@${spaceIds(board)[i]}` }), def)
+  const put = (d: Def, p: { row: number; seat: number }, key: string) => setStart(d, { kind, row: p.row, seat: p.seat, key })
+  const fill = () => pieces.slice(0, spaceIds(board).length).reduce((d, p, i) => put(d, p, `${board.id}@${spaceIds(board)[i]}`), def)
+  // Rows to start on: a board with rows and columns that does not grow.
+  const rowed = !!board.generate && 'rows' in board.generate && !grows(board)
+  const theirRows = (d: Def) => piecesOf(d).reduce((x, p) => put(x, p, nearest(board, p.seat, p.row)), d)
+  const byRows = each && rowed && !picking && pieces.every(p => p.key === nearest(board, p.seat, p.row))
+  const shuffles = (l: Line) => l.kind === 'do' && l.do.do === 'shuffle' && same(l.do.place, ref(board.id))
+  const atStart = linesOf(def, 'setup')
   return (
     <div className="st-facts">
-      <label><input type="checkbox" checked={each} onChange={e => commit('Starts in', startIn(def, { kind, place: board.id, each: e.target.checked }))} />one set for each player</label>
+      <label><input type="checkbox" checked={each} onChange={e => {
+        const made = startIn(def, { kind, place: board.id, each: e.target.checked })
+        const n = made.meta.maxPlayers
+        commit('Starts in', e.target.checked && rowed ? (made.components.find(c => c.id === kind)!.items ?? []).reduce((x, _, row) => Array.from({ length: n }, (__, seat) => seat).reduce((y, seat) => put(y, { row, seat }, nearest(board, seat, row)), x), made) : made)
+      }} />one set for each player</label>
       {each && <span className="st-type">for up to {seats} players</span>}
+      {each && rowed && pieces.length > 0 && (
+        <fieldset className="st-values">
+          <legend>Each player’s start on</legend>
+          <label><input type="radio" name={`start ${kind}`} checked={byRows} onChange={() => { setPicking(false); setAt(-1); commit('Start spaces', theirRows(def)) }} />their nearest row</label>
+          <label><input type="radio" name={`start ${kind}`} checked={!byRows} onChange={() => setPicking(true)} />spaces I pick</label>
+        </fieldset>
+      )}
+      {pieces.length > 0 && !byRows && (
+        <span className="st-row st-word">Press a space to put
+          <select aria-label="Piece to place" value={at} onChange={e => setAt(Number(e.target.value))}>
+            <option value={-1}>— choose a piece</option>
+            {pieces.map((p, i) => <option key={i} value={i}>{name(p)}</option>)}
+          </select>
+          there
+        </span>
+      )}
+      {!each && pieces.length > 1 && (
+        <span className="st-row st-word">
+          <button type="button" className="btn-secondary" onClick={() => { setAt(-1); commit('Start spaces', fill()) }}>One on each space, in order</button>
+          <label><input type="checkbox" checked={atStart.some(shuffles)} onChange={e => commit('Shuffle', setRuleset(def, { ref: 'setup',
+            lines: e.target.checked ? [{ kind: 'do', do: { do: 'shuffle', place: ref(board.id) } }, ...atStart] : atStart.filter(l => !shuffles(l)) }))} />shuffled when the game starts</label>
+        </span>
+      )}
       {pieces.length > 0 && (
-        <>
-          <span className="st-row st-word">Press a space to put
-            <select aria-label="Piece to place" value={chosen} onChange={e => setAt(Number(e.target.value))}>
-              {pieces.map((p, i) => <option key={i} value={i}>{name(p)}</option>)}
-            </select>
-            there
-            {pieces.length > 1 && <button type="button" className="st-quiet" onClick={() => commit('Start spaces', fill())}>or one on each space, in order</button>}
-          </span>
-          <BoardPicture board={board} label={`Where each ${kindName(def, kind)} starts`}
-            onCell={space => {
-              const p = pieces[chosen]!
-              commit('Start space', setStart(def, { kind, row: p.row, seat: p.seat, key: `${board.id}@${space}` }))
-              setAt((chosen + 1) % pieces.length)
-              announce(`Placed ${name(p)}; now ${name(pieces[(chosen + 1) % pieces.length]!)}`)
-            }}
-            cell={space => {
-              const key = `${board.id}@${space}`
-              return spaceCell(board, space, starts.get(key) ?? [], pieces[chosen]?.key === key)
-            }} />
-        </>
+        <BoardPicture board={board} label={`Where each ${kindName(def, kind)} starts`}
+          onCell={byRows ? undefined : space => {
+            const key = `${board.id}@${space}`
+            // With none in hand, a press on a piece takes it up.
+            if (!held) {
+              const there = pieces.findIndex(p => p.key === key)
+              setAt(there)
+              announce(there < 0 ? 'Choose a piece first' : `Moving ${name(pieces[there]!)}`)
+              return
+            }
+            commit('Start space', put(def, held, key))
+            const next = at + 1 < pieces.length ? at + 1 : -1
+            setAt(next)
+            announce(next < 0 ? `Placed ${name(held)}` : `Placed ${name(held)}; now ${name(pieces[next]!)}`)
+          }}
+          cell={space => {
+            const key = `${board.id}@${space}`
+            return spaceCell(board, space, starts.get(key) ?? [], !!held && held.key === key)
+          }} />
       )}
     </div>
   )

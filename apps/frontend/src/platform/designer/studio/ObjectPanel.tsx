@@ -180,7 +180,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           <label className="st-word"><input type="checkbox" checked={def.meta.undo === 'turn'} onChange={e => commit('Taking back', setTakeBack(def, e.target.checked))} /> Players can take back their move until the turn ends</label>
         )}
         {object.on === 'piece' && (
-          <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down, until it moves</label>
+          <label className="st-word"><input type="checkbox" checked={!!def.components.find(c => c.id === object.id)?.faceDown} onChange={e => commit('Face down', setFaceDown(def, object.id, e.target.checked))} /> Starts face down, until turned up or moved</label>
         )}
         {object.on === 'place' && <WhenPick def={def} of={obj.name} value={whenOf(def, { on: 'place', id: object.id })} onPick={w => {
           commit('Only when', setWhen(def, { on: 'place', id: object.id }, w))

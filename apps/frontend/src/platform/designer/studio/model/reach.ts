@@ -1062,7 +1062,7 @@ function ofSet(c: Ctx, t: SetTest, word: string, stored?: SetTest): Part[] {
   const count = t.t === 'count' ? compare(c, entryFor(def, at, call('count', t.set)), t.op, t.right) : []
   const many = (words: string, make: (old: SetTest) => SetTest): Option<string> => ({ words, ast: words,
     apply: (line, i = 0) => editTest(line, i, at, old => asStored(def, at, make(asSet(def, at, old!)!))) })
-  const how = pick('There is, or how many', word, () => [
+  const how = pick('There is, or the number of', word, () => [
     ...(['there is a', 'there is no'] as const).map(w => many(w, old => ({ t: 'any', not: w === 'there is no', set: old.set, where: old.where }))),
     // Asked how many again where it is stored as none: the number is to choose.
     many('the number of', old => (old.t === 'count' && !stored ? old : { t: 'count', set: old.set, where: old.where, op: '==', right: HOLE })),
@@ -1219,7 +1219,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) 
 
 /** What a slot nothing is chosen for asks for, by its label. */
 const NEEDS: Record<string, string> = {
-  'What is tested': 'what to test', 'There is, or how many': '"there is" or "there is no"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
+  'What is tested': 'what to test', 'There is, or the number of': '"there is", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
   'Who wins': 'who wins', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',

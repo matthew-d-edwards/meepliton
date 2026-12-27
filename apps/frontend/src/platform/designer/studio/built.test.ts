@@ -686,7 +686,7 @@ function hop() {
   const noneOf = (at: At, set: string) => (l?: Line): Line => {
     const before = (l as Cond).cond.tests.length
     const made = pick(conditionLefts(b.def, at), set).apply(before ? addTest(l as Cond, 'and') : l!, before)
-    return choose(at, before, 'There is, or how many', 'there is no')(made)
+    return choose(at, before, 'There is, or the number of', 'there is no')(made)
   }
   const ticked = (at: At, i: number) => (l?: Line): Line => {
     const parts = () => testParts({ def: b.def, at }, (l as Cond).cond.tests[i]!)
@@ -716,7 +716,7 @@ function hop() {
   at = atFor(b.def, 'where.jump')
   save('where.jump', line(() => asked(at, 'in a line from')(nowhere), choose(at, 0, 'Which way', 'diagonally'), choose(at, 0, 'How far', 'exactly'), noneOf(at, 'Stones on the chosen space'),
     (l?: Line) => pick(conditionLefts(b.def, at), "Stones on the space between this Stone's space and the chosen space").apply(addTest(l as Cond, 'and'), 2),
-    choose(at, 2, 'There is, or how many', 'there is a'), theirs(at, 2), ...onward(at, 3)))
+    choose(at, 2, 'There is, or the number of', 'there is a'), theirs(at, 2), ...onward(at, 3)))
 
   at = atFor(b.def, 'actions.slide')
   save('actions.slide', line(move(at, 'this Stone', 'the chosen space')), line(pick(verbs(at), 'End the turn').apply))
@@ -900,7 +900,7 @@ function lead() {
   const nobodyHolds = (l?: Line): Line => {
     let made = pick(conditionLefts(b.def, at), 'players').apply(and(l), 1)
     const test = () => testParts({ def: b.def, at }, (made as Extract<Line, { kind: 'if' }>).cond.tests[1]!)
-    made = pick(part(test(), 'pick', 'There is, or how many').options(b.def), 'there is no').apply(made, 1)
+    made = pick(part(test(), 'pick', 'There is, or the number of').options(b.def), 'there is no').apply(made, 1)
     made = part(test(), 'button').option.apply(made, 1)
     const last = (label: string) => test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label).at(-1) as Slot<'pick'>
     made = pick(last('What is tested').options(b.def), 'the number of Cards in their Hand').apply(made, 1)
@@ -1022,7 +1022,7 @@ function keeper() {
   const empty = () => {
     const l = pick(conditionLefts(b.def, at), 'Tokens in Pool').apply(pick(verbs(at), 'If…').apply())
     const test = testParts({ def: b.def, at }, (l as If).cond.tests[0]!)
-    return pick(found(test, 'pick', 'There is, or how many').options(b.def), 'there is no').apply(l, 0)
+    return pick(found(test, 'pick', 'There is, or the number of').options(b.def), 'there is no').apply(l, 0)
   }
   save(starts, pick(endWinners(b.def, at, empty()), 'whoever has the least Load (ties share)').apply(empty()))
 
@@ -1384,7 +1384,7 @@ function reveal() {
   higher = inEach.act('Set', ['What changes', "the game's Top"], ['Value', "their Bid"])(higher)
 
   let alone = about(b, at, 'players')()
-  alone = s.test(alone, 0, ['There is, or how many', 'the number of'])
+  alone = s.test(alone, 0, ['There is, or the number of', 'the number of'])
   alone = s.filter(alone, 0)
   alone = s.test(alone, 0, ['What is tested', 'their Bid'], ['Compared with', "the game's Top"])
   alone = pick(operatorsFor('number', at), 'is').apply(alone, 0)
@@ -1398,13 +1398,13 @@ function reveal() {
   alone = { ...scoring, then: [{ ...(scoring.then[0] as Extract<Do, { do: 'each' }>), lines: [winner] }] }
 
   let enough = about(b, at, 'players')()
-  enough = s.test(enough, 0, ['There is, or how many', 'there is a'])
+  enough = s.test(enough, 0, ['There is, or the number of', 'there is a'])
   enough = s.filter(enough, 0)
   enough = s.test(enough, 0, ['What is tested', 'their Score'], ['Compare', '≥'], ['Compared with', 'Rounds to win'])
   enough = pick(endWinners(b.def, at, enough), 'that player').apply(enough, 0)
 
   let out = about(b, at, 'players')()
-  out = s.test(out, 0, ['There is, or how many', 'there is no'])
+  out = s.test(out, 0, ['There is, or the number of', 'there is no'])
   out = s.filter(out, 0)
   out = s.test(out, 0, ['What is tested', 'the number of Chips in their Rack'], ['Compare', '>'])
   out = s.number(out, 0, 0)
@@ -1507,7 +1507,7 @@ function swap() {
     const s = slots(b, at)
     const one = (l: Line, i: number, kind: string) => {
       let made = pick(conditionLefts(b.def, at), `Goods in ${place}`).apply(l, i)
-      made = s.test(made, i, ['There is, or how many', 'the number of'])
+      made = s.test(made, i, ['There is, or the number of', 'the number of'])
       made = s.filter(made, i)
       made = s.test(made, i, ['What is tested', 'its Kind'], ['Compared with', kind])
       made = pick(operatorsFor('number', at), '≥').apply(made, i)
