@@ -9,7 +9,7 @@ import { filtered, formOf } from './forms'
 import { addEvent, addNamedEvent, dropRuleset, eventInfo, eventsOf, eventWords, namedEvents, ownEvents, setParts, type EventInfo, type EventName } from './events'
 import { listOf } from './words'
 import { coloursFor, picturesFor, writtenLooks, writtenSpaces, type KindLook, type SpacesLook } from './looks'
-import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line } from './lines'
+import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, writeRuleset, writeWhere, writeWorked, whereOf, type Do, type Line, shareOf, shareRule } from './lines'
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
 /** `min` and `max`: what a typed number is meant to be within. A row outside them is marked; nothing is changed. */
@@ -1273,12 +1273,24 @@ export function addAsk(def: Def, { method, sort, kind, place }: { method: string
 export function removeAsk(def: Def, { method, name }: { method: string; name: string }): { def: Def } | { uses: string[] } {
   const action = def.actions.find(a => a.id === method)!
   const params = action.params!.filter(p => p.name !== name)
+  const require = action.require?.filter(r => shareOf(r)?.name !== name)
   let used = false
-  walk({ ...def, actions: [{ ...action, params }], rules: [], procedures: [], setup: '', builder: { studio: { ...studioOf(def), lists: {} } } },
+  walk({ ...def, actions: [{ ...action, params, ...(require ? { require } : {}) }], rules: [], procedures: [], setup: '', builder: { studio: { ...studioOf(def), lists: {} } } },
     ({ path: [root] }) => { used ||= root === name }, () => undefined)
   if (used) return { uses: [rulesetName(def, `actions.${method}`)] }
   const { [listKey(method, name)]: _gone, ...lists } = studioOf(def).lists ?? {}
-  return { def: withParams(withStudio(def, { lists }), method, () => params) }
+  const next = withParams(withStudio(def, { lists }), method, () => params)
+  return { def: require ? { ...next, actions: next.actions.map(a => (a.id === method ? { ...a, require } : a)) } : next }
+}
+
+/** "several that share Colour": a property every one of those chosen must have the same value of; `''` asks nothing. */
+export function setShare(def: Def, { method, name, prop }: { method: string; name: string; prop: string }): Def {
+  return sync({ ...def, actions: def.actions.map(a => {
+    if (a.id !== method) return a
+    const others = (a.require ?? []).filter(r => shareOf(r)?.name !== name)
+    const words = properties(def, { on: 'piece', id: askOf(name)!.kind! }).find(p => p.id === prop)?.name
+    return { ...a, require: words ? [shareRule(name, prop, words), ...others] : others }
+  }) })
 }
 
 /** What "one of a list" offers: a list property's values. */

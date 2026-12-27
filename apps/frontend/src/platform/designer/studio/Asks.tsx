@@ -4,9 +4,9 @@ import type { ActionDef } from '../../../engine/types'
 import { boardAt, places, shapeOf, targetOf } from './model/boards'
 import { a } from './model/events'
 import { askOf, same, type AskSort, type Expr } from './model/ast'
-import type { Line } from './model/lines'
+import { shareOf, type Line } from './model/lines'
 import {
-  addAsk, fromOf, isTop, kindName, objects, placeName, removeAsk, setExactly, setFrom, setList, setPick, setRandom, studioOf, takesAny,
+  addAsk, fromOf, isTop, kindName, objects, placeName, properties, removeAsk, setExactly, setFrom, setList, setPick, setRandom, setShare, studioOf, takesAny,
   type Def, type ObjRef, type Ruleset, type RulesetRef,
 } from './model/objects'
 import { atFor, doParts, needs, whereNoun } from './model/reach'
@@ -107,6 +107,19 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     )
   }
 
+  /** Several pieces may have to be alike: two of the same colour. */
+  const share = (p: Param) => {
+    const props = properties(def, { on: 'piece', id: askOf(p.name)!.kind! }).filter(x => !x.worked)
+    const now = action.require?.map(shareOf).find(x => x?.name === p.name)?.prop ?? ''
+    return props.length > 0 && (
+      <>
+        <span className="st-word">that share</span>
+        <Pick label={`${p.label}: that share`} choices={[{ words: 'nothing in particular' }, ...props.map(x => ({ words: x.name }))]} at={props.findIndex(x => x.id === now) + 1}
+          onPick={i => commit('Choose', setShare(def, { method: action.id, name: p.name, prop: props[i - 1]?.id ?? '' }))} />
+      </>
+    )
+  }
+
   const rows: Record<AskSort, (p: Param) => ReactNode> = {
     number: p => <><span className="st-word">a number from</span>{limit(p, 'min')}<span className="st-word">to</span>{limit(p, 'max')}</>,
     player: () => <span className="st-word">a player</span>,
@@ -121,6 +134,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
           {limit(p, 'max')}
           <span className="st-word">{p.label} from</span>
           {from(p)}
+          {share(p)}
         </>
       )
     },

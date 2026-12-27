@@ -540,6 +540,17 @@ export function readWorked(e: Expr): Line[] {
 
 // ── methods: Refuse lines are the action's `require` ───────────────────────
 
+/** The pieces chosen together must all have the same value of a property: an option of the ask, not a line. */
+export const shareRule = (name: string, prop: string, words: string): Require => ({
+  when: call('all', ref(name), lambda('x', bin('==', get(ref('x'), prop), get(call('first', ref(name)), prop)))),
+  message: `They must share the same ${words}`,
+})
+export function shareOf(r: Require): { name: string; prop: string } | null {
+  const [set, test] = ((r.when as { args?: unknown[] }).args ?? []) as [{ name?: string }?, { body?: { left?: { prop?: string } } }?]
+  const prop = test?.body?.left?.prop
+  return set?.name && prop && same(shareRule(set.name, prop, '').when, r.when) ? { name: set.name, prop } : null
+}
+
 const writeRefuse = (cond: Cond, message: string): Require => ({ when: not(writeCond(cond)), message })
 
 function readRefuse(r: Require): Line {
@@ -582,13 +593,13 @@ function swap(v: unknown, from: Expr, to: Expr): unknown {
 export function readMethod(action: ActionDef): Line[] {
   const [first, ...rest] = statements(action.effect)
   const body = same(first, startOf) ? swap(rest, ref(START), STOOD) as Stmt[] : action.effect
-  return [...(action.require ?? []).map(readRefuse), ...readScript(body)]
+  return [...(action.require ?? []).filter(r => !shareOf(r)).map(readRefuse), ...readScript(body)]
 }
 
 export function writeMethod(action: ActionDef, lines: Line[]): ActionDef {
   const n = lines.findIndex(l => !isRefuse(l))
   const top = n < 0 ? lines : lines.slice(0, n)
-  const require = top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { code: Require }).code))
+  const require = [...(action.require ?? []).filter(shareOf), ...top.map(l => (l.kind === 'refuse' ? writeRefuse(l.cond, l.message) : (l as { code: Require }).code))]
   const body = writeRuleset(lines.slice(top.length))
   const from = fromStart(body) as Stmt[]
   return { ...action, ...(require.length || action.require ? { require } : {}), effect: same(from, body) ? body : [startOf, ...from] }

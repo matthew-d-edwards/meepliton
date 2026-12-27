@@ -118,12 +118,15 @@ export function SeenBy({ name, own, onChange }: { name: string; own: boolean; on
 /** `each` is how a property that does not change is filled in; every property can also change in play or be worked out. */
 export function PropertyForm({ def, label, each, links, onAdd }: { def: Def; label: string; each?: string; /** A board drawn by hand: its links can have it too. */ links?: boolean; onAdd: (p: NewProperty) => void }) {
   const first = each ? 'each' : 'changes'
-  const [chosen, setFilled] = useState<'each' | 'changes' | 'worked' | 'link'>(first)
+  const [chosen, setFilled] = useState<'each' | 'changes' | 'worked'>(first)
+  const [onLinks, setOnLinks] = useState(false)
   const [picked, setPicked] = useState('number')
   const { type, of } = typeOf(picked)
   // What remembers something is never typed in, and starts with nothing.
-  const filled = isRef(type) && chosen === 'each' ? 'changes' : chosen
-  const withStart = (filled === 'changes' || filled === 'link') && !isRef(type)
+  // A link's property changes in play.
+  const link = links && onLinks
+  const filled = link || (isRef(type) && chosen === 'each') ? 'changes' : chosen
+  const withStart = filled === 'changes' && !isRef(type)
   const [values, setValues] = useState('')
   const [start, setStart] = useState<Start>()
   const list = words(values)
@@ -132,22 +135,30 @@ export function PropertyForm({ def, label, each, links, onAdd }: { def: Def; lab
       // A list value typed over since it was picked falls back to the first.
       const kept = type === 'list' && start !== '' && !list.includes(String(start)) ? undefined : start
       onAdd({ name, type, ...(of ? { of } : {}), ...(type === 'list' ? { values: list } : {}), ...(!withStart || kept === undefined ? {} : { start: kept }),
-        ...(each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}), ...(filled === 'link' ? { link: true } : {}) })
+        ...(link ? { link: true } : each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}) })
       setPicked('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
+      {links && (
+        <label>On
+          <select value={onLinks ? 'link' : 'space'} onChange={e => setOnLinks(e.target.value === 'link')}>
+            {optionsOf([['space', 'each space'], ['link', 'each link']])}
+          </select>
+        </label>
+      )}
       <label>Type
         <select value={picked} onChange={e => { setPicked(e.target.value); setStart(undefined) }}>
           {optionsOf(typeOptions(def, true))}
         </select>
       </label>
-      <label>Filled in
-        <select value={filled} onChange={e => setFilled(e.target.value as typeof filled)}>
-          {each && !isRef(type) && <option value="each">{each}</option>}
-          <option value="changes">{links ? 'changes in play, on spaces' : 'changes in play'}</option>
-          {links && <option value="link">changes in play, on links</option>}
-          <option value="worked">worked out</option>
-        </select>
-      </label>
+      {!link && (
+        <label>Filled in
+          <select value={filled} onChange={e => setFilled(e.target.value as typeof filled)}>
+            {each && !isRef(type) && <option value="each">{each}</option>}
+            <option value="changes">changes in play</option>
+            <option value="worked">worked out</option>
+          </select>
+        </label>
+      )}
       {type === 'list' && <label>Values, one per line<textarea rows={3} value={values} onChange={e => setValues(e.target.value)} /></label>}
       {withStart && <label>Starts at<StartInput label="Starts at" type={type} values={list} value={start} onChange={setStart} none /></label>}
     </AddForm>
