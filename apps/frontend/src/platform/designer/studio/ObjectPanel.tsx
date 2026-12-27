@@ -282,7 +282,7 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
   return (
     <div className="st-facts">
       <PlaceChoices made={isBoard(def, id) ? shapeOf(boardAt(def, id)) : (z as { layout?: ZoneLayout }).layout ?? 'pile'} grows={growing} onMade={(layout, grows) => change({ layout, grows })}
-        each={z.scope === 'player'} sees={seesOf(z)} onEach={each => change({ each })} onSees={sees => change({ sees })} />
+        each={z.scope === 'player'} sees={seesOf(z)} onEach={each => change({ each, ...(each && !isBoard(def, id) && (z as { layout?: ZoneLayout }).layout === 'pile' ? { layout: 'fan' as const } : {}) })} onSees={sees => change({ sees })} />
       {!isBoard(def, id) && <span>Starts with: {starts.join(', ') || 'nothing'}</span>}
       {growing && <MiddlePick def={def} value={middleOf(def, id)} onPick={kind => commit('Starts in the middle', setMiddle(def, { board: id, kind }))} />}
     </div>

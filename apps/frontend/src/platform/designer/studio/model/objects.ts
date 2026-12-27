@@ -564,7 +564,8 @@ export function addProperty(def: Def, { name, type, values, of: holds, start, ch
     const vars = varsOn(def, of.kind)
     const ofPlace = !def.components.some(c => c.id === of.kind)
     const id = unused(name, new Set([...(ofPlace ? RESERVED_SPACE : RESERVED_COLUMNS), ...[...(entry?.columns ?? []), ...vars].map(c => c.id)]))
-    if (changes || worked || link || isRef(type)) return sync(withVars(def, of.kind, [...vars, value(id)]))
+    // A place with no spaces has no table of them: what it has is one value, its own.
+    if (changes || worked || link || isRef(type) || !entry) return sync(withVars(def, of.kind, [...vars, value(id)]))
     const next = withStudio(def, { kinds: { ...studioOf(def).kinds, [of.kind]: { ...entry, columns: [...entry.columns, { id, name, type, ...(values ? { values } : {}) }] } } })
     return setRows(next, { kind: of.kind, rows: rowsOf(def, of.kind) })
   }
@@ -1013,7 +1014,10 @@ export function setPlace(def: Def, { id, each, sees, layout, grows: growing }: {
     const name = z.label ?? z.id
     const without: Def = { ...def, zones: def.zones.filter(x => x.id !== id), boards: boards(def).filter(b => b.id !== id),
       components: def.components.map(c => (startPlace(c) === id ? { ...c, zone: '', items: c.items?.map(({ at: _at, ...it }) => it) } : c)) }
-    const made = addPlace(unshown(without, id), { name, each: isEach, sees: seen, layout, id })
+    const placed = addPlace(unshown(without, id), { name, each: isEach, sees: seen, layout, id })
+    // What the place itself had stays; on a board it becomes something each space has.
+    const own = board ? undefined : varsOn(def, id)
+    const made = own?.length ? withVars(placed, id, own) : placed
     next = board && !isShape(layout) ? withStudio(made, { kinds: Object.fromEntries(Object.entries(studioOf(made).kinds).filter(([k]) => k !== id)) }) : made
     if (growing) return setPlace(next, { id, grows: true })
   } else {

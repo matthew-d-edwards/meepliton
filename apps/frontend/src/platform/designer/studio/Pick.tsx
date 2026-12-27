@@ -5,7 +5,7 @@ import { HeldSelect } from '../HeldSelect'
 import { useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
-import { addPlace, create, isShape, kindName, setMiddle, type Def, type Made, type NewThing, type Sees } from './model/objects'
+import { create, kindName, type Def, type Made, type NewThing, type Sees } from './model/objects'
 
 /** `deep`: reached through something remembered; listed once "more…" is chosen. */
 export interface Choice { words: string; group?: string; deep?: boolean }
@@ -113,6 +113,8 @@ export function Namer({ label, initial, onName, ...button }: { label: string; in
 export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, onCancel, children }: AddProps) {
   const [name, setName] = useState(initial ?? '')
   const blocked = !name.trim() || !ready
+  // Why it could not be added, said beside the box.
+  const [why, setWhy] = useState('')
   // Typed and not added is nowhere yet: leaving the page asks first.
   const unadded = name.trim() !== (initial ?? '')
   useEffect(() => {
@@ -124,7 +126,8 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
   const add = () => {
     if (blocked) return
     if (!onCancel) focusAdded()
-    onAdd(name.trim())
+    try { onAdd(name.trim()) } catch (e) { setWhy(`Not added: ${(e as Error).message}`); return }
+    setWhy('')
     setName('')
   }
   const Tag = onCancel ? 'span' : 'form'
@@ -136,6 +139,7 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={`${label.replace(/ name$/, '')} name`} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
         : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
+      {why && <span className="st-mark" role="alert">{why}</span>}
       <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>{initial !== undefined ? 'Save' : onCancel ? label.replace(/^New /, 'Add ').replace(/ name$/, '') : 'Add'}</button>
       {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}
     </Tag>
@@ -176,10 +180,10 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
 type Layout = Made | 'square+' | 'hex+'
 const LAYOUTS: [Layout, string][] = [['pile', 'stacked, no spaces'], ['row', 'side by side, no spaces'], ['fan', 'overlapping, no spaces'],
   ['square', 'square grid of spaces'], ['square+', 'square grid that grows'], ['hex', 'hex grid of spaces'], ['hex+', 'hex grid that grows'], ['ring', 'ring of spaces'], ['map', 'spaces I link myself']]
-interface ChoicesProps { eachWords?: string; made: Made; grows?: boolean; each: boolean; sees: Sees; onMade: (made: Made, grows: boolean) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
+interface ChoicesProps { made: Made; grows?: boolean; each: boolean; sees: Sees; onMade: (made: Made, grows: boolean) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
 
 /** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. */
-export function PlaceChoices({ eachWords = 'one for each player', made, grows, each, sees, onMade, onEach, onSees }: ChoicesProps) {
+export function PlaceChoices({ made, grows, each, sees, onMade, onEach, onSees }: ChoicesProps) {
   const id = useId()
   function radios<V extends string>(legend: string, value: V, options: [V, string, boolean?][], pick: (v: V) => void) {
     return (
@@ -193,43 +197,10 @@ export function PlaceChoices({ eachWords = 'one for each player', made, grows, e
   }
   return (
     <>
-      {/* Asked first: a new player's place starts out overlapping, so this is settled before how it is laid out is read. */}
-      {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', eachWords]], v => onEach(v === 'each'))}
+      {radios('How many', each ? 'each' : 'one', [['one', 'one, shared'], ['each', 'one for each player']], v => onEach(v === 'each'))}
       {radios<Layout>('Laid out', grows ? `${made as 'square' | 'hex'}+` : made, LAYOUTS, v => onMade(v.replace('+', '') as Made, v.endsWith('+')))}
       {radios<Sees>('Who sees the pieces', sees, [['everyone', 'everyone'], ['owner', 'only its player', !each], ['nobody', 'nobody']], onSees)}
     </>
-  )
-}
-
-/** The one form that makes a place: its name, how it is laid out, whose it is and who sees it, and what starts there. */
-export function PlaceForm({ def, label, onAdd }: { def: Def; label: string; onAdd: (next: Def, id: string) => void }) {
-  const [each, setEach] = useState(false)
-  const [sees, setSees] = useState<Sees>('everyone')
-  const [kind, setKind] = useState('')
-  const [picked, setMade] = useState<Made>()
-  // Until it is chosen: a player's own place shows all its pieces.
-  const made = picked ?? (each ? 'fan' : 'pile')
-  const [size, setSize] = useState({ rows: 5, cols: 5, count: 10 })
-  const [grows, setGrows] = useState(false)
-  const grid = made === 'square' || made === 'hex'
-  const add = (name: string) => {
-    const next = addPlace(def, { name, each, sees, layout: made, ...size, ...(grows ? { grows, rows: 1, cols: 1 } : {}) })
-    const id = (isShape(made) ? next.boards! : next.zones).at(-1)!.id
-    onAdd(kind && grows ? setMiddle(next, { board: id, kind }) : next, id)
-  }
-  return (
-    <AddForm label={label} autoFocus onAdd={add}>
-      {/* A choice not yet made follows "how many": said where the eye is. */}
-      <PlaceChoices eachWords={picked ? undefined : 'one for each player, overlapping'} made={made} grows={grows} each={each} sees={sees} onMade={(m, g) => { setMade(m); setGrows(g) }} onSees={setSees} onEach={is => { setEach(is); if (!is && sees === 'owner') setSees('everyone') }} />
-      {grid && !grows && (
-        <>
-          <label>Rows<NumberInput label="Rows" min={1} value={size.rows} onCommit={rows => setSize(s => ({ ...s, rows }))} /></label>
-          <label>Columns<NumberInput label="Columns" min={1} value={size.cols} onCommit={cols => setSize(s => ({ ...s, cols }))} /></label>
-        </>
-      )}
-      {grows && <MiddlePick def={def} value={kind} onPick={setKind} />}
-      {made === 'ring' && <label>Spaces<NumberInput label="Spaces" min={3} value={size.count} onCommit={count => setSize(s => ({ ...s, count }))} /></label>}
-    </AddForm>
   )
 }
 

@@ -1,15 +1,15 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
 import { useId, useState, type ReactNode } from 'react'
 import { focusSoon } from './focus'
-import { AddForm, NumberInput, PlaceForm, PlacePick } from './Pick'
+import { AddForm, NumberInput, PlacePick } from './Pick'
 import { places, startPlace } from './model/boards'
-import { addKind, addStage, keyOf as keyOfRef, kindName, objects, setCount, startIn, type Def, type ObjRef } from './model/objects'
+import { addKind, addPlace, addStage, keyOf as keyOfRef, kindName, objects, setCount, startIn, type Def, type ObjRef } from './model/objects'
 
 interface Props { def: Def; selected: ObjRef; onSelect: (ref: ObjRef) => void; commit: (label: string, next: Def) => void; readOnly: boolean }
 
 export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props) {
   const all = objects(def)
-  const [adding, setAdding] = useState<'stage' | 'piece' | 'place' | null>(null)
+  const [adding, setAdding] = useState<'stage' | 'piece' | null>(null)
   const heading = useId()
   // A new kind of piece says where it starts.
   const [starts, setStarts] = useState('')
@@ -21,11 +21,11 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
       <button type="button" className="st-obj" aria-current={keyOfRef(ref) === keyOfRef(selected) ? 'true' : undefined} onClick={() => onSelect(ref)}>{name || '(no name)'}</button>
     </li>
   )
-  const group = (on: 'stage' | 'piece' | 'place', title: string, add: string, form: ReactNode) => (
+  const group = (on: 'stage' | 'piece' | 'place', title: string, add: string, form: ReactNode, make?: () => void) => (
     <li>
       <span className="st-group">
         <span id={`${heading}${on}`}>{title}</span>
-        {!readOnly && <button type="button" className="st-quiet st-add" aria-expanded={adding === on} onClick={() => setAdding(adding === on ? null : on)}>+ {add}</button>}
+        {!readOnly && <button type="button" className="st-quiet st-add" aria-expanded={make ? undefined : adding === on} onClick={make ?? (() => on !== 'place' && setAdding(adding === on ? null : on))}>+ {add}</button>}
       </span>
       {adding === on && form}
       <ul aria-labelledby={`${heading}${on}`}>{all.filter(o => o.ref.on === on).map(o => item(o.ref, o.name))}</ul>
@@ -37,6 +37,14 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     const added = objects(next).filter(o => !all.some(a => keyOfRef(a.ref) === keyOfRef(o.ref)))[0]
     if (added) onSelect(added.ref)
     focusSoon(() => document.querySelector('.st-head .st-title'))
+  }
+  /** A place is made at once, under a name to type over; everything about it is chosen on its page. */
+  const newPlace = () => {
+    const names = places(def).map(z => z.name)
+    let name = 'Place'
+    for (let n = 2; names.includes(name); n++) name = `Place ${n}`
+    done('Add place', addPlace(def, { name, each: false, sees: 'everyone' }))
+    focusSoon(() => { const box = document.querySelector<HTMLInputElement>('.st-head input.st-title'); box?.select(); return box })
   }
   return (
     <nav className="st-list" aria-label="Objects">
@@ -57,7 +65,7 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
             ))}
           </AddForm>
         ))}
-        {group('place', 'Places', 'Place', <PlaceForm def={def} label="Place name" onAdd={next => done('Add place', next)} />)}
+        {group('place', 'Places', 'Place', null, newPlace)}
       </ul>
     </nav>
   )

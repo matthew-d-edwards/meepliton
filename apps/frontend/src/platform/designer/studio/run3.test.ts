@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
 import { ref, type Expr } from './model/ast'
-import { addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def, properties, setPlace } from './model/objects'
 import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, lineMark, setTargets, shufflePlaces, testParts, entryFor, endWinners, needs } from './model/reach'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 
@@ -116,5 +116,18 @@ describe('who wins and who loses', () => {
     const line = { kind: 'do', do: d } as Line
     expect(readRuleset(writeRuleset([line]))).toEqual([line])
     expect(lineWords(made.def, line, at)).toMatch(/the current player loses|everyone except the current player wins/)
+  })
+})
+
+describe('a property of a place with no spaces', () => {
+  const made = addProperty(addPlace(game(), { name: 'North', each: false, sees: 'everyone', id: 'north' }), { kind: 'north', name: 'Points', type: 'number', start: 3 })
+
+  it('is a value the place has', () => {
+    expect(made.zones.find(z => z.id === 'north')).toMatchObject({ vars: [{ label: 'Points', initial: 3 }] })
+  })
+
+  it('stays when the place is given spaces', () => {
+    const laid = setPlace(made, { id: 'north', layout: 'square' })
+    expect('def' in laid && properties(laid.def, { on: 'place', id: 'north' }).map(p => p.name)).toEqual(['Points'])
   })
 })
