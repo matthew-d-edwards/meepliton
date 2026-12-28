@@ -1,0 +1,2359 @@
+{
+ "meta": {
+  "name": "Four Corners 2",
+  "teams": "none",
+  "maxPlayers": 3,
+  "minPlayers": 2
+ },
+ "vars": [
+  {
+   "id": "score",
+   "show": true,
+   "type": "number",
+   "label": "Score",
+   "scope": "player",
+   "initial": 0
+  }
+ ],
+ "view": {
+  "card": {
+   "label": {
+    "op": "binary",
+    "left": {
+     "op": "binary",
+     "left": {
+      "op": "get",
+      "prop": "name",
+      "target": {
+       "op": "get",
+       "prop": "owner",
+       "target": {
+        "op": "ref",
+        "name": "card"
+       }
+      }
+     },
+     "right": {
+      "op": "lit",
+      "value": "'s "
+     },
+     "operator": "+"
+    },
+    "right": {
+     "op": "lit",
+     "value": "Token"
+    },
+    "operator": "+"
+   },
+   "shows": [
+    {
+     "as": "color",
+     "at": "face",
+     "value": {
+      "fn": "seatColor",
+      "op": "call",
+      "args": [
+       {
+        "op": "get",
+        "prop": "owner",
+        "target": {
+         "op": "ref",
+         "name": "card"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "detail": {
+    "op": "lit",
+    "value": ""
+   }
+  }
+ },
+ "rules": [],
+ "setup": "",
+ "zones": [
+  {
+   "id": "place",
+   "vars": [
+    {
+     "id": "points",
+     "show": true,
+     "type": "number",
+     "label": "Points",
+     "initial": 3
+    }
+   ],
+   "label": "North",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "place2",
+   "vars": [
+    {
+     "id": "points",
+     "show": true,
+     "type": "number",
+     "label": "Points",
+     "initial": 4
+    }
+   ],
+   "label": "East",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "place3",
+   "vars": [
+    {
+     "id": "points",
+     "show": true,
+     "type": "number",
+     "label": "Points",
+     "initial": 5
+    }
+   ],
+   "label": "South",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "place4",
+   "vars": [
+    {
+     "id": "points",
+     "show": true,
+     "type": "number",
+     "label": "Points",
+     "initial": 6
+    }
+   ],
+   "label": "West",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "tokenSupply",
+   "label": "Token supply",
+   "scope": "player",
+   "layout": "fan",
+   "visibility": "public"
+  }
+ ],
+ "phases": [
+  {
+   "id": "play",
+   "label": "Play",
+   "active": "current",
+   "prompt": "",
+   "actions": [
+    "placeAToken"
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "placeAToken",
+   "label": "Place a token",
+   "effect": [
+    {
+     "fn": "move",
+     "op": "do",
+     "args": [
+      {
+       "op": "ref",
+       "name": "this"
+      },
+      {
+       "op": "ref",
+       "name": "askPlace"
+      }
+     ]
+    },
+    {
+     "op": "if",
+     "cond": {
+      "fn": "any",
+      "op": "call",
+      "args": [
+       {
+        "fn": "filter",
+        "op": "call",
+        "args": [
+         {
+          "fn": "flatten",
+          "op": "call",
+          "args": [
+           {
+            "fn": "map",
+            "op": "call",
+            "args": [
+             {
+              "op": "ref",
+              "name": "players"
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "get",
+               "prop": "tokenSupply",
+               "target": {
+                "op": "ref",
+                "name": "x"
+               }
+              },
+              "param": "x"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "op": "lambda",
+          "body": {
+           "op": "binary",
+           "left": {
+            "op": "get",
+            "prop": "kind",
+            "target": {
+             "op": "ref",
+             "name": "x"
+            }
+           },
+           "right": {
+            "op": "lit",
+            "value": "token"
+           },
+           "operator": "=="
+          },
+          "param": "x"
+         }
+        ]
+       },
+       {
+        "op": "lambda",
+        "body": true,
+        "param": "x"
+       }
+      ]
+     },
+     "then": [
+      {
+       "fn": "finishTurn",
+       "op": "do",
+       "args": []
+      },
+      {
+       "fn": "stop",
+       "op": "do",
+       "args": []
+      }
+     ]
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "score",
+       "target": {
+        "if": {
+         "op": "binary",
+         "left": {
+          "fn": "count",
+          "op": "call",
+          "args": [
+           {
+            "op": "ref",
+            "name": "players"
+           },
+           {
+            "op": "lambda",
+            "body": {
+             "op": "binary",
+             "left": {
+              "fn": "count",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "place"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "lit",
+                    "value": "token"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "owner",
+                  "target": {
+                   "op": "ref",
+                   "name": "c"
+                  }
+                 },
+                 "right": {
+                  "op": "ref",
+                  "name": "x"
+                 },
+                 "operator": "=="
+                },
+                "param": "c"
+               }
+              ]
+             },
+             "right": {
+              "fn": "max",
+              "op": "call",
+              "args": [
+               {
+                "fn": "map",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "players"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "fn": "count",
+                   "op": "call",
+                   "args": [
+                    {
+                     "fn": "filter",
+                     "op": "call",
+                     "args": [
+                      {
+                       "op": "ref",
+                       "name": "place"
+                      },
+                      {
+                       "op": "lambda",
+                       "body": {
+                        "op": "binary",
+                        "left": {
+                         "op": "get",
+                         "prop": "kind",
+                         "target": {
+                          "op": "ref",
+                          "name": "x"
+                         }
+                        },
+                        "right": {
+                         "op": "lit",
+                         "value": "token"
+                        },
+                        "operator": "=="
+                       },
+                       "param": "x"
+                      }
+                     ]
+                    },
+                    {
+                     "op": "lambda",
+                     "body": {
+                      "op": "binary",
+                      "left": {
+                       "op": "get",
+                       "prop": "owner",
+                       "target": {
+                        "op": "ref",
+                        "name": "c"
+                       }
+                      },
+                      "right": {
+                       "op": "ref",
+                       "name": "x"
+                      },
+                      "operator": "=="
+                     },
+                     "param": "c"
+                    }
+                   ]
+                  },
+                  "param": "x"
+                 }
+                ]
+               }
+              ]
+             },
+             "operator": "=="
+            },
+            "param": "x"
+           }
+          ]
+         },
+         "right": 1,
+         "operator": "=="
+        },
+        "op": "cond",
+        "else": null,
+        "then": {
+         "fn": "maxBy",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "fn": "count",
+            "op": "call",
+            "args": [
+             {
+              "fn": "filter",
+              "op": "call",
+              "args": [
+               {
+                "op": "ref",
+                "name": "place"
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "kind",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "op": "lit",
+                  "value": "token"
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "binary",
+               "left": {
+                "op": "get",
+                "prop": "owner",
+                "target": {
+                 "op": "ref",
+                 "name": "c"
+                }
+               },
+               "right": {
+                "op": "ref",
+                "name": "x"
+               },
+               "operator": "=="
+              },
+              "param": "c"
+             }
+            ]
+           },
+           "param": "x"
+          }
+         ]
+        }
+       }
+      },
+      "right": {
+       "op": "get",
+       "prop": "points",
+       "target": {
+        "op": "ref",
+        "name": "place"
+       }
+      },
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "score",
+      "target": {
+       "if": {
+        "op": "binary",
+        "left": {
+         "fn": "count",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "fn": "count",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "place"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "lit",
+                   "value": "token"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "owner",
+                 "target": {
+                  "op": "ref",
+                  "name": "c"
+                 }
+                },
+                "right": {
+                 "op": "ref",
+                 "name": "x"
+                },
+                "operator": "=="
+               },
+               "param": "c"
+              }
+             ]
+            },
+            "right": {
+             "fn": "max",
+             "op": "call",
+             "args": [
+              {
+               "fn": "map",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "players"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "fn": "count",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "filter",
+                    "op": "call",
+                    "args": [
+                     {
+                      "op": "ref",
+                      "name": "place"
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "binary",
+                       "left": {
+                        "op": "get",
+                        "prop": "kind",
+                        "target": {
+                         "op": "ref",
+                         "name": "x"
+                        }
+                       },
+                       "right": {
+                        "op": "lit",
+                        "value": "token"
+                       },
+                       "operator": "=="
+                      },
+                      "param": "x"
+                     }
+                    ]
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "binary",
+                     "left": {
+                      "op": "get",
+                      "prop": "owner",
+                      "target": {
+                       "op": "ref",
+                       "name": "c"
+                      }
+                     },
+                     "right": {
+                      "op": "ref",
+                      "name": "x"
+                     },
+                     "operator": "=="
+                    },
+                    "param": "c"
+                   }
+                  ]
+                 },
+                 "param": "x"
+                }
+               ]
+              }
+             ]
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        "right": 1,
+        "operator": "=="
+       },
+       "op": "cond",
+       "else": null,
+       "then": {
+        "fn": "maxBy",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "players"
+         },
+         {
+          "op": "lambda",
+          "body": {
+           "fn": "count",
+           "op": "call",
+           "args": [
+            {
+             "fn": "filter",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "place"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "kind",
+                 "target": {
+                  "op": "ref",
+                  "name": "x"
+                 }
+                },
+                "right": {
+                 "op": "lit",
+                 "value": "token"
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "body": {
+              "op": "binary",
+              "left": {
+               "op": "get",
+               "prop": "owner",
+               "target": {
+                "op": "ref",
+                "name": "c"
+               }
+              },
+              "right": {
+               "op": "ref",
+               "name": "x"
+              },
+              "operator": "=="
+             },
+             "param": "c"
+            }
+           ]
+          },
+          "param": "x"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "score",
+       "target": {
+        "if": {
+         "op": "binary",
+         "left": {
+          "fn": "count",
+          "op": "call",
+          "args": [
+           {
+            "op": "ref",
+            "name": "players"
+           },
+           {
+            "op": "lambda",
+            "body": {
+             "op": "binary",
+             "left": {
+              "fn": "count",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "place2"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "lit",
+                    "value": "token"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "owner",
+                  "target": {
+                   "op": "ref",
+                   "name": "c"
+                  }
+                 },
+                 "right": {
+                  "op": "ref",
+                  "name": "x"
+                 },
+                 "operator": "=="
+                },
+                "param": "c"
+               }
+              ]
+             },
+             "right": {
+              "fn": "max",
+              "op": "call",
+              "args": [
+               {
+                "fn": "map",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "players"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "fn": "count",
+                   "op": "call",
+                   "args": [
+                    {
+                     "fn": "filter",
+                     "op": "call",
+                     "args": [
+                      {
+                       "op": "ref",
+                       "name": "place2"
+                      },
+                      {
+                       "op": "lambda",
+                       "body": {
+                        "op": "binary",
+                        "left": {
+                         "op": "get",
+                         "prop": "kind",
+                         "target": {
+                          "op": "ref",
+                          "name": "x"
+                         }
+                        },
+                        "right": {
+                         "op": "lit",
+                         "value": "token"
+                        },
+                        "operator": "=="
+                       },
+                       "param": "x"
+                      }
+                     ]
+                    },
+                    {
+                     "op": "lambda",
+                     "body": {
+                      "op": "binary",
+                      "left": {
+                       "op": "get",
+                       "prop": "owner",
+                       "target": {
+                        "op": "ref",
+                        "name": "c"
+                       }
+                      },
+                      "right": {
+                       "op": "ref",
+                       "name": "x"
+                      },
+                      "operator": "=="
+                     },
+                     "param": "c"
+                    }
+                   ]
+                  },
+                  "param": "x"
+                 }
+                ]
+               }
+              ]
+             },
+             "operator": "=="
+            },
+            "param": "x"
+           }
+          ]
+         },
+         "right": 1,
+         "operator": "=="
+        },
+        "op": "cond",
+        "else": null,
+        "then": {
+         "fn": "maxBy",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "fn": "count",
+            "op": "call",
+            "args": [
+             {
+              "fn": "filter",
+              "op": "call",
+              "args": [
+               {
+                "op": "ref",
+                "name": "place2"
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "kind",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "op": "lit",
+                  "value": "token"
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "binary",
+               "left": {
+                "op": "get",
+                "prop": "owner",
+                "target": {
+                 "op": "ref",
+                 "name": "c"
+                }
+               },
+               "right": {
+                "op": "ref",
+                "name": "x"
+               },
+               "operator": "=="
+              },
+              "param": "c"
+             }
+            ]
+           },
+           "param": "x"
+          }
+         ]
+        }
+       }
+      },
+      "right": {
+       "op": "get",
+       "prop": "points",
+       "target": {
+        "op": "ref",
+        "name": "place2"
+       }
+      },
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "score",
+      "target": {
+       "if": {
+        "op": "binary",
+        "left": {
+         "fn": "count",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "fn": "count",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "place2"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "lit",
+                   "value": "token"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "owner",
+                 "target": {
+                  "op": "ref",
+                  "name": "c"
+                 }
+                },
+                "right": {
+                 "op": "ref",
+                 "name": "x"
+                },
+                "operator": "=="
+               },
+               "param": "c"
+              }
+             ]
+            },
+            "right": {
+             "fn": "max",
+             "op": "call",
+             "args": [
+              {
+               "fn": "map",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "players"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "fn": "count",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "filter",
+                    "op": "call",
+                    "args": [
+                     {
+                      "op": "ref",
+                      "name": "place2"
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "binary",
+                       "left": {
+                        "op": "get",
+                        "prop": "kind",
+                        "target": {
+                         "op": "ref",
+                         "name": "x"
+                        }
+                       },
+                       "right": {
+                        "op": "lit",
+                        "value": "token"
+                       },
+                       "operator": "=="
+                      },
+                      "param": "x"
+                     }
+                    ]
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "binary",
+                     "left": {
+                      "op": "get",
+                      "prop": "owner",
+                      "target": {
+                       "op": "ref",
+                       "name": "c"
+                      }
+                     },
+                     "right": {
+                      "op": "ref",
+                      "name": "x"
+                     },
+                     "operator": "=="
+                    },
+                    "param": "c"
+                   }
+                  ]
+                 },
+                 "param": "x"
+                }
+               ]
+              }
+             ]
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        "right": 1,
+        "operator": "=="
+       },
+       "op": "cond",
+       "else": null,
+       "then": {
+        "fn": "maxBy",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "players"
+         },
+         {
+          "op": "lambda",
+          "body": {
+           "fn": "count",
+           "op": "call",
+           "args": [
+            {
+             "fn": "filter",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "place2"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "kind",
+                 "target": {
+                  "op": "ref",
+                  "name": "x"
+                 }
+                },
+                "right": {
+                 "op": "lit",
+                 "value": "token"
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "body": {
+              "op": "binary",
+              "left": {
+               "op": "get",
+               "prop": "owner",
+               "target": {
+                "op": "ref",
+                "name": "c"
+               }
+              },
+              "right": {
+               "op": "ref",
+               "name": "x"
+              },
+              "operator": "=="
+             },
+             "param": "c"
+            }
+           ]
+          },
+          "param": "x"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "score",
+       "target": {
+        "if": {
+         "op": "binary",
+         "left": {
+          "fn": "count",
+          "op": "call",
+          "args": [
+           {
+            "op": "ref",
+            "name": "players"
+           },
+           {
+            "op": "lambda",
+            "body": {
+             "op": "binary",
+             "left": {
+              "fn": "count",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "place3"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "lit",
+                    "value": "token"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "owner",
+                  "target": {
+                   "op": "ref",
+                   "name": "c"
+                  }
+                 },
+                 "right": {
+                  "op": "ref",
+                  "name": "x"
+                 },
+                 "operator": "=="
+                },
+                "param": "c"
+               }
+              ]
+             },
+             "right": {
+              "fn": "max",
+              "op": "call",
+              "args": [
+               {
+                "fn": "map",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "players"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "fn": "count",
+                   "op": "call",
+                   "args": [
+                    {
+                     "fn": "filter",
+                     "op": "call",
+                     "args": [
+                      {
+                       "op": "ref",
+                       "name": "place3"
+                      },
+                      {
+                       "op": "lambda",
+                       "body": {
+                        "op": "binary",
+                        "left": {
+                         "op": "get",
+                         "prop": "kind",
+                         "target": {
+                          "op": "ref",
+                          "name": "x"
+                         }
+                        },
+                        "right": {
+                         "op": "lit",
+                         "value": "token"
+                        },
+                        "operator": "=="
+                       },
+                       "param": "x"
+                      }
+                     ]
+                    },
+                    {
+                     "op": "lambda",
+                     "body": {
+                      "op": "binary",
+                      "left": {
+                       "op": "get",
+                       "prop": "owner",
+                       "target": {
+                        "op": "ref",
+                        "name": "c"
+                       }
+                      },
+                      "right": {
+                       "op": "ref",
+                       "name": "x"
+                      },
+                      "operator": "=="
+                     },
+                     "param": "c"
+                    }
+                   ]
+                  },
+                  "param": "x"
+                 }
+                ]
+               }
+              ]
+             },
+             "operator": "=="
+            },
+            "param": "x"
+           }
+          ]
+         },
+         "right": 1,
+         "operator": "=="
+        },
+        "op": "cond",
+        "else": null,
+        "then": {
+         "fn": "maxBy",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "fn": "count",
+            "op": "call",
+            "args": [
+             {
+              "fn": "filter",
+              "op": "call",
+              "args": [
+               {
+                "op": "ref",
+                "name": "place3"
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "kind",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "op": "lit",
+                  "value": "token"
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "binary",
+               "left": {
+                "op": "get",
+                "prop": "owner",
+                "target": {
+                 "op": "ref",
+                 "name": "c"
+                }
+               },
+               "right": {
+                "op": "ref",
+                "name": "x"
+               },
+               "operator": "=="
+              },
+              "param": "c"
+             }
+            ]
+           },
+           "param": "x"
+          }
+         ]
+        }
+       }
+      },
+      "right": {
+       "op": "get",
+       "prop": "points",
+       "target": {
+        "op": "ref",
+        "name": "place3"
+       }
+      },
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "score",
+      "target": {
+       "if": {
+        "op": "binary",
+        "left": {
+         "fn": "count",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "fn": "count",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "place3"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "lit",
+                   "value": "token"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "owner",
+                 "target": {
+                  "op": "ref",
+                  "name": "c"
+                 }
+                },
+                "right": {
+                 "op": "ref",
+                 "name": "x"
+                },
+                "operator": "=="
+               },
+               "param": "c"
+              }
+             ]
+            },
+            "right": {
+             "fn": "max",
+             "op": "call",
+             "args": [
+              {
+               "fn": "map",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "players"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "fn": "count",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "filter",
+                    "op": "call",
+                    "args": [
+                     {
+                      "op": "ref",
+                      "name": "place3"
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "binary",
+                       "left": {
+                        "op": "get",
+                        "prop": "kind",
+                        "target": {
+                         "op": "ref",
+                         "name": "x"
+                        }
+                       },
+                       "right": {
+                        "op": "lit",
+                        "value": "token"
+                       },
+                       "operator": "=="
+                      },
+                      "param": "x"
+                     }
+                    ]
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "binary",
+                     "left": {
+                      "op": "get",
+                      "prop": "owner",
+                      "target": {
+                       "op": "ref",
+                       "name": "c"
+                      }
+                     },
+                     "right": {
+                      "op": "ref",
+                      "name": "x"
+                     },
+                     "operator": "=="
+                    },
+                    "param": "c"
+                   }
+                  ]
+                 },
+                 "param": "x"
+                }
+               ]
+              }
+             ]
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        "right": 1,
+        "operator": "=="
+       },
+       "op": "cond",
+       "else": null,
+       "then": {
+        "fn": "maxBy",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "players"
+         },
+         {
+          "op": "lambda",
+          "body": {
+           "fn": "count",
+           "op": "call",
+           "args": [
+            {
+             "fn": "filter",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "place3"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "kind",
+                 "target": {
+                  "op": "ref",
+                  "name": "x"
+                 }
+                },
+                "right": {
+                 "op": "lit",
+                 "value": "token"
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "body": {
+              "op": "binary",
+              "left": {
+               "op": "get",
+               "prop": "owner",
+               "target": {
+                "op": "ref",
+                "name": "c"
+               }
+              },
+              "right": {
+               "op": "ref",
+               "name": "x"
+              },
+              "operator": "=="
+             },
+             "param": "c"
+            }
+           ]
+          },
+          "param": "x"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "score",
+       "target": {
+        "if": {
+         "op": "binary",
+         "left": {
+          "fn": "count",
+          "op": "call",
+          "args": [
+           {
+            "op": "ref",
+            "name": "players"
+           },
+           {
+            "op": "lambda",
+            "body": {
+             "op": "binary",
+             "left": {
+              "fn": "count",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "place4"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "lit",
+                    "value": "token"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "owner",
+                  "target": {
+                   "op": "ref",
+                   "name": "c"
+                  }
+                 },
+                 "right": {
+                  "op": "ref",
+                  "name": "x"
+                 },
+                 "operator": "=="
+                },
+                "param": "c"
+               }
+              ]
+             },
+             "right": {
+              "fn": "max",
+              "op": "call",
+              "args": [
+               {
+                "fn": "map",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "players"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "fn": "count",
+                   "op": "call",
+                   "args": [
+                    {
+                     "fn": "filter",
+                     "op": "call",
+                     "args": [
+                      {
+                       "op": "ref",
+                       "name": "place4"
+                      },
+                      {
+                       "op": "lambda",
+                       "body": {
+                        "op": "binary",
+                        "left": {
+                         "op": "get",
+                         "prop": "kind",
+                         "target": {
+                          "op": "ref",
+                          "name": "x"
+                         }
+                        },
+                        "right": {
+                         "op": "lit",
+                         "value": "token"
+                        },
+                        "operator": "=="
+                       },
+                       "param": "x"
+                      }
+                     ]
+                    },
+                    {
+                     "op": "lambda",
+                     "body": {
+                      "op": "binary",
+                      "left": {
+                       "op": "get",
+                       "prop": "owner",
+                       "target": {
+                        "op": "ref",
+                        "name": "c"
+                       }
+                      },
+                      "right": {
+                       "op": "ref",
+                       "name": "x"
+                      },
+                      "operator": "=="
+                     },
+                     "param": "c"
+                    }
+                   ]
+                  },
+                  "param": "x"
+                 }
+                ]
+               }
+              ]
+             },
+             "operator": "=="
+            },
+            "param": "x"
+           }
+          ]
+         },
+         "right": 1,
+         "operator": "=="
+        },
+        "op": "cond",
+        "else": null,
+        "then": {
+         "fn": "maxBy",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "fn": "count",
+            "op": "call",
+            "args": [
+             {
+              "fn": "filter",
+              "op": "call",
+              "args": [
+               {
+                "op": "ref",
+                "name": "place4"
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "kind",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "op": "lit",
+                  "value": "token"
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "binary",
+               "left": {
+                "op": "get",
+                "prop": "owner",
+                "target": {
+                 "op": "ref",
+                 "name": "c"
+                }
+               },
+               "right": {
+                "op": "ref",
+                "name": "x"
+               },
+               "operator": "=="
+              },
+              "param": "c"
+             }
+            ]
+           },
+           "param": "x"
+          }
+         ]
+        }
+       }
+      },
+      "right": {
+       "op": "get",
+       "prop": "points",
+       "target": {
+        "op": "ref",
+        "name": "place4"
+       }
+      },
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "score",
+      "target": {
+       "if": {
+        "op": "binary",
+        "left": {
+         "fn": "count",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "fn": "count",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "place4"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "lit",
+                   "value": "token"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "owner",
+                 "target": {
+                  "op": "ref",
+                  "name": "c"
+                 }
+                },
+                "right": {
+                 "op": "ref",
+                 "name": "x"
+                },
+                "operator": "=="
+               },
+               "param": "c"
+              }
+             ]
+            },
+            "right": {
+             "fn": "max",
+             "op": "call",
+             "args": [
+              {
+               "fn": "map",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "players"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "fn": "count",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "filter",
+                    "op": "call",
+                    "args": [
+                     {
+                      "op": "ref",
+                      "name": "place4"
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "binary",
+                       "left": {
+                        "op": "get",
+                        "prop": "kind",
+                        "target": {
+                         "op": "ref",
+                         "name": "x"
+                        }
+                       },
+                       "right": {
+                        "op": "lit",
+                        "value": "token"
+                       },
+                       "operator": "=="
+                      },
+                      "param": "x"
+                     }
+                    ]
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "binary",
+                     "left": {
+                      "op": "get",
+                      "prop": "owner",
+                      "target": {
+                       "op": "ref",
+                       "name": "c"
+                      }
+                     },
+                     "right": {
+                      "op": "ref",
+                      "name": "x"
+                     },
+                     "operator": "=="
+                    },
+                    "param": "c"
+                   }
+                  ]
+                 },
+                 "param": "x"
+                }
+               ]
+              }
+             ]
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        "right": 1,
+        "operator": "=="
+       },
+       "op": "cond",
+       "else": null,
+       "then": {
+        "fn": "maxBy",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "players"
+         },
+         {
+          "op": "lambda",
+          "body": {
+           "fn": "count",
+           "op": "call",
+           "args": [
+            {
+             "fn": "filter",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "place4"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "kind",
+                 "target": {
+                  "op": "ref",
+                  "name": "x"
+                 }
+                },
+                "right": {
+                 "op": "lit",
+                 "value": "token"
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "body": {
+              "op": "binary",
+              "left": {
+               "op": "get",
+               "prop": "owner",
+               "target": {
+                "op": "ref",
+                "name": "c"
+               }
+              },
+              "right": {
+               "op": "ref",
+               "name": "x"
+              },
+              "operator": "=="
+             },
+             "param": "c"
+            }
+           ]
+          },
+          "param": "x"
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "fn": "endGame",
+     "op": "do",
+     "args": [
+      {
+       "fn": "filter",
+       "op": "call",
+       "args": [
+        {
+         "op": "ref",
+         "name": "players"
+        },
+        {
+         "op": "lambda",
+         "body": {
+          "op": "binary",
+          "left": {
+           "op": "get",
+           "prop": "score",
+           "target": {
+            "op": "ref",
+            "name": "x"
+           }
+          },
+          "right": {
+           "fn": "max",
+           "op": "call",
+           "args": [
+            {
+             "fn": "map",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "players"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "get",
+                "prop": "score",
+                "target": {
+                 "op": "ref",
+                 "name": "x"
+                }
+               },
+               "param": "x"
+              }
+             ]
+            }
+           ]
+          },
+          "operator": "=="
+         },
+         "param": "x"
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "params": [
+    {
+     "from": {
+      "op": "get",
+      "prop": "tokenSupply",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     },
+     "name": "this",
+     "label": "Token"
+    },
+    {
+     "from": {
+      "op": "list",
+      "items": [
+       {
+        "op": "ref",
+        "name": "place"
+       },
+       {
+        "op": "ref",
+        "name": "place2"
+       },
+       {
+        "op": "ref",
+        "name": "place3"
+       },
+       {
+        "op": "ref",
+        "name": "place4"
+       }
+      ]
+     },
+     "name": "askPlace",
+     "label": "Place"
+    }
+   ],
+   "require": []
+  }
+ ],
+ "builder": {
+  "studio": {
+   "v": 1,
+   "kinds": {
+    "token": {
+     "look": {
+      "shows": [
+       {
+        "as": "color",
+        "at": "face",
+        "of": "@owner"
+       }
+      ]
+     },
+     "name": "Token",
+     "columns": []
+    }
+   },
+   "drafts": {},
+   "rulesets": {
+    "actions.placeAToken": {
+     "as": "method",
+     "on": "piece:token"
+    }
+   }
+  }
+ },
+ "functions": [],
+ "components": [
+  {
+   "id": "token",
+   "zone": "tokenSupply",
+   "items": [
+    {
+     "id": "r1",
+     "props": {}
+    },
+    {
+     "id": "r2",
+     "props": {}
+    },
+    {
+     "id": "r3",
+     "props": {}
+    },
+    {
+     "id": "r4",
+     "props": {}
+    },
+    {
+     "id": "r5",
+     "props": {}
+    },
+    {
+     "id": "r6",
+     "props": {}
+    },
+    {
+     "id": "r7",
+     "props": {}
+    },
+    {
+     "id": "r8",
+     "props": {}
+    }
+   ],
+   "props": {
+    "kind": "token"
+   },
+   "scope": "player"
+  }
+ ],
+ "schemaVersion": 5
+}

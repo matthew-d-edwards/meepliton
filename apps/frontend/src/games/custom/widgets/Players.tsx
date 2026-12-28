@@ -47,14 +47,20 @@ export function PlayersWidget(p: WidgetProps) {
       <Seat key={pl.id} player={shown} order={p.def.show ?? null} zones={zones.length ? zones : NO_ZONES} isCurrent={st.isCurrent} turnTag={st.turnTag} isTeammate={st.isTeammate} {...m.zoneProps} />
     )
   }
+  /** What a team has between them, after its heading. */
+  const total = (team: number | null) => {
+    const of = m.view.players.filter(x => x.team === team)
+    return (of[0]?.vars ?? []).filter(v => typeof v.value === 'number' && v.display !== 'none')
+      .map(v => ` \u00b7 ${v.label}: ${of.reduce((n, x) => n + Number(x.vars.find(w => w.id === v.id)?.value ?? 0), 0)}`).join('')
+  }
   let list: JSX.Element
   if (teamsInPlay && myTeam !== null) {
     const mates = opponents.filter(o => o.team === myTeam)
     const others = opponents.filter(o => o.team !== myTeam)
     list = (
       <>
-        {mates.length > 0 && <div className={styles.teamGroup} data-team=""><h4 className={styles.groupHeading}>Your team</h4>{mates.map(panel)}</div>}
-        {others.length > 0 && <div className={styles.teamGroup} data-team=""><h4 className={styles.groupHeading}>Opposing team</h4>{others.map(panel)}</div>}
+        {mates.length > 0 && <div className={styles.teamGroup} data-team=""><h4 className={styles.groupHeading}>Your team{total(myTeam)}</h4>{mates.map(panel)}</div>}
+        {others.length > 0 && <div className={styles.teamGroup} data-team=""><h4 className={styles.groupHeading}>Opposing team{total(others[0]!.team)}</h4>{others.map(panel)}</div>}
       </>
     )
   } else list = <>{opponents.map(panel)}</>

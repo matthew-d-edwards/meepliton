@@ -252,7 +252,7 @@ function sayPath(def: Def, parts: string[], at: At): string {
     const before = parts.slice(0, -1)
     const { is, kind } = heldAt(def, at, before)
     const found = is === 'piece' ? properties(def, { on: 'piece', id: kind! }) : is === 'player' ? properties(def, { on: 'player' }) : []
-    return `${sayPath(def, before, at)}'s ${is === 'player' && places(def).some(z => z.id === last) ? placeName(def, last) : found.find(p => p.id === last)?.name ?? last}`
+    return `${sayPath(def, before, at)}'s ${places(def).some(z => z.id === last) ? placeName(def, last) : found.find(p => p.id === last)?.name ?? last}`
   }
   const name = is === 'player' && places(def).some(z => z.id === last) ? placeName(def, last) : propFor(def, at, root, last)?.name
   return `${whose} ${name ?? last}`

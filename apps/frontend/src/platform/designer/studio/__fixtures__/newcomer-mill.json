@@ -1,0 +1,855 @@
+{
+ "meta": {
+  "name": "Mill Hands 2",
+  "teams": "none",
+  "maxPlayers": 3,
+  "minPlayers": 2
+ },
+ "vars": [
+  {
+   "id": "water",
+   "show": true,
+   "type": "number",
+   "label": "Water",
+   "scope": "player",
+   "initial": 0
+  },
+  {
+   "id": "grain",
+   "show": true,
+   "type": "number",
+   "label": "Grain",
+   "scope": "player",
+   "initial": 0
+  },
+  {
+   "id": "points",
+   "show": true,
+   "type": "number",
+   "label": "Points",
+   "scope": "player",
+   "initial": 0
+  },
+  {
+   "id": "round",
+   "show": true,
+   "type": "number",
+   "label": "Round",
+   "scope": "shared",
+   "initial": 1
+  }
+ ],
+ "view": {
+  "card": {
+   "label": {
+    "op": "binary",
+    "left": {
+     "op": "binary",
+     "left": {
+      "op": "get",
+      "prop": "name",
+      "target": {
+       "op": "get",
+       "prop": "owner",
+       "target": {
+        "op": "ref",
+        "name": "card"
+       }
+      }
+     },
+     "right": {
+      "op": "lit",
+      "value": "'s "
+     },
+     "operator": "+"
+    },
+    "right": {
+     "op": "lit",
+     "value": "Worker"
+    },
+    "operator": "+"
+   },
+   "shows": [
+    {
+     "as": "color",
+     "at": "face",
+     "value": {
+      "fn": "seatColor",
+      "op": "call",
+      "args": [
+       {
+        "op": "get",
+        "prop": "owner",
+        "target": {
+         "op": "ref",
+         "name": "card"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "detail": {
+    "op": "lit",
+    "value": ""
+   }
+  }
+ },
+ "rules": [
+  {
+   "do": [
+    {
+     "do": [
+      {
+       "fn": "move",
+       "op": "do",
+       "args": [
+        {
+         "op": "ref",
+         "name": "each"
+        },
+        {
+         "op": "get",
+         "prop": "workerSupply",
+         "target": {
+          "op": "get",
+          "prop": "owner",
+          "target": {
+           "op": "ref",
+           "name": "each"
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "in": {
+      "op": "ref",
+      "name": "place2"
+     },
+     "op": "foreach",
+     "var": "each"
+    },
+    {
+     "do": [
+      {
+       "fn": "move",
+       "op": "do",
+       "args": [
+        {
+         "op": "ref",
+         "name": "each"
+        },
+        {
+         "op": "get",
+         "prop": "workerSupply",
+         "target": {
+          "op": "get",
+          "prop": "owner",
+          "target": {
+           "op": "ref",
+           "name": "each"
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "in": {
+      "op": "ref",
+      "name": "place"
+     },
+     "op": "foreach",
+     "var": "each"
+    },
+    {
+     "do": [
+      {
+       "fn": "move",
+       "op": "do",
+       "args": [
+        {
+         "op": "ref",
+         "name": "each"
+        },
+        {
+         "op": "get",
+         "prop": "workerSupply",
+         "target": {
+          "op": "get",
+          "prop": "owner",
+          "target": {
+           "op": "ref",
+           "name": "each"
+          }
+         }
+        }
+       ]
+      }
+     ],
+     "in": {
+      "op": "ref",
+      "name": "place3"
+     },
+     "op": "foreach",
+     "var": "each"
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "ref",
+       "name": "round"
+      },
+      "right": 1,
+      "operator": "+"
+     },
+     "target": {
+      "op": "ref",
+      "name": "round"
+     }
+    },
+    {
+     "op": "if",
+     "cond": {
+      "op": "binary",
+      "left": {
+       "op": "ref",
+       "name": "round"
+      },
+      "right": 4,
+      "operator": ">"
+     },
+     "then": [
+      {
+       "fn": "endGame",
+       "op": "do",
+       "args": [
+        {
+         "fn": "filter",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "players"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "op": "get",
+             "prop": "points",
+             "target": {
+              "op": "ref",
+              "name": "x"
+             }
+            },
+            "right": {
+             "fn": "max",
+             "op": "call",
+             "args": [
+              {
+               "fn": "map",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "players"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "get",
+                  "prop": "points",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "param": "x"
+                }
+               ]
+              }
+             ]
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "id": "onStuck",
+   "if": {
+    "op": "unary",
+    "operand": {
+     "fn": "any",
+     "op": "call",
+     "args": [
+      {
+       "op": "ref",
+       "name": "players"
+      },
+      {
+       "op": "lambda",
+       "body": {
+        "fn": "canAct",
+        "op": "call",
+        "args": [
+         {
+          "op": "ref",
+          "name": "x"
+         }
+        ]
+       },
+       "param": "x"
+      }
+     ]
+    },
+    "operator": "!"
+   },
+   "on": "always"
+  }
+ ],
+ "setup": "",
+ "zones": [
+  {
+   "id": "place",
+   "label": "Field",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "place2",
+   "label": "Well",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "place3",
+   "label": "Market",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "workerSupply",
+   "label": "Worker supply",
+   "scope": "player",
+   "layout": "fan",
+   "visibility": "public"
+  }
+ ],
+ "phases": [
+  {
+   "id": "play",
+   "label": "Play",
+   "active": "current",
+   "prompt": "",
+   "actions": [
+    "placeOnWell",
+    "placeOnField",
+    "placeOnMarket"
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "placeOnWell",
+   "label": "Place on Well",
+   "effect": [
+    {
+     "fn": "move",
+     "op": "do",
+     "args": [
+      {
+       "op": "ref",
+       "name": "this"
+      },
+      {
+       "op": "ref",
+       "name": "place2"
+      }
+     ]
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "water",
+       "target": {
+        "op": "ref",
+        "name": "me"
+       }
+      },
+      "right": 2,
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "water",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     }
+    },
+    {
+     "fn": "finishTurn",
+     "op": "do",
+     "args": []
+    }
+   ],
+   "params": [
+    {
+     "from": {
+      "op": "get",
+      "prop": "workerSupply",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     },
+     "name": "this",
+     "label": "Worker"
+    }
+   ],
+   "require": [
+    {
+     "when": {
+      "op": "unary",
+      "operand": {
+       "fn": "any",
+       "op": "call",
+       "args": [
+        {
+         "fn": "filter",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "place2"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "op": "get",
+             "prop": "kind",
+             "target": {
+              "op": "ref",
+              "name": "x"
+             }
+            },
+            "right": {
+             "op": "lit",
+             "value": "worker"
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        {
+         "op": "lambda",
+         "body": true,
+         "param": "x"
+        }
+       ]
+      },
+      "operator": "!"
+     },
+     "message": "Well already has a worker"
+    }
+   ]
+  },
+  {
+   "id": "placeOnField",
+   "label": "Place on Field",
+   "effect": [
+    {
+     "fn": "move",
+     "op": "do",
+     "args": [
+      {
+       "op": "ref",
+       "name": "this"
+      },
+      {
+       "op": "ref",
+       "name": "place"
+      }
+     ]
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "water",
+       "target": {
+        "op": "ref",
+        "name": "me"
+       }
+      },
+      "right": 1,
+      "operator": "-"
+     },
+     "target": {
+      "op": "get",
+      "prop": "water",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     }
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "grain",
+       "target": {
+        "op": "ref",
+        "name": "me"
+       }
+      },
+      "right": 2,
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "grain",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     }
+    },
+    {
+     "fn": "finishTurn",
+     "op": "do",
+     "args": []
+    }
+   ],
+   "params": [
+    {
+     "from": {
+      "op": "get",
+      "prop": "workerSupply",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     },
+     "name": "this",
+     "label": "Worker"
+    }
+   ],
+   "require": [
+    {
+     "when": {
+      "op": "unary",
+      "operand": {
+       "fn": "any",
+       "op": "call",
+       "args": [
+        {
+         "fn": "filter",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "place"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "op": "get",
+             "prop": "kind",
+             "target": {
+              "op": "ref",
+              "name": "x"
+             }
+            },
+            "right": {
+             "op": "lit",
+             "value": "worker"
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        {
+         "op": "lambda",
+         "body": true,
+         "param": "x"
+        }
+       ]
+      },
+      "operator": "!"
+     },
+     "message": "Field already has a worker"
+    },
+    {
+     "when": {
+      "op": "unary",
+      "operand": {
+       "op": "binary",
+       "left": {
+        "op": "get",
+        "prop": "water",
+        "target": {
+         "op": "ref",
+         "name": "me"
+        }
+       },
+       "right": 1,
+       "operator": "<"
+      },
+      "operator": "!"
+     },
+     "message": "Not enough Water"
+    }
+   ]
+  },
+  {
+   "id": "placeOnMarket",
+   "label": "Place on Market",
+   "effect": [
+    {
+     "fn": "move",
+     "op": "do",
+     "args": [
+      {
+       "op": "ref",
+       "name": "this"
+      },
+      {
+       "op": "ref",
+       "name": "place3"
+      }
+     ]
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "grain",
+       "target": {
+        "op": "ref",
+        "name": "me"
+       }
+      },
+      "right": 2,
+      "operator": "-"
+     },
+     "target": {
+      "op": "get",
+      "prop": "grain",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     }
+    },
+    {
+     "op": "assign",
+     "value": {
+      "op": "binary",
+      "left": {
+       "op": "get",
+       "prop": "points",
+       "target": {
+        "op": "ref",
+        "name": "me"
+       }
+      },
+      "right": 3,
+      "operator": "+"
+     },
+     "target": {
+      "op": "get",
+      "prop": "points",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     }
+    },
+    {
+     "fn": "finishTurn",
+     "op": "do",
+     "args": []
+    }
+   ],
+   "params": [
+    {
+     "from": {
+      "op": "get",
+      "prop": "workerSupply",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     },
+     "name": "this",
+     "label": "Worker"
+    }
+   ],
+   "require": [
+    {
+     "when": {
+      "op": "unary",
+      "operand": {
+       "fn": "any",
+       "op": "call",
+       "args": [
+        {
+         "fn": "filter",
+         "op": "call",
+         "args": [
+          {
+           "op": "ref",
+           "name": "place3"
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "op": "get",
+             "prop": "kind",
+             "target": {
+              "op": "ref",
+              "name": "x"
+             }
+            },
+            "right": {
+             "op": "lit",
+             "value": "worker"
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        },
+        {
+         "op": "lambda",
+         "body": true,
+         "param": "x"
+        }
+       ]
+      },
+      "operator": "!"
+     },
+     "message": "Market already has a worker"
+    },
+    {
+     "when": {
+      "op": "unary",
+      "operand": {
+       "op": "binary",
+       "left": {
+        "op": "get",
+        "prop": "grain",
+        "target": {
+         "op": "ref",
+         "name": "me"
+        }
+       },
+       "right": 2,
+       "operator": "<"
+      },
+      "operator": "!"
+     },
+     "message": "Not enough Grain"
+    }
+   ]
+  }
+ ],
+ "builder": {
+  "studio": {
+   "v": 1,
+   "kinds": {
+    "worker": {
+     "look": {
+      "shows": [
+       {
+        "as": "color",
+        "at": "face",
+        "of": "@owner"
+       }
+      ]
+     },
+     "name": "Worker",
+     "columns": []
+    }
+   },
+   "drafts": {},
+   "rulesets": {
+    "rules.onStuck": {
+     "as": "event",
+     "on": "game",
+     "event": "stuck"
+    },
+    "actions.placeOnWell": {
+     "as": "method",
+     "on": "piece:worker"
+    },
+    "actions.placeOnField": {
+     "as": "method",
+     "on": "piece:worker"
+    },
+    "actions.placeOnMarket": {
+     "as": "method",
+     "on": "piece:worker"
+    }
+   }
+  }
+ },
+ "functions": [],
+ "components": [
+  {
+   "id": "worker",
+   "zone": "workerSupply",
+   "items": [
+    {
+     "id": "r1",
+     "props": {}
+    },
+    {
+     "id": "r2",
+     "props": {}
+    }
+   ],
+   "props": {
+    "kind": "worker"
+   },
+   "scope": "player"
+  }
+ ],
+ "schemaVersion": 5
+}
