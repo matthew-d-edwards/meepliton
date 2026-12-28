@@ -55,7 +55,6 @@ describe('reach', () => {
       "an Item's Cost : number",
       "an Item's Coins : number",
       "an Item's Power : list",
-      'who played an Item : player',
       "an Item's owner : player",
     ])
   })

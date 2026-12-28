@@ -1,7 +1,7 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same } from './model/ast'
-import { addGroup, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { addGroup, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, readFirst, setJoin, setStop, type Conditional } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import { doParts, inEach, lineMark, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
@@ -32,9 +32,18 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
   )
 }
 
+type Lines = Line[]
+
 interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void; label: string; /** What a line added here goes into. */ into?: string }
 
-export function RulesetEditor({ def, at, lines, onChange, label, into = label.split(' · ').at(-1)! }: Props) {
+export function RulesetEditor({ def, at, lines, onChange: save, label, into = label.split(' · ').at(-1)! }: Props) {
+  // Said when a line was put above another by itself.
+  const [reordered, setReordered] = useState(false)
+  const onChange = (next: Lines, from?: Def) => {
+    const ordered = readFirst(next, (from ?? def).zones.map(z => z.id))
+    setReordered(ordered !== next)
+    save(ordered, from)
+  }
   const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : dropLine(lines, i), next)
   const worked = at.trigger === 'worked'
   const own = useRef<HTMLDivElement>(null)
@@ -95,6 +104,7 @@ export function RulesetEditor({ def, at, lines, onChange, label, into = label.sp
           })}
         </ol>
       )}
+      {reordered && <p className="st-type" role="status">Moved up: it picks a piece before the place is emptied.</p>}
       {worked ? lines[0]?.kind !== 'raw' && (
         <div className="st-add-line">
           <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>
@@ -191,7 +201,6 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
             <>
               {then.map((d, i) => (
                 <span className="st-row st-outcome" key={i}>
-                  {i > 0 && <span className="st-word">, </span>}
                   <Parts def={def} line={line} i={i} parts={doParts({ def, at, line }, d)} onEdit={onEdit} />
                   <button type="button" className="st-icon" data-del="outcome" aria-label={`Remove outcome ${i + 1} of ${name}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
                 </span>

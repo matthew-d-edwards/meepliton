@@ -5,7 +5,7 @@ import { askOf, call, get, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf
 import { a, anyones, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
-import { isConditional, withCond } from './lineEdits'
+import { isConditional, movedTo, picksFrom, withCond } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, rulesetName, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
@@ -98,7 +98,6 @@ export function reach(def: Def, at: At): Entry[] {
         path, words: `${a(kindName(def, c.id))}'s ${p.name}`, type: p.type, group: 'Pieces', writable, kind: c.id, ...(p.values ? { values: p.values } : {}) })
       properties(def, { on: 'piece', id: c.id }).filter(p => !isRef(p.type)).forEach(p => one(get(of, p.id), p, !p.fixed && p.worked === undefined))
       if (c.scope === 'player') return one(get(of, 'owner'), { name: 'owner', type: 'player' }, false)
-      out.push({ path: call('mover', of), words: `who played ${a(kindName(def, c.id))}`, type: 'player', group: 'Pieces', writable: false, kind: c.id })
       if (def.zones.some(z => z.scope === 'player')) one(call('owner', of), { name: 'owner', type: 'player' }, false)
     })
   }
@@ -219,6 +218,8 @@ export function lineMark(def: Def, at: At, lines: Line[], i: number): string | n
   const why = unraised(def, at)
   if (why) return `Never runs: ${why}`
   if (lines.slice(0, i).some(l => l.kind === 'do' && l.do.do === 'end')) return 'Never runs: the game has ended above'
+  const hands = def.components.every(c => c.scope !== 'player') && def.zones.find(z => z.scope !== 'player' && picksFrom(lines[i], z.id, ['owner']))
+  if (hands) return `Nobody owns a piece in ${placeName(def, hands.id)}: choose “who played the highest …” instead`
   return nobodyActs(at) && /"op":"ref","name":"(me|actor)"/.test(JSON.stringify(lines[i], (key, v) => (key === 'lines' ? undefined : v)))
     ? 'Nobody is acting here: “my” means no player' : null
 }
@@ -502,7 +503,17 @@ function fresh(def: Def, at: At, f: Form): Expr {
     random: { a: 1, b: 6 }, next: { player: ref('current'), where: true }, prev: { player: ref('current'), where: true },
     between: { a: from, b: to }, step: { from, way: lit(Object.values(WAYS[shape])[0]!), n: asked ? ref(asked.name) : 1 }, steps: { fn: lit(stepsFn(shape)), a: from, b: to },
   }
-  return f.write({ ...Object.fromEntries(f.slots.map(s => [s.name, HOLE])), ...given[f.id] })
+  return f.write({ ...Object.fromEntries(f.slots.map(s => [s.name, HOLE])), ...given[f.id], ...(f.id.startsWith('who-') ? justPlayed(def, at) : {}) })
+}
+
+/** The pieces of the place a method moves its own piece to (this method's, else any), and their one number. */
+function justPlayed(def: Def, at: At): Record<string, Expr> {
+  const mine = def.actions.find(x => `actions.${x.id}` === at.ref)
+  const place = movedTo(mine?.effect, 'this') ?? movedTo(def.actions, 'this')
+  const kind = def.components.length === 1 ? def.components[0]!.id : at.owner.on === 'piece' ? at.owner.id : undefined
+  if (!kind) return {}
+  const numbers = properties(def, { on: 'piece', id: kind }).filter(p => p.type === 'number')
+  return { ...(place ? { set: kindIn(ref(place), kind) } : {}), ...(numbers.length === 1 ? { prop: lit(numbers[0]!.id) } : {}) }
 }
 
 /** The forms that give a type; those about spaces only where a board has them. */
@@ -510,7 +521,7 @@ function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean =
   // Offered if any board has it; which board's way of counting is settled by the first place chosen.
   const shapes = (def.boards ?? []).map(shapeOf)
   const off = (f: Form) => (f.group === 'Places' && !shapes.length) || (shapes.every(s => s === 'map') && f.id === 'between') || (f.id === 'partner' && !hasTeams(def))
-    || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || but(f)
+    || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || (f.id.startsWith('who-') && !def.components.some(c => properties(def, { on: 'piece', id: c.id }).some(p => p.type === 'number'))) || but(f)
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
 
@@ -648,7 +659,9 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
   // Numbers are added up and compared; anything can be the same. A worked-out value is not found from itself.
   const usable = (p: Prop) => !isRef(p.type) && (form.id === 'same' || p.type === 'number') && !(at.trigger === 'worked' && p.id === at.ref?.split('.')[2])
   // Until the set is chosen, the properties of every kind of piece; then those of what the set holds.
-  const sorts = form.gives === 'player' ? [{ of: '', props: properties(def, { on: 'player' }) }] : !isHole(set) ? [{ of: '', props: membersHave(def, set) }]
+  // "Who played the highest …" is chosen among pieces, like a piece.
+  const who = form.id.startsWith('who-'), ofPieces = form.gives === 'piece' || who
+  const sorts = form.gives === 'player' && !who ? [{ of: '', props: properties(def, { on: 'player' }) }] : !isHole(set) ? [{ of: '', props: membersHave(def, set) }]
     : def.components.map(k => ({ of: kindName(def, k.id), props: properties(def, { on: 'piece', id: k.id }) }))
   const named = form.id === 'prop' ? propName(def, at, args['of']!, String(prop)) : sorts.flatMap(s => s.props).find(p => p.id === prop)?.name
   const one = (name: string): Part[] => {
@@ -658,9 +671,8 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
       case 'prop': return [pick(spec.label, named ?? '…', () => sorts.flatMap(s => s.props.filter(usable).map(p => ({
         words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }))), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
       case 'set': {
-        const piece = form.gives === 'piece'
-        const has = (s: Expr) => (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : piece ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
-        return setSlot(c, v, into(name), spec.label, has, !piece, form.id === 'top' || form.id === 'bottom' ? 'of' : 'in')
+        const has = (s: Expr) => (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : ofPieces ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
+        return setSlot(c, v, into(name), spec.label, has, !ofPieces, form.id === 'top' || form.id === 'bottom' ? 'of' : 'in')
       }
       case 'cond': return filterParts(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))
       case 'way': {

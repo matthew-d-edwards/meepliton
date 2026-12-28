@@ -89,6 +89,11 @@ const amongPlayers = ({ read, write }: Pick<Form, 'read' | 'write'>, are: boolea
     return are ? { prop: a['prop']!, where: where ?? true } : a
   },
 })
+/** Who played the one of a set with the most or least of a property. */
+const whoPlayed = ({ read, write }: Pick<Form, 'read' | 'write'>): Pick<Form, 'read' | 'write'> => ({
+  write: a => call('mover', write(a)),
+  read: e => { const a = args(e, 'mover', 1); return a && read(a[0]!) },
+})
 const turn = (fn: 'next' | 'prev'): Pick<Form, 'read' | 'write'> => ({
   write: ({ player, where }) => (where === true ? call(fn, player!) : call(fn, player!, x(where!))),
   read: e => {
@@ -199,6 +204,7 @@ export const FORMS: Form[] = [
     write: ({ player }) => call('first', call('teammates', player!)),
     read: e => { const a = args(e, 'first', 1); const of = a && args(a[0]!, 'teammates', 1); return of ? { player: of[0]! } : null },
   }),
+  ...HIGH.map((w, i) => row(`who-${w}`, 'player', 'Pieces', `who played the ${w}…`, `[who played the ${w}] {prop} {set}`, [PROP, SET], whoPlayed(amongPlayers(best(i ? 'minBy' : 'maxBy', true), false)))),
   row('owner', 'player', 'Pieces', '', "{of}['s owner]", [S('of', 'piece', 'Which piece')], calls('owner', 'of')),
   row('mover', 'player', 'Pieces', '', '[who played] {of}', [S('of', 'piece', 'Which piece')], calls('mover', 'of')),
   // ── pieces ──

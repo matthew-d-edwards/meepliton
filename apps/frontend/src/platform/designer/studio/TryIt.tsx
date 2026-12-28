@@ -14,8 +14,9 @@ import { useTry } from '../useTry'
 import { useDry } from './useDry'
 import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
-import { rulesetName, type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { linesOf, rulesetName, type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
+import { movedTo, picksFrom, readFirst } from './model/lineEdits'
 import { eventInfo, eventsOf } from './model/events'
 import { problems, type Problem } from './model/problems'
 import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersToAdd, shown, type Screen } from './model/table'
@@ -30,8 +31,14 @@ function toNobody(def: Def, reason: string): string {
   const list = (action?.effect ?? def.rules?.find(x => x.id === id)?.do ?? []) as unknown[]
   const i = list.findIndex(s => /"name":"current"/.test(JSON.stringify(s)))
   if (i < 0) return reason
-  const why = JSON.stringify(list[i]).includes('"owner"') ? ': a piece in a shared place has no owner. Use “who played …”' : ''
-  return `${rulesetName(def, `${kind}s.${id}` as RulesetRef)}, line ${(action?.require?.length ?? 0) + i + 1}: nobody is next${why}`
+  const at = `${kind}s.${id}` as RulesetRef
+  const lines = linesOf(def, at)
+  const places = def.zones.map(z => z.id)
+  // Only advice that then works: a place already emptied leaves nobody, whatever is asked of it.
+  const empty = readFirst(lines, places) !== lines && def.zones.find(z => movedTo(list, z.id))
+  const shared = def.zones.find(z => z.scope !== 'player' && picksFrom(list[i], z.id, ['owner']))
+  const why = empty ? `: ${empty.label ?? empty.id} is already empty by then` : shared ? `: a piece in ${shared.label ?? shared.id} has no owner. Use “who played the highest …”` : ''
+  return `${rulesetName(def, at)}, line ${(action?.require?.length ?? 0) + i + 1}: nobody is next${why}`
 }
 
 interface Props {
