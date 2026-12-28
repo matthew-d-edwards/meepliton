@@ -3426,7 +3426,7 @@ the definition is looked up to apply it.
   ` +<n> more`, after `; `, counts them), each name at most 24, with runs of white space written as one space. A client may
   fold a long line behind "+N more".
   - pieces: `<piece>, <from> → <to>` for one the reader sees in both places (`Player 1: Pawn, Path 1 → Path 4`);
-    `<piece> → <to>` for one that came into their sight; `<piece> left <from>` for one that went out of it. A piece is named
+    `<piece> → <to>` for one that came into their sight; `<piece> left <from>` for one that went out of it; `<piece> turned face down` for one that went out of sight where it lies (its place now counts one more piece it does not show). A piece is named
     by its label in the reader's view; a player's place is `<player>'s <place>`. Several pieces that went the same way are
     one clause, `<n> pieces`.
   - values and counts: `<name> <old> → <new>` for a shown value (a player's is `<player>'s <name>`), a place's or a piece's

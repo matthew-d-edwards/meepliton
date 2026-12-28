@@ -92,19 +92,12 @@ internal static class AutoLog
         var turned = new List<string>();
         var went = was.Pieces.Where(p => !now.Pieces.ContainsKey(p.Key)).Select(p => p.Value).ToList();
         foreach (var (id, at) in now.Pieces)
-        {
-            if (was.Pieces.TryGetValue(id, out var old))
-            {
-                if (old.Key != at.Key) moves.Add((old.Place, at.Place, at.Label));
-                continue;
-            }
-            // A piece turned over where it lies gets a new id on the table (33.2): one hidden and one seen swap places.
-            var i = went.FindIndex(w => w.Key == at.Key && (w.Label == Hidden) != (at.Label == Hidden));
-            if (i < 0) { moves.Add(("", at.Place, at.Label)); continue; }
-            turned.Add(at.Label == Hidden ? $"{Short(went[i].Label)} turned face down" : $"{Short(at.Label)} turned face up");
-            went.RemoveAt(i);
-        }
-        moves.AddRange(went.Select(w => (w.Place, "", w.Label)));
+            if (!was.Pieces.TryGetValue(id, out var old)) moves.Add(("", at.Place, at.Label));
+            else if (old.Key != at.Key) moves.Add((old.Place, at.Place, at.Label));
+        foreach (var old in went)
+            // Gone from sight while its place counts one more it does not show: turned face down where it lies.
+            if (now.TurnOver(was, old.Key)) turned.Add($"{Short(old.Label)} turned face down");
+            else moves.Add((old.Place, "", old.Label));
         var moved = moves.GroupBy(m => (m.From, m.To)).Select(group =>
         {
             var what = group.Count() == 1 ? Short(group.First().Piece) : $"{group.Count()} pieces";
@@ -180,6 +173,8 @@ internal static class AutoLog
         /// <summary>Where each piece is: the place's name, and its key, which stays when a growing board renumbers its names.</summary>
         public readonly Dictionary<string, (string Key, string Place, string Label)> Pieces = [];
         public readonly Dictionary<string, (string Name, string Value)> Values = [];
+        /// <summary>How many pieces each place counts but does not show.</summary>
+        private readonly Dictionary<string, int> _unseen = [];
         private readonly Dictionary<string, string> _names;
         private readonly string? _actor;
 
@@ -199,6 +194,15 @@ internal static class AutoLog
             }
         }
 
+        /// <summary>Whether one of the pieces this table only counts at a place is shown by the other: taken once each.</summary>
+        public bool TurnOver(Table other, string key)
+        {
+            var more = _unseen.GetValueOrDefault(key) - other._unseen.GetValueOrDefault(key);
+            if (more <= 0) return false;
+            _unseen[key]--;
+            return true;
+        }
+
         /// <summary>A player's thing is theirs by name, except the mover's own: the line already begins with their name.</summary>
         private string Owned(string owner, string label) => _names.TryGetValue(owner, out var name) && name != _actor ? $"{name}'s {Short(label)}" : Short(label);
 
@@ -215,7 +219,10 @@ internal static class AutoLog
             var cards = Each(place, "cards").ToList();
             // A count is told apart from the pieces only where it says more than they do.
             if (place.TryGetProperty("count", out var count) && count.ValueKind == JsonValueKind.Number && count.GetInt32() != cards.Count)
+            {
                 Values[$"{key} #"] = (name, count.GetRawText());
+                _unseen[key] = count.GetInt32() - cards.Count;
+            }
             if (place.TryGetProperty("state", out var state))
                 foreach (var v in state.EnumerateObject())
                     Values[$"{key} {v.Name}"] = ($"{name} {Short(place.TryGetProperty("stateLabels", out var labels) && labels.TryGetProperty(v.Name, out var label) ? label.GetString()! : v.Name)}", Word(v.Value));

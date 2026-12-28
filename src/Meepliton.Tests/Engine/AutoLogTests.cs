@@ -18,12 +18,13 @@ public class AutoLogTests
     internal static JsonElement View(CompiledGame game, JsonDocument state, string viewer) => GameEngine.Project(game, state.RootElement, viewer).RootElement;
 
     [Fact]
-    public void A_piece_turned_over_where_it_lies_is_said_to_turn()
+    public void A_piece_turned_face_down_where_it_lies_is_said_to_turn()
     {
-        static JsonElement Table(string id, string label) => JsonDocument.Parse(
-            $$$"""{"zones":[{"key":"z","label":"Grid","cards":[{"id":"{{{id}}}","label":"{{{label}}}"}]}]}""").RootElement;
-        Assert.Equal("Ann: Sun turned face down", GameEngine.SeenChange(Table("c1", "Sun"), Table("h1", "a hidden piece"), "Ann"));
-        Assert.Equal("Ann: Sun turned face up", GameEngine.SeenChange(Table("h1", "a hidden piece"), Table("c1", "Sun"), "Ann"));
+        // A hidden piece is not listed, only counted.
+        static JsonElement Table(string cards, int count) => JsonDocument.Parse(
+            $$"""{"zones":[{"key":"z","label":"Grid","count":{{count}},"cards":[{{cards}}]}]}""").RootElement;
+        var (up, down) = (Table("""{"id":"c1","label":"Sun"}""", 1), Table("", 1));
+        Assert.Equal("Ann: Sun turned face down", GameEngine.SeenChange(up, down, "Ann"));
     }
 
     private static long Total(JsonElement view) => view.TryGetProperty("logTotal", out var total) ? total.GetInt64() : view.GetProperty("log").GetArrayLength();
