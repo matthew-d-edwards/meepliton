@@ -1295,7 +1295,8 @@ function thatPlayer(def: Def, at: At, line: Line, words: string): string {
   JSON.stringify(line, (_, v: unknown) => { if (formOf(v as Expr)?.form.gives === 'player') picked.add(say(def, v as Expr, at)); return v })
   return [...picked].reduce((all, phrase) => {
     const [before, ...after] = all.split(phrase)
-    return after.length < 2 ? all : `${before}${phrase}${after.join('that player')}`
+    // With a filter after it anywhere it is not known to be the same player: each is said in full.
+    return after.length < 2 || after.some(x => x.startsWith(' where ')) ? all : `${before}${phrase}${after.join('that player')}`
   }, words)
 }
 

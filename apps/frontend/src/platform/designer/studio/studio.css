@@ -206,6 +206,8 @@
   .st-page[data-try=shut] .st-areas { display: block; }
   .st-try-title { display: none; }
   .st-line-tools { grid-column: 2; justify-content: flex-end; }
+  .st-outcome { grid-template-columns: minmax(0, 1fr); }
+  .st-outcome > .st-line-tools { grid-column: 1; }
   .st-line .st-word, .st-line-no, .st-stop { line-height: 40px; }
   .st-line-tools .st-icon, .st-line-body .st-icon { min-width: 40px; }
 }

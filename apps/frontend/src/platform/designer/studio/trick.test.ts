@@ -7,7 +7,7 @@ import type { Do, Line, Test } from './model/lines'
 import { addKind, addMethod, addPlace, addProperty, blank, startIn, type Def } from './model/objects'
 import { opened } from './model/adopt'
 import { openTurns } from './model/order'
-import { atFor, choices, entryFor, lineMark } from './model/reach'
+import { atFor, choices, entryFor, lineMark, lineWords } from './model/reach'
 import { say } from './model/words'
 import { kindIn } from './model/events'
 
@@ -34,6 +34,15 @@ describe('who played the highest', () => {
     const line = offered.apply() as Extract<Line, { kind: 'do' }>
     const winner = (line.do as { winners: { player: Expr } }).winners.player
     expect(say(def, winner, at)).toBe('who played the highest rank Card in Trick')
+  })
+
+  it('is "that player" the second time only while neither is narrowed by a filter', () => {
+    const winner = (offered.apply() as { do: { winners: { player: Expr } } }).do.winners.player
+    const turn: Do = { do: 'set', target: ref('current'), how: 'to', value: winner }
+    const narrowed = JSON.parse(JSON.stringify(turn).replace('"name":"trick"}', '"name":"trick"},{"op":"lambda","param":"x","body":{"op":"binary","operator":">","left":{"op":"get","target":{"op":"ref","name":"x"},"prop":"rank"},"right":{"op":"lit","value":1}}}')) as Do
+    const words = (...then: Do[]) => lineWords(def, { kind: 'if', cond: { join: 'and', tests: [] }, then }, at)
+    expect(words(turn, turn)).toContain('that player')
+    expect(words(turn, narrowed)).not.toContain('that player')
   })
 
   it('is marked below the move that empties the place it picks from, and not above it', () => {
