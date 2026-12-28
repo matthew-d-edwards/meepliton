@@ -1,5 +1,5 @@
 // The objects of the game as a tree: Game, Player, each kind of piece, each place. Each group has its button to add one.
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { focusSoon } from './focus'
 import { places } from './model/boards'
 import { addKind, addPlace, addStage, keyOf as keyOfRef, objects, startIn, type Def, type ObjRef } from './model/objects'
@@ -24,15 +24,23 @@ export function ObjectList({ def, selected, onSelect, commit, readOnly }: Props)
     </li>
   )
   /** A thing is made at once, under a name to type over; everything about it is chosen on its page. */
+  // Pressed again while the last one made is still untouched, it is that one again, not a second.
+  const fresh = useRef<{ label: string; ref: ObjRef; as: string }>()
   const make = (label: string, base: string, build: (name: string) => Def) => {
+    const select = (ref: ObjRef) => {
+      onSelect(ref)
+      focusSoon(() => { const box = document.querySelector<HTMLInputElement>('.st-head input.st-title'); box?.select(); return box })
+    }
+    if (fresh.current?.label === label && fresh.current.as === JSON.stringify(def)) return select(fresh.current.ref)
     const names = all.map(o => o.name)
     let name = base
     for (let n = 2; names.includes(name); n++) name = `${base} ${n}`
     const next = build(name)
     commit(label, next)
     const added = objects(next).find(o => !all.some(a => keyOfRef(a.ref) === keyOfRef(o.ref)))
-    if (added) onSelect(added.ref)
-    focusSoon(() => { const box = document.querySelector<HTMLInputElement>('.st-head input.st-title'); box?.select(); return box })
+    if (!added) return
+    fresh.current = { label, ref: added.ref, as: JSON.stringify(next) }
+    select(added.ref)
   }
   const newPiece = () => make('Add piece', 'Piece', name => {
     const next = addKind(def, { name })

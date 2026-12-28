@@ -186,7 +186,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
         {object.on === 'place' && <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />}
         {object.on === 'place' && isBoard(def, object.id) && <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
-        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} shut={shut} working={working} gameId={gameId} onNote={onNote} />}
+        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} shut={shut} working={working} gameId={gameId} onNote={onNote} onShow={onShow} />}
         {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} onRemove={onRemove} />}
         {object.on === 'game' && <GameLook def={def} gameId={gameId} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <KindLook def={def} gameId={gameId} kind={object.id} commit={commit} onNote={onNote} />}

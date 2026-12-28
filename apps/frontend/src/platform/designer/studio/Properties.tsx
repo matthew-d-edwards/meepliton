@@ -4,7 +4,7 @@ import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../paste'
 import { holds } from './model/lineEdits'
 import { boardAt, isBoard, shapeOf, spaceIds } from './model/boards'
-import { addProperty, AT, isChosen, isRef, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, AT, isChosen, isRef, objectName, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
@@ -29,16 +29,18 @@ interface Props {
   working: (at: RulesetRef) => ReactNode
   gameId: string
   onNote: (words: string) => void
+  onShow?: (object: ObjRef) => void
 }
 
 /** How a number of the game or a player is drawn on the table. */
 const DRAWN: [string, string][] = [['no', 'no'], ['value', 'a number'], ['die', 'a die'], ['track', 'a track'], ['tokens', 'tokens']]
 
-export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, shut, working, gameId, onNote }: Props) {
+export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, shut, working, gameId, onNote, onShow }: Props) {
   const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
   const board = object.on === 'place' && isBoard(def, object.id)
   const player = object.on === 'player'
+  const [whose, setWhose] = useState<'game' | 'player'>(player ? 'player' : 'game')
   // Down the table: what starts somewhere and changes, what is worked out, and a board's painted ones.
   const listed = all.filter(p => !(object.on === 'piece' && p.fixed))
   const target = (p: Prop) => ({ on: 'property' as const, id: p.id, ...(kind === undefined ? {} : { kind }) })
@@ -115,11 +117,16 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           </tbody>
         </table>
       )}
-      <PropertyForm def={def} label="New property" each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
+      <PropertyForm def={def} label={kind === undefined ? 'New property' : `New property of ${object.on === 'piece' ? 'each ' : ''}${objectName(def, object)}`} whose={kind === undefined && (
+        // The page it was typed on says whose it is, and it can be the other's instead.
+        <label>Of<select value={whose} onChange={e => setWhose(e.target.value as typeof whose)}>{optionsOf([['game', 'the Game'], ['player', 'each Player']])}</select></label>
+      )} each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
         onAdd={p => {
-          const next = addProperty(def, { ...(object.on === 'game' || object.on === 'player' ? { on: object.on } : { kind: object.id }), ...p })
+          const to: ObjRef = kind === undefined ? { on: whose } : object
+          const next = addProperty(def, { ...(kind === undefined ? { on: whose } : { kind }), ...p })
           commit('Add property', next)
-          if (p.worked) onOpen(workedRef(object, properties(next, object).at(-1)!.id), true)
+          if (to.on !== object.on) onShow?.(to)
+          if (p.worked) onOpen(workedRef(to, properties(next, to).at(-1)!.id), true)
         }} />
     </>
   )
