@@ -173,6 +173,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
       )}
       {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {plain(toNobody(def, t.refusal.reason))}</p>}
       {t.error && t.diagnostics.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {plain(t.error)}</p>}
+      {view && t.error && <p className="st-type">This table is from before your change.</p>}
       {replayed && <p className="st-row st-type">{replayed} <button type="button" className="st-icon" aria-label="Dismiss" onClick={t.dismiss}>×</button></p>}
       {view?.result && (
         <div className="st-msg st-over">
