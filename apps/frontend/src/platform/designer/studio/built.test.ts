@@ -1315,7 +1315,7 @@ function slots(b: ReturnType<typeof builder>, at: At) {
     /** A verb with its slots filled, as a line of its own or one more outcome of `line`. */
     act: (verb: string, ...chosen: [label: string, words: string][]) => (line?: Line): Line => {
       const i = line?.kind === 'if' ? line.then.length : 0
-      return chosen.reduce((l, [label, words]) => choose(() => partsOfDo(l, i), label, words, l, i), pick(verbs(at, line, true), verb).apply(line, i))
+      return chosen.reduce((l, [label, words]) => choose(() => partsOfDo(l, i), label, words, l, i), pick(verbs(at, line, b.def), verb).apply(line, i))
     },
     test: (l: Line, i: number, ...chosen: [label: string, words: string][]) => chosen.reduce((made, [label, words]) => choose(() => partsOfTest(made, i), label, words, made, i), l),
     /** A number typed into the filter's right side. */

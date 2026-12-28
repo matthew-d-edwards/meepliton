@@ -199,7 +199,8 @@ export const FORMS: Form[] = [
     write: ({ player }) => call('first', call('teammates', player!)),
     read: e => { const a = args(e, 'first', 1); const of = a && args(a[0]!, 'teammates', 1); return of ? { player: of[0]! } : null },
   }),
-  row('owner', 'player', 'Pieces', '', "{of}['s owner]", [S('of', 'piece', 'Whose owner')], calls('owner', 'of')),
+  row('owner', 'player', 'Pieces', '', "{of}['s owner]", [S('of', 'piece', 'Which piece')], calls('owner', 'of')),
+  row('mover', 'player', 'Pieces', '', '[who played] {of}', [S('of', 'piece', 'Which piece')], calls('mover', 'of')),
   // ── pieces ──
   row('top', 'piece', 'Pieces', 'the top one in…', '[the top] {set}', [SET], calls('last', 'set')),
   row('bottom', 'piece', 'Pieces', 'the bottom one in…', '[the bottom] {set}', [SET], calls('first', 'set')),

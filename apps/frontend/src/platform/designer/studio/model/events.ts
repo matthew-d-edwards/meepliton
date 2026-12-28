@@ -204,7 +204,8 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
   }
   if (on.on === 'stage') {
     const together = def.phases.find(p => p.id === on.id)?.mode === 'simultaneous'
-    for (const name of ['start', ...(together ? ['chosen' as const] : []), 'end'] as const) infos.push({ name, on })
+    // A game of one stage never leaves it.
+    for (const name of ['start', ...(together ? ['chosen' as const] : []), ...(def.phases.length > 1 ? ['end' as const] : [])] as const) infos.push({ name, on })
   } else namedEvents(def).forEach(e => infos.push({ name: 'happens', on, named: e.id }))
   const has = new Set(eventsOf(def, on).map(at => eventWords(def, eventInfo(def, at)!, on)))
   return infos.map(info => ({ words: eventWords(def, info), info }))

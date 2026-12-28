@@ -205,6 +205,7 @@ Lambdas are marked `x => …`.
 | Queries | `filter(l, x => bool)`, `map(l, x => v)`, `any(l, x => bool)`, `all(l, x => bool)`, `sum(l)` / `sum(l, x => int)` / `sum(l, x => int or [int, …], limit)` (36.3), `maxBy(l, x => int)`, `minBy(l, x => int)`, `sortBy(l, x => int)` (stable) |
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
 | Players | `next(p, where?)`, `prev(p, where?)` (seat order, wrapping; with a test `p => …`, the first player after / before `p` that passes it, possibly `p` itself, else `null`), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.5) |
+| Who played | `mover(piece)`: the player whose own action or answer last moved (or made) the piece, or `null` when no player's has. A move made by a rule leaves it as it was. Kept in the state (`movers`) |
 | Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
 | Chance | `random(min, max)` — inclusive; **not allowed** in `require`, `from`, `view` or functions |
 
@@ -1028,7 +1029,7 @@ Extra limits: 200 triggered-rule firings and 50 standing-rule firings per action
   phase with no actions that did not move on, and nothing changes:
   `Rule error: The game is stuck: nobody is left to act in phase 'play' (<cause>), and nothing is waiting. Add a rule for when that happens (on "turn" with current == null, or a standing rule), or end the game.`
   The cause is one of: `it is nobody's turn: every player has left the turn order, so next() gave nobody`; `it is nobody's
-  turn: 'current' was set to nothing`; `its 'active' names no player`. A game that is left so by `setup` cannot be set up.
+  turn: 'current' was set to nothing by rule 'x'` (naming the rule or action that did it); `its 'active' names no player`. A game that is left so by `setup` cannot be set up.
 - The checker (`GameEngine.Simulate`, `tools/gamecheck`) counts each such game as a **dead end**, and lists
   `Dead end after '<action>': The game is stuck: …` with the cause.
 
@@ -1041,8 +1042,14 @@ what itself decides whether a move is allowed (`require`, `from`, a `check` rule
 **A move with nothing to move is not offered.** An action whose effect is only `move(…)` statements, with or without
 `finishTurn()`, is refused ("There is nothing to move") while every one of those moves takes from nothing: an empty list or
 place. So "draw two cards" goes away with the empty deck, and `canAct` is then false. An action that does anything else
-as well is offered as before. Two standing rules
-skip whoever has no move and end a blocked game:
+as well is offered as before.
+
+**A player who cannot move is passed over.** Once every rule has had its say (13.5, nothing left to react, settle or advance),
+if the current player has no legal move and somebody else in `order` has one, the turn is handed on as by `finishTurn()` and
+the log says `<name> cannot move`. It applies only in a `turns` phase whose `active` is `current`, with no side moves, time
+limit, running timer, open question, held change of turn or anytime "End turn". A standing rule of the game's own runs first,
+so one that deals with `not canAct(current)` replaces the default. When nobody can move, nothing is passed: a game ends that
+with a rule of its own. To end a blocked game, or to skip in another way:
 
 ```jsonc
 { "id": "nobodyCanAct", "on": "always", "if": "not any(order, p => canAct(p))", "do": "endGame(…);" },

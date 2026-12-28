@@ -323,5 +323,6 @@ export function sayWinners(def: Def, w: Winners, at: At): string {
   if (w.who === 'matching') return 'that player wins'
   if (w.who === 'except') return `everyone except ${say(def, w.player, at)} wins`
   if (w.who === 'player') return `${asSubject(say(def, w.player, at))}${say(def, w.player, at) === 'me' ? ' win' : ' wins'}`
-  return `whoever has the ${w.who === 'fewest' ? 'least' : w.who} ${properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop} (ties share) wins`
+  const name = properties(def, { on: 'player' }).find(v => v.id === w.prop)?.name ?? w.prop
+  return w.who === 'team' ? `the team with the most ${name} wins (tie: nobody)` : `whoever has the ${w.who === 'fewest' ? 'least' : w.who} ${name} (ties share) wins`
 }

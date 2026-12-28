@@ -182,7 +182,7 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
     setTyped(null)
   }
   return (
-    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
+    <input type="number" className="st-num" aria-label={label} placeholder={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
       onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }

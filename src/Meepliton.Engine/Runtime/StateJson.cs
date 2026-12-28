@@ -194,6 +194,14 @@ internal static partial class StateJson
                 w.WriteEndObject();
             }
 
+            if (s.Movers.Count > 0)
+            {
+                w.WriteStartObject("movers");
+                foreach (var c in s.ComponentList)
+                    if (s.Movers.TryGetValue(c.Id, out var by)) w.WriteString(c.Id, by);
+                w.WriteEndObject();
+            }
+
             WriteBoardEdits(w, model, s);
             WritePlaceState(w, model, s);
             WriteWatched(w, model, s);
@@ -389,6 +397,13 @@ internal static partial class StateJson
                     if (!state.Components.ContainsKey(entry.Name)) throw new ArgumentException($"Unknown component '{entry.Name}'.");
                     state.Entered[entry.Name] = entry.Value.GetInt64();
                     state.EnterSeq = Math.Max(state.EnterSeq, entry.Value.GetInt64());
+                }
+
+            if (root.TryGetProperty("movers", out var movers) && movers.ValueKind == JsonValueKind.Object)
+                foreach (var entry in movers.EnumerateObject())
+                {
+                    if (!state.Components.ContainsKey(entry.Name)) throw new ArgumentException($"Unknown component '{entry.Name}'.");
+                    state.Movers[entry.Name] = entry.Value.GetString()!;
                 }
 
             if (root.TryGetProperty("order", out var order))

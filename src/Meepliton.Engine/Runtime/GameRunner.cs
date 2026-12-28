@@ -44,7 +44,9 @@ internal static class GameRunner
 
         try
         {
-            new EvaluationCycle(model, state, new Budget(limits)).StartGame();
+            var opening = new EvaluationCycle(model, state, new Budget(limits));
+            opening.StartGame();
+            foreach (var passed in opening.Passed) state.AddLog(new LogLine(passed));
         }
         catch (RuleException e)
         {
@@ -101,6 +103,7 @@ internal static class GameRunner
                     if (cycle.AllIn is not null) work.AddLog(AutoLog.Line(game, moved, work, null, request, null, limits, together: true));
                 }
             }
+            foreach (var passed in cycle.Passed) work.AddLog(new LogLine(passed));
             return new Outcome(work, null, false, sink?.Entries);
         }
         catch (RuleLimitException e)

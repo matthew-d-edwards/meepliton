@@ -185,11 +185,6 @@ export function adopt(def: Def): Def {
     const look = was?.look ?? (was ? undefined : lookFrom(def, c.id))
     kinds[c.id] = { ...was, name: was?.name ?? (typeof named === 'string' ? named : title(c.id.replace(/\d+$/, '') || c.id)), columns, ...(look ? { look } : {}) }
   }
-  // A look the notes have lost (the face was changed outside the editor) is read back from the face.
-  for (const c of def.components ?? []) {
-    const look = had && own(kinds, c.id) && !kinds[c.id]!.look ? lookFrom(def, c.id) : undefined
-    if (look) kinds[c.id] = { ...kinds[c.id]!, look }
-  }
   for (const b of boards(def)) {
     const was = own(kinds, b.id) ? kinds[b.id] : undefined
     const columns = columnsOf((b.spaces ?? []).map(s => s.props ?? {}), was?.columns ?? [], new Set((b.vars ?? []).map(v => v.id)))

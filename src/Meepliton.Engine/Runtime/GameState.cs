@@ -44,6 +44,12 @@ internal sealed class GameState
     /// <summary>Whose action is being processed, for the rules it sets off (<c>actor</c>). Never saved: a request names its player.</summary>
     public string? Actor { get; set; }
 
+    /// <summary>The player whose own action or answer is running, so what it moves remembers them. Never saved.</summary>
+    public string? Mover { get; set; }
+
+    /// <summary>For each piece, the player who last moved it by their own action (<c>mover</c>). Pieces no player has moved are absent.</summary>
+    public Dictionary<string, string> Movers { get; init; } = [];
+
     /// <summary>The players still taking part, in turn order. <c>next</c> and <c>prev</c> follow it.</summary>
     public List<string> Order { get; set; } = [];
 
@@ -327,6 +333,7 @@ internal sealed class GameState
         {
             ClearVisibility(component);
             if (TracksEntry) Entered[component] = ++EnterSeq;
+            if (Mover is not null) Movers[component] = Mover;
             Events.Enqueue(new Moved(component, fromKey, toKey));
         }
         Zone(fromKey).Remove(component);
@@ -358,6 +365,7 @@ internal sealed class GameState
             Location[c.Id] = toKey;
             if (type.FaceDown) EditPiece(c.Id).Hidden = true;
             if (TracksEntry) Entered[c.Id] = ++EnterSeq;
+            if (Mover is not null) Movers[c.Id] = Mover;
             Events.Enqueue(new Moved(c.Id, null, toKey));
         }
     }
@@ -398,6 +406,7 @@ internal sealed class GameState
             Location.Remove(id);
             Zones.Remove(OnKey(id));
             Entered.Remove(id);
+            Movers.Remove(id);
             if (!id.Contains('#')) Removed.Add(id);
         }
         Components = Components.Where(kv => !gone.Contains(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value);
@@ -563,6 +572,7 @@ internal sealed class GameState
             Watched = new Dictionary<string, object?>(Watched),
             TracksEntry = TracksEntry,
             Entered = new Dictionary<string, long>(Entered),
+            Movers = new Dictionary<string, string>(Movers),
             EnterSeq = EnterSeq,
             Phase = Phase,
             Stack = [.. Stack],

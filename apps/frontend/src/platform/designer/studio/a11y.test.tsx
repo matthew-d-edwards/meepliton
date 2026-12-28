@@ -128,12 +128,9 @@ describe('focus in Studio', () => {
   it('goes to the name of a new piece kind, and to the object shown after it is deleted', async () => {
     open(addPlace(blank('g'), { name: 'Bag', each: false, sees: 'everyone' }))
     press([...host.querySelectorAll('button')].find(b => b.textContent === '+ Piece kind')!)
-    write(host.querySelector<HTMLInputElement>('.st-list input[type=text]')!, 'Coin')
-    change(field('Starts in'), 'Bag')
-    press(host.querySelector<HTMLButtonElement>('.st-list form button[type=submit]')!)
     await later()
     expect(named()).toBe('Name')
-    expect(host.querySelector('h1')!.textContent).toBe('Coin')
+    expect(host.querySelector('h1')!.textContent).toBe('Piece')
     press([...host.querySelectorAll('button')].find(b => b.textContent === 'Delete')!)
     await later()
     expect(focused().textContent).toBe('Game')

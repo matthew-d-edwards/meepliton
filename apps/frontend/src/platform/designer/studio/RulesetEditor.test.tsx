@@ -68,7 +68,7 @@ function number(n: number, value: string, nth = 0, within?: Element) {
   const line = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!
   const select = line.querySelectorAll<HTMLSelectElement>('[aria-label="Value"], [aria-label="Compared with"]')[nth]!
   type(select, [...select.options].find(o => o.text === 'number…')!.value)
-  const fields = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!.querySelectorAll<HTMLInputElement>('[aria-label="Typed value"]')
+  const fields = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!.querySelectorAll<HTMLInputElement>('input[aria-label]')
   type(fields[fields.length - 1]!, value)
 }
 const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} />))
@@ -156,7 +156,7 @@ describe('the ruleset editor', () => {
     choose(1, 'What moves', 'the top Item of Draw pile', 0, each)
     expect(texts(control(1, 'Where it goes', 0, each))).not.toContain("the current player's Hand")
     choose(1, 'Where it goes', 'their Hand', 0, each)
-    type(control<HTMLInputElement>(1, 'Typed value', 0, each), '3')
+    type(control<HTMLInputElement>(1, 'How many number', 0, each), '3')
     expect(lines).toEqual(linesOf(def, 'setup'))
   })
 

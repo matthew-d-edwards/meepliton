@@ -203,7 +203,10 @@ internal sealed partial class EvaluationCycle
             {
                 _watchDirty = true;
                 _running = $"prompt '{open.PromptId}'";
+                state.Mover = playerId;
                 Evaluator(playerId, allowRandom: true).Execute(script.Statements, new Scope(scope));
+                state.Mover = null;
+                NoteNobody();
             }
             var rejection = ApplyRequest(playerId, open);
             if (rejection is not null) return rejection;

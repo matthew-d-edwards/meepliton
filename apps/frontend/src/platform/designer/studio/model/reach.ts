@@ -67,7 +67,11 @@ export function reach(def: Def, at: At): Entry[] {
     // Whose a piece is, where the name does not already say: its owner, else the player whose place it is in.
     if (root !== 'this' && root !== 'self') {
       if (def.components.find(c => c.id === kind)?.scope === 'player') add(get(ref(root), 'owner'), 'player', group)
-      else if (def.zones.some(z => z.scope === 'player')) add(call('owner', ref(root)), 'player', group)
+      else {
+        // A card out of a shared deck is nobody's own: who moved it there is what is usually meant.
+        add(call('mover', ref(root)), 'player', group)
+        if (def.zones.some(z => z.scope === 'player')) add(call('owner', ref(root)), 'player', group)
+      }
     }
   }
   /** A space of a board, or a link of one, and what it has. */
@@ -93,8 +97,9 @@ export function reach(def: Def, at: At): Entry[] {
       const one = (path: Expr, p: { name: string; type: T; values?: string[] }, writable: boolean) => out.push({
         path, words: `${a(kindName(def, c.id))}'s ${p.name}`, type: p.type, group: 'Pieces', writable, kind: c.id, ...(p.values ? { values: p.values } : {}) })
       properties(def, { on: 'piece', id: c.id }).filter(p => !isRef(p.type)).forEach(p => one(get(of, p.id), p, !p.fixed && p.worked === undefined))
-      if (c.scope === 'player') one(get(of, 'owner'), { name: 'owner', type: 'player' }, false)
-      else if (def.zones.some(z => z.scope === 'player')) one(call('owner', of), { name: 'owner', type: 'player' }, false)
+      if (c.scope === 'player') return one(get(of, 'owner'), { name: 'owner', type: 'player' }, false)
+      out.push({ path: call('mover', of), words: `who played ${a(kindName(def, c.id))}`, type: 'player', group: 'Pieces', writable: false, kind: c.id })
+      if (def.zones.some(z => z.scope === 'player')) one(call('owner', of), { name: 'owner', type: 'player' }, false)
     })
   }
 
@@ -305,17 +310,22 @@ const testOption = (def: Def, words: string, group: string, at: At, test: Test):
 const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
 
 /** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
-export function verbs(at: At, line?: Line, staged = false): Option<string>[] {
+export function verbs(at: At, line?: Line, def?: Def): Option<string>[] {
   const make = (words: string, apply: Option['apply'], group = 'Check'): Option<string> => ({ words, group, ast: words, apply })
   const test: Cond = { join: 'and', tests: [EMPTY] }
+  const each = (at.loops?.length ?? 0) < 3 ? [make('For each', (l, i = 0) => editDo(l, i, () => ({ do: 'each', var: loopVar(at.loops?.length ?? 0), each: HOLE, lines: [] })), 'Flow')] : []
+  // Places that share a property are usually all treated alike: going through them is then offered before anything else.
+  const had = (def?.zones ?? []).filter(z => z.scope !== 'player').flatMap(z => (z.vars ?? []).map(v => v.id))
+  const alike = new Set(had).size < had.length
   return [
+    ...(alike ? each : []),
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
     // A line of its own: it goes above the other lines of the method.
     ...(line || at.loops || at.trigger !== 'method' ? [] : [make('Refuse… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     ...(line ? [make('If…', (l, i = 0) => editDo(l, i, () => ({ do: 'if', lines: [{ kind: 'if', cond: test, then: [] }] })))] : []),
-    ...VERBS.filter(([, d]) => staged || d.do !== 'goto').map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d),
+    ...VERBS.filter(([, d]) => (def?.phases.length ?? 0) > 1 || d.do !== 'goto').map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d),
       d.do === 'set' ? 'Change' : d.do === 'move' || d.do === 'remove' || d.do === 'show' || d.do === 'shuffle' ? 'Move' : 'Flow')),
-    ...((at.loops?.length ?? 0) < 3 ? [make('For each', (l, i = 0) => editDo(l, i, () => ({ do: 'each', var: loopVar(at.loops?.length ?? 0), each: HOLE, lines: [] })), 'Flow')] : []),
+    ...(alike ? [] : each),
   ]
 }
 
@@ -1010,6 +1020,7 @@ export function endWinners(def: Def, at: At, line?: Line): Option<Do>[] {
       const turn = f?.form.id === 'next' || f?.form.id === 'prev'
       return rank ? end(sayWinners(def, rank, at).replace(/ wins$/, ''), rank, o.group!) : end(o.words, { who: 'player', player: turn ? f.form.write({ player: HOLE, where: true }) : o.ast }, o.group!)
     }),
+    ...(hasTeams(def) ? properties(def, { on: 'player' }).filter(p => p.type === 'number').map(p => end(`the team with the most ${p.name} (tie: nobody)`, { who: 'team', prop: p.id }, 'Players')) : []),
     end('everyone except…', { who: 'except', player: HOLE }, 'Players'),
     end('nobody', { who: 'nobody' }, 'Players'),
   ]

@@ -17,7 +17,6 @@ interface Choice { line: Line; by: string }
 /** Every line one choice away from this one, with the words of the choice. */
 function next(def: Def, at: At, line: Line | undefined, target: string): Choice[] {
   const out: Choice[] = []
-  const staged = def.phases.length > 1
   // A set just chosen says neither "there is a" nor "there is no" yet: both are tried with it.
   const decided = (l: Line): Line[] => {
     const i = l.kind === 'do' || l.kind === 'raw' ? -1 : l.cond.tests.findIndex(t => t.t === 'any' && t.not === undefined)
@@ -33,7 +32,7 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
     // A line starts with its verb: "If", "Refuse" for one that refuses, or the first words of what it does.
     const refuses = target.includes('→ Refuse “')
     const word = (o: Option) => o.words.replace(/….*$/, '')
-    verbs(at, undefined, staged).filter(o => (refuses ? o.words.startsWith('Refuse') : target.startsWith(word(o)))).forEach(o => tryIt(o.words, () => o.apply()))
+    verbs(at, undefined, def).filter(o => (refuses ? o.words.startsWith('Refuse') : target.startsWith(word(o)))).forEach(o => tryIt(o.words, () => o.apply()))
     return out
   }
   const numbers = [...target.matchAll(/\d+/g)].map(m => Number(m[0]))
@@ -64,7 +63,7 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
     if (line.kind === 'if') {
       line.then.forEach((d, i) => from(doParts({ def, at, line }, d), i))
       if (whole && line.then[0]?.do !== 'give' && line.then.at(-1)?.do !== 'end') {
-        verbs(at, line, staged).forEach(o => tryIt(o.words, () => o.apply(line, line.then.length)))
+        verbs(at, line, def).forEach(o => tryIt(o.words, () => o.apply(line, line.then.length)))
         if (!line.stop && /Stop$/.test(target)) tryIt('then stop', () => setStop(line, true))
       }
     }

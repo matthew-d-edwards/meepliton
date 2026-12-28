@@ -114,7 +114,7 @@ describe('a hand nothing is ever put into', () => {
 
 describe('a newcomer finding their way', () => {
   it('lists the verbs under a few headings', () => {
-    expect([...new Set(verbs({ ruleset: 'setup' } as unknown as Parameters<typeof verbs>[0], undefined, true).map(o => o.group))]).toEqual(['Check', 'Change', 'Move', 'Flow'])
+    expect([...new Set(verbs({ ruleset: 'setup' } as unknown as Parameters<typeof verbs>[0], undefined, { phases: [1, 2], zones: [] } as never).map(o => o.group))]).toEqual(['Check', 'Change', 'Move', 'Flow'])
   })
 
   it('leaves how a place is laid out alone when there comes to be one for each player', () => {

@@ -36,7 +36,7 @@ function menu(def: Def, ref: string): void {
   if (!process.env['SHOW']) return
   const at = atFor(def, ref)
   const w = (xs: { words: string }[]) => xs.map(x => x.words).join(' | ')
-  console.log(`MENU ${ref}\nVERBS: ${w(verbs(at, undefined, true))}\nLEFTS: ${w(conditionLefts(def, at))}\nSET: ${w(setTargets(def, at))}\nWHAT: ${w(moveWhats(def, at))}\nWHERE: ${w(moveWheres(def, at))}\nEACH: ${w(forEachSets(def, at))}\nWIN: ${w(endWinners(def, at))}\nSTAGE PLAYERS: ${w(stagePlayers(def))}`)
+  console.log(`MENU ${ref}\nVERBS: ${w(verbs(at, undefined, def))}\nLEFTS: ${w(conditionLefts(def, at))}\nSET: ${w(setTargets(def, at))}\nWHAT: ${w(moveWhats(def, at))}\nWHERE: ${w(moveWheres(def, at))}\nEACH: ${w(forEachSets(def, at))}\nWIN: ${w(endWinners(def, at))}\nSTAGE PLAYERS: ${w(stagePlayers(def))}`)
 }
 void [menu, writeWhen, addAsk, addStage, allow, setActs, setPick, setStart, updateProperty, addOption, setOption, setWhen, paint, startIn, event]
 

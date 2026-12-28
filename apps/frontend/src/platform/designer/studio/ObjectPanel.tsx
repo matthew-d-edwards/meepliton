@@ -99,7 +99,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
             <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? label : label || '(no name)'}
           </button>
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
-          {named.event?.name === 'end' && !/"fn":"(goto|leave)"/.test(JSON.stringify(def)) && <span className="st-mark">Never: nothing leaves this stage</span>}
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
           {named.event?.name === 'chosen' && lines.length === 0 && <span className="st-mark">Nothing happens next</span>}

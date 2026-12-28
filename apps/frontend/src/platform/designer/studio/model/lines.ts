@@ -37,6 +37,8 @@ export interface Cond { join: 'and' | 'or'; tests: Test[] }
 export type Winners =
   | { who: 'player'; player: Expr }
   | { who: 'matching'; where: Cond }
+  /** The team whose players' numbers add to the most; nobody when teams are level. */
+  | { who: 'team'; prop: string }
   | { who: 'most' | 'fewest'; prop: string }
   | { who: 'except'; player: Expr }
   | { who: 'nobody' }
@@ -353,6 +355,11 @@ function writeWinners(w: Winners): Expr {
   if (w.who === 'except') return call('filter', players, lambda('x', bin('!=', ref('x'), w.player)))
   if (w.who === 'matching') return call('filter', players, lambda('x', writeCond(w.where)))
   const prop = path('x', w.prop)
+  if (w.who === 'team') {
+    const total = bin('+', prop, call('sum', call('teammates', ref('x')), lambda('y', path('y', w.prop))))
+    const best = call('filter', players, lambda('x', bin('==', total, call('max', call('map', players, lambda('x', total))))))
+    return { op: 'cond', if: bin('==', call('count', best), bin('+', 1, call('count', call('teammates', call('first', best))))), then: best, else: list() }
+  }
   return call('filter', players, lambda('x', bin('==', prop, call(w.who === 'most' ? 'max' : 'min', call('map', players, lambda('x', prop))))))
 }
 
@@ -362,6 +369,11 @@ function parseWinners(e: Expr): Winners | null {
     const [player] = e.items
     if (e.items.length === 0) return { who: 'nobody' }
     return player !== undefined && isValue(player) ? { who: 'player', player } : null
+  }
+  if (e.op === 'cond') {
+    const by = lambdaBody((e.then as { args?: Expr[] }).args?.[1])
+    const prop = by !== undefined && isNode(by) && by.op === 'binary' && isNode(by.left) && by.left.op === 'binary' ? pathOf(by.left.left)?.[1] : undefined
+    return prop && same(writeWinners({ who: 'team', prop }), e) ? { who: 'team', prop } : null
   }
   if (e.op !== 'call' || e.fn !== 'filter') return null
   const body = lambdaBody(e.args[1])
@@ -422,7 +434,7 @@ function parseDo(s: Stmt): Do | null {
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
     return isValue(value) ? { do: 'set', target, how: 'to', value } : null
   }
-  if (s.op === 'foreach') return (isSet(s.in) || (isNode(s.in) && s.in.op === 'list')) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
+  if (s.op === 'foreach') return (isSet(s.in) || pathOf(s.in) !== null || (isNode(s.in) && s.in.op === 'list')) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
   if (s.op === 'if') { const lines = parseIf(s); return lines && { do: 'if', lines } }
   if (s.op !== 'do') return null
   const [a, b, c] = s.args

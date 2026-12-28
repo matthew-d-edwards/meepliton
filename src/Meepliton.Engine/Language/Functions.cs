@@ -222,6 +222,8 @@ internal static partial class Functions
             new("prev", players, "The previous player in seat order, wrapping around. With a test, the first one before them that passes it (which may be the same player), or nothing.",
                 [E("player"), new ParamSpec("where", IsLambda: true, Optional: true)],
                 (it, a, s) => Neighbour(it, a, s, -1)),
+            new("mover", players, "The player who last moved a piece by their own action or answer: who played it. Nothing when no player has; a move by a rule leaves it as it was.", [E("piece")],
+                (it, a, _) => a[0] is null ? null : Location(it, a[0], "mover") is not null && it.State.Movers.TryGetValue((string)a[0]!, out var by) ? by : null),
             new("canAct", players, "Whether the player would have a move right now if it were theirs to act.", [E("player")],
                 (it, a, _) => it.CanAct(Player(it, a[0], "canAct").Id)),
             new("seatColor", players, "A palette colour for the player's seat: red, blue, green, gold, dark, plain (then repeating).",

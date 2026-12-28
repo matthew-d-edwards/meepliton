@@ -102,6 +102,14 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         }
     }
 
+    /// <summary>The rule or action after which the turn was first nobody's, for the message of a game left stuck.</summary>
+    private string? _nobodyBy;
+
+    private void NoteNobody()
+    {
+        if (state.Current is null) _nobodyBy ??= _running;
+    }
+
     // ---- 1. Check ----
 
     private string? Check(string playerId, ActionRequest request, out ActionDef? action, out Scope? scope)
@@ -185,7 +193,10 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         _running = $"action '{action.Id}'";
         trace?.Add("do", "effect", $"{NameOf(playerId)}'s '{action.Label}' ran its effect.", path: ActionPath(action) + ".effect");
         // A leading hold(...) asked its question when the action was taken; by the time the effect runs it has been answered.
+        state.Mover = playerId;
         Evaluator(playerId, allowRandom: true).Execute(action.StartsWithHold ? action.Effect.Statements.Skip(1).ToList() : action.Effect.Statements, new Scope(scope));
+        state.Mover = null;
+        NoteNobody();
         state.Events.Enqueue(new Acted(playerId, action.Id));
     }
 
@@ -268,9 +279,39 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
                 continue;
             }
             if (state.Finishing is not null) { HandOn(); continue; }    // everything has settled: the turn ends, then back to 3
+            if (PassBlocked()) continue;                                // no rule dealt with a player who cannot move
             break;
         }
         Finish();                                                       // 6
+    }
+
+    /// <summary>A log line for each player passed over because they could not move; written after the line of the move.</summary>
+    public List<string> Passed { get; } = [];
+
+    /// <summary>
+    /// The default for a player who cannot move (13.5): once every rule has had its say, a current player with no legal move
+    /// while somebody else has one is passed over. A standing rule of the game's own runs first and so replaces this; when
+    /// nobody can move nothing happens here.
+    /// </summary>
+    private bool PassBlocked()
+    {
+        if (state.Hold is not null || state.Prompts.Count > 0 || state.Timers.Count > 0 || state.Current is not { } current || Passed.Count >= state.Order.Count) return false;
+        var phase = model.PhaseById[state.Phase];
+        if (phase.Simultaneous || phase.Side is not null || phase.TimeLimit is not null || phase.EndTurn is { Anytime: true }
+            || phase.Actions.Count == 0 || phase.Active.Node is not RefExpr { Name: "current" }) return false;
+        try
+        {
+            bool Can(string id) => LegalActions.CanAct(model, state, id, new Budget(budget.Limits));
+            if (Can(current) || !state.Order.Any(Can)) return false;
+        }
+        catch (RuleException)
+        {
+            return false; // a condition that cannot be worked out decides nothing
+        }
+        Passed.Add($"{NameOf(current)} cannot move");
+        state.Finishing = current;
+        HandOn();
+        return true;
     }
 
     /// <summary>
@@ -413,7 +454,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     private string NobodyBecause(PhaseDef phase) =>
         phase.Active.Node is not RefExpr { Name: "current" } ? "its 'active' names no player"
         : state.Order.Count == 0 ? "it is nobody's turn: every player has left the turn order, so next() gave nobody"
-        : "it is nobody's turn: 'current' was set to nothing";
+        : $"it is nobody's turn: 'current' was set to nothing{(_nobodyBy is null ? "" : $" by {_nobodyBy}")}";
 
     private void RecordScores()
     {
@@ -493,6 +534,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     {
         _watchDirty = true;
         Evaluator(me, allowRandom: true).Execute(script.Statements, scope);
+        NoteNobody();
     }
 
     /// <summary>A rule written on a piece binds <c>self</c> to it (format reference, 15.2).</summary>

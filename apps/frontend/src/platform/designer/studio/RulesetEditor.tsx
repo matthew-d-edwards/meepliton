@@ -100,8 +100,8 @@ export function RulesetEditor({ def, at, lines, onChange, label, into = label.sp
           <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>
         </div>
       ) : lines[0]?.kind !== 'where' && <div className="st-add-line">
-        <Pick label={`+ line in ${into}`} shown={`+ line in ${into}`} add choices={verbs(at, undefined, def.phases.length > 1)} onPick={n => {
-          const made = verbs(at, undefined, def.phases.length > 1)[n]!.apply()
+        <Pick label={`+ line in ${into}`} shown={`+ line in ${into}`} add choices={verbs(at, undefined, def)} onPick={n => {
+          const made = verbs(at, undefined, def)[n]!.apply()
           // A method refuses before it does anything, so a Refuse line joins the ones at the top.
           const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
           onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
@@ -199,8 +199,8 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
               {/* Ending the game always stops, so nothing can follow it. */}
               {then[then.length - 1]?.do !== 'end' && (
                 <>
-                  <Pick label={`${then.length ? 'then also…' : 'then…'} what happens to ${name}`} shown={then.length ? 'then also…' : 'then…'} add choices={verbs(at, line, def.phases.length > 1)}
-                    onPick={n => { focusAdded(); onEdit(verbs(at, line, def.phases.length > 1)[n]!.apply(line, then.length)) }} />
+                  <Pick label={`${then.length ? 'then also…' : 'then…'} what happens to ${name}`} shown={then.length ? 'then also…' : 'then…'} add choices={verbs(at, line, def)}
+                    onPick={n => { focusAdded(); onEdit(verbs(at, line, def)[n]!.apply(line, then.length)) }} />
                   <label className="st-row st-word st-stop">
                     <input type="checkbox" checked={!!line.stop} onChange={e => onEdit(setStop(line, e.target.checked))} />then stop
                   </label>
@@ -309,8 +309,8 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
       <Pick label={slot.label} choices={[{ words: numeric ? 'number…' : 'text…' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
         onPick={n => { setTyping(n === 0); if (n > 0) onPick(rights[n - 1]!) }} />
       {open && (numeric
-        ? <NumberInput label="Typed value" autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
-        : <input type="text" aria-label="Typed value" autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => onPick(slot.type(e.target.value))} />)}
+        ? <NumberInput label={`${slot.label} number`} autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
+        : <input type="text" aria-label={`${slot.label} text`} placeholder={`${slot.label} text`} autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => onPick(slot.type(e.target.value))} />)}
     </>
   )
 }

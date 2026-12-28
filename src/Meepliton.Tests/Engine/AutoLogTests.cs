@@ -183,7 +183,7 @@ public class AutoLogTests
         "vars": [ { "id": "note", "scope": "player", "type": "piece", "initial": null, "visibility": "owner" },
                   { "id": "seen", "scope": "shared", "type": "number", "initial": 0, "visibility": "hidden" } ],
         "phases": [ { "id": "main", "actions": ["buryLeft", "buryRight", "tuck", "keep", "show"] } ],
-        "setup": "foreach (p in players) { move(take(box, 1), p.hand); }",
+        "setup": "foreach (p in players) { move(take(box, 2), p.hand); }",
         "actions": [
           { "id": "buryLeft", "label": "Bury left", "params": [ { "name": "c", "kind": "pick", "from": "me.hand" } ], "effect": "move(c, left);" },
           { "id": "buryRight", "label": "Bury right", "params": [ { "name": "c", "kind": "pick", "from": "me.hand" } ], "effect": "move(c, right);" },

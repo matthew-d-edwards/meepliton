@@ -161,7 +161,7 @@ describe('the Studio page', () => {
     expect(button('Rename New').textContent).toBe('New')
   })
 
-  it('offers a kind of piece a place of each player\'s own where there is none yet', () => {
+  it('makes a piece kind at once, to be started somewhere on its page', () => {
     open(blank('g'))
     click('+ Piece kind')
     const starts = host.querySelector<HTMLSelectElement>('select[aria-label="Starts in"]')!
