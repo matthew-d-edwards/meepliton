@@ -76,9 +76,9 @@ describe('an add list', () => {
 
 describe('focus in Studio', () => {
   const method = async (name: string) => {
-    const input = host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!
+    const input = host.querySelector<HTMLInputElement>('[aria-label^="New method"] input')!
     write(input, name)
-    press(host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!)
+    press(host.querySelector<HTMLButtonElement>('[aria-label^="New method"] button')!)
     await later()
   }
   const open = (def: Def = blank('g')) => { game = def; act(() => root.render(<MemoryRouter><StudioPage /></MemoryRouter>)) }
@@ -86,7 +86,7 @@ describe('focus in Studio', () => {
   it('goes to the new method, the new line, and after a delete to the next control', async () => {
     open()
     await method('Go')
-    expect(focused().textContent).toContain('Go')
+    expect((focused() as HTMLInputElement).value).toBe('Go')
     change(field('+ line', '^'), 'End the turn')
     await later()
     expect(named()).toBe('Who is next')
@@ -101,7 +101,7 @@ describe('focus in Studio', () => {
     expect(focused()).toBe(field('+ line', '^'))
     press(field<HTMLButtonElement>('Delete Go'))
     await later()
-    expect(focused()).toBe(host.querySelector('[aria-label="New method"] input'))
+    expect(focused()).toBe(host.querySelector('[aria-label^="New method"] input'))
   })
 
   it('follows a moved line and says where it went', async () => {

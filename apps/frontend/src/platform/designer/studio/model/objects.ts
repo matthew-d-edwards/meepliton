@@ -977,9 +977,8 @@ export const needsValues = (def: Def, { kind, id }: PropRef): boolean =>
 /** A list of whole numbers as a number, every typed one kept, for what ranks; none while its words say otherwise or a rule names it. */
 export function asNumber(def: Def, kind: string, id: string): Def | undefined {
   const words = columns(def, kind).find(c => c.id === id && c.type === 'list')?.values
-  if (!words?.every(w => /^-?\d+$/.test(w))) return undefined
-  const made = setType(def, { target: { on: 'property', kind, id }, type: 'number' })
-  return 'def' in made ? updateProperty(made.def, { kind, id, min: Math.min(...words.map(Number)), max: Math.max(...words.map(Number)) }) : undefined
+  const made = words?.every(w => /^-?\d+$/.test(w)) ? setType(def, { target: { on: 'property', kind, id }, type: 'number' }) : undefined
+  return made && 'def' in made ? made.def : undefined
 }
 
 /** A property's type changes only while no rule uses it and no typed cell would be lost. */
@@ -995,7 +994,9 @@ export function setType(def: Def, { target, type, of, values: given }: { target:
   const next = { ...columns(def, kind).find(c => c.id === id)!, type, values }
   const lost = rows.filter(r => ![undefined, '', 0, false].includes(r[id] as never) && String(cell(next, r[id])) !== String(r[id])).length
   if (lost) return { uses: [rowCount(def, kind, lost)] }
-  return { def: setRows(updateProperty(def, { ...target, type, values }), { kind, rows }) }
+  const numbers = type === 'number' ? (columns(def, kind).find(c => c.id === id)!.values ?? []).map(Number) : []
+  const range = numbers.length && numbers.every(Number.isInteger) /* they were a range, and are one again */ ? { min: Math.min(...numbers), max: Math.max(...numbers) } : {}
+  return { def: setRows(updateProperty(def, { ...target, type, values, ...range }), { kind, rows }) }
 }
 
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */

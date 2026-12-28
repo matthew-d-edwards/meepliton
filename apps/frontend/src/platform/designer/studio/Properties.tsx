@@ -47,7 +47,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
     <input type="text" className={kind && 'st-name'} aria-label={`Name of ${called(p)}`} value={p.name}
       onChange={e => commit('Rename', rename(def, { target: target(p), name: e.target.value }), kind === undefined)} />
   )
-  const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} of={p.of} remembers={!p.fixed} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
+  const type = (p: Prop) => <TypeSelect def={def} target={target(p)} name={p.name} type={p.type} of={p.of} remembers={!p.fixed} from={p.type === 'number' ? finite(p)?.join('\n') : undefined} commit={commit} onUsed={onUsed} warn={isChosen(p) ? 'Changing the type clears how it is worked out.' : undefined} />
   const shown = (p: Prop) => p.type === 'number' && kind === undefined ? (
     <span className="st-row">
       <HeldSelect aria-label={`${p.name} on the table`} value={!p.show ? 'no' : p.as ?? 'value'}
@@ -71,6 +71,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           <NumberInput label={`${p.name} ${end === 'min' ? 'from' : 'to'}`} value={p[end] ?? null} onClear={() => limit(p, { [end]: null })} onCommit={n => limit(p, { [end]: n })} />
         </label>
       ))}
+      {(p.min ?? -Infinity) > (p.max ?? Infinity) && <span className="st-mark">from is above to</span>}
     </span>
   )
   const remove = (p: Prop) => <button type="button" className="st-icon" data-del="property" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
@@ -113,7 +114,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           </tbody>
         </table>
       )}
-      <PropertyForm def={def} label={kind === undefined ? 'New property' : `New property of ${object.on === 'piece' ? 'each ' : ''}${objectName(def, object)}`} each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
+      <PropertyForm def={def} label={`New property of ${object.on === 'piece' ? 'each ' : ''}${objectName(def, object)}`} each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
         onAdd={p => {
           const next = addProperty(def, { ...(kind === undefined ? { on: object.on as 'game' | 'player' } : { kind }), ...p })
           commit('Add property', next)
@@ -195,17 +196,17 @@ function finite({ type, values, min, max }: Prop): (string | number)[] | undefin
 /** A piece for every combination of the ticked properties' values. Rows already begun, or standing somewhere, are filled in where they are. */
 function Combos({ props, rows, lacks, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; lacks: ReturnType<typeof unfilledIn>; onMake: (rows: Record<string, unknown>[]) => void }) {
   const [off, setOff] = useState<string[]>([])
-  const [copies, setCopies] = useState(1)
+  const [typed, setCopies] = useState<number>() // until typed: as many of each as there are, or as the blank rows have room for
   const choosable = props.filter(finite)
   const on = choosable.filter(p => !off.includes(p.id))
   // Only as many as are not there yet, so that widening a range or a number adds just the new pieces.
   const size = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
   const blank = (v: unknown) => v === undefined || v === ''
   const whole = rows.filter(r => on.every(p => !blank(r[p.id])))
-  const made = size && size <= 500
-    ? on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}])
-      .flatMap(c => Array.from({ length: Math.max(0, copies - whole.filter(r => on.every(p => r[p.id] === c[p.id])).length) }, () => c))
-    : []
+  const all = size && size <= 500 ? on.reduce<Record<string, unknown>[]>((some, p) => some.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}]) : []
+  const have = all.map(c => whole.filter(r => on.every(p => r[p.id] === c[p.id])).length)
+  const copies = typed ?? (have.some(Boolean) ? Math.min(...have.filter(Boolean)) : Math.max(1, Math.floor(rows.length / (size || 1))))
+  const made = all.flatMap((c, i) => Array.from({ length: Math.max(0, copies - have[i]!) }, () => c))
   // A row already begun (a kind without its number) is finished rather than left beside a new one, and none is left blank.
   const begun = rows.filter(r => !whole.includes(r) && (r[AT] || props.some(p => ![undefined, '', false].includes(r[p.id] as never))))
   const make = () => {

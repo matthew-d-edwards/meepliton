@@ -62,8 +62,8 @@ describe('the Studio page', () => {
 
   const piece = () => addKind(addPlace(blank('g'), { name: 'Pot', each: false, sees: 'everyone' }), { name: 'Coin' })
   const method = () => {
-    type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Go')
-    act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+    type(host.querySelector<HTMLInputElement>('[aria-label^="New method"] input')!, 'Go')
+    act(() => { host.querySelector<HTMLButtonElement>('[aria-label^="New method"] button')!.click() })
   }
 
   it('keeps a block shut by its header, also for the next visit, and nothing else', () => {
@@ -111,11 +111,11 @@ describe('the Studio page', () => {
     open(piece())
     click('Play')
     click('+ method on Game')
-    type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Wait')
-    act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
-    expect(field<HTMLInputElement>('Name').value).toBe('Play')
+    type(host.querySelector<HTMLInputElement>('[aria-label^="New method"] input')!, 'Wait')
+    act(() => { host.querySelector<HTMLButtonElement>('[aria-label^="New method"] button')!.click() })
+    expect(host.querySelector<HTMLInputElement>('.st-head input')!.value).toBe('Play')
     expect(host.querySelector('[data-ref="actions.wait"] [aria-label^="+ line"]')).not.toBeNull()
-    expect(host.querySelector('[aria-label="New method"]')).toBeNull()
+    expect(host.querySelector('[aria-label^="New method"]')).toBeNull()
   })
 
   it('offers to end the turn beside a method that never does, and shows the line that still uses an ask', async () => {
@@ -171,8 +171,8 @@ describe('the Studio page', () => {
   it('drops the unfinished lines of a deleted method, so one of the same name starts empty', () => {
     open(blank('g'))
     const add = () => {
-      type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Go')
-      act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+      type(host.querySelector<HTMLInputElement>('[aria-label^="New method"] input')!, 'Go')
+      act(() => { host.querySelector<HTMLButtonElement>('[aria-label^="New method"] button')!.click() })
     }
     add()
     const verbs = host.querySelector<HTMLSelectElement>('[aria-label^="+ line"]')!
@@ -185,14 +185,14 @@ describe('the Studio page', () => {
 
   it('gives a button a piece to pick, which makes it a method of that kind, and takes it back', () => {
     open(addPlace(addKind(blank('g'), { name: 'Coin' }), { name: 'Pot', each: false, sees: 'everyone' }))
-    type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Grab')
-    act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+    type(host.querySelector<HTMLInputElement>('[aria-label^="New method"] input')!, 'Grab')
+    act(() => { host.querySelector<HTMLButtonElement>('[aria-label^="New method"] button')!.click() })
     const pick = (words: string, label = 'Grab picks') => {
       const list = field<HTMLSelectElement>(label)
       type(list, [...list.options].find(o => o.text === words)!.value)
     }
     pick('a Coin from Pot', 'Grab asks for')
-    expect(host.querySelector('input[aria-label="Name"]')).toHaveProperty('value', 'Coin')
+    expect(host.querySelector('.st-head input')).toHaveProperty('value', 'Coin')
     expect(field<HTMLSelectElement>('Grab picks').selectedOptions[0]!.text).toBe('a Coin from Pot')
     pick('— nothing')
     expect(host.querySelector('h1')!.textContent).toBe('Game')

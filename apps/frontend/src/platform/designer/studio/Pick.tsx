@@ -97,7 +97,19 @@ interface AddProps {
   onAdd: (name: string) => void
   /** Given where the form stands in the place of the button or dropdown that asked for it: it can then be given up. */
   onCancel?: () => void
+  onEmpty?: () => void
   children?: ReactNode
+}
+
+/** Window events, heard while this is on screen and first: so ahead of the editor's last save, which listens without capture. */
+function useHeard(heard: Record<string, (e: Event) => void>) {
+  const now = useRef(heard); now.current = heard
+  useEffect(() => {
+    const run = (e: Event) => now.current[e.type]!(e)
+    const types = Object.keys(now.current)
+    types.forEach(type => window.addEventListener(type, run, true))
+    return () => types.forEach(type => window.removeEventListener(type, run, true))
+  }, [])
 }
 
 /** The options of a plain dropdown, from its values and their words. */
@@ -113,38 +125,44 @@ export function Namer({ label, initial, onName, ...button }: { label: string; in
 }
 
 /** The one form that makes a named thing: its name, whatever else it needs, and Add. In place of a control it is not a form: it may sit inside one. */
-export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, onCancel, children }: AddProps) {
+export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, onCancel, onEmpty = onCancel, children }: AddProps) {
   const [name, setName] = useState(initial ?? '')
   const blocked = !name.trim() || !ready
-  // Why it could not be added, said beside the box.
-  const [why, setWhy] = useState('')
-  // Typed and not added is nowhere yet: leaving the page asks first.
-  const unadded = name.trim() !== (initial ?? '')
-  useEffect(() => {
-    if (!unadded) return undefined
-    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [unadded])
-  const add = () => {
-    if (blocked) return
-    if (!onCancel) focusAdded()
-    try { onAdd(name.trim()) } catch (e) { setWhy(`Not added: ${(e as Error).message}`); return }
-    setWhy('')
-    setName('')
+  const [why, setWhy] = useState('') // why it could not be added, said beside the box
+  // The name as it stands now: taken once, whichever way the box is left.
+  const held = useRef(name); held.current = name
+  const add = (focus = true) => {
+    const text = held.current.trim()
+    if (!text || !ready) return
+    if (focus && !onCancel) focusAdded()
+    held.current = ''
+    try { onAdd(text) } catch (e) { held.current = name; setWhy(`Not added: ${(e as Error).message}`); return }
+    setWhy(''); setName('')
   }
+  const latest = useRef(add); latest.current = add
+  const cancel = () => { held.current = ''; onCancel!() }
+  // Leaving the box, or the page, adds what was typed; what still lacks something makes leaving the page ask first.
+  // A held pointer is let go before the box's own leaving is acted on, so nothing moves from under it. A name still held after leaving was not added.
+  const down = useRef(false)
+  const leave = (e: Event) => { flushSync(() => add(false)); if (held.current.trim()) e.preventDefault() }
+  useHeard({ pointerdown: () => { down.current = true }, pointerup: () => { down.current = false }, pagehide: leave, beforeunload: leave })
+  const left = () => (!held.current.trim() || held.current.trim() === initial ? onEmpty?.() : latest.current(false))
   const Tag = onCancel ? 'span' : 'form'
   return (
-    <Tag className={onCancel ? 'st-row st-new' : row ? 'st-form st-form-row' : 'st-form'} role={onCancel ? 'group' : undefined} aria-label={label}
+    <Tag className={onCancel ? 'st-row st-new' : row ? 'st-form st-form-row' : 'st-form'} role={onCancel ? 'group' : undefined} aria-label={label} tabIndex={-1}
       onSubmit={e => { e.preventDefault(); add() }}
-      onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
+      onBlur={e => {
+        // Not when focus stays inside, nor when it is the window that loses it.
+        if (e.currentTarget.contains(e.relatedTarget) || e.target === document.activeElement) return
+        if (down.current) window.addEventListener('pointerup', () => setTimeout(left), { once: true }); else left()
+      }}
+      onKeyDown={onCancel && (e => { if (e.key === 'Escape') cancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={`${label.replace(/ name$/, '')} name`} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
         : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
-      {children}
-      {why && <span className="st-mark" role="alert">{why}</span>}
-      <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>{initial !== undefined ? 'Save' : onCancel ? label.replace(/^New /, 'Add ').replace(/ name$/, '') : 'Add'}</button>
-      {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={onCancel}>×</button>}
+      {children}{why && <span className="st-mark" role="alert">{why}</span>}
+      <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && (() => add())}>{initial !== undefined ? 'Save' : onCancel ? label.replace(/^New /, 'Add ').replace(/ name$/, '') : 'Add'}</button>
+      {onCancel && <button type="button" className="st-icon" aria-label="Cancel" onClick={cancel}>×</button>}
     </Tag>
   )
 }
@@ -171,12 +189,8 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, p
     const t = setTimeout(() => soon.current(), 400)
     return () => clearTimeout(t)
   }, [typed])
-  // A page closed before that moment still takes it, ahead of the editor's last save (which listens without capture).
-  useEffect(() => {
-    const leave = () => flushSync(() => soon.current())
-    window.addEventListener('pagehide', leave, true)
-    return () => window.removeEventListener('pagehide', leave, true)
-  }, [])
+  // A page closed before that moment still takes it.
+  useHeard({ pagehide: () => flushSync(apply) })
   const take = () => {
     if (typed !== null && !typed.trim() && value !== null) onClear?.()
     if (whole && min !== undefined && n < min) announce(`${label}: at least ${min}`)

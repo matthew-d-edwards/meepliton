@@ -7,7 +7,7 @@ import { same } from './model/ast'
 import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
-  actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
+  actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, allow, create, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
   setPlayers, setRuleset, stageName, startIn, startInOwn, studioOf, uses, withStudio, type Def, type Obj, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { turnStays } from './model/order'
@@ -42,7 +42,7 @@ interface Props {
 
 export type Drafts = Partial<Record<RulesetRef, Line[]>>
 
-/** A ruleset that is one value: there are no places for unfinished lines to keep. */
+/** A ruleset that is one value has no places for unfinished lines. */
 const isValue = (at: RulesetRef) => at.startsWith('worked.') || at.startsWith('limit.')
 
 /**
@@ -70,10 +70,8 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 )
 
 const None = () => <p className="st-none">—</p>
-
 export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
-  // On a stage: the kind a method is being made on, then the method made.
-  const [making, setMaking] = useState<ObjRef | string>()
+  const [making, setMaking] = useState<ObjRef>() // on a stage: what a method is being made on
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
   const change = (next: Def, at: RulesetRef) => (lines: Line[], from: Def = next) => {
@@ -94,15 +92,19 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
     const listed = of.rulesets.some(r => r.ref === named.ref)
     const isOpen = !shut.includes(named.ref)
     const label = named.name
+    // On a stage a method is the same editor, after the box that says whether the stage allows it.
+    const stage = object.on === 'stage' && named.action ? def.phases.find(p => p.id === object.id)! : undefined
+    const title = stage && of.ref.on === 'piece' ? `${of.name} · ${label}` : label
     return (
       <li key={named.ref} className="st-behaviour" data-ref={named.ref} data-open={isOpen || undefined}>
         <div className="st-row">
+          {stage && <input type="checkbox" aria-label={`${title} allowed in ${stageName(def, stage.id)}`} checked={!!stage.actions?.includes(named.action!.id)} onChange={e => commit('Methods', allow(def, { stage: stage.id, method: named.action!.id, on: e.target.checked }))} />}
           <button type="button" className="st-open" aria-expanded={isOpen} onClick={() => setOpen(named.ref, !isOpen)}>
-            <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? label : label || '(no name)'}
+            <span aria-hidden="true">{isOpen ? '▾' : '▸'}</span> {named.ref === 'setup' || !editName ? title : title || '(no name)'}
           </button>
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
-          {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
+          {named.action && (!named.action.effect?.length ? <span className="st-mark">Does nothing yet</span> : movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>)}
           {named.action && turnStays(def, named.action.id) && <><span className="st-mark">Turn stays</span><button type="button" className="st-quiet" data-add=""
             onClick={() => { setOpen(named.ref, true); focusAdded(); change(def, named.ref)([...shownLines(def, named.ref, drafts[named.ref]), { kind: 'do', do: { do: 'pass', next: 'usual' } }]) }}>+ End the turn</button></>}
           {isOpen && editName && named.ref !== 'setup' && (
@@ -110,14 +112,14 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
           )}
           {/* The stages it can be used in: the way back to the one that sent the designer here. */}
-          {named.action && def.phases.filter(p => p.actions?.includes(named.action!.id)).map(p => (
+          {named.action && def.phases.filter(p => p !== stage && p.actions?.includes(named.action!.id)).map(p => (
             <button type="button" key={p.id} className="st-link" onClick={() => onShow({ on: 'stage', id: p.id })}>in {stageName(def, p.id)}</button>
           ))}
           {/* Words, not the × of its lines: this takes the whole of it. */}
           {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>
         {named.action && <Asks def={def} object={of.ref} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
-          commit={commit} onUsed={onUsed} onShow={onShow} onNote={onNote} />}
+          commit={commit} onUsed={onUsed} onShow={stage ? () => undefined : onShow} onNote={onNote} />}
         {isOpen && named.action && (
           <span className="st-row st-word">
             <label><input type="checkbox" checked={!!named.action.confirm} onChange={e => commit('Ask to confirm', setConfirm(def, named.action!.id, e.target.checked))} /> ask to confirm</label>
@@ -130,11 +132,12 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
     )
   }
 
-  const methodForm = (on: Obj, made: (id: string) => void) => (
-    <MethodForm kind={on.name} key={keyOf(on.ref)} def={def} piece={on.ref.on === 'piece'} onAdd={(name, from) => {
+  const methodForm = (on: Obj, onEmpty?: () => void) => (
+    <MethodForm kind={on.name} key={keyOf(on.ref)} def={def} piece={on.ref.on === 'piece'} onEmpty={onEmpty} onAdd={(name, from) => {
       const next = addMethod(def, { on: on.ref, name, from })
       const { id } = next.actions[next.actions.length - 1]!
-      commit('Add method', next); setOpen(`actions.${id}`, true); made(id)
+      commit('Add method', next); setOpen(`actions.${id}`, true); onEmpty?.()
+      focusSoon(() => document.querySelector(`[data-ref="actions.${id}"] input.st-name`))
     }} />
   )
   /** How a worked-out value is found, under its row. */
@@ -160,9 +163,8 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
       <header className="st-row st-head">
         {object.on === 'piece' || object.on === 'place' || object.on === 'stage' ? (
           <>
-            <input type="text" className="st-title" aria-label="Name" placeholder="Name" value={obj.name}
-              onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} />
-            <span className="st-type">{object.on === 'piece' ? 'piece kind' : object.on === 'stage' ? 'stage' : isBoard(def, object.id) ? 'board' : 'place'}</span>
+            <label className="st-row st-type">{object.on === 'piece' ? 'Piece kind' : object.on === 'stage' ? 'Stage' : isBoard(def, object.id) ? 'Board' : 'Place'} name
+              <input type="text" className="st-title" value={obj.name} onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} /></label>
             <h1 className="sr-only">{obj.name}</h1>
             <button type="button" data-del="object" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
           </>
@@ -201,16 +203,13 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
         {object.on === 'place' && <PlaceLook def={def} gameId={gameId} id={object.id} commit={commit} onNote={onNote} />}
       </Section>
 
-      {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage"><Allowed def={def} stage={object.id} commit={commit} />
+      {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage">
+        {def.actions.length ? <ul className="st-behaviours">{objects(def).flatMap(o => o.methods.map(m => row(m, true, true, o)))}</ul> : <None />}
         <div className="st-adds">
-          {objects(def).filter(o => o.ref.on === 'game' || o.ref.on === 'piece').map(o => (
-            <button type="button" key={keyOf(o.ref)} data-add="" className="st-quiet st-add" onClick={() => {
-              setMaking(o.ref)
-              focusSoon(() => document.querySelector('form[aria-label="New method"] input'))
-            }}>+ method on {o.name}</button>
-          ))}
+          {objects(def).filter(o => o.ref.on === 'game' || o.ref.on === 'piece').map(o => <button type="button" key={keyOf(o.ref)} data-add="" className="st-quiet st-add"
+            onClick={() => { setMaking(o.ref); focusSoon(() => document.querySelector('form[aria-label^="New method"] input')) }}>+ method on {o.name}</button>)}
         </div>
-        {objects(def).filter(o => typeof making === 'object' && keyOf(o.ref) === keyOf(making)).map(o => methodForm(o, setMaking))}<ul className="st-behaviours">{objects(def).flatMap(o => o.methods.filter(m => m.action!.id === making).map(m => row(m, true, true, o)))}</ul>
+        {objects(def).filter(o => making && keyOf(o.ref) === keyOf(making)).map(o => methodForm(o, () => setMaking(undefined)))}
       </Section> : (
       <Section title="Methods" hint="Players can">
         {obj.methods.length > 0 ? (
@@ -218,7 +217,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
             {obj.methods.map(m => row(m))}
           </ul>
         ) : (object.on === 'player' || object.on === 'place') && <None />}
-        {(object.on === 'game' || object.on === 'piece') && methodForm(obj, () => undefined)}
+        {(object.on === 'game' || object.on === 'piece') && methodForm(obj)}
       </Section>
       )}
 
@@ -321,30 +320,11 @@ function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['
   )
 }
 
-/** The methods a stage allows: all of them unless unticked. */
-function Allowed({ def, stage, commit }: { def: Def; stage: string; commit: Props['commit'] }) {
-  if (!def.actions.length) return <None />
-  const allowed = def.phases.find(p => p.id === stage)!.actions ?? []
-  return (
-    <ul className="st-behaviours">
-      {def.actions.map(a => {
-        const kind = kindOf(def, a)
-        return (
-          <li key={a.id}>
-            <label className="st-word"><input type="checkbox" checked={allowed.includes(a.id)} onChange={e => commit('Methods', allow(def, { stage, method: a.id, on: e.target.checked }))} />
-              {' '}{kind ? `${kindName(def, kind)} · ` : ''}{a.label}</label>
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
 /** A method of a piece kind says which place the piece is in; a method of the game is a button. */
-function MethodForm({ def, kind, piece, onAdd }: { def: Def; kind: string; piece: boolean; onAdd: (name: string, from?: string) => void }) {
+function MethodForm({ def, kind, piece, onAdd, onEmpty }: { def: Def; kind: string; piece: boolean; onAdd: (name: string, from?: string) => void; onEmpty?: () => void }) {
   const [from, setFrom] = useState('')
   return (
-    <AddForm label="New method" row ready={!piece || places(def).some(z => z.id === from)} onAdd={name => onAdd(name, from || undefined)}>
+    <AddForm label={`New method on ${kind}`} row onEmpty={onEmpty} ready={!piece || places(def).some(z => z.id === from)} onAdd={name => onAdd(name, from || undefined)}>
       {!piece && <span className="st-word st-says">a button players can press</span>}
       {piece && (
         <span className="st-row st-word st-says">players do this with a {kind} from

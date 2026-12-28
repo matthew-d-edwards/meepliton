@@ -104,14 +104,14 @@ describe('a hand nothing is ever put into', () => {
   def = addMethod(def, { on: { on: 'piece', id: 'card' }, name: 'Play', from: 'hand' })
 
   it('is said, with where to deal, until something moves there', () => {
-    expect(problems(def, []).map(p => p.words)).toEqual(['Hand is empty — deal in Game › Game starts'])
+    expect(problems(def, []).map(p => p.words)).toEqual(['Hand is empty — deal in Game › Game starts', 'Play does nothing yet'])
     const at = atFor(def, 'setup')
     type Each = { kind: 'do'; do: { do: 'each'; lines: Line[] } }
     const line = moveWheres(def, at).find(o => o.words === 'each player’s Hand')!.apply(verbs(at).find(o => o.words === 'Move')!.apply(), 0) as unknown as Each
     const inner = line.do.lines[0] as Extract<Line, { kind: 'do' }>
     const what = doParts({ def, at, line: inner }, inner.do).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'What moves') as Extract<Part, { slot: 'pick' }>
     const dealt: Line = { ...line, do: { ...line.do, var: 'each', each: { op: 'ref', name: 'players' }, lines: [what.options(def).find(o => o.words === 'the top Card of Deck')!.apply(inner, 0)] } as never }
-    expect(problems(setRuleset(def, { ref: 'setup', lines: [dealt] }), [])).toEqual([])
+    expect(problems(setRuleset(def, { ref: 'setup', lines: [dealt] }), []).map(p => p.words)).toEqual(['Play does nothing yet'])
   })
 })
 

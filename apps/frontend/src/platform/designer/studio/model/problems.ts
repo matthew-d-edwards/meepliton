@@ -74,9 +74,13 @@ export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
     }
     const kind = at?.object.on === 'piece' ? def.components.find(c => c.id === (at.object as { id: string }).id) : undefined
     if (kind && !places(def).some(z => z.id === startPlace(kind))) return { severity: d.severity, words: `${kindName(def, kind.id)} has no starting place — choose one under ${kindName(def, kind.id)}`, at: { object: at!.object } }
-    return { severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: plain(d.message) }
+    const method = def.actions[Number(/^actions\[(\d+)\]/.exec(d.path)?.[1])]
+    if (method && d.message.includes('is not listed in any phase')) return { severity: d.severity, words: `${method.label} is not allowed in any stage`, at: at && { object: { on: 'stage', id: def.phases[0]!.id }, ruleset: at.ruleset } }
+    const said = plain(d.message.replace(/\b([Aa]ction) '([^']+)'/g, (all, _, id: string) => def.actions.find(x => x.id === id)?.label ?? all))
+    return { severity: d.severity, words: `Problem in ${at ? placeName(def, at) : 'this game'}: ${said}`, at }
   })
   const read = JSON.stringify([def.actions, def.rules, def.procedures, def.functions])
   const blank = def.components.flatMap(c => unfilledIn(def, c.id).filter(b => b.type === 'number' && read.includes(`"prop":"${b.prop}"`)).map((b): Problem => ({ severity: 'warning', words: b.words, at: { object: { on: 'piece', id: c.id } } })))
-  return [...unfilled(def), ...blank, ...out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i)]
+  const idle = def.actions.flatMap((x, i): Problem[] => (x.effect?.length ? [] : [{ severity: 'warning', words: `${x.label} does nothing yet`, at: whereIs(def, `actions[${i}]`) }]))
+  return [...unfilled(def), ...blank, ...out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i), ...idle]
 }

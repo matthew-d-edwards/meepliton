@@ -46,7 +46,7 @@ export function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps)
           </li>
         ))}
         <li>
-          <input type="text" data-add="" aria-label={`New ${name} value`} placeholder="New value" value={added} onChange={e => setAdded(e.target.value)}
+          <input type="text" data-add="" aria-label={`New ${name} value`} placeholder="New value" value={added} onChange={e => setAdded(e.target.value)} onBlur={add}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} />
           <button type="button" className="st-quiet" disabled={!added.trim()} onClick={add}>Add</button>
         </li>
@@ -56,10 +56,10 @@ export function ValuesEditor({ def, target, name, commit, onUsed }: ValuesProps)
 }
 
 /** `warn`: what a change of type would take with it, asked about first. */
-interface TypeProps extends ValuesProps { target: PropRef; type: T; of?: string; warn?: string; /** It may hold a player, a piece or a place. */ remembers: boolean }
+interface TypeProps extends ValuesProps { target: PropRef; type: T; of?: string; warn?: string; /** The words a list of it would start from: its range. */ from?: string; /** It may hold a player, a piece or a place. */ remembers: boolean }
 
 /** The type of a property already made, and a list's words; a change is refused, with what uses it, while a change would break something. */
-export function TypeSelect({ def, target, name, type, of, remembers, warn, commit, onUsed }: TypeProps) {
+export function TypeSelect({ def, target, name, type, of, remembers, warn, from = '', commit, onUsed }: TypeProps) {
   const [asking, setAsking] = useState<string | null>(null)
   const select = useRef<HTMLSelectElement>(null)
   const change = (next: string, values?: string[]) => {
@@ -72,7 +72,7 @@ export function TypeSelect({ def, target, name, type, of, remembers, warn, commi
   const list = words(asking ?? '')
   return (
     <>
-      <HeldSelect ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onPick={v => (v === 'list' && needsValues(def, target) ? setAsking('') : change(v))}>
+      <HeldSelect ref={select} aria-label={`Type of ${name}`} value={asking === null ? (of ? `${type}:${of}` : type) : 'list'} onPick={v => (v === 'list' && needsValues(def, target) ? setAsking(from) : change(v))}>
         {optionsOf(typeOptions(def, remembers))}
       </HeldSelect>
       {asking !== null && (
