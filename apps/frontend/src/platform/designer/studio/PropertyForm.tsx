@@ -93,14 +93,14 @@ export interface NewProperty { name: string; type: T; of?: string; values?: stri
 type Start = number | string | boolean
 
 /** The starting value of a property, asked for in the way its type is typed. */
-export function StartInput({ label, type, values, value, onChange, none, blank }: { label: string; type: T; values?: string[]; value: unknown; onChange: (v: Start) => void; /** A list may start with nothing. */ none?: boolean; /** Not filled in is shown as that. */ blank?: boolean }) {
+export function StartInput({ label, type, values, value, onChange, blank }: { label: string; type: T; values?: string[]; value: unknown; onChange: (v: Start) => void; /** Not filled in is shown as that. */ blank?: boolean }) {
   const unset = blank && value === undefined
   if (type === 'number') return <NumberInput label={label} value={unset ? null : Number(value) || 0} onCommit={onChange} onClear={blank ? () => onChange('') : undefined} />
   if (type === 'yesno') return <input type="checkbox" aria-label={label} checked={value === true} onChange={e => onChange(e.target.checked)} />
   if (type === 'list') return (
     <HeldSelect aria-label={label} value={unset ? '' : String(value ?? values?.[0] ?? '')} onPick={v => onChange(v)}>
+      {(!blank || unset) && <option value="">{blank ? '—' : 'nothing'}</option>}
       {values?.map(x => <option key={x} value={x}>{x}</option>)}
-      {(none || unset) && <option value="">—</option>}
     </HeldSelect>
   )
   return <input type="text" aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />
@@ -161,7 +161,7 @@ export function PropertyForm({ def, label, each, links, whose, onAdd }: { def: D
         </label>
       )}
       {type === 'list' && <label>Values, one per line<textarea rows={3} value={values} onChange={e => setValues(e.target.value)} /></label>}
-      {withStart && <label>Starts at<StartInput label="Starts at" type={type} values={list} value={start} onChange={setStart} none /></label>}
+      {withStart && <label>Starts at<StartInput label="Starts at" type={type} values={list} value={start} onChange={setStart} /></label>}
     </AddForm>
   )
 }

@@ -35,7 +35,7 @@ function Track({ n, min, max }: { n: number; min?: number; max?: number }) {
 /** A value as the game wants it drawn: its number or words (with its icon), a die, a track or a row of tokens. The label next to it stays the accessible name. */
 export function VarValue({ v }: { v: Shown }) {
   const icon = toImageRef(v.icon)
-  const words = v.pending ? '?' : v.valueLabel !== undefined && v.valueLabel !== '' ? v.valueLabel : typeof v.value === 'boolean' ? (v.value ? 'yes' : 'no') : String(v.value)
+  const words = v.pending ? '?' : v.valueLabel !== undefined && v.valueLabel !== '' ? v.valueLabel : typeof v.value === 'boolean' ? (v.value ? 'yes' : 'no') : v.value === '' || v.value === null ? '—' : String(v.value)
   const n = !v.pending && typeof v.value === 'number' && Number.isInteger(v.value) && v.value >= 0 ? v.value : null
   if (n !== null && v.display === 'die') return <><Die n={n} /><span className="sr-only">{words}</span></>
   if (n !== null && v.display === 'track') return <><Track n={n} min={v.min} max={v.max} /><span className="sr-only">{words}{v.max !== undefined ? ` of ${v.max}` : ''}</span></>

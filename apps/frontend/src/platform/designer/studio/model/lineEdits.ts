@@ -1,6 +1,6 @@
 // Edits to lines that no dropdown option covers: taking things off a line, and reordering lines.
 import { EMPTY, HOLE, isElse, isRefuse, otherwise, type Cond, type Do, type Line, type Test } from './lines'
-import { ref, same } from './ast'
+import { same } from './ast'
 
 /** Winners of an "any player…" ending copy that test, so they follow when it changes. */
 export type Conditional = Extract<Line, { kind: 'if' | 'refuse' | 'where' }>
@@ -92,33 +92,4 @@ export function movedTo(x: unknown, what: string): string | undefined {
   let to: string | undefined
   holds(x, o => { const [a, b] = (o.args ?? []) as { name?: string }[]; if (o.fn !== 'move' || a?.name !== what || !b?.name) return false; to = b.name; return true })
   return to
-}
-
-/**
- * What picks a piece out of a place goes above what empties that place: after it there is nothing to pick. Gives back the
- * same list when nothing has to move. `places`: the ids of the places.
- */
-export function readFirst(lines: Line[], places: string[]): Line[] {
-  const order = <X,>(list: X[], as: (x: X) => Do | undefined, stays: (j: number) => boolean): X[] => {
-    for (const [i, x] of list.entries()) {
-      const d = as(x)
-      const place = d?.do === 'move' && d.top === undefined ? places.find(p => same(d.what, ref(p)) && !same(d.to, ref(p))) : undefined
-      const j = place === undefined ? -1 : list.findIndex((y, n) => n > i && picksFrom(y, place))
-      if (j > i && !stays(j)) return order([...list.slice(0, i), list[j]!, ...list.slice(i, j), ...list.slice(j + 1)], as, stays)
-    }
-    return list
-  }
-  const inner = lines.map((line): Line => {
-    const within = (d: Do): Do => {
-      if (d.do !== 'if' && d.do !== 'each') return d
-      const to = readFirst(d.lines, places)
-      return to === d.lines ? d : { ...d, lines: to }
-    }
-    if (line.kind === 'do') { const d = within(line.do); return d === line.do ? line : { ...line, do: d } }
-    if (line.kind !== 'if') return line
-    const then = order(line.then.map(within), d => d, () => false)
-    return then.length === line.then.length && then.every((d, i) => d === line.then[i]) ? line : { ...line, then }
-  })
-  const out = order(inner, l => (l.kind === 'do' ? l.do : undefined), j => isElse(inner[j]) || isElse(inner[j + 1]))
-  return out.length === lines.length && out.every((l, i) => l === lines[i]) ? lines : out
 }

@@ -1,7 +1,7 @@
 // The one table of value forms. A form is a way to say a value that has no name of its own: "the top Card in Draw pile",
 // "the number of Gems on Field", "the next player after me". What a dropdown offers, the sentence, reading a stored rule and
 // whether it is finished all come from a form's row; its slots take any value of their kind, so forms nest.
-import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, viaPartner, type Arg, type Expr } from './ast'
+import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, type Arg, type Expr } from './ast'
 import { boardOfSet, isAlong, isLinks, straightLink } from './boards'
 import { kindIn, setParts } from './events'
 import { isNamed } from './point'
@@ -254,7 +254,7 @@ export const isEnd = ({ form, args }: { form: Form; args: Args }): boolean => {
 
 /** Said in one go: every slot holds a name of the ruleset's own, or it is one end of a named place. */
 export const isFlat = (f: { form: Form; args: Args }): boolean => isEnd(f) || f.form.slots.every(s => (s.takes === 'cond' && f.form.menu === '' ? f.args[s.name] === true
-    : ['piece', 'player', 'any', 'prop'].includes(s.takes) && !isHole(f.args[s.name]) && (pathOf(f.args[s.name]!) !== null || litOf(f.args[s.name]!) !== undefined || viaPartner(f.args[s.name]))))
+    : ['piece', 'player', 'any', 'prop'].includes(s.takes) && !isHole(f.args[s.name]) && (isNamed(f.args[s.name]!) || litOf(f.args[s.name]!) !== undefined)))
 
 /** Two choices of one dropdown are the same choice when their forms are; what stands in the slots is chosen beside it. */
 export function shape(e: unknown): unknown {

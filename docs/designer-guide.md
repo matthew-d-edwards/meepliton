@@ -52,7 +52,7 @@ A piece kind with four fixed properties for its sides can be turned: open **Side
 
 Type the name and press Enter. Choose the **Type**. **Value** is one of:
 
-- **set by rules**: give it a starting value.
+- **set by rules**: give it a starting value. A word from a list can start as **nothing**, be set to **nothing** and be tested for it (the suit led, until someone leads).
 - **worked out from…**: you write how it is worked out once, and it is always up to date (a price that falls as a pile empties).
 
 Tick **On the table** to show it to the players.
@@ -82,12 +82,16 @@ Add a line with **+ line**. Each line is a sentence made of dropdowns that list 
 | **Run** | Run another ruleset |
 | **Raise** | Make a named event happen; every object listening for it runs its ruleset |
 | **Go to stage** | Change stage |
-| **End the turn** | The next player is next, or say who is next |
+| **End the turn** | Choose who is next: the next player, or any player you can name (**who played the highest…**) |
 | **End the game** | Say who wins: a player, or whoever has the most or least of a property |
 
 Values can be counted and worked out in the line: the number of, the total of, the highest, the lowest, +, −, ×, the steps between two spaces, the biggest group of spaces that match.
 
-A line that is not finished says **Needs…** and what it needs.
+Conditions are the same everywhere: in **If**, **Refuse**, and after **+ where** on any set. **+ and** and **+ or** add a test; mixing them brackets the last one.
+
+A line that is not finished says **Needs…** and what it needs. Lines run top to bottom, and a line is marked when the order defeats it: it reads a place emptied above it, or ends the game before what it goes by has changed. A branch that leaves the turn open while another ends it says **Turn stays**.
+
+A space's **row** and **column** count from 0: the top left space is row 0, column 0.
 
 ## Stages
 

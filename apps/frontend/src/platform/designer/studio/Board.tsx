@@ -212,7 +212,7 @@ export function BoardFacts({ def, id, commit, onNote }: Props & { id: string; on
           <select aria-label="Paint property" value={prop.id} onChange={e => setChosen(e.target.value)}>
             {painted.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
-          <StartInput label="Paint value" type={prop.type} values={prop.values} value={value} onChange={v => setPicked({ ...picked, [prop.id]: v })} />
+          <StartInput blank={prop.fixed} label="Paint value" type={prop.type} values={prop.values} value={value} onChange={v => setPicked({ ...picked, [prop.id]: v })} />
         </span>
       )}
       <BoardPicture board={board} label={`${placeName(def, id)} spaces`} {...(linking ? { onCell: link } : prop ? { onCell: press } : {})}

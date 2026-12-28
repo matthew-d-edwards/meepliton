@@ -443,6 +443,7 @@
       "scope": "player",
       "type": "choice",
       "values": [
+        "",
         "Strong",
         "Fair",
         "Weak"

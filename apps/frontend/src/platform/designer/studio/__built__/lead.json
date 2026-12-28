@@ -246,6 +246,7 @@
       "scope": "shared",
       "type": "choice",
       "values": [
+        "",
         "None",
         "Red",
         "Blue",

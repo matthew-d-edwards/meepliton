@@ -1,6 +1,7 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
-import { boardAt, boardNamed, boardSet, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, startPlace, WAYS, type Shape } from './boards'
+import { orderMark } from './order'
+import { boardAt, boardNamed, boardSet, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, WAYS, type Shape } from './boards'
 import { askOf, call, get, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { a, anyones, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
@@ -8,12 +9,12 @@ import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { holds, isConditional, movedTo, picksFrom, tidy, withCond, type Conditional } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, fromBoard, standsOn, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
-/** `deep`: read through something remembered. `empty`: a list that may hold nothing yet. */
-export interface Entry { path: Expr; words: string; type: T; values?: string[]; kind?: string; writable: boolean; group: string; deep?: boolean; empty?: boolean; moved?: boolean }
+/** `deep`: read through something remembered. */
+export interface Entry { path: Expr; words: string; type: T; values?: string[]; kind?: string; writable: boolean; group: string; deep?: boolean; moved?: boolean; /** What is typed into a row never changes: it is not asked whether it is nothing. */ fixed?: boolean }
 
 export function atFor(def: Def, at: RulesetRef): At {
   const { owner, trigger, event } = ruleset(def, at)
@@ -31,7 +32,7 @@ function reached(def: Def, at: At): Entry[] {
   const out: Entry[] = []
   let deep = false
   const add = (path: Expr, type: T, group: string, more: Partial<Entry> = {}) => out.push({ path, words: say(def, path, at), type, group, writable: false, ...(deep ? { deep } : {}), ...more })
-  const listed = (p: Prop) => ({ ...(p.values ? { values: p.values } : {}), ...(p.empty ? { empty: true } : {}), ...(p.of ? { kind: p.of } : {}) })
+  const listed = (p: Prop) => ({ fixed: p.fixed, ...(p.values ? { values: p.values } : {}), ...(p.of ? { kind: p.of } : {}) })
   /** A property; what a remembering one holds is in reach through it, one step deep. */
   const prop = (base: Expr, p: Prop, group: string, through = true) => {
     const path = get(base, p.id)
@@ -71,6 +72,9 @@ function reached(def: Def, at: At): Entry[] {
     const kind = kindOfRoot(def, at, root)
     add(ref(root), 'piece', group, { kind })
     properties(def, { on: 'piece', id: kind }).forEach(p => prop(ref(root), p, group))
+    // While its own value is worked out it may stand anywhere.
+    const on = root === 'self' ? undefined : standsOn(def, at, root)
+    if (on) spaceProps(def, on).forEach(p => prop(call('spaceOf', ref(root)), p, group.startsWith('This ') ? `${group}'s space` : group))
     // Whose a piece is, where the name does not already say: its owner, else the player whose place it is in.
     if (root !== 'this' && root !== 'self') {
       if (def.components.find(c => c.id === kind)?.scope === 'player') add(get(ref(root), 'owner'), 'player', group)
@@ -101,7 +105,7 @@ function reached(def: Def, at: At): Entry[] {
     // A piece that is pointed to; which one is chosen beside it.
     def.components.forEach(c => {
       const of = call('last', kindIn(HOLE, c.id))
-      const one = (path: Expr, p: { name: string; type: T; values?: string[] }, writable: boolean) => out.push({
+      const one = (path: Expr, p: { name: string; type: T; values?: string[]; fixed?: boolean }, writable: boolean) => out.push({ fixed: p.fixed,
         path, words: `${a(kindName(def, c.id))}'s ${p.name}`, type: p.type, group: 'Pieces', writable, kind: c.id, ...(p.values ? { values: p.values } : {}) })
       properties(def, { on: 'piece', id: c.id }).filter(p => !isRef(p.type)).forEach(p => one(get(of, p.id), p, !p.fixed && p.worked === undefined))
       if (c.scope === 'player') return one(get(of, 'owner'), { name: 'owner', type: 'player' }, false)
@@ -149,8 +153,6 @@ function reached(def: Def, at: At): Entry[] {
   }
   if (at.owner.on === 'piece' && at.trigger === 'method') {
     piece('this', `This ${kindWord('this')}`)
-    const stands = fromBoard(def, at)
-    if (stands) spaceProps(def, stands).forEach(p => prop(here(), p, `This ${kindWord('this')}'s space`))
     add(def.components.find(c => c.id === kindOfRoot(def, at, 'this'))?.scope === 'player' ? get(ref('this'), 'owner') : call('owner', ref('this')), 'player', `This ${kindWord('this')}`)
   }
   // Any method may also pick a space of a board.
@@ -231,6 +233,8 @@ export function lineMark(def: Def, at: At, lines: Line[], i: number): string | n
   if (lines.slice(0, i).some(l => l.kind === 'do' && l.do.do === 'end')) return 'Never runs: the game has ended above'
   const hands = def.components.every(c => c.scope !== 'player') && def.zones.find(z => z.scope !== 'player' && picksFrom(lines[i], z.id, ['owner']))
   if (hands) return `Nobody owns a piece in ${placeName(def, hands.id)}: choose “who played the highest …” instead`
+  const order = orderMark(def, at, lines, i)
+  if (order) return order
   return nobodyActs(at) && /"op":"ref","name":"(me|actor)"/.test(JSON.stringify(lines[i], (key, v) => (key === 'lines' ? undefined : v)))
     ? 'Nobody is acting here: “my” means no player' : null
 }
@@ -496,14 +500,14 @@ function fresh(def: Def, at: At, f: Form): Expr {
   return f.write({ ...Object.fromEntries(f.slots.map(s => [s.name, HOLE])), ...given[f.id], ...(f.id.startsWith('who-') ? justPlayed(def, at) : {}) })
 }
 
-/** The pieces of the place a method moves its own piece to (this method's, else any), and their one number. */
+/** The pieces of the place a method moves its own piece to (this method's, else any), and their one number. Which of them count is asked at once: all of them is the × of it. */
 function justPlayed(def: Def, at: At): Record<string, Expr> {
   const mine = def.actions.find(x => `actions.${x.id}` === at.ref)
   const place = movedTo(mine?.effect, 'this') ?? movedTo(def.actions, 'this')
   const kind = def.components.length === 1 ? def.components[0]!.id : at.owner.on === 'piece' ? at.owner.id : undefined
-  if (!kind) return {}
+  if (!kind) return { set: withWhere(HOLE, writeCond({ join: 'and', tests: [EMPTY] })) }
   const numbers = properties(def, { on: 'piece', id: kind }).filter(p => p.type === 'number')
-  return { ...(place ? { set: kindIn(ref(place), kind) } : {}), ...(numbers.length === 1 ? { prop: lit(numbers[0]!.id) } : {}) }
+  return { set: withWhere(place ? kindIn(ref(place), kind) : HOLE, writeCond({ join: 'and', tests: [EMPTY] })), ...(numbers.length === 1 ? { prop: lit(numbers[0]!.id) } : {}) }
 }
 
 /** The forms that give a type; those about spaces only where a board has them. */
@@ -522,7 +526,7 @@ const ofAPlayer = (def: Def, fits: (p: Prop) => boolean): Option<Expr>[] => prop
 /** The spaces that have a name: those the ruleset is given, and where its pieces stand. */
 function namedSpaces(def: Def, at: At): Option<Expr>[] {
   const made = (ast: Expr) => choice(say(def, ast, at), 'Places', ast)
-  const stands = (e: Entry) => /^(this|each\d?|x|piece|thing|self)$/.test(root(e)!) && (root(e) === 'this' ? !!fromBoard(def, at) : def.components.some(c => c.id === e.kind && isBoard(def, startPlace(c))))
+  const stands = (e: Entry) => /^(this|each\d?|x|piece|thing|self)$/.test(root(e)!) && !!standsOn(def, at, root(e)!)
   return [...places(reach(def, at)).filter(p => isSpace(def, at, p.path)).map(p => made(p.path)), ...reach(def, at).filter(e => e.type === 'piece' && stands(e)).map(e => made(call('spaceOf', e.path)))]
 }
 
@@ -562,7 +566,7 @@ export function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = '
   const within = (a: string[] = [], b: string[] = []) => a.every(v => b.includes(v))
   const fitting = all.filter(o => { const has = entry.type === 'list' ? entryFor(def, at, o.ast).values : undefined
     return entry.type === 'list' ? within(has, entry.values) || (into === 'test' && within(entry.values, has)) : !plain || !infix(formOf(o.ast)?.form) })
-  const fixed = entry.type === 'list' ? [...(entry.empty ? [choice('—', '', lit(''))] : []), ...(entry.values ?? []).map(v => choice(v, '', lit(v)))]
+  const fixed = entry.type === 'list' ? [...(entry.fixed ? [] : [choice('nothing', '', lit(''))]), ...(entry.values ?? []).map(v => choice(v, '', lit(v)))]
     : entry.type === 'yesno' ? [choice('yes', '', true), choice('no', '', false)] : []
   // A roll stands with the typed number; chance is for what happens, not for what is asked.
   const roll = entry.type === 'number' && into === 'set' && !at.within && at.trigger !== 'worked' && !at.ref?.startsWith('limit.') ? [choice(FORM['random']!.menu, '', fresh(def, at, FORM['random']!))] : []
@@ -611,7 +615,7 @@ function setSlot(c: Ctx, v: Expr, put: Put, label: string, fits: (set: Expr) => 
   const { def, at } = c
   const { base, where } = filtered(v)
   const words = sayOne(def, base, at, many, into)
-  const over = (): Option<Expr>[] => sets(def, at).filter(o => fits(o.set)).map(o => ({ words: setWords(def, at, o.set, o.group, many && isPlayers(o.set)), group: o.group, ast: o.set, apply: put(same(o.set, base) ? v : withWhere(o.set, sameSort(o.set, base) ? where : undefined)) }))
+  const over = (): Option<Expr>[] => sets(def, at).filter(o => fits(o.set)).map(o => ({ words: setWords(def, at, o.set, o.group, many && isPlayers(o.set)), group: o.group, ast: o.set, apply: put(same(o.set, base) ? v : withWhere(o.set, isHole(base) || sameSort(o.set, base) ? where : undefined)) }))
   const parts = setParts(base)
   const found = whereThat(c, parts?.place, x => put(withWhere(kindIn(x, parts!.kind, parts!.others), where)))
   return [pick(label, words, over, ast => same(ast, base), { filled: !holes(base), shown: words }), ...found, ...(isHole(base) ? [] : filterOf(c, base, where, w => put(withWhere(base, w))))]
@@ -845,7 +849,7 @@ export function entryFor(def: Def, at: At, e: Expr): Entry {
   const p = f && id !== undefined ? propsOf(def, at, f.args['of']!).find(x => x.id === id) : undefined
   const is = whatIs(def, at, e)
   const type: T = id !== undefined ? (id === 'owner' ? 'player' : p?.type ?? 'number') : is.is === 'player' ? 'player' : is.is === 'piece' ? 'piece' : is.board ? 'place' : 'number'
-  return { path: e, words: say(def, e, at), type, group: '', writable: !!p && !p.fixed && p.worked === undefined, ...(p?.values ? { values: p.values } : {}), ...(is.kind ? { kind: is.kind } : {}) }
+  return { path: e, words: say(def, e, at), type, group: '', writable: !!p && !p.fixed && p.worked === undefined, fixed: p?.fixed, ...(p?.values ? { values: p.values } : {}), ...(is.kind ? { kind: is.kind } : {}) }
 }
 
 /** How far away a space is. */
@@ -942,7 +946,7 @@ function goings(def: Def, at: At): Option<Expr>[] {
   })
   return [...askedFirst([...named.map(o => to(o.words, 'Places', o.ast)), ...named.filter(o => !isSpace(def, at, o.ast)).map(o => to(`the bottom of ${o.words}`, 'The bottom of', o.ast, true)),
     // The places found from another.
-    ...all.filter(o => !pathOf(o.ast)).map(o => to(o.words, 'Places', o.ast))].map(counted), ast => youChose(at, ast as Expr) || !!onward(ast)), ...deals, ...asks]
+    ...all.filter(o => !pathOf(o.ast) && !named.includes(o)).map(o => to(o.words, 'Places', o.ast))].map(counted), ast => youChose(at, ast as Expr) || !!onward(ast)), ...deals, ...asks]
 }
 
 /** Who wins is a player, chosen like any other; "the most" lets all who are level win. */

@@ -1,8 +1,9 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same } from './model/ast'
-import { addElse, addIf, dropDo, dropLine, moveLine, readFirst, setStop } from './model/lineEdits'
+import { addElse, addIf, dropDo, dropLine, moveLine, setStop } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
+import { openTurns } from './model/order'
 import type { Def, NewThing } from './model/objects'
 import { doParts, inEach, lineCond, lineMark, lineWords, needs, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/forms'
@@ -32,20 +33,12 @@ export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line
   )
 }
 
-type Lines = Line[]
-
 interface Props { def: Def; at: At; lines: Line[]; onChange: (lines: Line[], def?: Def) => void; label: string; /** What a line added here goes into. */ into?: string }
 
-export function RulesetEditor({ def, at, lines, onChange: save, label, into = label.split(' · ').at(-1)! }: Props) {
-  // Said when a line was put above another by itself.
-  const [reordered, setReordered] = useState(false)
-  const onChange = (next: Lines, from?: Def) => {
-    const ordered = readFirst(next, (from ?? def).zones.map(z => z.id))
-    setReordered(ordered !== next)
-    save(ordered, from)
-  }
+export function RulesetEditor({ def, at, lines, onChange, label, into = label.split(' · ').at(-1)! }: Props) {
   const replace = (i: number, line: Line | null, next?: Def) => onChange(line ? lines.map((l, n) => (n === i ? line : l)) : dropLine(lines, i), next)
   const worked = at.trigger === 'worked'
+  const open = at.trigger === 'method' && at.ref?.startsWith('actions.') && !at.loops && !label.startsWith('If inside') ? openTurns(def, at.ref.slice('actions.'.length), lines) : []
   const own = useRef<HTMLDivElement>(null)
   const announce = useContext(Announce)
   const row = (i: number) => own.current?.querySelectorAll(':scope > ol > li')[i]
@@ -88,6 +81,17 @@ export function RulesetEditor({ def, at, lines, onChange: save, label, into = la
                       ))}
                     </span>
                   )}
+                  {/* A branch that leaves the turn open while others end it. */}
+                  {open.filter(o => o.line === i).map(({ missing }) => (
+                    <span className="st-row" key={String(!!missing)}>
+                      <span className="st-mark">{missing ? 'Otherwise the turn stays' : 'Turn stays'}</span>
+                      <button type="button" className="st-quiet" data-add="" aria-label={`+ ${missing ? 'otherwise: ' : ''}End the turn, line ${i + 1}`} onClick={() => {
+                        const pass: Do = { do: 'pass', next: 'usual' }
+                        focusAdded()
+                        onChange(missing ? addElse(lines, i, false).map((l, n) => (n === i + 1 && l.kind === 'if' ? { ...l, then: [pass] } : l)) : lines.map((l, n) => (n === i && l.kind === 'if' ? { ...l, then: [...l.then, pass] } : l)))
+                      }}>+ {missing ? 'otherwise: ' : ''}End the turn</button>
+                    </span>
+                  ))}
                   {/* The line as a sentence, or what it still needs. */}
                   {line.kind !== 'raw' && <p className={done ? 'st-says st-said' : 'st-mark st-said'}>{done ? words : `Needs ${lacks.slice(6)}`}</p>}
                   {lineMark(def, at, lines, i) && <p className="st-mark st-said">{lineMark(def, at, lines, i)}</p>}
@@ -104,7 +108,6 @@ export function RulesetEditor({ def, at, lines, onChange: save, label, into = la
           })}
         </ol>
       )}
-      {reordered && <p className="st-type" role="status">Moved up: it picks a piece before the place is emptied.</p>}
       {worked ? lines[0]?.kind !== 'raw' && (
         <div className="st-add-line">
           <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); onChange(addIf(lines)) }}>+ If</button>

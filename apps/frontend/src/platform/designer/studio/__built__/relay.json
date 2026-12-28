@@ -191,6 +191,7 @@
       "scope": "shared",
       "type": "choice",
       "values": [
+        "",
         "Red",
         "Blue",
         "Green",

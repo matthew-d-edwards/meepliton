@@ -56,7 +56,7 @@ export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: stri
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
  *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
  *  that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; /** A list that may hold nothing yet: the engine has '' among its values. */ empty?: boolean; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean; /** How a shown number is drawn: a die, a track, tokens; absent for its figure. */ as?: 'die' | 'track' | 'tokens'; /** The picture drawn beside it, or as each token. */ icon?: string }
+export interface Prop { id: string; name: string; type: T; values?: string[]; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean; /** How a shown number is drawn: a die, a track, tokens; absent for its figure. */ as?: 'die' | 'track' | 'tokens'; /** The picture drawn beside it, or as each token. */ icon?: string }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -80,8 +80,15 @@ function propOf(v: VarDef | ValueDef): Prop {
   const { compute, visibility } = v as VarDef
   const { min, max, display, icon } = v as VarDef
   return { id: v.id, name: ('label' in v && v.label) || v.id, type, fixed: false, start: v.initial, ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), show: 'show' in v && v.show === true,
-    ...(v.values ? { values: v.values.map(String).filter(x => x !== ''), ...(v.values.includes('') ? { empty: true } : {}) } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}), ...((v as ValueDef).on === 'link' ? { link: true } : {}),
+    ...(v.values ? { values: v.values.map(String).filter(x => x !== '') } : {}), ...(v.kind ? { of: v.kind } : {}), ...(compute === undefined ? {} : { worked: compute as Expr }), ...(visibility === 'owner' ? { own: true } : {}), ...((v as ValueDef).on === 'link' ? { link: true } : {}),
     ...(display === 'die' || display === 'track' || display === 'tokens' ? { as: display } : {}), ...(icon ? { icon } : {}) }
+}
+
+/** A word that changes can be nothing: the engine then has '' among its values. */
+const orNothing = <X extends { type?: string; values?: unknown[] }>(v: X): X => (v.type !== 'choice' || !v.values || v.values[0] === '' ? v : { ...v, values: ['', ...v.values.filter(x => x !== '')] })
+export const withNothing = (def: Def): Def => {
+  const all = <X extends Thing>(xs: X[]) => xs.map(x => (x.vars ? { ...x, vars: x.vars.map(orNothing) } : x))
+  return { ...eachThing(def, all), vars: def.vars.map(orNothing) }
 }
 
 /** The kinds of piece, the places and the boards: each has an id, and may have values of its own. */
@@ -335,7 +342,7 @@ function face(def: Def, kind: string): { label: Expr; detail: Expr; mark: Expr |
   // A player's own piece says whose it is, so it is not told by colour alone.
   const theirs = (what: Expr): Expr => (each ? bin('+', bin('+', get(get(ref('card'), 'owner'), 'name'), lit("'s ")), what) : what)
   // Without a name of its own, a piece that comes in kinds is named by which: "Red Ticket", so two can be told apart.
-  const sorts = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed && p.type === 'list' && !p.empty)
+  const sorts = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed && p.type === 'list')
   const sort = sorts.length === 1 ? sorts[0] : undefined
   const name = title ? get(ref('card'), title.id) : sort ? bin('+', get(ref('card'), sort.id), lit(` ${kindName(def, kind)}`)) : lit(kindName(def, kind))
   // A yes on the table also marks the face, however small it is drawn.
@@ -418,14 +425,6 @@ export const actsOf = (def: Def, id: string): Acts => {
   const tree = p.active as { op?: string; name?: string } | undefined
   const active = tree?.op === 'ref' ? tree.name : p.active
   return p.mode === 'simultaneous' ? 'all' : active === 'current' || active === undefined ? 'turn' : active === 'all' ? 'any' : (p.active as Expr)
-}
-
-/** A method taken in turn, with nothing that ever ends a turn: the same player stays on turn. */
-export function turnStays(def: Def, method: string): boolean {
-  if (!def.phases.some(p => !p.endTurn && p.actions?.includes(method) && actsOf(def, p.id) === 'turn')) return false
-  // What else could end it: a ruleset that is run, and what happens on anything but a turn starting.
-  const after = [def.actions.find(a => a.id === method)!.effect, def.procedures, def.rules?.filter(r => r.on !== 'turn' && r.on !== 'started'), def.phases.map(p => p.rules)]
-  return !/"fn":"(finishTurn|endTurnNow|goto)"|"target":\{"op":"ref","name":"current"\}/.test(JSON.stringify(after))
 }
 
 export function allow(def: Def, { stage, method, on }: { stage: string; method: string; on: boolean }): Def {
@@ -560,8 +559,8 @@ const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type
  * (a column) or one that `changes` in play.
  */
 export function addProperty(def: Def, { name, type, values, of: holds, start, changes, worked, link, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; of?: string; start?: number | string | boolean; changes?: boolean; worked?: boolean; /** Of a board's links: one that changes in play. */ link?: boolean }): Def {
-  const value = (id: string) => ({
-    id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values: start === '' && type === 'list' ? ['', ...values] : values } : {}), ...(holds ? { kind: holds } : {}),
+  const value = (id: string) => orNothing({
+    id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values } : {}), ...(holds ? { kind: holds } : {}),
     ...(worked ? { compute: lit(initialFor(type, values)) } : { initial: start ?? initialFor(type, values) }), label: name, show: true, ...(link ? { on: 'link' as const } : {}),
   })
   if ('kind' in of) {
@@ -661,9 +660,7 @@ export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'p
       if (v.id !== id) return v
       const kept = limits(v as { min?: number; max?: number })
       // The engine pins a number inside its limits.
-      // "Nothing yet", once chosen, stays one of the engine's values.
-      const none = v.type === 'choice' && (start === '' || v.values?.includes('')) ? { values: ['', ...(rest.values ?? v.values!.map(String).filter(x => x !== ''))] } : {}
-      return change(v, { ...more, ...none, ...starts(v), ...kept, clamp: kept.min === undefined && kept.max === undefined ? undefined : true })
+      return orNothing(change(v, { ...more, ...starts(v), ...kept, clamp: kept.min === undefined && kept.max === undefined ? undefined : true }))
     }
     return kind === undefined ? { ...def, vars: def.vars.map(changed) } : sync(withVars(def, kind, varsOn(def, kind).map(changed)))
   }

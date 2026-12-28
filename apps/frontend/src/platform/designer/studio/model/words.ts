@@ -160,7 +160,7 @@ export function whatIs(def: Def, at: At, e: Expr): Pick<Named, 'is' | 'kind' | '
     }
     case 'spaceOf': {
       // Where a piece stands: the board its kind starts on, else the first there is.
-      const taken = pathOf(f.args['piece']!)?.join('.') === 'this' ? fromBoard(def, at) : undefined
+      const taken = pathOf(f.args['piece']!)?.length === 1 ? standsOn(def, at, pathOf(f.args['piece']!)![0]!) : undefined
       const start = def.components.find(c => c.id === kindOfPiece(def, at, f.args['piece']!))
       return space(taken ?? (start && isBoard(def, startPlace(start)) ? startPlace(start) : undefined))
     }
@@ -176,6 +176,16 @@ export function fromBoard(def: Def, at: At): string | undefined {
   if (action?.params?.[0]?.name !== 'this' || from === undefined) return undefined
   const has = (e: Expr): string | undefined => boardNamed(def, e) ?? (isNode(e) && e.op === 'call' ? e.args.map(a => has(a as Expr)).find(Boolean) : undefined)
   return has(from)
+}
+
+/** The board a piece with a name stands on: the one a method takes it from, or its set is on, or its kind starts on. */
+export function standsOn(def: Def, at: At, root: string): string | undefined {
+  if (root === 'this') return fromBoard(def, at)
+  const set = root === 'x' ? at.within : /^each\d?$/.test(root) ? at.loops?.[Number(root.slice(4) || 1) - 1] : undefined
+  const place = set === undefined ? undefined : setParts(filtered(set).base)?.place
+  if (place !== undefined && !isHole(place)) return boardNamed(def, place)
+  const kind = def.components.find(c => c.id === named(def, at, root).kind)
+  return kind && isBoard(def, startPlace(kind)) ? startPlace(kind) : undefined
 }
 
 export const kindOfPiece = (def: Def, at: At, e: Expr): string => whatIs(def, at, e).kind ?? kindOfRoot(def, at, pathOf(e)?.[0] ?? '')
@@ -228,7 +238,7 @@ export function say(def: Def, e: Expr, at: At): string {
   if (isHole(e)) return '…'
   const value = litOf(e)
   // A list with nothing chosen yet.
-  if (value === '') return '—'
+  if (value === '') return 'nothing'
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
   const p = pathOf(e)
   if (p && !(isNode(e) && e.op === 'get' && isHole(e.target))) return sayPath(def, p, at)

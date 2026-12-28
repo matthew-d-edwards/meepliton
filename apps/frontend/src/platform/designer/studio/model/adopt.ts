@@ -6,7 +6,7 @@ import { askOf, bin, get, isNode, lit, litOf, path, pathOf, ref, same, type Expr
 import { boards, places, startPlace } from './boards'
 import { here, toSomewhere, type EventName } from './events'
 import { FIXED, OWNER, ROW, type KindLook, type ShapeName, type Shown, type SpacesLook } from './looks'
-import { allRefs, keyOf, linesOf, rulesetName, sync, type Column, type Def, type ObjRef, type RulesetRef, type Studio } from './objects'
+import { allRefs, keyOf, linesOf, rulesetName, sync, withNothing, type Column, type Def, type ObjRef, type RulesetRef, type Studio } from './objects'
 import { readWhen } from '../../options'
 
 /** `redHerring` or `card_2` as a designer would call it: "Red herring". */
@@ -172,7 +172,8 @@ function ruleEntry(def: Def, rule: NonNullable<Def['rules']>[number]): Entry | n
   return null
 }
 
-export function adopt(def: Def): Def {
+export function adopt(def0: Def): Def {
+  const listed = withNothing(def0), def = same(listed, def0) ? def0 : listed
   const had = def.builder?.studio
   const kinds: Studio['kinds'] = { ...had?.kinds }
   const rulesets: Studio['rulesets'] = { ...had?.rulesets }
@@ -246,7 +247,7 @@ function closed(def: Def): string | null {
   if (textScripts(def)) return 'Some rules are written as text, not as trees.'
   if (def.builder?.studio || [def.components, def.zones, def.boards, def.vars, def.actions, def.rules, def.setup].every(x => !x?.length)) return null
   try {
-    return same(rulesOnly(def), rulesOnly(sync(adopt(def)))) ? null
+    return same(rulesOnly(withNothing(def)), rulesOnly(sync(adopt(def)))) ? null
       : 'Saving from the editor would change its rules: see "write it the way the editor does" in the format notes.'
   } catch { return 'The editor cannot read it.' }
 }
