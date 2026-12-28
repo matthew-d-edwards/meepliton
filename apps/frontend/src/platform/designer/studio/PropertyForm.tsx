@@ -110,7 +110,7 @@ export function StartInput({ label, type, values, value, onChange, blank }: { la
 export function SeenBy({ name, own, atOnce, onChange }: { name: string; own: boolean; atOnce: boolean; onChange: (own: boolean) => void }) {
   return (
     <HeldSelect aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onPick={v => onChange(v === 'own')}>
-      {optionsOf([['all', atOnce ? 'everyone, once all have chosen' : 'everyone'], ['own', atOnce ? 'only its player, never shown' : 'only its player']])}
+      {optionsOf([['all', atOnce ? 'shown to all when everyone has chosen' : 'everyone'], ['own', atOnce ? 'only its player, never shown' : 'only its player']])}
     </HeldSelect>
   )
 }

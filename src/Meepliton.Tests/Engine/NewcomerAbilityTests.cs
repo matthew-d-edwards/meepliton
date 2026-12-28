@@ -73,6 +73,32 @@ public class NewcomerAbilityTests
     }
 
     [Fact]
+    public void Last_rounds_choices_are_marked_for_everyone_once_the_next_round_of_choosing_begins()
+    {
+        var game = Compile("""
+            {
+              "schemaVersion": 5,
+              "meta": { "name": "Bids", "minPlayers": 2, "maxPlayers": 2 }, "zones": [],
+              "vars": [ { "id": "bid", "type": "number", "scope": "player", "initial": 0, "show": true },
+                        { "id": "coins", "type": "number", "scope": "player", "initial": 9, "show": true } ],
+              "actions": [ { "id": "bid", "label": "Bid", "params": [ { "name": "n", "kind": "number", "min": 0, "max": 9 } ], "effect": "me.bid = n; me.coins -= n;" } ],
+              "phases": [ { "id": "play", "mode": "simultaneous", "active": "all", "actions": ["bid"] } ]
+            }
+            """);
+        var state = Start(game);
+        static bool Pending(JsonElement view, int player, int value) => view.GetProperty("players")[player].GetProperty("vars")[value].TryGetProperty("pending", out _);
+        Do(game, ref state, "p1", "bid", new { n = 4 });
+        Do(game, ref state, "p2", "bid", new { n = 2 });
+        // All chose: what each bid is there to read.
+        Assert.False(Pending(View(game, state, "p1"), 1, 0));
+        Do(game, ref state, "p1", "bid", new { n = 1 });
+        var seen = View(game, state, "p1");
+        Assert.True(Pending(seen, 0, 0));
+        Assert.True(Pending(seen, 1, 0)); // p2's 2 was last round's
+        Assert.False(Pending(seen, 1, 1)); // what is counted down is not replaced
+    }
+
+    [Fact]
     public void A_growing_board_that_renumbers_its_names_logs_only_what_moved()
     {
         var game = Compile("""

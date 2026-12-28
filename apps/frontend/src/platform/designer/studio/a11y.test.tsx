@@ -42,7 +42,7 @@ const press = (el: HTMLElement) => act(() => { el.focus(); el.click() })
 
 describe('an add list', () => {
   const picks: number[] = []
-  const show = () => act(() => root.render(<Pick label="+ new line" choices={[{ words: 'Set' }, { words: 'Move' }]} onPick={i => picks.push(i)} />))
+  const show = () => act(() => root.render(<Pick add label="+ new line" choices={[{ words: 'Set' }, { words: 'Move' }]} onPick={i => picks.push(i)} />))
   beforeEach(() => { picks.length = 0 })
 
   it('only looks while the arrows move, and takes the choice on Enter', () => {

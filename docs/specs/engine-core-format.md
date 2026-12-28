@@ -945,7 +945,9 @@ them with one evaluation cycle rather than one feature per game style.
   checked against `require` and stored; other players only see *that* it was submitted, and
   a player may replace their own submission until everyone is in. A shown player value that an action of the stage writes
   as `me.name` is marked `"pending": true` in the view for each player who has submitted: its old value is about to be
-  replaced, and a client shows it as hidden. When every active player
+  replaced, and a client shows it as hidden. Where **every** action of the stage sets `me.name` to what was chosen or to a
+  fixed value, the value is last round's from the first choice on, so it is marked for every active player as soon as anyone
+  has submitted. When every active player
   has submitted, the submissions are resolved one at a time in `resolveOrder` (each
   re-checked; one that is no longer allowed is skipped and logged), then the `resolved` rules run.
   If the phase does not change, a new round of submissions begins.

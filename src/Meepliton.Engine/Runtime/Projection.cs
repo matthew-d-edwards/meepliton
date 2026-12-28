@@ -43,7 +43,8 @@ internal static class Projection
         if (current is null) w.WriteNull("currentPlayerId"); else w.WriteString("currentPlayerId", current);
 
         w.WriteStartArray("activePlayerIds");
-        foreach (var id in ActiveFor(model, state, budget)) w.WriteStringValue(id);
+        var active = ActiveFor(model, state, budget);
+        foreach (var id in active) w.WriteStringValue(id);
         w.WriteEndArray();
 
         // Simultaneous phases: everyone sees who has locked in a choice, only the chooser sees what it is.
@@ -58,6 +59,8 @@ internal static class Projection
         // What a choice still locked in will write over: shown as not yet known for whoever has chosen. Any of the stage's
         // actions, so that which one was chosen is not told.
         var choosing = state.Submissions.Count == 0 ? [] : phase.Actions.SelectMany(a => WritesMine(model.ActionById[a].Effect.Statements)).ToHashSet();
+        // A value every one of them replaces with something of its own is last round's from the first choice on, for all who choose.
+        var replaced = choosing.Where(v => phase.Actions.All(a => Replaces(model.ActionById[a], v))).ToHashSet();
 
         w.WriteStartArray("players");
         foreach (var p in state.Players)
@@ -70,7 +73,7 @@ internal static class Projection
             w.WriteStartArray("vars");
             foreach (var v in model.Vars.Where(v => v.PerPlayer && v.Show && hiddenIds.SeesValue(new Owner(Owner.Player, p.Id), v)))
                 WriteVar(w, model, state, appearance, hiddenIds, v, v.Compute is null ? state.PlayerVars[p.Id][v.Id] : Derived(v, new Owner(Owner.Player, p.Id), p.Id),
-                    pending: choosing.Contains(v.Id) && state.Submissions.ContainsKey(p.Id));
+                    pending: (choosing.Contains(v.Id) && state.Submissions.ContainsKey(p.Id)) || (replaced.Contains(v.Id) && active.Contains(p.Id)));
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -658,6 +661,11 @@ internal static class Projection
         ForeachStmt f => WritesMine(f.Do),
         _ => [],
     });
+
+    /// <summary>Whether the action always sets the actor's value to what was chosen or to a fixed one, whatever it was.</summary>
+    private static bool Replaces(ActionDef action, string value) => action.Effect.Statements.Any(s =>
+        s is AssignStmt { Target: GetExpr { Target: RefExpr { Name: "me" } } mine, Value: var to } && mine.Prop == value
+        && (to is LiteralExpr || (to is RefExpr chosen && action.Params.Any(p => p.Name == chosen.Name))));
 
     private static void WriteVar(Utf8JsonWriter w, GameModel model, GameState state, CardAppearance appearance, HiddenIds hidden, VarDef v, object? value, bool pending = false)
     {

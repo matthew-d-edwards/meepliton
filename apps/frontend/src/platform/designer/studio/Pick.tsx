@@ -6,6 +6,7 @@ import { useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttribut
 import { flushSync } from 'react-dom'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
+import { wants } from './model/reach'
 import { create, kindName, type Def, type Made, type NewThing, type Sees } from './model/objects'
 
 /** `deep`: reached through something remembered; listed once "more…" is chosen. */
@@ -55,6 +56,8 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     )
   }
   const all: Choice[] = [...choices, ...news]
+  // Nothing chosen is said one way everywhere: what the slot wants.
+  const empty = !shown || shown === '…' || shown === 'choose…'
   // Named '', not undefined: a sort leaves what is undefined at the end, and what has no heading comes first.
   const groups = [...new Set(all.map(c => c.group ?? ''))].sort((a, b) => rank(a) - rank(b))
   const option = (c: Choice) => <option key={all.indexOf(c)} value={all.indexOf(c)}>{c.words}</option>
@@ -70,9 +73,9 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     else if (i >= choices.length) { setType(''); setMaking(news[i - choices.length]!) } else if (i >= 0) onPick(i)
   }
   return (
-    <HeldSelect ref={select} data-add={add ? '' : undefined} data-missing={!add && at < 0 && !shown ? '' : undefined} className={add ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={String(at < 0 ? -1 : at)}
+    <HeldSelect ref={select} data-add={add ? '' : undefined} data-missing={!add && at < 0 && empty ? '' : undefined} className={add ? 'st-slot st-slot-add' : 'st-slot'} aria-label={label} value={String(at < 0 ? -1 : at)}
       onPick={v => take(Number(v))} keeps={v => Number(v) >= 0 && Number(v) < choices.length}>
-      {at < 0 && <option value={-1} disabled>{shown ?? label}</option>}
+      {at < 0 && <option value={-1} disabled>{add ? shown ?? label : empty ? `${wants(label)}…` : shown}</option>}
       {!all.length && <option value={-2} disabled>{NONE[label] ?? 'nothing to choose yet'}</option>}
       {groups.map((g, n) => {
         const here = all.filter(c => (c.group ?? '') === g)

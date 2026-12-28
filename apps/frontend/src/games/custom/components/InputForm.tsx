@@ -115,11 +115,13 @@ interface StepperProps {
   bounded: boolean
   /** Text under the box saying the range. */
   hint?: string
+  /** What is typed is kept as it is, so that one out of range is refused rather than changed. */
+  keep?: boolean
   onSet: (n: number | undefined) => void
 }
 
 /** A whole number with a minus and a plus (44 px targets): the number input, and one row of an amounts input. */
-function Stepper({ label, value, min, max, bounded, hint, onSet }: StepperProps) {
+function Stepper({ label, value, min, max, bounded, hint, keep, onSet }: StepperProps) {
   const id = useId()
   const [draft, setDraft] = useState<string>(value === null ? '' : String(value))
   // The value can change from outside (a total used up elsewhere): the box follows unless it is being typed into.
@@ -138,10 +140,11 @@ function Stepper({ label, value, min, max, bounded, hint, onSet }: StepperProps)
         value={draft}
         aria-label={label}
         aria-describedby={hint ? `${id}-range` : undefined}
+        aria-invalid={(value !== null && (value < min || value > max)) || undefined}
         onChange={e => {
           setDraft(e.target.value)
           const n = e.target.valueAsNumber
-          if (Number.isFinite(n)) onSet(clampInt(n, min, max))
+          if (Number.isFinite(n)) onSet(keep ? Math.round(n) : clampInt(n, min, max))
           else onSet(undefined)
         }}
         onBlur={() => { if (value !== null) setDraft(String(value)) }}
@@ -163,6 +166,7 @@ function NumberField({ input, value, onChange }: FieldProps) {
       max={b.max}
       bounded={bounded}
       hint={bounded ? `From ${b.min} to ${b.max}` : 'A whole number'}
+      keep
       onSet={onChange}
     />
   )
@@ -312,6 +316,7 @@ export function InputForm({ form, ix, names = NO_NAMES, onChange, onActive, onCo
   const headRef = useRef<HTMLHeadingElement>(null)
   const problems = inputs.map(i => inputProblem(i, form.values[i.name])).filter((p): p is string => p !== null)
   const onTable = tableInputs(inputs, ix)
+  const refused = inputs.some(i => i.kind === 'number' && typeof form.values[i.name] === 'number' && inputProblem(i, form.values[i.name]) !== null)
   const errId = useId()
   useEffect(() => { headRef.current?.focus({ preventScroll: true }) }, [])
   const submit = (e: FormEvent) => { e.preventDefault(); onConfirm() }
@@ -330,7 +335,7 @@ export function InputForm({ form, ix, names = NO_NAMES, onChange, onActive, onCo
         />
       ))}
       {form.error && <p className={styles.formError} role="alert">{form.error}</p>}
-      {problems.length > 0 && <p id={errId} className={styles.formHint}>{problems[0]}</p>}
+      {problems.length > 0 && <p id={errId} className={refused ? styles.formError : styles.formHint} role={refused ? 'alert' : undefined}>{problems[0]}</p>}
       <div className={styles.buttonRow}>
         <button type="submit" className={`btn btn-primary ${styles.actionBtn}`} disabled={problems.length > 0} aria-describedby={problems.length > 0 ? errId : undefined}><RichText text={form.action.label} /></button>
         <button type="button" className={`btn btn-secondary ${styles.actionBtn}`} onClick={onCancel}>Cancel</button>

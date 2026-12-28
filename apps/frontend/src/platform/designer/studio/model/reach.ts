@@ -266,7 +266,7 @@ const chosenSets = (def: Def, at: At) => asksIn(def, at).filter(x => askOf(x.nam
 /** A choice in a dropdown. `apply` puts it into test or outcome `i` of a line (none: a new line). */
 export interface Option<A = unknown> { words: string; group?: string; deep?: boolean; ast: A; work?: boolean; apply(line?: Line, i?: number): Line;
   /** What has to be there first (a space the method asks for), made in the same step. */ make?: (def: Def) => Def
-  /** Of "number…" and "text…": the same choice with the value typed. */
+  /** Of "typed number" and "typed text": the same choice with the value typed. */
   typed?: (v: number | string) => Option['apply'] }
 
 const places = (entries: Entry[]) => entries.filter(e => e.type === 'place')
@@ -726,7 +726,7 @@ function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   const all = (): Option[] => {
     const mine = choices(def, at, entry, into, plain).map(o => ({ ...o, apply: to(keep(shown, o.ast)) }))
     // A value of a form always has the way back to a plain one.
-    const plainly = typed === 'number' ? choice('number…', '', lit(1)) : choice('text…', '', lit(''))
+    const plainly = typed === 'number' ? choice('typed number', '', lit(1)) : choice('typed text', '', lit(''))
     return [...(made && typed ? [{ ...plainly, apply: put(plainly.ast), typed: (n: number | string) => put(lit(n)) }] : []), ...mine, ...others().filter(o => !mine.some(m => m.words === o.words))]
   }
   const own = head ?? ((text: string, form: boolean): Part => (form ? pick(label, text, all, ast => same(shape(ast), shape(shown)))
@@ -1248,14 +1248,17 @@ const NEEDS: Record<string, string> = {
 }
 const NUMBERS = ['How many', 'How far', 'Distance', 'First number', 'Second number']
 
+/** What an empty slot of this label asks for: the words its dropdown shows and its line's mark says. */
+export const wants = (label: string): string => NEEDS[label] ?? (NUMBERS.includes(label) ? 'a number' : label === 'Value' ? 'a value' : label.toLowerCase())
+
 /** What the first empty slot of these parts asks for. */
 function missing(parts: Part[]): string | null {
   for (const p of parts) {
     if (typeof p === 'string' || p.hidden) continue
     if ('row' in p) { const inside = missing(p.row); if (inside) return inside; continue }
     if (!('slot' in p)) continue
-    if (p.slot === 'pick' && p.shown === undefined) return NEEDS[p.label] ?? p.label.toLowerCase()
-    if (p.slot === 'value' && isHole(p.value)) return NEEDS[p.label] ?? (NUMBERS.includes(p.label) ? 'a number' : 'a value')
+    if (p.slot === 'pick' && p.shown === undefined) return wants(p.label)
+    if (p.slot === 'value' && isHole(p.value)) return wants(p.label)
     if (p.slot === 'values' && !p.chosen.length) return 'a value'
     if (p.slot === 'grid' && !p.chosen.length) return 'painted steps'
   }

@@ -5,7 +5,7 @@ import { addElse, addIf, dropDo, dropLine, moveLine, moveStep, setStop } from '.
 import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
 import { openTurns } from './model/order'
 import type { Def, NewThing } from './model/objects'
-import { doParts, inEach, lineCond, lineMark, lineWords, needs, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, inEach, lineCond, lineMark, lineWords, needs, verbs, whereNoun, type At, type News, type Option, type Part, wants } from './model/reach'
 import { shape } from './model/forms'
 import { sayOne } from './model/words'
 import { useContext, useRef, useState } from 'react'
@@ -297,10 +297,10 @@ function Value({ slot, onPick }: { slot: Extract<Part, { slot: 'value' }>; onPic
   const open = typing || own
   return (
     <>
-      <Pick label={slot.label} choices={[{ words: numeric ? 'number…' : 'text…' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
+      <Pick label={slot.label} choices={[{ words: numeric ? 'typed number' : 'typed text' }, ...rights]} at={open ? 0 : found < 0 ? -1 : found + 1} shown={shown}
         onPick={n => { setTyping(n === 0); if (n > 0) onPick(rights[n - 1]!) }} />
       {open && (numeric
-        ? <NumberInput label={`${slot.label} number`} placeholder={slot.label} autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
+        ? <NumberInput label={`${slot.label} number`} placeholder={wants(slot.label)} autoFocus={typing} value={own ? (given as number) : null} onCommit={n => onPick(slot.type(n))} />
         : <input type="text" aria-label={`${slot.label} text`} placeholder={`${slot.label} text`} autoFocus={typing} autoComplete="off" value={own ? (given as string) : ''} onChange={e => onPick(slot.type(e.target.value))} />)}
     </>
   )

@@ -25,8 +25,8 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
   }
   const tryIt = (by: string, make: () => Line | null) => { try { const l = make(); if (l) out.push(...decided(l).map(line => ({ line, by }))) } catch { /* not a choice here */ } }
   const all = (options: Option[], i: number) => options.forEach(o => {
-    // "number…", the way back out of a form, is only taken with a number of the sentence typed in.
-    if (o.typed) (o.words === 'text…' ? texts : numbers).forEach(v => tryIt(String(v), () => o.typed!(v)(line, i)))
+    // "typed number", the way back out of a form, is only taken with a number of the sentence typed in.
+    if (o.typed) (o.words === 'typed text' ? texts : numbers).forEach(v => tryIt(String(v), () => o.typed!(v)(line, i)))
     else tryIt(o.words, () => o.apply(line, i))
   })
   if (!line) {

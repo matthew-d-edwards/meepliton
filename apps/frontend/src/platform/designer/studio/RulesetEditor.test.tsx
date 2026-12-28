@@ -64,11 +64,11 @@ function choose(n: number, label: string, words: string, nth = 0, within?: Eleme
 }
 
 const add = (verb: string, within?: Element) => choose(0, '+ line', verb, 0, within)
-/** Types a number into the `nth` value slot of a line: "number…" first, then the field beside it. */
+/** Types a number into the `nth` value slot of a line: "typed number" first, then the field beside it. */
 function number(n: number, value: string, nth = 0, within?: Element) {
   const line = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!
   const select = line.querySelectorAll<HTMLSelectElement>('[aria-label="Value"], [aria-label="Compared with"]')[nth]!
-  type(select, [...select.options].find(o => o.text === 'number…')!.value)
+  type(select, [...select.options].find(o => o.text === 'typed number')!.value)
   const fields = (within ?? host).querySelector(':scope .st-ruleset')!.querySelectorAll(':scope > .st-lines > li')[n - 1]!.querySelectorAll<HTMLInputElement>('input[aria-label]')
   type(fields[fields.length - 1]!, value)
 }
@@ -114,7 +114,7 @@ describe('the ruleset editor', () => {
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Needs')
     expect(written(lines)).toEqual([])
-    expect(texts(control(1, 'What changes'))).toEqual(['What changes', 'my Points', 'my Coins this turn', 'a player’s Points…', 'a player’s Coins this turn…', 'New player property…', 'New game property…'])
+    expect(texts(control(1, 'What changes'))).toEqual(['what to change…', 'my Points', 'my Coins this turn', 'a player’s Points…', 'a player’s Coins this turn…', 'New player property…', 'New game property…'])
     choose(1, 'What changes', 'my Points')
     expect(written(lines)).toEqual([])
     number(1, '2')
