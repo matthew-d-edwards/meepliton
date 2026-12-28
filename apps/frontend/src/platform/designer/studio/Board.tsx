@@ -5,7 +5,6 @@ import { Announce } from './focus'
 import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS, laidOut, grows } from './model/boards'
 import { cell, drawBoard, kindName, linesOf, paint, placeSpace, properties, resizeBoard, rowsOf, setRuleset, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
 import { ref, same } from './model/ast'
-import type { Line } from './model/lines'
 import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
@@ -256,8 +255,7 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   const rowed = !!board.generate && 'rows' in board.generate && !grows(board)
   const theirRows = (d: Def) => piecesOf(d).reduce((x, p) => put(x, p, nearest(board, p.seat, p.row)), d)
   const byRows = each && rowed && !picking && pieces.every(p => p.key === nearest(board, p.seat, p.row))
-  const shuffles = (l: Line) => l.kind === 'do' && l.do.do === 'shuffle' && same(l.do.place, ref(board.id))
-  const atStart = linesOf(def, 'setup')
+  const atStart = linesOf(def, 'setup'), shuffles = (l: (typeof atStart)[number]) => l.kind === 'do' && l.do.do === 'shuffle' && same(l.do.place, ref(board.id))
   return (
     <div className="st-facts">
       <label><input type="checkbox" checked={each} onChange={e => {

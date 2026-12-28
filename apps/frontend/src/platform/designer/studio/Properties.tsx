@@ -193,10 +193,7 @@ function finite({ type, values, min, max }: Prop): (string | number)[] | undefin
   return type === 'number' && min !== undefined && max !== undefined && max >= min && max - min < 50 ? Array.from({ length: max - min + 1 }, (_, i) => min + i) : undefined
 }
 
-/**
- * A piece for every combination of the ticked properties' values. Rows already begun, or standing somewhere, are filled in
- * where they are.
- */
+/** A piece for every combination of the ticked properties' values. Rows already begun, or standing somewhere, are filled in where they are. */
 function Combos({ props, rows, lacks, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; lacks: ReturnType<typeof unfilledIn>; onMake: (rows: Record<string, unknown>[]) => void }) {
   const [off, setOff] = useState<string[]>([])
   const [copies, setCopies] = useState(1)
@@ -230,9 +227,7 @@ function Combos({ props, rows, lacks, onMake }: { props: Prop[]; rows: Record<st
         const words = p.type === 'number' ? `${p.name} ${p.min}–${p.max}` : p.name
         return choosable.length === 1 ? <span key={p.id}>{words}</span> : <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {words}</label>
       })}
-      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>
-        {begun.length && made.length ? `Fill in ${made.length} pieces` : `+ ${made.length} pieces`}
-      </button>
+      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>{begun.length && made.length ? `Fill in ${made.length} pieces` : `+ ${made.length} pieces`}</button>
     </div>
   )
 }

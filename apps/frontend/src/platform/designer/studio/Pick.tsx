@@ -56,7 +56,6 @@ export function Pick({ label, choices, at = -1, shown, onPick, news = [], def, a
     )
   }
   const all: Choice[] = [...choices, ...news]
-  // Nothing chosen is said one way everywhere: what the slot wants.
   const empty = !shown || shown === '…' || shown === 'choose…'
   // Named '', not undefined: a sort leaves what is undefined at the end, and what has no heading comes first.
   const groups = [...new Set(all.map(c => c.group ?? ''))].sort((a, b) => rank(a) - rank(b))
@@ -185,9 +184,7 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, p
     setTyped(null)
   }
   return (
-    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} placeholder={placeholder} value={typed ?? (value === null ? '' : String(value))}
-      // Typing replaces what is there: a 1 already in the box would otherwise turn a typed 1 into 11.
-      onFocus={e => e.target.select()} onMouseUp={e => e.preventDefault()}
+    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} placeholder={placeholder} value={typed ?? (value === null ? '' : String(value))} onFocus={e => e.target.select()} onMouseUp={e => e.preventDefault()}
       onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }

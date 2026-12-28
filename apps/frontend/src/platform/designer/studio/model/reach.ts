@@ -1250,7 +1250,6 @@ const NUMBERS = ['How many', 'How far', 'Distance', 'First number', 'Second numb
 
 /** What an empty slot of this label asks for: the words its dropdown shows and its line's mark says. */
 export const wants = (label: string): string => NEEDS[label] ?? (NUMBERS.includes(label) ? 'a number' : label === 'Value' ? 'a value' : label.toLowerCase())
-
 /** What the first empty slot of these parts asks for. */
 function missing(parts: Part[]): string | null {
   for (const p of parts) {
