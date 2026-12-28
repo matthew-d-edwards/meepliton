@@ -1082,6 +1082,8 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 @media (prefers-reduced-motion: no-preference) {
   .pieceWrap { transition: transform 160ms ease; }
   button.selectable:hover, .fan > *:hover, .fan > *:focus-visible { transform: translateY(calc(var(--space-2) * -1)); }
+  /* The lifted piece still covers where it stood: a press on its foot stays its own. */
+  button.selectable:hover::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: var(--space-2); }
 }
 
 /* Boards: a playing surface with an inked edge; a square of a grid is a cell of it, not a box on it. */

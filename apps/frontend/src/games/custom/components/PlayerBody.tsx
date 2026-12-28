@@ -32,7 +32,8 @@ function Held({ zone }: { zone: ZoneModel }) {
 
 /** The values and zones of one player. Counted zones sit in the value row; `order` rearranges everything. */
 export function PlayerBody({ vars, zones, order, held = false, ...zoneProps }: Props) {
-  const faceDown = (z: ZoneModel): boolean => held && z.cards === null && z.count !== 0
+  // Down to none too: the chip stays its own size, so nothing below moves.
+  const faceDown = (z: ZoneModel): boolean => held && z.cards === null
   const entries: Entry[] = [
     ...vars.map(v => ({ name: v.id, chip: true, node: <li key={`v|${v.id}`} className={styles.chip}><RichText text={v.label} />: <VarValue v={v} /></li> })),
     ...zones.map((z): Entry => faceDown(z) ? { name: z.id, chip: true, node: <Held key={`z|${z.key}`} zone={z} /> } : z.display === 'count'

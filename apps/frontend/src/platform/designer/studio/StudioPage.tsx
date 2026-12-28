@@ -38,6 +38,8 @@ function Studio({ id }: { id: string }) {
   const [players, setPlayers] = useState(at.players)
   useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, shut, players })), [id, selected, shut, players])
   const [tab, setTab] = useState<Tab>('edit')
+  // The thing just made, whose page opens with its name to be typed.
+  const [naming, setNaming] = useState<{ key: string }>()
   // `undo`: the note says what was just deleted, and takes it back.
   const [note, setNote] = useState<{ words: string; undo?: boolean; line?: { at: RulesetRef; i: number } } | string | null>(null)
   const kept = `studio:${id}:deleted` // the last thing deleted: it can be taken back after a reload, until the next change
@@ -147,7 +149,7 @@ function Studio({ id }: { id: string }) {
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to="/designer" className="st-link">← Games</Link></p>
 
   const show = (object: ObjRef, at?: RulesetRef, move = true) => {
-    setSelected(object); setTab('edit')
+    setSelected(object); setTab('edit'); setNaming(undefined)
     // What was deleted can be taken back until the next change, wherever the designer goes.
     setNote(n => (typeof n !== 'string' && n?.undo ? n : null))
     if (at) setOpen(at, true)
@@ -216,12 +218,12 @@ function Studio({ id }: { id: string }) {
       )}
       <div className="st-areas">
         <div className="st-area st-area-objects">
-          <ObjectList def={def} selected={object} readOnly={readOnly} commit={commit} onSelect={o => show(o, undefined, !!window.matchMedia?.('(max-width: 999px)').matches)} />
+          <ObjectList def={def} selected={object} readOnly={readOnly} commit={commit} onSelect={(o, fresh) => { show(o, undefined, !fresh && !!window.matchMedia?.('(max-width: 999px)').matches); if (fresh) setNaming({ key: keyOf(o) }) }} />
         </div>
         <main ref={panel} className="st-area st-area-edit" aria-label="Selected object">
           <fieldset className="st-lock" disabled={readOnly}>
             <ObjectPanel key={keyOf(object)} def={def} gameId={id} object={object} shut={shut} setOpen={setOpen} commit={commit} onRemove={onRemove}
-              drafts={allDrafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} />
+              drafts={allDrafts} setDraft={(at: string, lines: Line[]) => setDrafts(d => ({ ...d, [at]: lines }))} onUsed={onUsed} onShow={show} onNote={setNote} naming={naming?.key === keyOf(object) ? naming : undefined} />
           </fieldset>
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">

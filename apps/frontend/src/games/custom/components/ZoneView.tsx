@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { CardView, ZoneView as ZoneModel } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { Marks } from './Marks'
@@ -108,14 +108,18 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
     )
   }
 
-  if (count === 0 && (cards === null || cards.length === 0)) {
+  const empty = count === 0 && (cards === null || cards.length === 0)
+  // A row or hand in view keeps the room of a piece while it has none, so nothing on the table moves when one arrives.
+  const room = empty && cards !== null && layout !== 'pile'
+  if (empty && !room) {
     return <p className={styles.zoneEmptyLine} data-shape={layout === 'pile' ? 'piece' : undefined} {...dropAttrs} {...press}><Marks at={zone.key} />{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
-  const compact = (!cards?.length || visibility === 'top' || stacked) && !mat
+  if (room) body = <div className={styles.cards} data-pieces={layout}><span className={styles.pieceWrap} aria-hidden="true"><span className={styles.piece} data-size="hand" style={{ '--ea': 5 / 7 } as CSSProperties} /></span></div>
+  const compact = (!room && (!cards?.length || visibility === 'top' || stacked)) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
     <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} data-frame={zoneArt[zone.id]?.frame || undefined} aria-labelledby={headingId} {...dropAttrs} {...press}>
-      <h3 id={headingId} className={zoneArt[zone.id]?.title === false && !dropOk ? 'sr-only' : styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
+      <h3 id={headingId} className={zoneArt[zone.id]?.title === false && !dropOk ? 'sr-only' : styles.zoneHeading}><RichText text={label} />{room ? ': empty' : shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
       <Marks at={zone.key} />
       {stateText && <p className={styles.zoneState}>{stateText}</p>}
       {mat

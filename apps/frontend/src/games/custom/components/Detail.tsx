@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CardView } from '../../../engine/types'
 import styles from '../styles.module.css'
 import { walk } from '../targets'
@@ -89,12 +89,15 @@ interface StripProps {
 
 /** One stable place to read what a piece does, plus a list of every piece that has a detail (for pieces nobody can focus). */
 export function AboutStrip({ shown: kept, all }: StripProps) {
+  // The line never gets shorter: a strip that shrank under a pointer moved the piece being tapped.
+  const line = useRef<HTMLParagraphElement>(null)
+  useLayoutEffect(() => { if (line.current) line.current.style.minHeight = `${line.current.offsetHeight}px` })
   if (all.length === 0) return null
   // A piece read earlier may have gone out of sight since (moved, turned over): only what is in view is said.
   const shown = kept && all.some(i => aboutKey(i) === aboutKey(kept)) ? kept : null
   return (
     <section className={styles.about} aria-label="About the pieces">
-      <p className={styles.aboutLine}>
+      <p className={styles.aboutLine} ref={line}>
         {shown
           ? <><strong className={styles.aboutName}><RichText text={shown.name} /></strong>{' '}<RichText text={shown.detail} /></>
           : <span className={styles.aboutHint}>Tap or focus a piece marked <span className={styles.infoMarkInline} aria-hidden="true">i</span> for details.</span>}

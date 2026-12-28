@@ -30,10 +30,8 @@ export function focusAdded(open = false) {
   })
 }
 
-/**
- * For every press on the page. One on a delete button (`data-del`) leaves focus on the next delete button of its list
- * (`data-list`), else the list's add control (the last `data-add` in it); a deleted object leaves it on the object now shown.
- */
+/** For every press on the page. One on a delete button (`data-del`) leaves focus on the next delete button of its list (`data-list`), else the list's add control (the last `data-add` in it); a
+ *  deleted object leaves it on the object now shown. */
 export function focusRemoved(target: EventTarget) {
   const button = (target as Element).closest('[data-del]')
   if (!button) return

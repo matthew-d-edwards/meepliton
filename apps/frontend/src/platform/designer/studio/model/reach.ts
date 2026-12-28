@@ -223,10 +223,7 @@ function unraised(def: Def, { event }: At): string | null {
   return sets([def.actions, def.rules, def.procedures, def.phases]) ? null : `nothing changes ${event.prop.name}`
 }
 
-/**
- * What a line is marked with: it can never run, or says "my" or "me" where nobody is acting (which means whoever
- * happened to move last, if anyone).
- */
+/** What a line is marked with: it can never run, or says "my" or "me" where nobody is acting (which means whoever happened to move last, if anyone). */
 export function lineMark(def: Def, at: At, lines: Line[], i: number): string | null {
   const why = unraised(def, at)
   if (why) return `Never runs: ${why}`
@@ -239,10 +236,7 @@ export function lineMark(def: Def, at: At, lines: Line[], i: number): string | n
     ? 'Nobody is acting here: “my” means no player' : null
 }
 
-/**
- * What the method asks the player for that is in reach: all of it in its lines, what was asked before in an ask's limits,
- * and in an ask's filter also the thing itself.
- */
+/** What the method asks the player for that is in reach: all of it in its lines, what was asked before in an ask's limits, and in an ask's filter also the thing itself. */
 function asksIn(def: Def, at: At): { name: string; values?: string[]; from?: Expr }[] {
   if (at.trigger !== 'method' || !at.ref) return []
   const [section, id, name = 'target'] = at.ref.split('.')
@@ -536,10 +530,8 @@ function namedSpaces(def: Def, at: At): Option<Expr>[] {
 const spaceValues = (def: Def, at: At): Option<Expr>[] => (!def.boards?.length ? [] : [...namedSpaces(def, at),
   ...places(reach(def, at)).filter(p => p.writable).map(e => choice(e.words, 'Places', e.path)), ...formChoices(def, at, 'place', f => f.id === 'placeOf')])
 
-/**
- * Everything of a type that can be named or found: what is in reach, then the forms that give it. The one list behind every
- * dropdown of players, pieces, places, spaces, numbers and words; `kind`: only that kind of piece.
- */
+/** Everything of a type that can be named or found: what is in reach, then the forms that give it. The one list behind every dropdown of players, pieces, places, spaces, numbers and words; `kind`:
+ *  only that kind of piece. */
 export function values(def: Def, at: At, type: T, kind?: string): Option<Expr>[] {
   const named = (type === 'place' ? movable(def, reach(def, at)) : reach(def, at).filter(e => e.type === type && (type !== 'piece' || !kind || e.kind === kind))).map(e => choice(e.words, e.group, e.path, e.deep))
   const written = (id: string, args: Record<string, Expr>, group: string) => { const ast = FORM[id]!.write(args); return choice(say(def, ast, at), group, ast) }
@@ -555,10 +547,7 @@ export function values(def: Def, at: At, type: T, kind?: string): Option<Expr>[]
 }
 const isEndForm = (f: Form | undefined) => f?.id === 'top' || f?.id === 'bottom'
 
-/**
- * Everything that can stand where `entry` says: a value of the type. For a player, a piece or a place also nobody or nothing;
- * of a list, its words; yes and no. Numbers and text are also typed in.
- */
+/** Everything that can stand where `entry` says: a value of the type. For a player, a piece or a place also nobody or nothing; of a list, its words; yes and no. Numbers and text are also typed in. */
 export function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', plain = false): Option<Expr>[] {
   // What is changed can also be what goes in ("add my Total to my Score, set my Total to 0"); only a test of it against itself says nothing.
   const all = values(def, at, entry.type, entry.kind).filter(o => (into === 'set' && !isRef(entry.type)) || !same(o.ast, entry.path))
@@ -623,10 +612,8 @@ function setSlot(c: Ctx, v: Expr, put: Put, label: string, fits: (set: Expr) => 
   return [pick(label, words, over, ast => same(ast, base), { filled: !holes(base), shown: words }), ...found, ...(isHole(base) ? [] : filterOf(c, base, where, w => put(withWhere(base, w))))]
 }
 
-/**
- * A form as the parts it is chosen by: its words, the dropdown that says which form it is (`head`) and a slot for each
- * thing it is made from, each a value again. `put` puts a whole new value where this one stands.
- */
+/** A form as the parts it is chosen by: its words, the dropdown that says which form it is (`head`) and a slot for each thing it is made from, each a value again. `put` puts a whole new value where
+ *  this one stands. */
 function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>>, entry: Entry, put: Put, head: (text: string) => Part): Part[] {
   const { def, at } = c
   const into = (name: string): Put => v => written({ ...args, [name]: v, ...refit(name, v) })
@@ -713,10 +700,8 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
 
 /** "their Bid" changed to "a player's Coins…" is still theirs; the same property again is to choose whose. */
 const theirs = (def: Def, at: At, was: Expr, next: Expr): Expr => (isNode(next) && next.op === 'get' && isHole(next.target) && isNode(was) && was.op === 'get' && was.prop !== next.prop && whatIs(def, at, was.target).is === 'player' ? get(was.target, next.prop) : keep(was, next))
-/**
- * The parts a value is chosen by: one dropdown while it has a name of its own, else the parts of its form. `head` makes
- * the dropdown for a slot that has a list of its own; `others` are choices of the slot that are no value.
- */
+/** The parts a value is chosen by: one dropdown while it has a name of its own, else the parts of its form. `head` makes the dropdown for a slot that has a list of its own; `others` are choices of
+ *  the slot that are no value. */
 function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   { into = 'set', plain = false, others = () => [], head }: { into?: 'test' | 'set'; plain?: boolean; others?: () => Option[]; head?: (text: string, form: boolean) => Part } = {}): Part[] {
   const { def, at } = c
@@ -993,10 +978,8 @@ export const inEach = (at: At, set: Expr): At => ({ ...at, loops: [...(at.loops 
 
 // ── the slot table: everything a line can hold. Its row in the editor and its sentence are both read from here ──
 
-/**
- * A word of the line, or a slot. `said` is its text in the sentence; a `hidden` part is said but not shown yet.
- * A slot is a dropdown, a value (which a number or text can be typed into), how many, or several ticked values.
- */
+/** A word of the line, or a slot. `said` is its text in the sentence; a `hidden` part is said but not shown yet. A slot is a dropdown, a value (which a number or text can be typed into), how many, or
+ *  several ticked values. */
 export type Part = string | ({ said: string; hidden?: boolean } & (
   | { word: string }
   /** Parts that stay together, said as they are read; `filter`: they stand under the rest of their test. */
@@ -1045,11 +1028,8 @@ function compare(c: Ctx, entry: Entry, op: Cmp, right: Expr): Part[] {
   return [pick('Compare', (far && FAR[op]) || sayOp(op), () => operatorsFor(entry.type, far, c.put), ast => ast === op, { shown: 'Compare' }), ...slot(c, entry, right, x => intoTest(c.put, { right: x }), 'Compared with', { into: 'test' })]
 }
 
-/**
- * A condition: its tests, each a row of its own, joined by "and" or "or", and what adds one or takes one off. The same
- * wherever a condition stands: If, Refuse when, what may be chosen, and what narrows a set. `none`: it may hold no test,
- * and is then started with this.
- */
+/** A condition: its tests, each a row of its own, joined by "and" or "or", and what adds one or takes one off. The same wherever a condition stands: If, Refuse when, what may be chosen, and what
+ *  narrows a set. `none`: it may hold no test, and is then started with this. */
 export function condParts(c: Ctx, { join, tests }: Cond, put: PutCond, name: string, none?: [text: string, label: string]): Part[] {
   const to: PutCond = f => put(old => tidy(f(old)))
   const add = (j: Cond['join'], [text, label]: [string, string] = [`+ ${j}`, `+ ${j}: add a test to ${name}`]) => button(text, label, to(old => (old.tests.length > 1 && j !== old.join
@@ -1070,10 +1050,7 @@ const BRACKETS = 'the brackets'
 export const lineCond = (c: Ctx, line: Conditional, name: string): Part[] =>
   condParts(c, line.cond, f => l => withCond(l as Conditional, f((l as Conditional).cond)), name, line.kind === 'where' ? ['+ test', '+ test'] : undefined)
 
-/**
- * "there is a", "there is no" or "the number of", then the set, then, when one is added, the filter each is put to:
- * "there is no Gem on Field", "there is a player where Points ≥ 20".
- */
+/** "there is a", "there is no" or "the number of", then the set, then, when one is added, the filter each is put to: "there is no Gem on Field", "there is a player where Points ≥ 20". */
 function ofSet(c: Ctx, t: SetTest, word: string, stored?: SetTest): Part[] {
   const { def, at } = c
   const [first] = t.where.tests
@@ -1221,7 +1198,7 @@ const SLOTS = {
       return pick(label, what, n => takings(n, at, d.do).map(o => ({ ...o, apply: intoDo({ what: keep(d.what, o.ast.what), top: o.ast.top === undefined ? undefined : d.top ?? o.ast.top }) })),
         ast => { const o = ast as typeof d; return same(shape(o.what), shape(d.what)) && (o.top !== undefined) === (d.top !== undefined) }, { filled: !isHole(d.what), shown: text })
     } })
-    return [...moved, ...(where === undefined ? [] : filterOf(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: '×' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
+    return [...moved, ...(where === undefined ? [] : filterOf(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: 'how many' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
   },
   to: (c: Ctx, d: Of<'move'>) => slot(c, want('place'), d.to, x => intoDo({ to: x }), 'Where it goes', { head: text => pick('Where it goes', `${d.bottom ? 'the bottom of ' : ''}${text}`, n => goings(n, c.at),
     (ast, words) => same(shape(ast), shape(d.to)) && words.startsWith('the bottom of ') === !!d.bottom, { filled: !isHole(d.to), shown: say(c.def, d.to, c.at) }) }),

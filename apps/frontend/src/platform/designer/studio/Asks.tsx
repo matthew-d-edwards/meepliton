@@ -161,12 +161,16 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
     commit('Ask for', sort === 'choice' ? setList(next, { method: action.id, name, of: listsOf(def)[0]!.of }) : next)
   }
 
+  // One control adds the next thing to choose. A piece's method has it right beside its first choice.
+  const another = more.length > 0 && <Pick label={`${action.label} asks for`} shown={kind ? '+ and…' : '+ ask for…'} add choices={more.map(({ words }) => ({ words }))} onPick={i => more[i]!.go()} />
+
   return (
     <ul className="st-asks" aria-label={`What ${action.label} asks`}>
       {kind && (
         <li className="st-row st-word">
           choose {list(`${action.label} picks`, `${kind}|${fromOf(action)}`, pieces.map(x => [`${x.kind}|${x.place}`, `${x.a} from ${placeName(def, x.place)}`] as const), 'this')}
           {fromOf(action) !== '' && which(action.params![0]!)}
+          {another}
         </li>
       )}
       {target && (
@@ -192,9 +196,7 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
           </li>
         )
       })}
-      {more.length > 0 && (
-        <li><Pick label={`${action.label} asks for`} shown="+ ask for…" add choices={more.map(({ words }) => ({ words }))} onPick={i => more[i]!.go()} /></li>
-      )}
+      {!kind && another && <li>{another}</li>}
     </ul>
   )
 }

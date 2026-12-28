@@ -50,6 +50,8 @@
 /* selected object */
 .st-panel { display: flex; flex-direction: column; gap: var(--space-4); }
 .st-page .st-title { font-family: var(--font-display); font-size: 1.05rem; color: var(--text-bright); margin: 0; }
+.st-page .st-rename { background: none; border: 1px solid transparent; padding: var(--space-1) var(--space-2); min-height: 2.25rem; cursor: text; }
+.st-page .st-rename:hover { border-color: var(--edge-strong); }
 .st-section { display: flex; flex-direction: column; gap: var(--space-2); align-items: stretch; }
 .st-section h2 { font-family: var(--font-display); font-size: .85rem; color: var(--accent); border-bottom: 1px solid var(--edge-subtle); padding-bottom: var(--space-1); margin: 0; }
 .st-section h2 small { font-family: var(--font-body); color: var(--text-primary); font-size: .8rem; }

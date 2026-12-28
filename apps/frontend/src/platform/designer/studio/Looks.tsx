@@ -335,10 +335,8 @@ const SPACE_SHAPES = [['filled', 'Filled'], ['outline', 'Outline'], ['round', 'R
 const WORDS_AT = [['below', 'below'], ['above', 'above'], ['center', 'in the middle'], ['off', 'not written']] as const
 const SHOWN_AS = [['words', 'words'], ['picture', 'a picture'], ['none', 'nothing']] as const
 
-/**
- * A board's picture with its spaces over it. A space drawn by hand is dragged onto its spot, or moved with the arrow keys
- * (Shift for bigger steps); a board the engine lays out is fitted as a whole: where its spaces start and how much of the picture they take.
- */
+/** A board's picture with its spaces over it. A space drawn by hand is dragged onto its spot, or moved with the arrow keys (Shift for bigger steps); a board the engine lays out is fitted as a whole:
+ *  where its spaces start and how much of the picture they take. */
 function Align({ def, id, commit }: Pick<Props, 'def' | 'commit'> & { id: string }) {
   const board = boardAt(def, id)!
   const style = def.style?.boards?.[id]

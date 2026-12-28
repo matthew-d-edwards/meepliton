@@ -113,7 +113,7 @@ describe('the Studio page', () => {
     click('+ method on Game')
     type(host.querySelector<HTMLInputElement>('[aria-label^="New method"] input')!, 'Wait')
     act(() => { host.querySelector<HTMLButtonElement>('[aria-label^="New method"] button')!.click() })
-    expect(host.querySelector<HTMLInputElement>('.st-head input')!.value).toBe('Play')
+    expect(host.querySelector('.st-head h1')!.textContent).toBe('Play')
     expect(host.querySelector('[data-ref="actions.wait"] [aria-label^="+ line"]')).not.toBeNull()
     expect(host.querySelector('[aria-label^="New method"]')).toBeNull()
   })
@@ -192,7 +192,7 @@ describe('the Studio page', () => {
       type(list, [...list.options].find(o => o.text === words)!.value)
     }
     pick('a Coin from Pot', 'Grab asks for')
-    expect(host.querySelector('.st-head input')).toHaveProperty('value', 'Coin')
+    expect(host.querySelector('.st-head h1')!.textContent).toBe('Coin')
     expect(field<HTMLSelectElement>('Grab picks').selectedOptions[0]!.text).toBe('a Coin from Pot')
     pick('— nothing')
     expect(host.querySelector('h1')!.textContent).toBe('Game')
@@ -213,11 +213,11 @@ describe('the Studio page', () => {
     expect(button('Rename New').textContent).toBe('New')
   })
 
-  it('names a piece kind first, to be started somewhere on its page', () => {
+  it('makes a piece kind at one press, its name typed over on its page', () => {
     open(blank('g'))
     click('+ Piece kind')
-    type(field('New piece kind name'), 'Card')
-    click('Add piece kind')
+    type(field('Piece kind name'), 'Card')
+    expect(host.querySelector('.st-obj[aria-current]')!.textContent).toBe('Card')
     const starts = host.querySelector<HTMLSelectElement>('select[aria-label="Starts in"]')!
     expect([...starts.options].map(o => o.textContent)).toEqual(['choose a place', 'a new place each player has'])
   })

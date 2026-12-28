@@ -1,6 +1,6 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { HeldSelect } from '../HeldSelect'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
@@ -38,6 +38,8 @@ interface Props {
   onUsed: (uses: string[], line?: { at: RulesetRef; i: number }) => void
   onShow: (object: ObjRef, ruleset?: RulesetRef, move?: boolean) => void
   onNote: (words: string) => void
+  /** The thing was just made here (a new value each press): its name is to be typed. */
+  naming?: object
 }
 
 export type Drafts = Partial<Record<RulesetRef, Line[]>>
@@ -45,10 +47,8 @@ export type Drafts = Partial<Record<RulesetRef, Line[]>>
 /** A ruleset that is one value has no places for unfinished lines. */
 const isValue = (at: RulesetRef) => at.startsWith('worked.') || at.startsWith('limit.')
 
-/**
- * The editor's own lines while they still agree with what is stored. When something else has rewritten it (a new word, an
- * undo) the stored lines are shown, and the unfinished ones keep their places among them.
- */
+/** The editor's own lines while they still agree with what is stored. When something else has rewritten it (a new word, an undo) the stored lines are shown, and the unfinished ones keep their places
+ *  among them. */
 export function shownLines(def: Def, at: RulesetRef, draft: Line[] | undefined): Line[] {
   if (draft && same(setRuleset(def, { ref: at, lines: written(draft) }), def)) return draft
   const stored = linesOf(def, at)
@@ -70,7 +70,7 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 )
 
 const None = () => <p className="st-none">—</p>
-export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
+export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote, naming }: Props) {
   const [making, setMaking] = useState<ObjRef>() // on a stage: what a method is being made on
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
@@ -163,9 +163,9 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
       <header className="st-row st-head">
         {object.on === 'piece' || object.on === 'place' || object.on === 'stage' ? (
           <>
-            <label className="st-row st-type">{object.on === 'piece' ? 'Piece kind' : object.on === 'stage' ? 'Stage' : isBoard(def, object.id) ? 'Board' : 'Place'} name
-              <input type="text" className="st-title" value={obj.name} onChange={e => commit('Rename', rename(def, { target: object, name: e.target.value }), true)} /></label>
-            <h1 className="sr-only">{obj.name}</h1>
+            <span className="st-type">{object.on === 'piece' ? 'Piece kind' : object.on === 'stage' ? 'Stage' : isBoard(def, object.id) ? 'Board' : 'Place'}</span>
+            <Title of={object.on === 'piece' ? 'Piece kind' : object.on === 'stage' ? 'Stage' : isBoard(def, object.id) ? 'Board' : 'Place'} name={obj.name} naming={naming}
+              onName={name => commit('Rename', rename(def, { target: object, name }), true)} />
             <button type="button" data-del="object" className="st-quiet st-end" onClick={() => onRemove(object)}>Delete</button>
           </>
         ) : <h1 className="st-title" tabIndex={-1}>{obj.name}</h1>}
@@ -267,6 +267,20 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
   )
 }
 
+/** The name of a piece kind, place or stage: the page's heading, a box only while it is being renamed. So it is never the first box on the page, beside the ones that add properties. */
+function Title({ of, name, naming, onName }: { of: string; name: string; naming?: object; onName: (name: string) => void }) {
+  const [typing, setTyping] = useState(!!naming)
+  useEffect(() => { if (naming) setTyping(true) }, [naming])
+  return (
+    <h1 className="st-title" tabIndex={-1}>
+      {typing
+        ? <input type="text" className="st-title" aria-label={`${of} name`} autoFocus autoComplete="off" value={name} onFocus={e => e.target.select()}
+            onChange={e => onName(e.target.value)} onBlur={() => setTyping(false)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }} />
+        : <button type="button" className="st-title st-rename" title="Rename" aria-label={`Rename ${name}`} onClick={() => setTyping(true)}>{name || '(no name)'}</button>}
+    </h1>
+  )
+}
+
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = boardAt(def, id) ?? def.zones.find(x => x.id === id)!
   const growing = grows(boardAt(def, id))
@@ -335,10 +349,7 @@ function MethodForm({ def, kind, piece, onAdd, onEmpty }: { def: Def; kind: stri
   )
 }
 
-/**
- * Sides that turn: which four properties are printed on the sides of a piece. Choosing them adds how far it has been
- * turned and the side now facing each way, as properties like any other.
- */
+/** Sides that turn: which four properties are printed on the sides of a piece. Choosing them adds how far it has been turned and the side now facing each way, as properties like any other. */
 function Sides({ def, kind, commit }: { def: Def; kind: string; commit: Props['commit'] }) {
   const props = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed)
   const [sides, setSides] = useState<string[]>([])
