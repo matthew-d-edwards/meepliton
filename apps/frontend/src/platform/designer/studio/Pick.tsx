@@ -119,7 +119,7 @@ export const optionsOf = (all: readonly (readonly [value: string | number, words
 export function Namer({ label, initial, onName, ...button }: { label: string; initial?: string; onName: (name: string) => void } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const [naming, setNaming] = useState(false)
   const own = useRef<HTMLButtonElement>(null)
-  const close = () => { setNaming(false); focusSoon(() => own.current) }
+  const close = () => { setNaming(false); focusSoon(() => (document.activeElement === document.body ? own.current : null)) } // not from where the player went
   if (!naming) return <button type="button" ref={own} {...button} onClick={() => setNaming(true)} />
   return <AddForm label={label} initial={initial} onCancel={close} onAdd={name => { onName(name); close() }} />
 }

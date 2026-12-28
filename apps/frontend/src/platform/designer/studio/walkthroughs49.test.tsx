@@ -87,6 +87,14 @@ describe('a name typed and left', () => {
     act(() => { box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     expect(made).not.toHaveBeenCalled()
   })
+  it('does not take the focus back from where the player went', async () => {
+    act(() => root.render(<><Namer label="New piece kind" onName={vi.fn()}>+ Piece kind</Namer><input aria-label="Other" /></>))
+    act(() => { host.querySelector('button')!.click() })
+    type(host.querySelector('input')!, 'Coin')
+    act(() => { host.querySelector<HTMLInputElement>('[aria-label="Other"]')!.focus() })
+    await act(() => new Promise(done => setTimeout(done, 20)))
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Other')
+  })
   it('waits while the focus stays in the form, or while something it needs is missing', () => {
     const made = vi.fn()
     const form = (ready: boolean) => act(() => root.render(<><AddForm label="New property" ready={ready} onAdd={made}><select aria-label="Type" /></AddForm><button type="button">away</button></>))
