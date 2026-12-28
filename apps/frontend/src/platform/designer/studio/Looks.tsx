@@ -252,14 +252,6 @@ function ways(def: Def, kind: string, of: string): ShowAs[] {
   return type === 'number' ? ['badge', 'symbols', 'text', 'image', 'color'] : ['text', 'image', 'color', 'badge']
 }
 
-/** One press: the face takes its colour from this word, each word its own. */
-export function AsColour({ def, kind, prop, commit }: { def: Def; kind: string; prop: { id: string; name: string }; commit: Props['commit'] }) {
-  const shows = showsOf(def, kind)
-  if (shows.some(s => s.of === prop.id && s.as === 'color')) return null
-  return <button type="button" className="st-link" aria-label={`Colour the face by ${prop.name}`}
-    onClick={() => commit('Face', setLook(def, { kind, shows: [...shows, { at: 'face', as: 'color', of: prop.id }] }))}>colour by it</button>
-}
-
 export function KindLook(p: Props & { kind: string }) {
   const { def, kind, commit } = p
   const look = lookOf(def, kind)

@@ -93,6 +93,8 @@ A line that is not finished says **Needs…** and what it needs.
 
 A game starts with one stage. Add more with **+ Stage** when a round has parts (bid, buy, build). In each stage choose who acts (the current player in turn, anyone in any order, everyone at once) and tick the methods allowed.
 
+If the player whose turn it is has nothing they can do, the turn passes on and the log says so. Add **the current player can do nothing** on the Game page to do something else. For a piece in a shared place (a trick, a market), **who played** it names the player who last moved it.
+
 ## Teams
 
 On Game, choose **partners sit opposite**. Rules can then say "my partner" and "my partner's Pile".

@@ -26,13 +26,12 @@ const STUCK: Problem = { severity: 'warning', words: 'Nobody can move, and no ru
 /** A turn given to nobody: which block and line did it, instead of the engine's account. */
 function toNobody(def: Def, reason: string): string {
   const [, kind, id] = /set to nothing by (action|rule) '([^']+)'/.exec(reason) ?? []
-  const action = def.actions.find(x => x.id === id)
-  const list = ((kind === 'action' ? action?.effect : def.rules?.find(x => x.id === id)?.do) ?? []) as unknown[]
+  const action = kind === 'action' ? def.actions.find(x => x.id === id) : undefined
+  const list = (action?.effect ?? def.rules?.find(x => x.id === id)?.do ?? []) as unknown[]
   const i = list.findIndex(s => /"name":"current"/.test(JSON.stringify(s)))
   if (i < 0) return reason
-  const before = kind === 'action' ? action?.require?.length ?? 0 : 0
   const why = JSON.stringify(list[i]).includes('"owner"') ? ': a piece in a shared place has no owner. Use “who played …”' : ''
-  return `${rulesetName(def, `${kind}s.${id}` as RulesetRef)}, line ${before + i + 1}: nobody is next${why}`
+  return `${rulesetName(def, `${kind}s.${id}` as RulesetRef)}, line ${(action?.require?.length ?? 0) + i + 1}: nobody is next${why}`
 }
 
 interface Props {
@@ -120,7 +119,6 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
         box.current?.querySelector<HTMLElement>('[data-actions] button:not(:disabled), button:not(:disabled)')?.focus()
     }, 100)
   }, [t.seat, t.response]) // eslint-disable-line react-hooks/exhaustive-deps
-  /** What the moves asked about may pick, in the designer's words; with none asked about nobody can move: what refuses each. */
   return (
     <div className="st-try">
       <div className="st-row st-try-bar" role="group" aria-label="Test tools">

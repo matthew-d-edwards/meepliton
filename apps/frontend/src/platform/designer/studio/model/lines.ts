@@ -27,7 +27,6 @@ export type Test =
   | { t: 'shown'; piece: Expr; player: Expr; not: boolean }
   /** The player could do nothing if it were their turn. */
   | { t: 'stuck'; player: Expr }
-  /** Any one of these, among tests that must all hold. */
   /** Tests in brackets, joined the other way than those around them. */
   | { t: 'group'; join: Cond['join']; tests: Test[] }
 

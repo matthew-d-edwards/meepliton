@@ -11,7 +11,7 @@ import { focusAdded } from './focus'
 import { NumberInput, optionsOf } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 import { HeldSelect } from '../HeldSelect'
-import { AsColour, PicturePick, type Change } from './Looks'
+import { PicturePick, type Change } from './Looks'
 
 interface Props {
   def: Def
@@ -76,7 +76,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
   const remove = (p: Prop) => <button type="button" className="st-icon" data-del="property" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
-      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={(p, fill) => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}{p.type === 'list' && <AsColour def={def} kind={object.id} prop={p} commit={commit} />}
+      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={(p, fill) => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}
         {p.type === 'number' && <button type="button" className="st-quiet" aria-label={`${p.name}: count up from ${p.min ?? 1}`} onClick={() => fill(i => (p.min ?? 1) + i)}>{p.min ?? 1}, {(p.min ?? 1) + 1}, {(p.min ?? 1) + 2}…</button>}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>

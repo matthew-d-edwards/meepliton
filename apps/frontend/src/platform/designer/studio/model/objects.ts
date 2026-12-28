@@ -392,7 +392,6 @@ export const withStudio = (def: Def, studio: Partial<Studio>): Def => ({ ...def,
 
 // ── stages ───────────────────────────────────────────────────────────────
 
-/** Who acts in a stage: the current player in turn, everyone at once, or the one player a value names. */
 /** Who acts in a stage: the player whose turn it is, anyone in any order, everyone in secret (`all`), or one player worked out. */
 export type Acts = 'turn' | 'any' | 'all' | Expr
 
@@ -619,7 +618,6 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 
 // ── changing what is declared ──
 
-/** Changes what is said about a property; a key given as undefined is taken off. */
 /** The four ways a piece on a grid has a side, clockwise from the top. */
 export const SIDES = ['up', 'right', 'down', 'left'] as const
 
