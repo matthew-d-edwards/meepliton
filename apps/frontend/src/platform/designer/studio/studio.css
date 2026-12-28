@@ -119,6 +119,8 @@
 .st-sentence .st-row:not(.st-stop, .st-new) { display: contents; }
 /* Each thing that happens starts a row of its own: a long line breaks between clauses, never inside one. */
 .st-sentence .st-row.st-outcome { display: flex; flex-basis: 100%; padding-left: var(--space-4); }
+/* A possessive and the player or piece it belongs to are one thing. */
+.st-unit { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); max-width: 100%; }
 /* A filter has a row to itself, so the × before it is plainly the test's. */
 .st-sentence .st-row.st-filter { display: flex; flex-basis: 100%; padding-left: var(--space-4); }
 .st-page .st-line select, .st-page .st-line input[type=text], .st-page .st-line input[type=number] { padding-inline: 4px; font-size: .85rem; }

@@ -279,9 +279,7 @@ function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit
 /** The words and slots of one test or outcome, from the slot table; choosing puts it into the line at `i`. */
 export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: number; parts: Part[]; onEdit: Edit }) {
   const put = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
-  return (
-    <>
-      {parts.map((p, n) => {
+  const drawn = parts.map((p, n) => {
         if (typeof p === 'string') return <span className="st-word" key={n}>{p}</span>
         if (p.hidden) return null
         if ('word' in p) return <span className="st-word" key={n}>{p.word}</span>
@@ -297,9 +295,17 @@ export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i
             </fieldset>
           )
         }
-      })}
-    </>
-  )
+  })
+  // "… player with the most Bid ['s Coins]" wraps as one: the possessive stays with whose it is.
+  for (let n = drawn.length - 1; n > 0; n--) {
+    const p = parts[n]!
+    if (typeof p === 'string' || !p.said.startsWith("'s")) continue
+    let from = n - 1
+    while (from > 0 && (parts[from] as { slot?: string }).slot === 'button') from--
+    drawn.splice(from, n - from + 1, <span className="st-unit" key={`unit${n}`}>{drawn.slice(from, n + 1)}</span>)
+    n = from
+  }
+  return <>{drawn}</>
 }
 
 /** One dropdown of what is in reach; a number or text of your own is its first choice. */

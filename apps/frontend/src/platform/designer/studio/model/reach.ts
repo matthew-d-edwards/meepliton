@@ -1359,6 +1359,16 @@ export function whereNoun(def: Def, at: At): string {
   return !ask ? (named(def, at, 'target').link ? 'link' : 'space') : ask.kind ? kindName(def, ask.kind) : 'player'
 }
 
+/** A player a sentence has already picked out is "that player" the next time. */
+function thatPlayer(def: Def, at: At, line: Line, words: string): string {
+  const picked = new Set<string>()
+  JSON.stringify(line, (_, v: unknown) => { if (formOf(v as Expr)?.form.gives === 'player') picked.add(say(def, v as Expr, at)); return v })
+  return [...picked].reduce((all, phrase) => {
+    const [before, ...after] = all.split(phrase)
+    return after.length < 2 ? all : `${before}${phrase}${after.join('that player')}`
+  }, words)
+}
+
 /** `alone`: the only line of a worked-out value, which is then just what it is. */
 export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   const inner = (lines: Line[], where: At) => lines.map(l => lineWords(def, l, where)).join('. ')
@@ -1366,13 +1376,16 @@ export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   const gives = line.kind === 'if' && line.then[0]?.do === 'give' ? sayDo(line.then[0]) : null
   if (gives !== null) return otherwise(line) ? `${alone ? '' : 'Otherwise → give back '}${gives}` : `If ${sayCond(def, (line as Extract<Line, { kind: 'if' }>).cond, at)} → give back ${gives}`
   const when = (l: Extract<Line, { kind: 'if' }>) => (otherwise(l) ? 'Otherwise' : `${l.else ? 'Otherwise if' : 'If'} ${sayCond(def, l.cond, at)}`)
-  switch (line.kind) {
-    case 'where': return line.cond.tests.length ? `A ${whereNoun(def, at)} where ${sayCond(def, line.cond, at)}` : `Any ${whereNoun(def, at)}`
-    case 'do': return sayDo(line.do)
-    case 'if': return `${when(line)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
-    case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`
-    default: return 'Advanced'
+  const sayLine = () => {
+    switch (line.kind) {
+      case 'where': return line.cond.tests.length ? `A ${whereNoun(def, at)} where ${sayCond(def, line.cond, at)}` : `Any ${whereNoun(def, at)}`
+      case 'do': return sayDo(line.do)
+      case 'if': return `${when(line)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
+      case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`
+      default: return 'Advanced'
+    }
   }
+  return thatPlayer(def, at, line, sayLine())
 }
 
 /** The methods (those named, or all of them with what refuses in their lines) and what rules their choices out. */
