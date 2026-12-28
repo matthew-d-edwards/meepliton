@@ -1,10 +1,11 @@
 // Blocks nest, every count takes any number, spaces are a set, and a piece's own space is in reach.
+import { forEachSets, moveWhats, moveWheres } from '../../testkit/options'
 import { conditionLefts, doParts } from '../../testkit/options'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { call, ref } from './ast'
 import { unfinished, type Do, type Line } from './lines'
-import { atFor, forEachSets, inEach, lineWords, moveWhats, moveWheres, needs, verbs, type Part } from './reach'
+import { atFor, inEach, lineWords, needs, verbs, type Part } from './reach'
 import { allRefs, linesOf, setRuleset, type Def } from './objects'
 
 const game = (name: string) => JSON.parse(readFileSync(new URL(`../__built__/${name}.json`, import.meta.url), 'utf8')) as Def

@@ -4,8 +4,8 @@
 import { addElse, addIf, setStop } from '../studio/model/lineEdits'
 import { tested, unfinished, type Do, type Line } from '../studio/model/lines'
 import { linesOf, setRuleset, type Def } from '../studio/model/objects'
-import { atFor, conditionLefts, inEach, lineCond, lineWords, refuseWith, verbs, type At, type Option, type Part } from '../studio/model/reach'
-import { doParts, flat, testParts } from './options'
+import { atFor, conditionLefts, inEach, lineCond, lineWords, verbs, type At, type Option, type Part } from '../studio/model/reach'
+import { doParts, flat, refuseWith, testParts } from './options'
 
 type Each = Extract<Do, { do: 'each' }>
 /** A line by its sentence; a For each by its head and the lines inside. */

@@ -1,4 +1,5 @@
 // The spec's worked examples 1 and 2 (object-model.md), built from Blank with only the commands and slot options the UI calls.
+import { endWinners, forEachSets, moveWhats, moveWheres, raiseTargets, refuseWith, runTargets, setHows, setTargets, shufflePlaces } from '../testkit/options'
 import { addGroup, addTest, conditionLefts as offered, doParts, literal, operatorsFor, rightsFor, testParts } from '../testkit/options'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dressed } from '../testkit/dressed'
@@ -12,7 +13,7 @@ import {
 } from './model/objects'
 import { addElse, addIf, isConditional, setStop } from './model/lineEdits'
 import { HELPER_NAMES, withHelpers } from './model/point'
-import { atFor, endWinners, entryFor, forEachSets, moveWhats, moveWheres, raiseTargets, type Part, refuseWith, relations, step, runTargets, setHows, setTargets, shufflePlaces, stagePlayers, verbs, type At, type Option } from './model/reach'
+import { atFor, entryFor, type Part, relations, step, stagePlayers, verbs, type At, type Option } from './model/reach'
 import { lineWords } from './model/reach'
 import { addOption, setFaceDown, setOption } from './model/settings'
 

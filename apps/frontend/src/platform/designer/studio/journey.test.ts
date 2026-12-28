@@ -1,9 +1,10 @@
 // What stopped a newcomer building a race along a path of spaces (docs/ui-plans/designer-journey-studio-stones-run-1.md).
+import { moveWhats, moveWheres } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { boardAt } from './model/boards'
 import { addEvent, eventInfo, eventWords, moveChoices } from './model/events'
 import { isShape, addAsk, addKind, addMethod, addPlace, blank, drawBoard, setPlace, startIn, type Def } from './model/objects'
-import { atFor, moveWhats, moveWheres, needs } from './model/reach'
+import { atFor, needs } from './model/reach'
 import { formOf } from './model/forms'
 
 function race(): Def {

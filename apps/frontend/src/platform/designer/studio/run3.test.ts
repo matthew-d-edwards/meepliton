@@ -1,10 +1,11 @@
 // The second round of first-time designers: what each screen offered and what it now does.
+import { endWinners, forEachSets, setTargets, shufflePlaces } from '../testkit/options'
 import { conditionLefts, rightsFor, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
 import { ref, type Expr } from './model/ast'
 import { addAsk, addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def, properties, setPlace, startInOwn } from './model/objects'
-import { atFor, type Option, forEachSets, inEach, lineWords, relations, lineMark, setTargets, shufflePlaces, entryFor, endWinners, needs } from './model/reach'
+import { atFor, type Option, inEach, lineWords, relations, lineMark, entryFor, needs } from './model/reach'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 
 const words = (all: { words: string }[]) => all.map(o => o.words)

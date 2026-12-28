@@ -1,11 +1,12 @@
 // The stumbles of a first build: asking where a move goes, a turn that never ends, corners and brackets, and naming what refuses.
+import { moveWheres } from '../testkit/options'
 import { doParts, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { readRuleset, writeMethod, writeRuleset, type Line } from './model/lines'
 import { ref, same } from './model/ast'
 import { addKind, addMethod, addPlace, addProperty, blank, setPlace, setRuleset, startIn, turnStays, type Def } from './model/objects'
 import { problems } from './model/problems'
-import { atFor, lineWords, moveWheres, ruledOut, verbs, type Part } from './model/reach'
+import { atFor, lineWords, ruledOut, verbs, type Part } from './model/reach'
 
 /** A grid, a supply for each player, and a method that asks for one of its pieces. */
 function game(): { def: Def; method: string } {

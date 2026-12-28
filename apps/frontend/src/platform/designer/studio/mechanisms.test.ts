@@ -1,5 +1,6 @@
 // Made-up games that each prove a mechanism through the general parts. Every object is made by the commands the screens
 // call, and every rule line is written by `writer.ts`: only what the editor offers, until the line reads as the sentence.
+import { endWinners, forEachSets, moveWhats, moveWheres, setTargets } from '../testkit/options'
 import { conditionLefts, testParts } from '../testkit/options'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dressed } from '../testkit/dressed'
@@ -11,7 +12,7 @@ import {
 } from './model/objects'
 import { addOption, setOption, setWhen } from './model/settings'
 import { writeWhen } from '../options'
-import { atFor, endWinners, forEachSets, lineWords, moveWhats, moveWheres, setTargets, stagePlayers, verbs, type Part } from './model/reach'
+import { atFor, lineWords, stagePlayers, verbs, type Part } from './model/reach'
 import type { Line } from './model/lines'
 import { rules } from '../testkit/writer'
 

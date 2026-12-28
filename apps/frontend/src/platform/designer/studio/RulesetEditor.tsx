@@ -4,7 +4,7 @@ import { litOf, same } from './model/ast'
 import { addElse, addIf, dropDo, dropLine, moveLine, readFirst, setStop } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, inEach, lineCond, lineMark, lineWords, needs, refuseWith, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, inEach, lineCond, lineMark, lineWords, needs, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/forms'
 import { sayOne } from './model/words'
 import { useContext, useRef, useState } from 'react'
@@ -195,7 +195,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
           ) : line.kind === 'refuse' ? (
             <span className="st-row">
               <span className="st-word">because</span>
-              <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="why not, told to the player" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
+              <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="why not, told to the player" value={line.message} onChange={e => onEdit({ ...line, message: e.target.value })} />
             </span>
           ) : line.kind === 'if' && (
             <>

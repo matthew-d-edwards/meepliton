@@ -1,10 +1,11 @@
 // The trick winner: "who played the highest …" is one choice, and what it picks is read before the place is emptied.
+import { endWinners } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { bin, call, cmd, get, ref, type Expr } from './model/ast'
 import { picksFrom, readFirst } from './model/lineEdits'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 import { addKind, addMethod, addPlace, addProperty, blank, startIn, type Def } from './model/objects'
-import { atFor, endWinners, lineMark } from './model/reach'
+import { atFor, lineMark } from './model/reach'
 import { say } from './model/words'
 
 function game(): { def: Def; method: string } {

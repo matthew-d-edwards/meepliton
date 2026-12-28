@@ -1,11 +1,12 @@
 // What stopped three first-time designers, each as the building block that answers it.
+import { moveWheres } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { call, lit, ref } from './model/ast'
 import { addEvent, eventChoices } from './model/events'
 import { parseTest, writeTest, type Test } from './model/lines'
 import { addAsk, addKind, addMethod, addPlace, blank, rowsOf, setCount, setFrom, type Def } from './model/objects'
 import { plural } from './model/words'
-import { atFor, moveWheres } from './model/reach'
+import { atFor } from './model/reach'
 
 const table = (): Def => {
   let def = addPlace(addPlace(blank('g'), { name: 'Row', each: false, sees: 'everyone' }), { name: 'Hand', each: true, sees: 'owner' })

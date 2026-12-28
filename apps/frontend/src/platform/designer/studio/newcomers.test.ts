@@ -1,11 +1,12 @@
 // What stopped three first-time designers, each as the general thing that was missing.
+import { setTargets } from '../testkit/options'
 import { conditionLefts, doParts, rightsFor, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same, type Expr } from './model/ast'
 import { addIf } from './model/lineEdits'
 import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, takesAny, withStudio, type Def } from './model/objects'
-import { atFor, inEach, lineWords, needs, setTargets, verbs, type Option, type Part } from './model/reach'
+import { atFor, inEach, lineWords, needs, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, written, type Line } from './model/lines'
 import { setParts } from './model/events'
 import { shownLines } from './ObjectPanel'
