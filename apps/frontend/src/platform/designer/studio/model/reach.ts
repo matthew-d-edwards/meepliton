@@ -1388,11 +1388,20 @@ export function lineWords(def: Def, line: Line, at: At, alone = false): string {
   return thatPlayer(def, at, line, sayLine())
 }
 
-/** The methods (those named, or all of them with what refuses in their lines) and what rules their choices out. */
-export const ruledOut = (def: Def, types?: string[]) => def.actions.filter(a => !types || types.includes(a.id)).flatMap(a => {
-  const said = allRefs(def).filter(r => `${r}.`.startsWith(`where.${a.id}.`) || (!types && r === `actions.${a.id}`)).flatMap(r => linesOf(def, r).flatMap((l, i) => {
+/** What rules choices out. Methods named (a press that did nothing): each one's first condition. None: every method, with what refuses in its lines. */
+export const ruledOut = (def: Def, types?: string[]) => types ? notThere(def, types) : def.actions.flatMap(a => {
+  const said = allRefs(def).filter(r => `${r}.`.startsWith(`where.${a.id}.`) || r === `actions.${a.id}`).flatMap(r => linesOf(def, r).flatMap((l, i) => {
     const words = lineWords(def, l, atFor(def, r))
     return r.startsWith('where.') ? [`${a.label}: only ${words.replace(/^A /, 'a ')}`] : l.kind === 'refuse' ? [`${a.label}, line ${i + 1}: ${words}`] : []
   }))
-  return said.length || types ? said : [`${a.label}: nothing to choose`]
+  return said.length ? said : [`${a.label}: nothing to choose`]
 }).join('. ') || undefined
+
+const notThere = (def: Def, types: string[]) => {
+  const said = def.actions.filter(a => types.includes(a.id)).flatMap(a => allRefs(def).filter(r => `${r}.`.startsWith(`where.${a.id}.`)).flatMap(r => linesOf(def, r).flatMap(l => {
+    if (l.kind !== 'where' || !l.cond.tests.length) return []
+    const words = lineWords(def, { ...l, cond: { ...l.cond, tests: l.cond.tests.slice(0, 1) } }, atFor(def, r))
+    return [`${a.label}: ${words.replace(/^A .*? where (the chosen \w+ is )?/, '')}`]
+  })))
+  return said.length ? `Not there — ${said.join('; ')}` : undefined
+}

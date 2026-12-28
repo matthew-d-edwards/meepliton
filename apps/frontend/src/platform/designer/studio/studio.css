@@ -172,7 +172,13 @@
 .st-over { border-left-color: var(--status-success); }
 .st-table-box { min-width: 0; overflow: auto; }
 .st-page:not([data-table]) .st-table-box { overflow: visible; }
-.st-try [data-widget=actions] { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+/* A fixed height: picking a piece fills the prompt and never moves the board under the pointer. */
+.st-try [data-widget=actions] { position: sticky; top: 0; z-index: 2; height: 11rem; background: var(--surface); }
+.st-try [data-widget=actions] > div > div { display: flex; flex-flow: row wrap; align-content: safe center; overflow: auto; }
+.st-try [data-widget=actions] > div > div:has([data-form=true]) { overflow: visible; }
+.st-try [data-widget=actions] [data-part=moves] { flex: 1 0 100%; }
+.st-try [data-part=moves] > :not([data-form=true]) div { flex-flow: row wrap; justify-content: flex-end; align-items: center; }
+.st-try [data-part=moves] > :not([data-form=true]) button.btn { min-height: 36px; padding: var(--space-1) var(--space-2); font-size: .75rem; letter-spacing: 0; text-transform: none; }
 .st-table-box a.btn { display: none; }
 /* An open form docks at the foot of the screen at a real table; here it stays in the panel, not over the editor. */
 .st-try .st-table-box [data-form='true'] { position: absolute; inset: 0 0 auto; width: auto; transform: none; }

@@ -178,7 +178,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   useEffect(() => { if (ask && !canAct) setAsk(null) }, [ask, canAct])
 
   // Rejections. In a race (several players may act) being too late is normal: a quiet notice, not an error state.
-  const [notice, setNotice] = useState<{ id: number | string; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ id: number | string; text: string; /** Said on the thing that was pressed, not in the tray. */ here?: boolean } | null>(null)
   const handled = useRef<number | string | null>(rejection?.id ?? null)
   useEffect(() => {
     if (!rejection || handled.current === rejection.id) return
@@ -193,8 +193,10 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
   useEffect(() => { if (notice) setNote(was => (was === notice.text ? `${notice.text}\u00a0` : notice.text)) }, [notice])
   useEffect(() => {
     if (!notice) return
-    const t = window.setTimeout(() => setNotice(null), NOTICE_MS)
-    return () => window.clearTimeout(t)
+    const clear = (): void => setNotice(null)
+    const t = window.setTimeout(clear, NOTICE_MS)
+    window.addEventListener('pointerdown', clear, true)
+    return () => { window.clearTimeout(t); window.removeEventListener('pointerdown', clear, true) }
   }, [notice])
 
   // Clocks: show them; any connected player sends `$tick` when one runs out.
@@ -411,7 +413,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     }
     // Trying a game out, a press never does nothing without a word.
     if (!why.length && ruledOut && !picker.selectable.has(key)) why.push(`Not a choice for ${[...new Set(view.legalActions.map(a => a.label))].join(' or ')}`)
-    return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')) }) : undefined
+    return why.length > 0 ? () => setNotice({ id: key, text: spoken(why.join('. ')), here: true }) : undefined
   }
   // Players whose name is on a piece: their seat number marks their panel, as it marks their shortened pieces.
   const marked = useMemo(() => {

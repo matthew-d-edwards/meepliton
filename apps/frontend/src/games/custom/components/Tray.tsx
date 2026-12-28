@@ -45,7 +45,7 @@ export function Tray({ model: m, blocks, cover }: Props) {
   for (const o of m.opponents) for (const z of m.zonesOf(o.id)) if (!cover.others(z.id) && zoneActionable(z, m.pickSel, picked)) strays.push(<ZoneView key={`o|${z.key}`} zone={z} {...m.zoneProps} />)
 
   const yourTurn = m.yourTurn && !cover.turn
-  const toast = m.notice
+  const toast = m.notice?.here ? null : m.notice
   const needed = showActions || over || strays.length > 0 || yourTurn || toast !== null
 
   // The page keeps room for the tray at its bottom, so nothing is hidden behind it.
@@ -67,10 +67,7 @@ export function Tray({ model: m, blocks, cover }: Props) {
   return (
     <div className={free.tray} ref={ref} data-tray="true">
       {toast && (
-        <p className={styles.softNotice}>
-          <span>{toast.text}</span>
-          <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => m.setNotice(null)}>OK</button>
-        </p>
+        <p className={styles.softNotice}>{toast.text}</p>
       )}
       {yourTurn && !showActions && <p className={free.turnChip}><span aria-hidden="true">{'\u25C6'} </span>{m.bare ? m.turnText : 'Your turn'}</p>}
       {strays.length > 0 && <section className={free.strays} aria-label="Choose here">{strays}</section>}
