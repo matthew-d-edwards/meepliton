@@ -28,11 +28,11 @@ On a phone the same three areas are tabs: **Objects**, **Edit**, **Try it**.
 
 ## Pieces
 
-Press **+ Piece kind** and name it. Add a property for each thing that differs between pieces (Worth, Colour). Add pieces one at a time with **+ Piece**, or all at once: give a number property **from** and **to**, and **of every** makes one for each kind. Tick **one set for each player** when every player gets their own. **Starts in** says where the pieces are when the game begins.
+Press **+ Piece kind** (the kind is made and its page opens; type its name). Add a property for each thing that differs between pieces (Worth, Colour). Add pieces one at a time with **+ Piece**, or all at once: give a number property **from** and **to**, and **of every** makes one for each kind. Tick **one set for each player** when every player gets their own. **Starts in** says where the pieces are when the game begins.
 
 ## Places
 
-Press **+ Place**: the place is made and its page opens. Type its name, then choose:
+Press **+ Place**: the place is made and its page opens. Type its name (press the name at the top to change it later), then choose:
 
 - **Spaces**: none (a pile, a row or a hand), a square grid, a hex grid, a ring, or ones you link yourself.
 - **Who has one**: everyone shares one, or each player has their own.
@@ -61,7 +61,7 @@ Tick **On the table** to show it to the players.
 
 ## Methods
 
-Type a name under **Methods**. A method on Game is a button. A method on a piece kind is a press on a piece **From** a place.
+Type a name under **Methods**. A method on Game is a button. A method on a piece kind is a press on a piece **From** a place. Press **+ and…** beside the first choice to have it choose a second thing.
 
 - **Asks for**: a piece from a place, a space or a link on a board, a number, a player. Each ask can have a **which** rule that says what may be chosen.
 - **Ask to confirm**: the player answers yes or no first.
@@ -76,7 +76,7 @@ Add a line with **+ line**. Each line is a sentence made of dropdowns that list 
 | **If…** | Tests something, then does what follows. **+ and**, **+ or**, **+ otherwise**, **+ otherwise if** |
 | **Refuse…** | Stops the method with a reason the player sees. Refuse lines are checked first |
 | **Set**, **Add**, **Subtract** | Change a property |
-| **Move** | Move a piece, the top of a place, or everything in a place, to a place or space |
+| **Move** | Move a piece, the top of a place (**how many** says how many), or everything in a place, to a place or space |
 | **Show**, **Shuffle** | Show a piece or place to a player or everyone; shuffle a place |
 | **For each** | Repeat lines for each player, piece or space, with a filter, or for each place that has a value of one name (each place with Points). A method can ask the player for one of the places, and **the only player with the most…** pieces in a place wins it |
 | **Run** | Run another ruleset |
