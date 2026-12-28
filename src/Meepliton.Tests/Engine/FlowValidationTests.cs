@@ -93,20 +93,12 @@ public class FlowValidationTests
     }
 
     [Fact]
-    public void A_simultaneous_phase_that_can_never_end_is_a_warning_unless_a_rule_can_leave_it()
+    public void A_simultaneous_phase_with_nothing_that_leaves_it_is_not_a_problem()
     {
-        const string phase = """
+        var game = Definition("""
             "phases": [ { "id": "main", "mode": "simultaneous", "active": "all", "actions": ["noop"] } ]
-            """;
-        Assert.Contains("simultaneous", Message(Definition(phase), "warning"), StringComparison.OrdinalIgnoreCase);
-
-        var withAfterAll = Definition("""
-            "phases": [ { "id": "main", "mode": "simultaneous", "active": "all", "actions": ["noop"], "rules": [ { "on": "resolved", "do": "endGame([]);" } ] } ]
             """);
-        Assert.Empty(Validate(withAfterAll).Diagnostics);
-
-        var withRule = Definition(phase + ""","rules": [ { "id": "stop", "on": "acted", "do": "endGame([]);" } ]""");
-        Assert.DoesNotContain(Validate(withRule).Diagnostics, x => x.Message.Contains("simultaneous", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(Validate(game).Diagnostics);
     }
 
     [Fact]

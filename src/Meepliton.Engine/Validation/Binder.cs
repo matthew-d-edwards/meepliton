@@ -185,9 +185,6 @@ internal sealed partial class Binder
                 }
             if (phase.Actions.Count == 0 && !Hearing(phase, RuleDef.Entered).Any(r => CanLeave(r.Do!.Statements)))
                 _bag.Error($"phases[{i}]", $"Phase '{phase.Id}' has no actions, so its 'entered' rule must move on with goto(...), enter(...), leave() or end the game.");
-            if (phase.Simultaneous && !SimultaneousPhaseCanEnd(phase))
-                _bag.Warning($"phases[{i}]",
-                    $"Simultaneous phase '{phase.Id}' has no 'resolved' rule, and no action or rule can leave it, so players would submit forever.");
         }
         for (var i = 0; i < _model.Actions.Count; i++)
             if (!referenced.Contains(_model.Actions[i].Id))
@@ -211,12 +208,6 @@ internal sealed partial class Binder
     /// <summary>The rules that run when something happens to a phase: its own, and the game's that name it or name none.</summary>
     private IEnumerable<RuleDef> Hearing(PhaseDef phase, string happened) =>
         phase.On(happened).Concat(_model.Rules.Where(r => r.On == happened && (r.Phase ?? phase.Id) == phase.Id));
-
-    /// <summary>True when something in the phase can end it: its 'resolved' rule, an action's effect, or any rule.</summary>
-    private bool SimultaneousPhaseCanEnd(PhaseDef phase) =>
-        Hearing(phase, RuleDef.Resolved).Any(r => CanLeave(r.Do!.Statements))
-        || phase.Actions.Any(a => _model.ActionById.TryGetValue(a, out var action) && CanLeave(action.Effect.Statements))
-        || _model.Rules.Concat(_model.PieceRules).Any(r => r.Do is { } body && CanLeave(body.Statements));
 
     /// <summary>True when the script can change phase or end the game, directly or through a procedure it calls.</summary>
     private bool CanLeave(IEnumerable<Stmt> script, HashSet<string>? visiting = null) => script.Any(s => s switch

@@ -18,7 +18,7 @@ import { linesOf, rulesetName, type Def, type ObjRef, type RulesetRef } from './
 import { ruledOut } from './model/reach'
 import { movedTo, picksFrom, readFirst } from './model/lineEdits'
 import { eventInfo, eventsOf } from './model/events'
-import { problems, type Problem } from './model/problems'
+import { plain, problems, type Problem } from './model/problems'
 import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersToAdd, shown, type Screen } from './model/table'
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
@@ -171,8 +171,8 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
           ))}
         </ul>
       )}
-      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {toNobody(def, t.refusal.reason)}</p>}
-      {t.error && t.diagnostics.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {t.error}</p>}
+      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {plain(toNobody(def, t.refusal.reason))}</p>}
+      {t.error && t.diagnostics.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {plain(t.error)}</p>}
       {replayed && <p className="st-row st-type">{replayed} <button type="button" className="st-icon" aria-label="Dismiss" onClick={t.dismiss}>×</button></p>}
       {view?.result && (
         <div className="st-msg st-over">

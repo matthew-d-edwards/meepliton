@@ -3078,8 +3078,8 @@ more events, and what a phase does on them is a rule written on it.
 - **Anywhere else** (the definition's `rules`, a piece type's or an item's `rules`) the same events may be heard, for every
   phase or only the one named in `"phase"`. A piece's rule runs only while the piece is in a live place (15.2), with `self`.
 - **Order** for one event: the phase's own rules, the definition's, then those of pieces in play. They run at once (13.5 step 5; step 2 for `resolved`); what they change joins the queue. They bind no names (`me` is `null`).
-- **Checks** keep their sense: a phase with no actions needs an `entered` rule that moves on; a simultaneous phase needs a
-  `resolved` rule or the game cannot move on; `resolved` and `timeout` rules on a phase need `mode: "simultaneous"` and
+- **Checks** keep their sense: a phase with no actions needs an `entered` rule that moves on; a simultaneous phase needs no
+  rule to end a round (one that goes nowhere else starts the next, 35.3); `resolved` and `timeout` rules on a phase need `mode: "simultaneous"` and
   `timeLimit`; a `timeLimit` with no `timeout` rule is a warning.
 - **`changed` names what it watches in `of`**, always (21.2).
 - **Trace**: every rule that ran for a phase event is `{ step: "advance" | "do", kind: "rule", ruleId, path }`, with the

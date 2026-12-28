@@ -324,7 +324,8 @@ export function verbs(at: At, line?: Line, def?: Def): Option<string>[] {
     // A line of its own: it goes above the other lines of the method.
     ...(line || at.loops || at.trigger !== 'method' ? [] : [make('Refuse… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     ...(line ? [make('If…', (l, i = 0) => editDo(l, i, () => ({ do: 'if', lines: [{ kind: 'if', cond: test, then: [] }] })))] : []),
-    ...VERBS.filter(([, d]) => (def?.phases.length ?? 0) > 1 || d.do !== 'goto').map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d),
+    // Where all choose at once there is no turn to end.
+    ...VERBS.filter(([, d]) => ((def?.phases.length ?? 0) > 1 || d.do !== 'goto') && (at.event?.name !== 'chosen' || d.do !== 'pass')).map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d),
       d.do === 'set' ? 'Change' : d.do === 'move' || d.do === 'remove' || d.do === 'show' || d.do === 'shuffle' ? 'Move' : 'Flow')),
     ...(alike ? [] : each),
   ]

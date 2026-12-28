@@ -2,13 +2,13 @@
 import { HeldSelect } from '../HeldSelect'
 import { useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
-import { unfinished, writables, written, type Line } from './model/lines'
+import { HOLE, unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
-  setPlayers, setRuleset, startIn, startInOwn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setPlayers, setRuleset, stageName, startIn, startInOwn, studioOf, turnStays, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { atFor, stagePlayers } from './model/reach'
 import { gatable, setConfirm, setFaceDown, setTakeBack, setWhen, whenOf } from './model/settings'
@@ -101,7 +101,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
-          {named.event?.name === 'chosen' && lines.length === 0 && <span className="st-mark">Nothing happens next</span>}
           {named.action && turnStays(def, named.action.id) && (
             <>
               <span className="st-mark">Turn stays</span>
@@ -125,8 +124,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
         )}
         {isOpen && !named.action && gatable(def, named.ref) && <WhenPick def={def} of={label} value={whenOf(def, { on: 'event', ref: named.ref })} onPick={w => commit('Only when', setWhen(def, { on: 'event', ref: named.ref }, w))} />}
         {body(named.ref, isOpen, named.title)}
-        {/* A round of choosing does not start the stage again: what each new round needs goes at the end of these lines. */}
-        {named.event?.name === 'chosen' && !lines.some(l => l.kind === 'do' && l.do.do === 'goto') && <p className="st-type">then choosing starts again</p>}
+        {isOpen && named.event?.name === 'chosen' && named.event.on.on === 'stage' && <AfterRound def={def} stage={named.event.on.id} lines={lines} onChange={change(def, named.ref)} />}
       </li>
     )
   }
@@ -309,6 +307,21 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
 }
 
 /** Who acts while the game is in this stage. */
+/** How a round of choosing ends, said at the foot of "everyone has chosen": the last thing those lines do, or another round. */
+function AfterRound({ def, stage, lines, onChange }: { def: Def; stage: string; lines: Line[]; onChange: (lines: Line[]) => void }) {
+  const last = lines.at(-1)
+  const done = last?.kind === 'do' && (last.do.do === 'goto' || last.do.do === 'end') ? last.do : undefined
+  const value = !done ? '' : done.do === 'goto' ? done.stage : '*'
+  return (
+    <label className="st-row st-word">Then
+      <HeldSelect aria-label="After everyone has chosen" value={value} onPick={to => onChange([...(done ? lines.slice(0, -1) : lines),
+        ...(to ? [{ kind: 'do' as const, do: to === '*' ? { do: 'end' as const, winners: { who: 'player' as const, player: HOLE } } : { do: 'goto' as const, stage: to } }] : [])])}>
+        {optionsOf([['', 'choose again'], ...def.phases.filter(p => p.id !== stage).map(p => [p.id, `go to ${stageName(def, p.id)}`] as [string, string]), ['*', 'end the game']])}
+      </HeldSelect>
+    </label>
+  )
+}
+
 function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['commit'] }) {
   const acts = actsOf(def, id)
   const players = stagePlayers(def)

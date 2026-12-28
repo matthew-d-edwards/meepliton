@@ -2,6 +2,7 @@
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
 import { parseTsv } from '../paste'
+import { holds } from './model/lineEdits'
 import { boardAt, isBoard, shapeOf, spaceIds } from './model/boards'
 import { addProperty, AT, isChosen, isRef, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
@@ -104,7 +105,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
                         : <StartInput label={`${p.name} starts at`} type={p.type} values={p.values} value={p.start} none={!p.fixed} onChange={start => commit('Start', updateProperty(def, { ...target(p), start }), true)} />}
                     </td>
                     <td data-label="On the table">{!(board && p.fixed) && shown(p)}</td>
-                    {player && <td data-label="Who sees it"><SeenBy name={p.name} own={!!p.own} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
+                    {player && <td data-label="Who sees it"><SeenBy name={p.name} own={!!p.own} atOnce={holds(def.actions.filter(a => def.phases.some(s => s.mode === 'simultaneous' && s.actions?.includes(a.id))), o => o.op === 'assign' && o.target?.prop === p.id)} onChange={own => commit('Who sees it', updateProperty(def, { ...target(p), own }))} /></td>}
                     <td>{remove(p)}</td>
                   </tr>
                   {at && <tr className="st-working" data-ref={at}><td colSpan={player ? 6 : 5}>{working(at)}</td></tr>}

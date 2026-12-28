@@ -7,6 +7,9 @@ import { kindName, objectName, rulesetName, whereIs, type Def, type ObjRef, type
 
 export interface Problem { severity: Diagnostic['severity']; words: string; at: { object: ObjRef; ruleset?: RulesetRef } | null; detail?: string }
 
+/** The engine's own account in the words the editor uses. */
+export const plain = (said: string): string => said.replace(/\bphase/g, 'stage').replace(/\bPhase/g, 'Stage').replace(/'resolved' rule/g, '“everyone has chosen” event').replace(/\bsubmi(ssions?)\b/g, 'choice')
+
 /** Where a problem is, in the designer's own names. */
 function placeName(def: Def, at: NonNullable<Problem['at']>): string {
   const object = objectName(def, at.object)
@@ -34,11 +37,11 @@ export function problems(def: Def, diagnostics: Diagnostic[]): Problem[] {
       const event = namedEvents(def).find(e => e.id === again)
       const words = at?.ruleset?.startsWith('worked.') ? `“${rulesetName(def, at.ruleset)}” is worked out from itself`
         : event ? `“${event.name}” ends up raising itself` : `“${rulesetName(def, `procedures.${again}`)}” ends up running itself`
-      return { severity: d.severity, words, at, detail: d.message }
+      return { severity: d.severity, words, at, detail: plain(d.message) }
     }
     const kind = at?.object.on === 'piece' ? def.components.find(c => c.id === (at.object as { id: string }).id) : undefined
     if (kind && !places(def).some(z => z.id === startPlace(kind))) return { severity: d.severity, words: `${kindName(def, kind.id)} has no starting place — choose one under ${kindName(def, kind.id)}`, at: { object: at!.object } }
-    return { severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: d.message }
+    return { severity: d.severity, words: at ? `Problem in ${placeName(def, at)}` : 'Problem in this game', at, detail: plain(d.message) }
   })
   return [...unfilled(def), ...out.filter((p, i) => out.findIndex(q => q.words === p.words && q.detail === p.detail) === i)]
 }

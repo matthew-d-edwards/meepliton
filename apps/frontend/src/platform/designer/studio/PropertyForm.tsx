@@ -106,11 +106,11 @@ export function StartInput({ label, type, values, value, onChange, none, blank }
   return <input type="text" aria-label={label} value={String(value ?? '')} onChange={e => onChange(e.target.value)} />
 }
 
-/** A player's value that the others are not shown. */
-export function SeenBy({ name, own, onChange }: { name: string; own: boolean; onChange: (own: boolean) => void }) {
+/** A player's value that the others are not shown. `atOnce`: it is set by a choice everyone makes together, which is carried out, and so seen, only when all have chosen. */
+export function SeenBy({ name, own, atOnce, onChange }: { name: string; own: boolean; atOnce: boolean; onChange: (own: boolean) => void }) {
   return (
     <HeldSelect aria-label={`Who sees ${name}`} value={own ? 'own' : 'all'} onPick={v => onChange(v === 'own')}>
-      {optionsOf([['all', 'everyone'], ['own', 'only its player']])}
+      {optionsOf([['all', atOnce ? 'everyone, once all have chosen' : 'everyone'], ['own', atOnce ? 'only its player, never shown' : 'only its player']])}
     </HeldSelect>
   )
 }

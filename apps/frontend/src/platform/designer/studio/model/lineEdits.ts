@@ -96,7 +96,7 @@ export const addIf = (lines: Line[]): Line[] =>
   [...lines.slice(0, -1), { kind: 'if', cond: { join: 'and', tests: [EMPTY] }, then: [{ do: 'give', value: HOLE }] }, ...lines.slice(-1)]
 
 /** True when `test` holds of `x` or of anything in it. */
-const holds = (x: unknown, test: (o: { op?: string; fn?: string; name?: string; args?: unknown[] }) => boolean): boolean =>
+export const holds = (x: unknown, test: (o: { op?: string; fn?: string; name?: string; args?: unknown[]; target?: { prop?: string } }) => boolean): boolean =>
   typeof x === 'object' && x !== null && (test(x) || Object.values(x).some(v => holds(v, test)))
 
 /** True when `x` picks one piece, or its player, out of a place. */

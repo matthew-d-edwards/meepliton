@@ -459,6 +459,23 @@ public class EvaluationTests
         Assert.True(Do(game, ref state, "p1", "pick").GameOver);
     }
 
+    [Fact]
+    public void A_simultaneous_phase_with_no_rules_of_its_own_just_starts_the_next_round()
+    {
+        const string sections = """
+            "phases": [ { "id": "round", "mode": "simultaneous", "active": "all", "actions": ["pick"] } ],
+            "actions": [ { "id": "pick", "effect": "log(\"pick\");" } ]
+            """;
+        var game = Game(sections);
+        var state = Start(game, 2);
+        for (var round = 0; round < 2; round++)
+        {
+            Do(game, ref state, "p1", "pick");
+            Assert.False(Do(game, ref state, "p2", "pick").GameOver);
+        }
+        Assert.Empty(state.RootElement.GetProperty("submissions").EnumerateObject());
+    }
+
     // ---- order and teams ----
 
     [Fact]
