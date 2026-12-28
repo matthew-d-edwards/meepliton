@@ -10,7 +10,7 @@ import { blank, objects, type ObjRef } from './model/objects'
 const start = blank('g')
 
 describe('a button that adds a thing', () => {
-  it('pressed again before the new one is touched, makes no second one', () => {
+  it('makes nothing until the thing is named, so a second press cannot leave a stray', () => {
     let latest = start
     function Probe() {
       const [def, setDef] = useState(start)
@@ -20,11 +20,13 @@ describe('a button that adds a thing', () => {
     }
     const host = document.body.appendChild(document.createElement('div'))
     act(() => createRoot(host).render(<Probe />))
-    for (const words of ['+ Piece kind', '+ Place']) {
-      const press = () => act(() => [...host.querySelectorAll('button')].find(b => b.textContent === words)!.click())
-      press()
-      press()
-    }
-    expect(objects(latest).filter(o => o.ref.on === 'piece' || o.ref.on === 'place').map(o => o.name)).toEqual(['Piece', 'Place'])
+    const press = (words: string) => [...host.querySelectorAll('button')].find(b => b.textContent === words)
+    act(() => press('+ Piece kind')!.click())
+    expect(press('+ Piece kind')).toBeUndefined()
+    expect(latest).toBe(start)
+    const field = host.querySelector<HTMLInputElement>('input[aria-label="New piece kind name"]')!
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'Card'); field.dispatchEvent(new Event('input', { bubbles: true })) })
+    act(() => press('Add piece kind')!.click())
+    expect(objects(latest).filter(o => o.ref.on === 'piece').map(o => o.name)).toEqual(['Card'])
   })
 })

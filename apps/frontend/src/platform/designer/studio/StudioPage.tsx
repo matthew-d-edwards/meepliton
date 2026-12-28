@@ -39,7 +39,7 @@ function Studio({ id }: { id: string }) {
   useEffect(() => localStorage.setItem(`studio:${id}:at`, JSON.stringify({ selected, shut, players })), [id, selected, shut, players])
   const [tab, setTab] = useState<Tab>('edit')
   // `undo`: the note says what was just deleted, and takes it back.
-  const [note, setNote] = useState<{ words: string; undo?: boolean } | string | null>(null)
+  const [note, setNote] = useState<{ words: string; undo?: boolean; line?: { at: RulesetRef; i: number } } | string | null>(null)
   const kept = `studio:${id}:deleted` // the last thing deleted: it can be taken back after a reload, until the next change
   // What is being written now. Lines still to finish are also saved in the game's notes, and come from there on opening.
   const [drafts, setDrafts] = useState<Drafts>({})
@@ -174,7 +174,7 @@ function Studio({ id }: { id: string }) {
       return empty ?? line?.querySelector(FIELD) ?? box?.querySelector(FIELD)
     })
   }
-  const onUsed = (uses: string[]) => setNote(`Still used by: ${uses.join(', ')}`)
+  const onUsed = (uses: string[], line?: { at: RulesetRef; i: number }) => setNote({ words: `Still used by: ${uses.join(', ')}`, line })
   const onRemove = (target: Target) => {
     const drafted = remove(withDrafts(def, allDrafts), { target })
     const result = 'uses' in drafted ? drafted : remove(def, { target })
@@ -209,6 +209,7 @@ function Studio({ id }: { id: string }) {
       {note && (
         <p className="st-msg" role="alert">
           <strong>{typeof note === 'string' ? note : note.words}</strong>{' '}
+          {typeof note !== 'string' && note.line && <button type="button" className="st-link" onClick={() => toLine(note.line!)}>Show</button>}
           {typeof note !== 'string' && note.undo && <button type="button" className="st-quiet" onClick={() => (history.canUndo ? step(true) : commit('Undo delete', (JSON.parse(localStorage.getItem(kept)!) as { before: Def }).before))}>Undo</button>}
           <button type="button" className="st-quiet" onClick={() => { setNote(null); localStorage.removeItem(kept) }}>OK</button>
         </p>

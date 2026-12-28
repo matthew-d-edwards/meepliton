@@ -28,7 +28,7 @@ interface Props {
   change: (next: Def, at: RulesetRef) => (lines: Line[], from?: Def) => void
   body: (at: RulesetRef, isOpen: boolean, label: string, lines?: Line[]) => ReactNode
   commit: (label: string, next: Def, coalesce?: boolean) => void
-  onUsed: (uses: string[]) => void
+  onUsed: (uses: string[], line?: { at: RulesetRef; i: number }) => void
   onShow: (object: ObjRef, ruleset: RulesetRef) => void
   onNote: (words: string) => void
 }
@@ -183,8 +183,9 @@ export function Asks({ def, object, method, isOpen, drafts, change, body, commit
               choose {rows[sort](p)}
               <button type="button" className="st-icon st-end" data-del="rule" aria-label={`Stop asking for ${p.label}`} onClick={() => {
                 const result = removeAsk(def, { method: action.id, name: p.name })
-                if ('uses' in result) onUsed(result.uses)
-                else commit('Ask for', result.def)
+                if (!('uses' in result)) return commit('Ask for', result.def)
+                const at = `actions.${action.id}`, i = shownLines(def, at, drafts[at]).findIndex(l => JSON.stringify(l).includes(`"name":"${p.name}"`))
+                onUsed(i < 0 ? result.uses : [`${result.uses}, line ${i + 1}`], i < 0 ? undefined : { at, i })
               }}>×</button>
             </span>
             {(sort === 'player' || sort === 'several' || sort === 'piece') && where(`where.${action.id}.${p.name}`)}

@@ -8,7 +8,7 @@ import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } fr
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
 import {
   actsOf, addMethod, middleOf, setMiddle, addSides, properties, seesOf, SIDES, type Made, hasTeams, setTeams, allow, create, kindName, kindOf, setActs, keyOf, linesOf, objects, rename, rulesetName, setPlace,
-  setPlayers, setRuleset, stageName, startIn, startInOwn, studioOf, uses, withStudio, type Def, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
+  setPlayers, setRuleset, stageName, startIn, startInOwn, studioOf, uses, withStudio, type Def, type Obj, type ObjRef, type Ruleset, type RulesetRef, type Sees, type Target,
 } from './model/objects'
 import { turnStays } from './model/order'
 import { atFor, stagePlayers } from './model/reach'
@@ -35,7 +35,7 @@ interface Props {
   /** Rulesets with a line not finished yet: all their lines, kept in the editor only. */
   drafts: Drafts
   setDraft: (at: RulesetRef, lines: Line[]) => void
-  onUsed: (uses: string[]) => void
+  onUsed: (uses: string[], line?: { at: RulesetRef; i: number }) => void
   onShow: (object: ObjRef, ruleset?: RulesetRef, move?: boolean) => void
   onNote: (words: string) => void
 }
@@ -72,6 +72,8 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
 const None = () => <p className="st-none">—</p>
 
 export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote }: Props) {
+  // On a stage: the kind a method is being made on, then the method made.
+  const [making, setMaking] = useState<ObjRef | string>()
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
   if (!obj) return null
   const change = (next: Def, at: RulesetRef) => (lines: Line[], from: Def = next) => {
@@ -87,9 +89,9 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
   const body = (at: RulesetRef, isOpen: boolean, label: string, lines = shownLines(def, at, drafts[at])) => (isOpen
     ? <RulesetEditor def={def} at={atFor(def, at)} lines={lines} label={label} onChange={change(def, at)} />
     : <RulesetWords def={def} at={atFor(def, at)} lines={lines} />)
-  function row(named: Ruleset, editName = true, deletable = true) {
+  function row(named: Ruleset, editName = true, deletable = true, of = obj!) {
     const target: Target = { on: 'ruleset', ref: named.ref }
-    const listed = obj!.rulesets.some(r => r.ref === named.ref)
+    const listed = of.rulesets.some(r => r.ref === named.ref)
     const isOpen = !shut.includes(named.ref)
     const label = named.name
     return (
@@ -101,7 +103,8 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
-          {named.action && turnStays(def, named.action.id) && <span className="st-mark">Turn stays</span>}
+          {named.action && turnStays(def, named.action.id) && <><span className="st-mark">Turn stays</span><button type="button" className="st-quiet" data-add=""
+            onClick={() => { setOpen(named.ref, true); focusAdded(); change(def, named.ref)([...shownLines(def, named.ref, drafts[named.ref]), { kind: 'do', do: { do: 'pass', next: 'usual' } }]) }}>+ End the turn</button></>}
           {isOpen && editName && named.ref !== 'setup' && (
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
@@ -113,7 +116,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {/* Words, not the × of its lines: this takes the whole of it. */}
           {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>
-        {named.action && <Asks def={def} object={object} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
+        {named.action && <Asks def={def} object={of.ref} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
           commit={commit} onUsed={onUsed} onShow={onShow} onNote={onNote} />}
         {isOpen && named.action && (
           <span className="st-row st-word">
@@ -127,6 +130,13 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
     )
   }
 
+  const methodForm = (on: Obj, made: (id: string) => void) => (
+    <MethodForm kind={on.name} key={keyOf(on.ref)} def={def} piece={on.ref.on === 'piece'} onAdd={(name, from) => {
+      const next = addMethod(def, { on: on.ref, name, from })
+      const { id } = next.actions[next.actions.length - 1]!
+      commit('Add method', next); setOpen(`actions.${id}`, true); made(id)
+    }} />
+  )
   /** How a worked-out value is found, under its row. */
   const working = (at: RulesetRef) => body(at, !shut.includes(at), rulesetName(def, at))
   const choices = eventChoices(def, object)
@@ -192,15 +202,15 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
       </Section>
 
       {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage"><Allowed def={def} stage={object.id} commit={commit} />
-        {/* A method is made on what it is done with; this goes to that form. */}
         <div className="st-adds">
           {objects(def).filter(o => o.ref.on === 'game' || o.ref.on === 'piece').map(o => (
             <button type="button" key={keyOf(o.ref)} data-add="" className="st-quiet st-add" onClick={() => {
-              onShow(o.ref, undefined, false)
+              setMaking(o.ref)
               focusSoon(() => document.querySelector('form[aria-label="New method"] input'))
             }}>+ method on {o.name}</button>
           ))}
         </div>
+        {objects(def).filter(o => typeof making === 'object' && keyOf(o.ref) === keyOf(making)).map(o => methodForm(o, setMaking))}<ul className="st-behaviours">{objects(def).flatMap(o => o.methods.filter(m => m.action!.id === making).map(m => row(m, true, true, o)))}</ul>
       </Section> : (
       <Section title="Methods" hint="Players can">
         {obj.methods.length > 0 ? (
@@ -208,14 +218,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
             {obj.methods.map(m => row(m))}
           </ul>
         ) : (object.on === 'player' || object.on === 'place') && <None />}
-        {(object.on === 'game' || object.on === 'piece') && (
-          <MethodForm kind={obj.name} key={'id' in object ? object.id : 'game'} def={def} piece={object.on === 'piece'}
-            onAdd={(name, from) => {
-              const next = addMethod(def, { on: object, name, from })
-              commit('Add method', next)
-              setOpen(`actions.${next.actions[next.actions.length - 1]!.id}`, true)
-            }} />
-        )}
+        {(object.on === 'game' || object.on === 'piece') && methodForm(obj, () => undefined)}
       </Section>
       )}
 

@@ -98,6 +98,26 @@ public class NewcomerAbilityTests
         Assert.False(Pending(seen, 1, 1)); // what is counted down is not replaced
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(10)]
+    public void A_chosen_number_outside_its_limits_is_refused_by_the_engine_and_changes_nothing(int n)
+    {
+        var game = Compile("""
+            {
+              "schemaVersion": 5,
+              "meta": { "name": "Bids", "minPlayers": 2, "maxPlayers": 2 }, "zones": [],
+              "vars": [ { "id": "coins", "type": "number", "scope": "player", "initial": 9 }, { "id": "bid", "type": "number", "scope": "player", "initial": 0 } ],
+              "actions": [ { "id": "bid", "label": "Bid", "params": [ { "name": "n", "label": "Number", "kind": "number", "min": 0, "max": "me.coins" } ], "effect": "me.bid = n;" } ],
+              "phases": [ { "id": "play", "mode": "simultaneous", "active": "all", "actions": ["bid"] } ]
+            }
+            """);
+        using var state = Start(game);
+        var refused = GameEngine.Apply(game, state.RootElement, "p1", Action("bid", new { n }));
+        Assert.Equal("'Number' must be from 0 to 9.", refused.Rejection);
+        Assert.Null(refused.NewState);
+    }
+
     [Fact]
     public void A_growing_board_that_renumbers_its_names_logs_only_what_moved()
     {

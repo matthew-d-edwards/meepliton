@@ -254,7 +254,7 @@ export function objects(def: Def): Obj[] {
 export const allRefs = (def: Def): RulesetRef[] => ['setup', ...everyWorked(def).map(w => workedRef(w.of, w.prop.id)), ...def.actions.map(a => `actions.${a.id}`),
   ...def.actions.filter(a => toOf(a)).map(a => `where.${a.id}`),
   ...def.actions.flatMap(a => (a.params ?? []).flatMap(p => (askOf(p.name) === null ? [] : [
-    ...(p.from !== undefined && whereOf(p.from as Expr, p.name).test !== undefined ? [`where.${a.id}.${p.name}`] : []),
+    ...(['player', 'piece', 'several'].includes(askOf(p.name)!.sort) ? [`where.${a.id}.${p.name}`] : []),
     ...(p.min === undefined ? [] : [`limit.${a.id}.${p.name}.min`, `limit.${a.id}.${p.name}.max`]),
   ]))),
   ...Object.entries(studioOf(def).rulesets).filter(([, e]) => e.as === 'ruleset' || e.as === 'event').map(([at]) => at)]
@@ -973,6 +973,14 @@ const rowCount = (def: Def, kind: string, n: number) => (isBoard(def, kind) ? `$
 /** Whether making this a list would have no words to start from, so they are asked for. */
 export const needsValues = (def: Def, { kind, id }: PropRef): boolean =>
   kind === undefined || !isColumn(def, kind, id) || rowsOf(def, kind).every(r => ['', '0', 'false', 'undefined'].includes(String(r[id])))
+
+/** A list of whole numbers as a number, every typed one kept, for what ranks; none while its words say otherwise or a rule names it. */
+export function asNumber(def: Def, kind: string, id: string): Def | undefined {
+  const words = columns(def, kind).find(c => c.id === id && c.type === 'list')?.values
+  if (!words?.every(w => /^-?\d+$/.test(w))) return undefined
+  const made = setType(def, { target: { on: 'property', kind, id }, type: 'number' })
+  return 'def' in made ? updateProperty(made.def, { kind, id, min: Math.min(...words.map(Number)), max: Math.max(...words.map(Number)) }) : undefined
+}
 
 /** A property's type changes only while no rule uses it and no typed cell would be lost. */
 export function setType(def: Def, { target, type, of, values: given }: { target: PropRef; type: T; of?: string; values?: string[] }): { def: Def } | { uses: string[] } {

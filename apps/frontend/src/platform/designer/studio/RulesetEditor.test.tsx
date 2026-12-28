@@ -87,7 +87,7 @@ describe('the ruleset editor', () => {
     startDef = { ...def, meta: { ...def.meta, teams: 'seatParity', minPlayers: 4, maxPlayers: 4 } }
     open('actions.spend')
     add('Add')
-    choose(1, 'What changes', 'a player’s Points…')
+    choose(1, 'What changes', 'a player’s Points (team total)…')
     choose(1, 'Which player', 'a player’s partner…')
     // Whose partner is still to choose: it has its own dropdown, and is not said as a finished name.
     expect(texts(control(1, 'What changes'))[control<HTMLSelectElement>(1, 'What changes').selectedIndex]).not.toContain('…')

@@ -14,7 +14,7 @@ import { useTry } from '../useTry'
 import { useDry } from './useDry'
 import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
-import { kindName, properties, type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
 import { eventInfo, eventsOf } from './model/events'
 import { plain, problems, refused, type Problem } from './model/problems'
@@ -22,12 +22,6 @@ import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersTo
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
 const STUCK: Problem = { severity: 'warning', words: 'Nobody can move, and no rule says what then — Game › nobody can do anything', at: { object: { on: 'game' } } }
-
-/** Without a kind of piece nothing has been said about yet: it is not a mistake until something has. */
-function begun(def: Def): Def {
-  const untouched = (c: Def['components'][number]) => !c.zone && c.count === undefined && !c.items?.length && /^Piece( \d+)?$/.test(kindName(def, c.id)) && !properties(def, { on: 'piece', id: c.id }).length
-  return def.components.some(untouched) ? { ...def, components: def.components.filter(c => !untouched(c)) } : def
-}
 
 interface Props {
   def: Def
@@ -48,7 +42,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
   const full = !!arrange && !written(def)
   // The counts the game allows may have changed since one was picked.
   const players = full ? maxPlayers : Math.min(maxPlayers, Math.max(minPlayers, picked ?? maxPlayers))
-  const sent = useMemo(() => previewable(begun(def) as unknown as GameDefinition), [def])
+  const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
   const options = def.options ?? []
   const [chosen, setChosen] = useState<OptionValues>({})
   // A setting that was changed or removed since it was picked goes back to the usual.

@@ -89,9 +89,11 @@ export function placed(def: Def): Def {
     const ids = spaceIds(b)
     const valid = new Set(ids.map(id => `${b.id}@${id}`))
     const first = `${b.id}@${ids[0]}`
+    // New pieces of a shared set on a grid take the empty squares in order; elsewhere all may set out together, on the first.
+    const free = !each && b.generate && 'rows' in b.generate && !grows(b) ? [...valid].filter(k => !(c.items ?? []).some(it => startsOf(it).includes(k))) : []
     const items = (c.items ?? []).map((it): ItemDef => {
       const old = startsOf(it)
-      const at = Array.from({ length: each ? def.meta.maxPlayers : 1 }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : first))
+      const at = Array.from({ length: each ? def.meta.maxPlayers : 1 }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free.shift() ?? first))
       // Squares of seats there are no longer are kept, so they are back when the seats are; the engine passes over them.
       const spare = old.slice(at.length)
       const end = spare.findIndex(k => !valid.has(k))

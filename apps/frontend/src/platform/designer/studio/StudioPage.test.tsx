@@ -4,7 +4,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addKind, addMethod, addPlace, blank, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, addProperty, blank, setTeams, type Def } from './model/objects'
 import StudioPage from './StudioPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -107,11 +107,59 @@ describe('the Studio page', () => {
     expect(host.textContent).toContain('▾ Go')
   })
 
-  it('goes from a stage to the form that makes a method', () => {
+  it('makes a method on a stage and writes it there', () => {
     open(piece())
     click('Play')
-    click('+ method on Coin')
-    expect(field<HTMLInputElement>('Name').value).toBe('Coin')
+    click('+ method on Game')
+    type(host.querySelector<HTMLInputElement>('[aria-label="New method"] input')!, 'Wait')
+    act(() => { host.querySelector<HTMLButtonElement>('[aria-label="New method"] button')!.click() })
+    expect(field<HTMLInputElement>('Name').value).toBe('Play')
+    expect(host.querySelector('[data-ref="actions.wait"] [aria-label^="+ line"]')).not.toBeNull()
+    expect(host.querySelector('[aria-label="New method"]')).toBeNull()
+  })
+
+  it('offers to end the turn beside a method that never does, and shows the line that still uses an ask', async () => {
+    open(addProperty(blank('g'), { on: 'player', name: 'Coins', type: 'number' }))
+    method()
+    const pick = (el: HTMLSelectElement, words: string) => { const o = [...el.options].find(o => o.text === words); if (!o) throw new Error(`${words}: ${[...el.options].map(o => o.text).join('|')}`); type(el, o.value) }
+    const select = (start: string) => [...host.querySelectorAll('select')].find(s => s.options[0]!.text.startsWith(start))!
+    click('+ End the turn')
+    expect(host.textContent).not.toContain('Turn stays')
+    pick(select('+ ask for'), 'a number')
+    pick(host.querySelector<HTMLSelectElement>('[aria-label^="+ line"]')!, 'Set')
+    pick(field<HTMLSelectElement>('What changes'), 'my Coins')
+    pick([...host.querySelectorAll<HTMLSelectElement>('[aria-label="Value"]')].at(-1)!, 'the chosen number')
+    act(() => { [...host.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith('Stop asking for'))!.click() })
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Still used by: Go, line 2')
+    click('Show')
+    await act(() => vi.waitFor(() => expect(document.activeElement!.closest('li')?.textContent).toContain('Coins')))
+  })
+
+  it('names each thing a face shows on its ×, and stops at the most a face takes', () => {
+    open(addProperty(piece(), { kind: 'coin', name: 'Worth', type: 'number' }))
+    click('Coin')
+    for (let n = 0; n < 14; n++) click('Show something more')
+    const gone = [...host.querySelectorAll('[data-del="shown"]')]
+    expect(gone).toHaveLength(12)
+    expect(gone.every(b => /^× \S/.test(b.textContent!))).toBe(true)
+    expect((button('Show something more') as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('counts a player’s number for their team, and keeps the player when another of their numbers is chosen', () => {
+    const two = addProperty(addProperty(setTeams(blank('g'), true), { on: 'player', name: 'Coins', type: 'number' }), { on: 'player', name: 'Bid', type: 'number' })
+    open(two)
+    method()
+    const pick = (label: string, words: string) => {
+      const el = [...host.querySelectorAll<HTMLSelectElement>(`[aria-label="${label}"]`)].at(-1)!
+      type(el, [...el.options].find(o => o.text === words)!.value)
+    }
+    const verbs = host.querySelector<HTMLSelectElement>('[aria-label^="+ line"]')!
+    type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
+    pick('How it changes', 'Add')
+    pick('What changes', 'a player’s Bid (team total)…')
+    pick('Which player', 'me')
+    pick('What changes', 'a player’s Coins (team total)…')
+    expect(field<HTMLSelectElement>('What changes').selectedOptions[0]!.text).toBe('my Coins')
   })
 
   it('opens a stage from the object list', () => {
@@ -165,9 +213,11 @@ describe('the Studio page', () => {
     expect(button('Rename New').textContent).toBe('New')
   })
 
-  it('makes a piece kind at once, to be started somewhere on its page', () => {
+  it('names a piece kind first, to be started somewhere on its page', () => {
     open(blank('g'))
     click('+ Piece kind')
+    type(field('New piece kind name'), 'Card')
+    click('Add piece kind')
     const starts = host.querySelector<HTMLSelectElement>('select[aria-label="Starts in"]')!
     expect([...starts.options].map(o => o.textContent)).toEqual(['choose a place', 'a new place each player has'])
   })

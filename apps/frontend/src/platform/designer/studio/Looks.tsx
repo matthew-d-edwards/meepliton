@@ -235,10 +235,10 @@ function sources(def: Def, kind: string): [string, string][] {
   const owned = def.components.find(c => c.id === kind)?.scope === 'player'
   return [...showable(def, kind).map(x => [x.id, x.name] as [string, string]), ...(owned ? [[OWNER, 'Its owner'] as [string, string]] : []), [ROW, 'Its own picture'], [FIXED, 'The same on every one']]
 }
-/** A new shown thing: the first source the face does not show yet (properties come first), in the first free spot. */
+/** A new shown thing: the first source not shown yet (never a picture for each row: empty ones), in the first free spot. */
 function another(def: Def, kind: string, shows: Shown[]): Shown {
   const all = sources(def, kind)
-  const of = (all.find(([id]) => !shows.some(s => s.of === id)) ?? all[0]!)[0]
+  const of = (all.find(([id]) => id !== ROW && !shows.some(s => s.of === id)) ?? all[0]!)[0]
   const at = (['center', 'bottom', 'top', 'top-right', 'top-left', 'bottom-right', 'bottom-left'] as const).find(a => !shows.some(s => s.at === a)) ?? 'center'
   return { at, as: ways(def, kind, of)[0]!, of }
 }
@@ -261,6 +261,7 @@ export function KindLook(p: Props & { kind: string }) {
     const from = add(d)
     return setLook(from, { kind, shows: showsOf(from, kind).map((s, j) => (j === i ? { ...s, ...(typeof to === 'function' ? to(s) : to) } : s)) })
   }, true)
+  const named = (of: string) => sources(def, kind).find(([id]) => id === of)?.[1] ?? of
   return (
     <div role="group" aria-label="Look" className="st-facts">
       <h3>Look</h3>
@@ -287,12 +288,12 @@ export function KindLook(p: Props & { kind: string }) {
               {optionsOf(PLACES.filter(([v]) => v !== 'face' || s.as === 'image' || s.as === 'color'))}
             </HeldSelect>
             <Extra {...p} s={s} n={i + 1} change={(to, add) => change(i, to, add)} />
-            <button type="button" className="st-icon st-end" data-del="shown" aria-label={`Delete shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>×</button>
+            <button type="button" className="st-quiet st-end" data-del="shown" aria-label={`× ${named(s.of)}, shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>× {named(s.of)}</button>
           </li>
         ))}
       </ul>
       <span className="st-row">
-        <button type="button" className="st-quiet" onClick={() => set([...shows, another(def, kind, shows)])}>Show something more</button>
+        <button type="button" className="st-quiet" disabled={shows.length >= 12} onClick={() => set([...shows, another(def, kind, shows)])}>Show something more</button>
         {look.shows && <button type="button" className="st-quiet" onClick={() => commit('Face', setLook(def, { kind, shows: null }))}>Back to the usual face</button>}
       </span>
     </div>

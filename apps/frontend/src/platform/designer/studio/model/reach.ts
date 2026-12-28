@@ -8,7 +8,7 @@ import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, token
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { holds, isConditional, movedTo, picksFrom, tidy, withCond, type Conditional } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
-import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
+import { allRefs, asNumber, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { boardOf, fromBoard, standsOn, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
@@ -517,7 +517,7 @@ function formChoices(def: Def, at: At, gives: Takes, but: (f: Form) => boolean =
   // Offered if any board has it; which board's way of counting is settled by the first place chosen.
   const shapes = (def.boards ?? []).map(shapeOf)
   const off = (f: Form) => (f.group === 'Places' && !shapes.length) || (shapes.every(s => s === 'map') && f.id === 'between') || (f.id === 'partner' && !hasTeams(def))
-    || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || (f.id.startsWith('who-') && !def.components.some(c => properties(def, { on: 'piece', id: c.id }).some(p => p.type === 'number'))) || but(f)
+    || (f.id === 'chain' && !def.boards?.some(b => shapeOf(b) === 'map')) || (f.id.startsWith('who-') && !def.components.some(c => properties(def, { on: 'piece', id: c.id }).some(p => p.type === 'number' || asNumber(def, c.id, p.id)))) || but(f)
   return FORMS.filter(f => f.gives === gives && f.menu && !off(f)).map(f => choice(f.menu, f.group, fresh(def, at, f)))
 }
 
@@ -653,15 +653,18 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
   // Until the set is chosen, the properties of every kind of piece; then those of what the set holds.
   // "Who played the highest …" is chosen among pieces, like a piece.
   const who = form.id.startsWith('who-'), ofPieces = form.gives === 'piece' || who
-  const sorts = form.gives === 'player' && !who ? [{ of: '', props: properties(def, { on: 'player' }) }] : !isHole(set) ? [{ of: '', props: membersHave(def, set) }]
-    : def.components.map(k => ({ of: kindName(def, k.id), props: properties(def, { on: 'piece', id: k.id }) }))
+  const sorts: { of: string; kind?: string; props: Prop[] }[] = form.gives === 'player' && !who ? [{ of: '', props: properties(def, { on: 'player' }) }] : !isHole(set) ? [{ of: '', kind: setParts(set)?.kind, props: membersHave(def, set) }]
+    : def.components.map(k => ({ of: kindName(def, k.id), kind: k.id, props: properties(def, { on: 'piece', id: k.id }) }))
   const named = form.id === 'prop' ? propName(def, at, args['of']!, String(prop)) : sorts.flatMap(s => s.props).find(p => p.id === prop)?.name
   const one = (name: string): Part[] => {
     const spec = form.slots.find(s => s.name === name)!
     const v = args[name]!
     switch (spec.takes) {
-      case 'prop': return [pick(spec.label, named ?? '…', () => sorts.flatMap(s => s.props.filter(usable).map(p => ({
-        words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }))), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
+      case 'prop': return [pick(spec.label, named ?? '…', () => sorts.flatMap(s => s.props.flatMap(p => {
+        const option = { words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }
+        if (usable(p)) return [option]
+        return s.kind && asNumber(def, s.kind, p.id) ? [{ ...option, words: `${option.words} (a word list): make it a number`, make: (d: Def) => asNumber(d, s.kind!, p.id)! }] : []
+      })), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
       case 'set': {
         // These ask the set again of each one, so a set found from "it" would be found from the wrong one.
         const again = form.id === 'same' || form.id.startsWith('only-') || form.id.startsWith('who-')
@@ -708,6 +711,8 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
   }), ...corners]
 }
 
+/** "their Bid" changed to "a player's Coins…" is still theirs; the same property again is to choose whose. */
+const theirs = (def: Def, at: At, was: Expr, next: Expr): Expr => (isNode(next) && next.op === 'get' && isHole(next.target) && isNode(was) && was.op === 'get' && was.prop !== next.prop && whatIs(def, at, was.target).is === 'player' ? get(was.target, next.prop) : keep(was, next))
 /**
  * The parts a value is chosen by: one dropdown while it has a name of its own, else the parts of its form. `head` makes
  * the dropdown for a slot that has a list of its own; `others` are choices of the slot that are no value.
@@ -724,7 +729,7 @@ function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   const typed = entry.type === 'number' || entry.type === 'text' ? entry.type : undefined
   const to: Put = v => put(sole(def, at, v))
   const all = (): Option[] => {
-    const mine = choices(def, at, entry, into, plain).map(o => ({ ...o, apply: to(keep(shown, o.ast)) }))
+    const mine = choices(def, at, entry, into, plain).map(o => ({ ...o, apply: to(theirs(def, at, shown, o.ast)) }))
     // A value of a form always has the way back to a plain one.
     const plainly = typed === 'number' ? choice('typed number', '', lit(1)) : choice('typed text', '', lit(''))
     return [...(made && typed ? [{ ...plainly, apply: put(plainly.ast), typed: (n: number | string) => put(lit(n)) }] : []), ...mine, ...others().filter(o => !mine.some(m => m.words === o.words))]
@@ -1192,8 +1197,9 @@ const SLOTS = {
     ? pick('How it changes', HOW_WORDS[d.how], () => (['to', 'add', 'subtract'] as const).map(how => ({ words: HOW_WORDS[how], ast: how, apply: intoDo({ how }) })), ast => ast === d.how) : HOW_WORDS[d.how]],
   target: (c: Ctx, d: Of<'set'>) => {
     const { at } = c, number = d.how !== 'to'
-    const all = (n: Def): Option<Expr>[] => [...reach(n, at).filter(e => e.writable && (!number || e.type === 'number')).map(e => choice(e.words, e.group, e.path, e.deep)), ...ofAPlayer(n, p => p.worked === undefined && (!number || p.type === 'number'))]
-      .map(o => { const target = keep(d.target, o.ast); return { ...o, apply: intoDo({ target, value: fits(n, at, entryFor(n, at, o.ast), d.value) ? d.value : HOLE }) } })
+    const counted = (o: Option<Expr>) => (number && hasTeams(c.def) /* the table adds a team's numbers up */ && o.words.startsWith('a player’s ') ? { ...o, words: `${o.words.slice(0, -1)} (team total)…` } : o)
+    const all = (n: Def): Option<Expr>[] => [...reach(n, at).filter(e => e.writable && (!number || e.type === 'number')).map(e => choice(e.words, e.group, e.path, e.deep)), ...ofAPlayer(n, p => p.worked === undefined && (!number || p.type === 'number')).map(counted)]
+      .map(o => { const target = theirs(n, at, d.target, o.ast); return { ...o, apply: intoDo({ target, value: fits(n, at, entryFor(n, at, o.ast), d.value) ? d.value : HOLE }) } })
     return slot(c, want('number'), d.target, x => intoDo({ target: x }), 'What changes', { head: text => pick('What changes', text, all,
       ast => same(shape(ast), shape(d.target)), { filled: !isHole(d.target), news: number ? [{ kind: 'player', numberOnly: true }, { kind: 'game', numberOnly: true }] : ['player', 'game'] }) })
   },
