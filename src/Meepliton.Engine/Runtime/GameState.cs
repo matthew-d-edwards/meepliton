@@ -10,6 +10,12 @@ internal sealed record LogLine(string? Text, IReadOnlyDictionary<string, string?
     public string? For(string viewer) => Seats is not null && Seats.TryGetValue(viewer, out var own) ? own : Text;
 }
 
+/// <summary>
+/// A face a move showed someone (41.6): where the piece was then, and for each reader who could not see it before, the piece
+/// as their view drew it at that moment. Kept until the next accepted move.
+/// </summary>
+internal sealed record Glimpse(string Piece, string At, IReadOnlyDictionary<string, string> Cards);
+
 /// <summary>Per-piece data that differs from the defaults: changeable values and who may see the piece.</summary>
 internal sealed class PieceInfo
 {
@@ -534,6 +540,11 @@ internal sealed class GameState
         if (info.IsDefault) Pieces.Remove(component);
     }
 
+    /// <summary>What the last move showed (41.6); <see cref="GlimpseSeq"/> tells one move's from the next.</summary>
+    public List<Glimpse> Glimpses { get; init; } = [];
+
+    public long GlimpseSeq { get; set; }
+
     /// <summary>How many lines have ever been added to the log (the log keeps only the last 50). Not stored; for the simulator.</summary>
     public long LogTotal { get; set; }
 
@@ -595,6 +606,8 @@ internal sealed class GameState
             Seed = Seed,
             Counter = Counter,
             Log = [.. Log],
+            Glimpses = [.. Glimpses],
+            GlimpseSeq = GlimpseSeq,
             Turn = Turn,
             LogTotal = LogTotal,
             LogUnread = new Dictionary<string, long>(LogUnread),

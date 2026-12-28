@@ -63,6 +63,7 @@ internal static class GameRunner
         CompiledGame game, GameState state, string playerId, ActionRequest request, EngineLimits limits, DateTimeOffset? now = null, bool trace = false)
     {
         var work = state.Clone();
+        work.Glimpses.Clear(); // what the last move showed is over
         var cutsBefore = work.SearchCuts;
         work.SeeTime(now);
         var sink = trace ? new TraceSink() : null;

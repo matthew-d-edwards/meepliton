@@ -88,6 +88,7 @@ internal static class Undo
         restored.LogTotal = Math.Max(restored.LogTotal, state.LogTotal);
         restored.PromptSeq = Math.Max(restored.PromptSeq, state.PromptSeq);
         restored.Turn = state.Turn + 1;
+        restored.Glimpses.Clear();
         return new Outcome(restored, null, false, sink?.Entries);
     }
 

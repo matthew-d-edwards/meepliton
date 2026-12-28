@@ -10,16 +10,28 @@ namespace Meepliton.Engine;
 internal static class Projection
 {
     /// <param name="tableOnly">True to stop after the table itself (stage, turn, players, values, places): what <see cref="AutoLog"/> compares.</param>
-    public static byte[] Project(CompiledGame game, GameState state, string viewer, EngineLimits limits, bool tableOnly = false)
+    public static byte[] Project(CompiledGame game, GameState state, string viewer, EngineLimits limits, bool tableOnly = false) =>
+        Draw(game, game.Model, state, viewer, limits, tableOnly, only: null);
+
+    /// <summary>One piece as this viewer's table draws it.</summary>
+    public static byte[] Card(GameModel model, GameState state, string viewer, EngineLimits limits, string piece) =>
+        Draw(null, model, state, viewer, limits, tableOnly: true, only: piece);
+
+    private static byte[] Draw(CompiledGame? game, GameModel model, GameState state, string viewer, EngineLimits limits, bool tableOnly, string? only)
     {
-        var model = game.Model;
         var budget = new Budget(limits);
         var hiddenIds = new HiddenIds(model, state, viewer);
         var appearance = new CardAppearance(model, state, budget, viewer, hiddenIds);
-        var phase = model.PhaseById[state.Phase];
         var buffer = new ArrayBufferWriter<byte>(4096);
         using var w = new Utf8JsonWriter(buffer);
 
+        if (only is not null)
+        {
+            WriteCard(w, only);
+            w.Flush();
+            return buffer.WrittenSpan.ToArray();
+        }
+        var phase = model.PhaseById[state.Phase]; // not asked for one card: setup runs before the first stage
         w.WriteStartObject();
         w.WriteNumber("engine", StateJson.EngineVersion);
         w.WriteString("name", model.Meta.Name);
@@ -77,6 +89,27 @@ internal static class Projection
         w.WriteStartArray("boards");
         foreach (var b in state.Boards(model)) WriteBoard(w, b);
         w.WriteEndArray();
+
+        // What the last move showed this viewer and they no longer see (41.6).
+        var glimpsed = state.Glimpses.Where(g => g.Cards.ContainsKey(viewer) && !hiddenIds.Sees(g.Piece)).ToList();
+        if (glimpsed.Count > 0)
+        {
+            w.WriteStartObject("glimpsed");
+            w.WriteNumber("seq", state.GlimpseSeq);
+            w.WriteStartArray("pieces");
+            foreach (var g in glimpsed)
+            {
+                w.WriteStartObject();
+                w.WriteString("at", g.At);
+                // Still where it was shown: it was turned back down there.
+                w.WriteBoolean("down", state.Location.GetValueOrDefault(g.Piece) == g.At);
+                w.WritePropertyName("card");
+                w.WriteRawValue(g.Cards[viewer]);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
         if (tableOnly)
         {
             w.WriteEndObject();
@@ -88,7 +121,7 @@ internal static class Projection
         if (model.Table is { } table) WriteTable(w, table, model);
 
         var listing = new ListingNote();
-        var legal = LegalActions.For(game, state, viewer, limits, null, listing).Select(a => hiddenIds.Mask(a, appearance)).ToList();
+        var legal = LegalActions.For(game!, state, viewer, limits, null, listing).Select(a => hiddenIds.Mask(a, appearance)).ToList();
         w.WriteStartArray("legalActions");
         foreach (var a in legal) WriteAction(w, a);
         w.WriteEndArray();
@@ -98,7 +131,7 @@ internal static class Projection
         static string Choice(RunnableAction a) => a.Type + JsonSerializer.Serialize(a.Params.Values.Select(Values.Wire));
         var listed = legal.Select(Choice).ToHashSet();
         // One that names a piece the viewer cannot see is dropped: it would only show what the choice is made from.
-        var refused = LegalActions.For(game, state, viewer, limits, asSeen: hiddenIds)
+        var refused = LegalActions.For(game!, state, viewer, limits, asSeen: hiddenIds)
             .Where(a => a.Params.Values.All(v => ReferenceEquals(hiddenIds.Mask(v), v)) && !listed.Contains(Choice(a))).ToList();
         if (refused.Count > 0)
         {

@@ -3,7 +3,9 @@ import { HeldSelect } from '../HeldSelect'
 import { useContext, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Announce } from './focus'
 import { hasForward, placeName, shapeOf, spaceIds, spaceName, startPlace, startsOf, WAYS, laidOut, grows } from './model/boards'
-import { cell, drawBoard, kindName, paint, placeSpace, properties, resizeBoard, rowsOf, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
+import { cell, drawBoard, kindName, linesOf, paint, placeSpace, properties, resizeBoard, rowsOf, setRuleset, setStart, startIn, sync, type Def, type MapLink, type StudioBoard } from './model/objects'
+import { ref, same } from './model/ast'
+import type { Line } from './model/lines'
 import { forwards, setForward } from './model/point'
 import { sayStep } from './model/words'
 import { NumberInput } from './Pick'
@@ -254,6 +256,8 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
   const rowed = !!board.generate && 'rows' in board.generate && !grows(board)
   const theirRows = (d: Def) => piecesOf(d).reduce((x, p) => put(x, p, nearest(board, p.seat, p.row)), d)
   const byRows = each && rowed && !picking && pieces.every(p => p.key === nearest(board, p.seat, p.row))
+  const shuffles = (l: Line) => l.kind === 'do' && l.do.do === 'shuffle' && same(l.do.place, ref(board.id))
+  const atStart = linesOf(def, 'setup')
   return (
     <div className="st-facts">
       <label><input type="checkbox" checked={each} onChange={e => {
@@ -280,6 +284,8 @@ export function StartSquares({ def, kind, commit }: Props & { kind: string }) {
       {!each && pieces.length > 1 && (
         <span className="st-row st-word">
           <button type="button" className="btn-secondary" onClick={() => { setAt(-1); commit('Start spaces', fill()) }}>One on each space, in order</button>
+          <label><input type="checkbox" checked={atStart.some(shuffles)} onChange={e => commit('Shuffle', setRuleset(def, { ref: 'setup',
+            lines: e.target.checked ? [{ kind: 'do', do: { do: 'shuffle', place: ref(board.id) } }, ...atStart] : atStart.filter(l => !shuffles(l)) }))} />shuffled when the game starts</label>
         </span>
       )}
       {pieces.length > 0 && (

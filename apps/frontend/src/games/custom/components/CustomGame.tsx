@@ -13,6 +13,7 @@ import { useTableModel } from '../useTableModel'
 import type { Rejection, TableModelInput } from '../useTableModel'
 import { useWidgets } from '../widgets/useWidgets'
 import { useMotion } from '../motion'
+import { useGlimpse } from '../useGlimpse'
 
 export type { Rejection }
 
@@ -47,7 +48,8 @@ interface BoardProps {
 }
 
 /** The table: the model every widget reads, the widgets to draw, and the always-present parts (live region, about strip). */
-function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut, arrange }: BoardProps) {
+function Board({ view: latest, myPlayerId, dispatch, rejection, embedded, bare, ruledOut, arrange }: BoardProps) {
+  const { shown: view, holding, skip } = useGlimpse(latest)
   const m = useTableModel({ view, myPlayerId, dispatch, rejection, bare, ruledOut })
   const widgets = useWidgets(view)
   const { theme, artCtx, table, drag, eventText, clockState, about, aboutAll, setAboutDock, stageRef } = m
@@ -57,7 +59,11 @@ function Board({ view, myPlayerId, dispatch, rejection, embedded, bare, ruledOut
     <StyleContext.Provider value={artCtx}>
       <TableContext.Provider value={table}>
         <AboutProvider value={about.api}>
-          <div className={styles.stage} ref={stageRef} tabIndex={-1} onClickCapture={m.notePressed} onClick={m.clickPlace} data-has={theme.has || undefined} data-pattern={theme.pattern} data-back={theme.backPattern} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
+          <div className={styles.stage} ref={stageRef} tabIndex={-1} onClickCapture={e => {
+            if (!holding) return m.notePressed(e)
+            e.stopPropagation() // the click only ends the look
+            skip()
+          }} data-glimpse={holding || undefined} onClick={m.clickPlace} data-has={theme.has || undefined} data-pattern={theme.pattern} data-back={theme.backPattern} data-embedded={embedded ? 'true' : undefined} style={theme.vars}>
             {theme.bgCell && <GameImage className={styles.bgLayer} image={theme.bgCell} alt="" decorative eager />}
             <div className={free.root}>
               {drag.ghost}

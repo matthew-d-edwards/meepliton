@@ -38,10 +38,18 @@ internal static class AutoLog
                 return Seen(default, default, mover?.Name, together); // a table that cannot be drawn shows no change
             }
         }
+        // The mover's line also names what the move showed them and then hid: their choices, which it could not name otherwise.
+        string OwnAndShown(string viewer)
+        {
+            var said = Own(game.Model, before, after, mover!, request, action!);
+            using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true));
+            var shown = Glimpsed(now.RootElement);
+            return shown.Count == 0 ? said : $"{said.Replace($" ({Hidden})", "")}; {string.Join("; ", shown)}";
+        }
         var onlooker = For("");
         var seats = new Dictionary<string, string?>();
         foreach (var p in after.Players)
-            if (p.Id == mover?.Id) seats[p.Id] = action is null ? null : Own(game.Model, before, after, mover, request, action);
+            if (p.Id == mover?.Id) seats[p.Id] = action is null ? null : OwnAndShown(p.Id);
             else if (For(p.Id) is var line && line != onlooker) seats[p.Id] = line;
         return new LogLine(onlooker, seats);
     }
@@ -98,7 +106,7 @@ internal static class AutoLog
             // Gone from sight while its place counts one more it does not show: turned face down where it lies.
             if (now.TurnOver(was, old.Key)) turned.Add($"{Short(old.Label)} turned face down");
             else moves.Add((old.Place, "", old.Label));
-        var moved = moves.GroupBy(m => (m.From, m.To)).Select(group =>
+        var moved = Glimpsed(after).Concat(moves.GroupBy(m => (m.From, m.To)).Select(group =>
         {
             var what = group.Count() == 1 ? Short(group.First().Piece) : $"{group.Count()} pieces";
             return group.Key switch
@@ -107,7 +115,7 @@ internal static class AutoLog
                 (var from, "") => $"{what} left {from}",
                 var (from, to) => $"{what}, {from} \u2192 {to}",
             };
-        }).Concat(turned).ToList();
+        }).Concat(turned)).ToList();
 
         // Counts and values, in the order the view lists them.
         var changed = new List<string>();
@@ -130,6 +138,13 @@ internal static class AutoLog
             parts.RemoveAt(parts.Count - 1);
         }
     }
+
+    /// <summary>The faces the reader's view says this move showed them and hid again.</summary>
+    private static List<string> Glimpsed(JsonElement view) =>
+        view.ValueKind == JsonValueKind.Object && view.TryGetProperty("glimpsed", out var glimpsed)
+            ? Each(glimpsed, "pieces").GroupBy(p => p.GetProperty("down").GetBoolean()).Select(g =>
+                $"turned {string.Join(", ", g.Select(p => Short(Text(p.GetProperty("card"), "label"))))} face up{(g.Key ? ", then face down" : "")}").ToList()
+            : [];
 
     /// <summary>
     /// What the reader's two views call the things a value can hold: players, the pieces they see and places. A value is

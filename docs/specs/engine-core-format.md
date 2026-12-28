@@ -3469,6 +3469,16 @@ Whether it does is read from the checked rules (a `log` command somewhere in the
 state comes back from the database with other spacing and its keys in another order; the game loaded from it behaves, hides
 and logs exactly as before. `when`, `options` and `extends` are found as keys of the parsed definition.
 
+**What a move showed and hid again** (`glimpsed`). A `reveal` can show a face that the same move takes back, as when two
+tiles that do not match are turned down again. The view then carries, until the next accepted move,
+`glimpsed: { seq, pieces: [{ at, down, card }] }`: for each piece that `reveal` brought into **this viewer's** sight during the
+move and that they do not see now, the place it was at, whether it is still there, and the card as their own view drew it at
+that moment (its `id` replaced by `glimpsed-<n>`, so it cannot be followed). At most 12 pieces. `seq` goes up by one for each
+move that shows something. A viewer who never saw a face is given nothing about it, and an onlooker is never given any.
+The automatic log names them in the reader's line: `turned Sun, Moon face up, then face down`. The table shows each face
+again for about a second and a half (any click ends it) before drawing the state after; with reduced motion it does not,
+and the log line is what says it.
+
 ### 41.5 What the table does by itself (renderer, no format keys)
 
 These are rules of the table that draws a view. They add nothing to a definition.

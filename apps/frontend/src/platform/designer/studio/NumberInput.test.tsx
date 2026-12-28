@@ -32,3 +32,12 @@ it('takes a number on Enter or on leaving the field, not on each key', () => {
   expect(taken).toEqual([10, 20, 42])
   vi.useRealTimers()
 })
+
+it('selects what is there on focus, so that typing replaces it', () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  act(() => createRoot(host).render(<NumberInput label="Amount" value={1} onCommit={() => {}} />))
+  const input = host.querySelector('input')!
+  const select = vi.spyOn(input, 'select')
+  act(() => { input.focus() })
+  expect(select).toHaveBeenCalled()
+})

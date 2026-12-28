@@ -38,7 +38,9 @@ internal static partial class Commands
                 {
                     var pieces = a[0] is string one ? [one] : it.AsList(a[0]).Select(p => Component(it, p, "reveal")).ToList();
                     it.Charge(pieces.Count);
-                    foreach (var piece in pieces.Select(p => Component(it, p, "reveal")))
+                    var named = pieces.Select(p => Component(it, p, "reveal")).ToList();
+                    var unseen = Glimpses.Unseen(it.Model, it.State, named);
+                    foreach (var piece in named)
                     {
                         if (a[1] is "place") { it.State.ClearVisibility(piece); continue; }
                         var info = it.State.EditPiece(piece);
@@ -55,6 +57,7 @@ internal static partial class Commands
                         if (it.State.Players.All(p => info.Reveal.Contains(p.Id))) info.Hidden = false;
                         if (info.IsDefault) it.State.Pieces.Remove(piece);
                     }
+                    Glimpses.Keep(it.Model, it.State, unseen, it.Limits);
                 }),
             new("create", components, "Make n new pieces (default 1) of a declared piece type on top of a place. A type with count 0 exists only to be made this way.",
                 [E("type"), E("place"), new ParamSpec("n", Optional: true)],

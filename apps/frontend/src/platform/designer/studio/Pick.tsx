@@ -183,6 +183,8 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, p
   }
   return (
     <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} placeholder={placeholder} value={typed ?? (value === null ? '' : String(value))}
+      // Typing replaces what is there: a 1 already in the box would otherwise turn a typed 1 into 11.
+      onFocus={e => e.target.select()} onMouseUp={e => e.preventDefault()}
       onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }

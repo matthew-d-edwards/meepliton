@@ -276,6 +276,22 @@ internal static partial class StateJson
                 w.WriteEndObject();
             }
             w.WriteNumber("turn", s.Turn);
+            if (s.GlimpseSeq > 0) w.WriteNumber("glimpseSeq", s.GlimpseSeq);
+            if (s.Glimpses.Count > 0)
+            {
+                w.WriteStartArray("glimpses");
+                foreach (var g in s.Glimpses)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("piece", g.Piece);
+                    w.WriteString("at", g.At);
+                    w.WriteStartObject("cards");
+                    foreach (var (reader, card) in g.Cards.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.WriteString(reader, card);
+                    w.WriteEndObject();
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
 
             w.WritePropertyName("result");
             if (s.Winners is null) w.WriteNullValue();
@@ -331,6 +347,10 @@ internal static partial class StateJson
                 state.Log.Add(new LogLine(line.GetString(),
                     seatLines.ValueKind == JsonValueKind.Object && seatLines.TryGetProperty(state.Log.Count.ToString(CultureInfo.InvariantCulture), out var seats)
                         ? seats.EnumerateObject().ToDictionary(s => s.Name, s => s.Value.GetString()) : null));
+            if (root.TryGetProperty("glimpseSeq", out var glimpseSeq)) state.GlimpseSeq = glimpseSeq.GetInt64();
+            if (root.TryGetProperty("glimpses", out var glimpses))
+                state.Glimpses.AddRange(glimpses.EnumerateArray().Select(g => new Glimpse(Prop(g, "piece").GetString()!, Prop(g, "at").GetString()!,
+                    Prop(g, "cards").EnumerateObject().ToDictionary(c => c.Name, c => c.Value.GetString()!))));
             state.LogTotal = root.TryGetProperty("logTotal", out var total) ? total.GetInt64() : state.Log.Count;
             if (root.TryGetProperty("logUnread", out var unread) && unread.ValueKind == JsonValueKind.Object)
                 foreach (var reader in unread.EnumerateObject()) state.LogUnread[reader.Name] = reader.Value.GetInt64();
