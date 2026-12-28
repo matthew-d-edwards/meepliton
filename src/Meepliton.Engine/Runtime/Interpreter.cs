@@ -40,9 +40,17 @@ internal sealed partial class Interpreter : IRuleEvaluator
     /// Runs one ruleset (an effect, a rule, setup, a procedure, an ability). A <c>stop()</c> inside it ends here, so a caller
     /// carries on.
     /// </summary>
-    public void Execute(IReadOnlyList<Stmt> script, Scope scope)
+    /// <summary>With <paramref name="where"/>, a rule error says which of the script's statements it came from.</summary>
+    public void Execute(IReadOnlyList<Stmt> script, Scope scope, string? where = null)
     {
-        Block(script, scope);
+        for (var i = 0; i < script.Count && !_stopped; i++)
+        {
+            try { ExecuteStmt(script[i], scope); }
+            catch (RuleException e) when (where is not null && e.GetType() == typeof(RuleException))
+            {
+                throw new RuleException($"{e.Message} ({where}, line {i + 1})");
+            }
+        }
         _stopped = false;
     }
 

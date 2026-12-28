@@ -15,8 +15,8 @@ function cards(): Def {
   d = updateProperty(addProperty(d, { kind: card, name: 'Number', type: 'number' }), { kind: card, id: 'number', min: 1, max: 4 })
   return setRows(d, { kind: card, rows: [{}] })
 }
-function Page() {
-  const [def, setDef] = useState(cards)
+function Page({ start }: { start?: Def }) {
+  const [def, setDef] = useState(start ?? cards)
   made = def
   const nothing = () => {}
   return <Properties def={def} object={{ on: 'piece', id: def.components[0]!.id }} commit={(_, next) => setDef(typeof next === 'function' ? next(def) : next)} onRemove={nothing} onUsed={nothing} onWhen={nothing} onOpen={nothing} shut={[]} working={() => null} gameId="g" onNote={nothing} />
@@ -28,7 +28,7 @@ describe('many similar pieces', () => {
   it('starts a new row blank and says so once', () => {
     expect(rowsOf(made, made.components[0]!.id)[0]).not.toHaveProperty('colour')
     expect(rowsOf(made, made.components[0]!.id)[0]).not.toHaveProperty('number')
-    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['2 blank'])
+    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['1 Card has no Colour', '1 Card has no Number'])
   })
 
   it('gives each kind already there its number, without a second row', () => {
@@ -48,5 +48,18 @@ describe('many similar pieces', () => {
     expect(new Set(rows.map(r => `${r['colour']} ${r['number']}`)).size).toBe(12)
     expect(host.querySelector('.st-mark')).toBeNull()
     expect([...host.querySelectorAll('button')].find(b => b.textContent === '+ 0 pieces')!.disabled).toBe(true)
+  })
+})
+
+describe('a number added after the pieces', () => {
+  it('is filled in by the button, which says it fills and leaves no blank', () => {
+    const card = made.components[0]!.id
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === '+ 12 pieces')!.click())
+    const without = rowsOf(made, card).map(({ number: _, ...rest }) => rest)
+    act(() => createRoot(host).render(<Page start={setRows(made, { kind: card, rows: [...without, { colour: 'red' }] })} />))
+    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['13 Cards have no Number'])
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Fill in 13 pieces')!.click())
+    expect(host.querySelector('.st-mark')).toBeNull()
+    expect(rowsOf(made, card)).toHaveLength(13)
   })
 })

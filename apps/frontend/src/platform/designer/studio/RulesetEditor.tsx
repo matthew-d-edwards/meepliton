@@ -75,7 +75,7 @@ export function RulesetEditor({ def, at, lines, onChange: save, label, into = la
             const up = moveLine(lines, i, -1)
             const down = moveLine(lines, i, 1)
             return (
-              <li key={i} className={line.kind === 'where' ? 'st-line st-where' : 'st-line'} data-words={words} data-incomplete={done ? undefined : true}>
+              <li key={i} className={line.kind === 'where' ? 'st-line st-where' : isElse(line) ? 'st-line st-else' : 'st-line'} data-words={words} data-incomplete={done ? undefined : true}>
                 {line.kind !== 'where' && <span className="st-line-no" aria-hidden="true">{i + 1}</span>}
                 <div className="st-line-body" data-list="" role="group" aria-label={`Line ${i + 1}: ${words}${done ? '' : ` (${lacks})`}`}>
                   <LineView def={def} at={at} line={line} alone={lines.length === 1} name={`line ${i + 1}`} onEdit={(l, next) => replace(i, l, next)} />

@@ -1,0 +1,1889 @@
+{
+ "meta": {
+  "name": "Team Tricks 4",
+  "teams": "seatParity",
+  "maxPlayers": 4,
+  "minPlayers": 4
+ },
+ "vars": [
+  {
+   "id": "tricksWon",
+   "show": true,
+   "type": "number",
+   "label": "Tricks won",
+   "scope": "player",
+   "initial": 0
+  },
+  {
+   "id": "ledSuit",
+   "show": true,
+   "type": "choice",
+   "label": "Led suit",
+   "scope": "shared",
+   "values": [
+    "sun",
+    "moon",
+    "star",
+    "none"
+   ],
+   "initial": "none"
+  }
+ ],
+ "view": {
+  "card": {
+   "label": {
+    "op": "binary",
+    "left": {
+     "op": "get",
+     "prop": "kind2",
+     "target": {
+      "op": "ref",
+      "name": "card"
+     }
+    },
+    "right": {
+     "op": "lit",
+     "value": " Card"
+    },
+    "operator": "+"
+   },
+   "shows": [
+    {
+     "as": "badge",
+     "at": "top-left",
+     "value": {
+      "op": "get",
+      "prop": "rank",
+      "target": {
+       "op": "ref",
+       "name": "card"
+      }
+     }
+    },
+    {
+     "as": "text",
+     "at": "top-left",
+     "value": {
+      "op": "lit",
+      "value": "Rank"
+     }
+    },
+    {
+     "as": "text",
+     "at": "center",
+     "value": {
+      "op": "get",
+      "prop": "kind2",
+      "target": {
+       "op": "ref",
+       "name": "card"
+      }
+     }
+    }
+   ],
+   "detail": {
+    "op": "binary",
+    "left": {
+     "op": "binary",
+     "left": {
+      "op": "get",
+      "prop": "kind2",
+      "target": {
+       "op": "ref",
+       "name": "card"
+      }
+     },
+     "right": {
+      "op": "lit",
+      "value": "\n"
+     },
+     "operator": "+"
+    },
+    "right": {
+     "op": "binary",
+     "left": {
+      "op": "binary",
+      "left": {
+       "op": "lit",
+       "value": "Rank "
+      },
+      "right": {
+       "op": "get",
+       "prop": "rank",
+       "target": {
+        "op": "ref",
+        "name": "card"
+       }
+      },
+      "operator": "+"
+     },
+     "right": {
+      "op": "lit",
+      "value": "\n"
+     },
+     "operator": "+"
+    },
+    "operator": "+"
+   }
+  }
+ },
+ "rules": [
+  {
+   "do": [
+    {
+     "fn": "shuffle",
+     "op": "do",
+     "args": [
+      {
+       "op": "ref",
+       "name": "place"
+      }
+     ]
+    },
+    {
+     "do": [
+      {
+       "fn": "move",
+       "op": "do",
+       "args": [
+        {
+         "fn": "take",
+         "op": "call",
+         "args": [
+          {
+           "fn": "reverse",
+           "op": "call",
+           "args": [
+            {
+             "op": "ref",
+             "name": "place"
+            }
+           ]
+          },
+          6
+         ]
+        },
+        {
+         "op": "get",
+         "prop": "place2",
+         "target": {
+          "op": "ref",
+          "name": "each"
+         }
+        }
+       ]
+      }
+     ],
+     "in": {
+      "op": "ref",
+      "name": "players"
+     },
+     "op": "foreach",
+     "var": "each"
+    }
+   ],
+   "id": "onStart",
+   "on": "entered",
+   "phase": "play"
+  }
+ ],
+ "setup": "",
+ "zones": [
+  {
+   "id": "place",
+   "label": "Deck",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "hidden"
+  },
+  {
+   "id": "place2",
+   "label": "Hand",
+   "scope": "player",
+   "layout": "fan",
+   "visibility": "owner"
+  },
+  {
+   "id": "place3",
+   "label": "Trick",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "public"
+  },
+  {
+   "id": "place4",
+   "label": "Discard",
+   "scope": "shared",
+   "layout": "pile",
+   "visibility": "hidden"
+  }
+ ],
+ "phases": [
+  {
+   "id": "play",
+   "label": "Play",
+   "active": "current",
+   "prompt": "",
+   "actions": [
+    "playCard"
+   ]
+  }
+ ],
+ "actions": [
+  {
+   "id": "playCard",
+   "label": "Play card",
+   "effect": [
+    {
+     "fn": "move",
+     "op": "do",
+     "args": [
+      {
+       "op": "ref",
+       "name": "this"
+      },
+      {
+       "op": "ref",
+       "name": "place3"
+      }
+     ]
+    },
+    {
+     "op": "if",
+     "cond": {
+      "op": "binary",
+      "left": {
+       "op": "ref",
+       "name": "ledSuit"
+      },
+      "right": {
+       "op": "lit",
+       "value": "none"
+      },
+      "operator": "=="
+     },
+     "then": [
+      {
+       "op": "assign",
+       "value": {
+        "op": "get",
+        "prop": "kind2",
+        "target": {
+         "op": "ref",
+         "name": "this"
+        }
+       },
+       "target": {
+        "op": "ref",
+        "name": "ledSuit"
+       }
+      }
+     ]
+    },
+    {
+     "op": "if",
+     "cond": {
+      "op": "binary",
+      "left": {
+       "fn": "count",
+       "op": "call",
+       "args": [
+        {
+         "op": "ref",
+         "name": "place3"
+        }
+       ]
+      },
+      "right": 4,
+      "operator": "=="
+     },
+     "else": [
+      {
+       "fn": "finishTurn",
+       "op": "do",
+       "args": []
+      }
+     ],
+     "then": [
+      {
+       "op": "assign",
+       "value": {
+        "op": "binary",
+        "left": {
+         "op": "get",
+         "prop": "tricksWon",
+         "target": {
+          "fn": "mover",
+          "op": "call",
+          "args": [
+           {
+            "if": {
+             "op": "binary",
+             "left": {
+              "fn": "count",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "fn": "filter",
+                  "op": "call",
+                  "args": [
+                   {
+                    "op": "ref",
+                    "name": "place3"
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "binary",
+                     "left": {
+                      "op": "get",
+                      "prop": "kind",
+                      "target": {
+                       "op": "ref",
+                       "name": "x"
+                      }
+                     },
+                     "right": {
+                      "op": "lit",
+                      "value": "piece2"
+                     },
+                     "operator": "=="
+                    },
+                    "param": "x"
+                   }
+                  ]
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind2",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "ref",
+                    "name": "ledSuit"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "rank",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "fn": "max",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "map",
+                    "op": "call",
+                    "args": [
+                     {
+                      "fn": "filter",
+                      "op": "call",
+                      "args": [
+                       {
+                        "fn": "filter",
+                        "op": "call",
+                        "args": [
+                         {
+                          "op": "ref",
+                          "name": "place3"
+                         },
+                         {
+                          "op": "lambda",
+                          "body": {
+                           "op": "binary",
+                           "left": {
+                            "op": "get",
+                            "prop": "kind",
+                            "target": {
+                             "op": "ref",
+                             "name": "x"
+                            }
+                           },
+                           "right": {
+                            "op": "lit",
+                            "value": "piece2"
+                           },
+                           "operator": "=="
+                          },
+                          "param": "x"
+                         }
+                        ]
+                       },
+                       {
+                        "op": "lambda",
+                        "body": {
+                         "op": "binary",
+                         "left": {
+                          "op": "get",
+                          "prop": "kind2",
+                          "target": {
+                           "op": "ref",
+                           "name": "x"
+                          }
+                         },
+                         "right": {
+                          "op": "ref",
+                          "name": "ledSuit"
+                         },
+                         "operator": "=="
+                        },
+                        "param": "x"
+                       }
+                      ]
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "get",
+                       "prop": "rank",
+                       "target": {
+                        "op": "ref",
+                        "name": "x"
+                       }
+                      },
+                      "param": "x"
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             "right": 1,
+             "operator": "=="
+            },
+            "op": "cond",
+            "else": null,
+            "then": {
+             "fn": "maxBy",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "fn": "filter",
+                 "op": "call",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "place3"
+                  },
+                  {
+                   "op": "lambda",
+                   "body": {
+                    "op": "binary",
+                    "left": {
+                     "op": "get",
+                     "prop": "kind",
+                     "target": {
+                      "op": "ref",
+                      "name": "x"
+                     }
+                    },
+                    "right": {
+                     "op": "lit",
+                     "value": "piece2"
+                    },
+                    "operator": "=="
+                   },
+                   "param": "x"
+                  }
+                 ]
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind2",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "ref",
+                   "name": "ledSuit"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "get",
+                "prop": "rank",
+                "target": {
+                 "op": "ref",
+                 "name": "x"
+                }
+               },
+               "param": "x"
+              }
+             ]
+            }
+           }
+          ]
+         }
+        },
+        "right": 1,
+        "operator": "+"
+       },
+       "target": {
+        "op": "get",
+        "prop": "tricksWon",
+        "target": {
+         "fn": "mover",
+         "op": "call",
+         "args": [
+          {
+           "if": {
+            "op": "binary",
+            "left": {
+             "fn": "count",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "fn": "filter",
+                 "op": "call",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "place3"
+                  },
+                  {
+                   "op": "lambda",
+                   "body": {
+                    "op": "binary",
+                    "left": {
+                     "op": "get",
+                     "prop": "kind",
+                     "target": {
+                      "op": "ref",
+                      "name": "x"
+                     }
+                    },
+                    "right": {
+                     "op": "lit",
+                     "value": "piece2"
+                    },
+                    "operator": "=="
+                   },
+                   "param": "x"
+                  }
+                 ]
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind2",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "ref",
+                   "name": "ledSuit"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "rank",
+                 "target": {
+                  "op": "ref",
+                  "name": "x"
+                 }
+                },
+                "right": {
+                 "fn": "max",
+                 "op": "call",
+                 "args": [
+                  {
+                   "fn": "map",
+                   "op": "call",
+                   "args": [
+                    {
+                     "fn": "filter",
+                     "op": "call",
+                     "args": [
+                      {
+                       "fn": "filter",
+                       "op": "call",
+                       "args": [
+                        {
+                         "op": "ref",
+                         "name": "place3"
+                        },
+                        {
+                         "op": "lambda",
+                         "body": {
+                          "op": "binary",
+                          "left": {
+                           "op": "get",
+                           "prop": "kind",
+                           "target": {
+                            "op": "ref",
+                            "name": "x"
+                           }
+                          },
+                          "right": {
+                           "op": "lit",
+                           "value": "piece2"
+                          },
+                          "operator": "=="
+                         },
+                         "param": "x"
+                        }
+                       ]
+                      },
+                      {
+                       "op": "lambda",
+                       "body": {
+                        "op": "binary",
+                        "left": {
+                         "op": "get",
+                         "prop": "kind2",
+                         "target": {
+                          "op": "ref",
+                          "name": "x"
+                         }
+                        },
+                        "right": {
+                         "op": "ref",
+                         "name": "ledSuit"
+                        },
+                        "operator": "=="
+                       },
+                       "param": "x"
+                      }
+                     ]
+                    },
+                    {
+                     "op": "lambda",
+                     "body": {
+                      "op": "get",
+                      "prop": "rank",
+                      "target": {
+                       "op": "ref",
+                       "name": "x"
+                      }
+                     },
+                     "param": "x"
+                    }
+                   ]
+                  }
+                 ]
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            },
+            "right": 1,
+            "operator": "=="
+           },
+           "op": "cond",
+           "else": null,
+           "then": {
+            "fn": "maxBy",
+            "op": "call",
+            "args": [
+             {
+              "fn": "filter",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "place3"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "lit",
+                    "value": "piece2"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "kind2",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "op": "ref",
+                  "name": "ledSuit"
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "get",
+               "prop": "rank",
+               "target": {
+                "op": "ref",
+                "name": "x"
+               }
+              },
+              "param": "x"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       }
+      },
+      {
+       "op": "assign",
+       "value": {
+        "fn": "mover",
+        "op": "call",
+        "args": [
+         {
+          "if": {
+           "op": "binary",
+           "left": {
+            "fn": "count",
+            "op": "call",
+            "args": [
+             {
+              "fn": "filter",
+              "op": "call",
+              "args": [
+               {
+                "fn": "filter",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "place3"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "kind",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "op": "lit",
+                    "value": "piece2"
+                   },
+                   "operator": "=="
+                  },
+                  "param": "x"
+                 }
+                ]
+               },
+               {
+                "op": "lambda",
+                "body": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "kind2",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "op": "ref",
+                  "name": "ledSuit"
+                 },
+                 "operator": "=="
+                },
+                "param": "x"
+               }
+              ]
+             },
+             {
+              "op": "lambda",
+              "body": {
+               "op": "binary",
+               "left": {
+                "op": "get",
+                "prop": "rank",
+                "target": {
+                 "op": "ref",
+                 "name": "x"
+                }
+               },
+               "right": {
+                "fn": "max",
+                "op": "call",
+                "args": [
+                 {
+                  "fn": "map",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "filter",
+                    "op": "call",
+                    "args": [
+                     {
+                      "fn": "filter",
+                      "op": "call",
+                      "args": [
+                       {
+                        "op": "ref",
+                        "name": "place3"
+                       },
+                       {
+                        "op": "lambda",
+                        "body": {
+                         "op": "binary",
+                         "left": {
+                          "op": "get",
+                          "prop": "kind",
+                          "target": {
+                           "op": "ref",
+                           "name": "x"
+                          }
+                         },
+                         "right": {
+                          "op": "lit",
+                          "value": "piece2"
+                         },
+                         "operator": "=="
+                        },
+                        "param": "x"
+                       }
+                      ]
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "binary",
+                       "left": {
+                        "op": "get",
+                        "prop": "kind2",
+                        "target": {
+                         "op": "ref",
+                         "name": "x"
+                        }
+                       },
+                       "right": {
+                        "op": "ref",
+                        "name": "ledSuit"
+                       },
+                       "operator": "=="
+                      },
+                      "param": "x"
+                     }
+                    ]
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "get",
+                     "prop": "rank",
+                     "target": {
+                      "op": "ref",
+                      "name": "x"
+                     }
+                    },
+                    "param": "x"
+                   }
+                  ]
+                 }
+                ]
+               },
+               "operator": "=="
+              },
+              "param": "x"
+             }
+            ]
+           },
+           "right": 1,
+           "operator": "=="
+          },
+          "op": "cond",
+          "else": null,
+          "then": {
+           "fn": "maxBy",
+           "op": "call",
+           "args": [
+            {
+             "fn": "filter",
+             "op": "call",
+             "args": [
+              {
+               "fn": "filter",
+               "op": "call",
+               "args": [
+                {
+                 "op": "ref",
+                 "name": "place3"
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "binary",
+                  "left": {
+                   "op": "get",
+                   "prop": "kind",
+                   "target": {
+                    "op": "ref",
+                    "name": "x"
+                   }
+                  },
+                  "right": {
+                   "op": "lit",
+                   "value": "piece2"
+                  },
+                  "operator": "=="
+                 },
+                 "param": "x"
+                }
+               ]
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "get",
+                 "prop": "kind2",
+                 "target": {
+                  "op": "ref",
+                  "name": "x"
+                 }
+                },
+                "right": {
+                 "op": "ref",
+                 "name": "ledSuit"
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            },
+            {
+             "op": "lambda",
+             "body": {
+              "op": "get",
+              "prop": "rank",
+              "target": {
+               "op": "ref",
+               "name": "x"
+              }
+             },
+             "param": "x"
+            }
+           ]
+          }
+         }
+        ]
+       },
+       "target": {
+        "op": "ref",
+        "name": "current"
+       }
+      },
+      {
+       "fn": "move",
+       "op": "do",
+       "args": [
+        {
+         "op": "ref",
+         "name": "place3"
+        },
+        {
+         "op": "ref",
+         "name": "place4"
+        }
+       ]
+      },
+      {
+       "op": "assign",
+       "value": {
+        "op": "lit",
+        "value": "none"
+       },
+       "target": {
+        "op": "ref",
+        "name": "ledSuit"
+       }
+      }
+     ]
+    },
+    {
+     "op": "if",
+     "cond": {
+      "op": "binary",
+      "left": {
+       "fn": "count",
+       "op": "call",
+       "args": [
+        {
+         "fn": "filter",
+         "op": "call",
+         "args": [
+          {
+           "fn": "flatten",
+           "op": "call",
+           "args": [
+            {
+             "fn": "map",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "players"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "get",
+                "prop": "place2",
+                "target": {
+                 "op": "ref",
+                 "name": "x"
+                }
+               },
+               "param": "x"
+              }
+             ]
+            }
+           ]
+          },
+          {
+           "op": "lambda",
+           "body": {
+            "op": "binary",
+            "left": {
+             "op": "get",
+             "prop": "kind",
+             "target": {
+              "op": "ref",
+              "name": "x"
+             }
+            },
+            "right": {
+             "op": "lit",
+             "value": "piece2"
+            },
+            "operator": "=="
+           },
+           "param": "x"
+          }
+         ]
+        }
+       ]
+      },
+      "right": 0,
+      "operator": "=="
+     },
+     "then": [
+      {
+       "fn": "endGame",
+       "op": "do",
+       "args": [
+        {
+         "if": {
+          "op": "binary",
+          "left": {
+           "fn": "count",
+           "op": "call",
+           "args": [
+            {
+             "fn": "filter",
+             "op": "call",
+             "args": [
+              {
+               "op": "ref",
+               "name": "players"
+              },
+              {
+               "op": "lambda",
+               "body": {
+                "op": "binary",
+                "left": {
+                 "op": "binary",
+                 "left": {
+                  "op": "get",
+                  "prop": "tricksWon",
+                  "target": {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 },
+                 "right": {
+                  "fn": "sum",
+                  "op": "call",
+                  "args": [
+                   {
+                    "fn": "teammates",
+                    "op": "call",
+                    "args": [
+                     {
+                      "op": "ref",
+                      "name": "x"
+                     }
+                    ]
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "get",
+                     "prop": "tricksWon",
+                     "target": {
+                      "op": "ref",
+                      "name": "y"
+                     }
+                    },
+                    "param": "y"
+                   }
+                  ]
+                 },
+                 "operator": "+"
+                },
+                "right": {
+                 "fn": "max",
+                 "op": "call",
+                 "args": [
+                  {
+                   "fn": "map",
+                   "op": "call",
+                   "args": [
+                    {
+                     "op": "ref",
+                     "name": "players"
+                    },
+                    {
+                     "op": "lambda",
+                     "body": {
+                      "op": "binary",
+                      "left": {
+                       "op": "get",
+                       "prop": "tricksWon",
+                       "target": {
+                        "op": "ref",
+                        "name": "x"
+                       }
+                      },
+                      "right": {
+                       "fn": "sum",
+                       "op": "call",
+                       "args": [
+                        {
+                         "fn": "teammates",
+                         "op": "call",
+                         "args": [
+                          {
+                           "op": "ref",
+                           "name": "x"
+                          }
+                         ]
+                        },
+                        {
+                         "op": "lambda",
+                         "body": {
+                          "op": "get",
+                          "prop": "tricksWon",
+                          "target": {
+                           "op": "ref",
+                           "name": "y"
+                          }
+                         },
+                         "param": "y"
+                        }
+                       ]
+                      },
+                      "operator": "+"
+                     },
+                     "param": "x"
+                    }
+                   ]
+                  }
+                 ]
+                },
+                "operator": "=="
+               },
+               "param": "x"
+              }
+             ]
+            }
+           ]
+          },
+          "right": {
+           "op": "binary",
+           "left": 1,
+           "right": {
+            "fn": "count",
+            "op": "call",
+            "args": [
+             {
+              "fn": "teammates",
+              "op": "call",
+              "args": [
+               {
+                "fn": "first",
+                "op": "call",
+                "args": [
+                 {
+                  "fn": "filter",
+                  "op": "call",
+                  "args": [
+                   {
+                    "op": "ref",
+                    "name": "players"
+                   },
+                   {
+                    "op": "lambda",
+                    "body": {
+                     "op": "binary",
+                     "left": {
+                      "op": "binary",
+                      "left": {
+                       "op": "get",
+                       "prop": "tricksWon",
+                       "target": {
+                        "op": "ref",
+                        "name": "x"
+                       }
+                      },
+                      "right": {
+                       "fn": "sum",
+                       "op": "call",
+                       "args": [
+                        {
+                         "fn": "teammates",
+                         "op": "call",
+                         "args": [
+                          {
+                           "op": "ref",
+                           "name": "x"
+                          }
+                         ]
+                        },
+                        {
+                         "op": "lambda",
+                         "body": {
+                          "op": "get",
+                          "prop": "tricksWon",
+                          "target": {
+                           "op": "ref",
+                           "name": "y"
+                          }
+                         },
+                         "param": "y"
+                        }
+                       ]
+                      },
+                      "operator": "+"
+                     },
+                     "right": {
+                      "fn": "max",
+                      "op": "call",
+                      "args": [
+                       {
+                        "fn": "map",
+                        "op": "call",
+                        "args": [
+                         {
+                          "op": "ref",
+                          "name": "players"
+                         },
+                         {
+                          "op": "lambda",
+                          "body": {
+                           "op": "binary",
+                           "left": {
+                            "op": "get",
+                            "prop": "tricksWon",
+                            "target": {
+                             "op": "ref",
+                             "name": "x"
+                            }
+                           },
+                           "right": {
+                            "fn": "sum",
+                            "op": "call",
+                            "args": [
+                             {
+                              "fn": "teammates",
+                              "op": "call",
+                              "args": [
+                               {
+                                "op": "ref",
+                                "name": "x"
+                               }
+                              ]
+                             },
+                             {
+                              "op": "lambda",
+                              "body": {
+                               "op": "get",
+                               "prop": "tricksWon",
+                               "target": {
+                                "op": "ref",
+                                "name": "y"
+                               }
+                              },
+                              "param": "y"
+                             }
+                            ]
+                           },
+                           "operator": "+"
+                          },
+                          "param": "x"
+                         }
+                        ]
+                       }
+                      ]
+                     },
+                     "operator": "=="
+                    },
+                    "param": "x"
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           "operator": "+"
+          },
+          "operator": "=="
+         },
+         "op": "cond",
+         "else": {
+          "op": "list",
+          "items": []
+         },
+         "then": {
+          "fn": "filter",
+          "op": "call",
+          "args": [
+           {
+            "op": "ref",
+            "name": "players"
+           },
+           {
+            "op": "lambda",
+            "body": {
+             "op": "binary",
+             "left": {
+              "op": "binary",
+              "left": {
+               "op": "get",
+               "prop": "tricksWon",
+               "target": {
+                "op": "ref",
+                "name": "x"
+               }
+              },
+              "right": {
+               "fn": "sum",
+               "op": "call",
+               "args": [
+                {
+                 "fn": "teammates",
+                 "op": "call",
+                 "args": [
+                  {
+                   "op": "ref",
+                   "name": "x"
+                  }
+                 ]
+                },
+                {
+                 "op": "lambda",
+                 "body": {
+                  "op": "get",
+                  "prop": "tricksWon",
+                  "target": {
+                   "op": "ref",
+                   "name": "y"
+                  }
+                 },
+                 "param": "y"
+                }
+               ]
+              },
+              "operator": "+"
+             },
+             "right": {
+              "fn": "max",
+              "op": "call",
+              "args": [
+               {
+                "fn": "map",
+                "op": "call",
+                "args": [
+                 {
+                  "op": "ref",
+                  "name": "players"
+                 },
+                 {
+                  "op": "lambda",
+                  "body": {
+                   "op": "binary",
+                   "left": {
+                    "op": "get",
+                    "prop": "tricksWon",
+                    "target": {
+                     "op": "ref",
+                     "name": "x"
+                    }
+                   },
+                   "right": {
+                    "fn": "sum",
+                    "op": "call",
+                    "args": [
+                     {
+                      "fn": "teammates",
+                      "op": "call",
+                      "args": [
+                       {
+                        "op": "ref",
+                        "name": "x"
+                       }
+                      ]
+                     },
+                     {
+                      "op": "lambda",
+                      "body": {
+                       "op": "get",
+                       "prop": "tricksWon",
+                       "target": {
+                        "op": "ref",
+                        "name": "y"
+                       }
+                      },
+                      "param": "y"
+                     }
+                    ]
+                   },
+                   "operator": "+"
+                  },
+                  "param": "x"
+                 }
+                ]
+               }
+              ]
+             },
+             "operator": "=="
+            },
+            "param": "x"
+           }
+          ]
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "params": [
+    {
+     "from": {
+      "op": "get",
+      "prop": "place2",
+      "target": {
+       "op": "ref",
+       "name": "me"
+      }
+     },
+     "name": "this",
+     "label": "Card"
+    }
+   ],
+   "require": [
+    {
+     "when": {
+      "op": "unary",
+      "operand": {
+       "op": "binary",
+       "left": {
+        "op": "binary",
+        "left": {
+         "op": "binary",
+         "left": {
+          "op": "get",
+          "prop": "kind2",
+          "target": {
+           "op": "ref",
+           "name": "this"
+          }
+         },
+         "right": {
+          "op": "ref",
+          "name": "ledSuit"
+         },
+         "operator": "!="
+        },
+        "right": {
+         "op": "binary",
+         "left": {
+          "op": "ref",
+          "name": "ledSuit"
+         },
+         "right": {
+          "op": "lit",
+          "value": "none"
+         },
+         "operator": "!="
+        },
+        "operator": "&&"
+       },
+       "right": {
+        "fn": "any",
+        "op": "call",
+        "args": [
+         {
+          "fn": "filter",
+          "op": "call",
+          "args": [
+           {
+            "op": "get",
+            "prop": "place2",
+            "target": {
+             "op": "ref",
+             "name": "me"
+            }
+           },
+           {
+            "op": "lambda",
+            "body": {
+             "op": "binary",
+             "left": {
+              "op": "get",
+              "prop": "kind",
+              "target": {
+               "op": "ref",
+               "name": "x"
+              }
+             },
+             "right": {
+              "op": "lit",
+              "value": "piece2"
+             },
+             "operator": "=="
+            },
+            "param": "x"
+           }
+          ]
+         },
+         {
+          "op": "lambda",
+          "body": {
+           "op": "binary",
+           "left": {
+            "op": "get",
+            "prop": "kind2",
+            "target": {
+             "op": "ref",
+             "name": "x"
+            }
+           },
+           "right": {
+            "op": "ref",
+            "name": "ledSuit"
+           },
+           "operator": "=="
+          },
+          "param": "x"
+         }
+        ]
+       },
+       "operator": "&&"
+      },
+      "operator": "!"
+     },
+     "message": "You must follow the led suit if you can."
+    }
+   ]
+  }
+ ],
+ "builder": {
+  "studio": {
+   "v": 1,
+   "kinds": {
+    "piece2": {
+     "name": "Card",
+     "columns": [
+      {
+       "id": "kind2",
+       "name": "Kind",
+       "type": "list",
+       "values": [
+        "sun",
+        "moon",
+        "star"
+       ]
+      },
+      {
+       "id": "rank",
+       "max": 8,
+       "min": 1,
+       "name": "Rank",
+       "type": "number"
+      }
+     ]
+    }
+   },
+   "drafts": {},
+   "rulesets": {
+    "rules.onStart": {
+     "as": "event",
+     "on": "stage:play",
+     "event": "start"
+    },
+    "actions.playCard": {
+     "as": "method",
+     "on": "piece:piece2"
+    }
+   }
+  }
+ },
+ "functions": [],
+ "components": [
+  {
+   "id": "piece2",
+   "zone": "place",
+   "items": [
+    {
+     "id": "r1",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r2",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r3",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r4",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r5",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r6",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r7",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r8",
+     "props": {
+      "kind2": "sun"
+     }
+    },
+    {
+     "id": "r9",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r10",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r11",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r12",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r13",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r14",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r15",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r16",
+     "props": {
+      "kind2": "moon"
+     }
+    },
+    {
+     "id": "r17",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r18",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r19",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r20",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r21",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r22",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r23",
+     "props": {
+      "kind2": "star"
+     }
+    },
+    {
+     "id": "r24",
+     "props": {
+      "kind2": "star"
+     }
+    }
+   ],
+   "props": {
+    "kind": "piece2"
+   }
+  }
+ ],
+ "schemaVersion": 5
+}

@@ -58,7 +58,6 @@ export async function upload(def: Def, gameId: string, files: File[], onNote: Pr
   return { add: latest => made.reduce((d, m) => (assetsOf(d).some(a => a.id === m.id) ? d : addAsset(d, m).def), latest), names }
 }
 
-
 export function Thumb({ def, name }: { def: Def; name: string | undefined }) {
   const asset = assetsOf(def).find(a => a.name === name)
   return asset ? <img className="st-thumb" src={assetUrl(asset.id)} alt="" /> : <span className="st-thumb" data-none="" />

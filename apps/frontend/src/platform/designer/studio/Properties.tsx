@@ -2,8 +2,8 @@
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
 import { holds } from './model/lineEdits'
-import { boardAt, isBoard, shapeOf, spaceIds } from './model/boards'
-import { addProperty, AT, isChosen, isRef, objectName, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { boardAt, isBoard, shapeOf } from './model/boards'
+import { addProperty, isChosen, isRef, objectName, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
@@ -12,6 +12,7 @@ import { NumberInput, optionsOf } from './Pick'
 import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 import { HeldSelect } from '../HeldSelect'
 import { PicturePick, type Change } from './Looks'
+import { unfilledIn } from './model/problems'
 
 interface Props {
   def: Def
@@ -79,7 +80,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
   return (
     <>
       {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={(p, fill) => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}
-        {p.type === 'number' && <button type="button" className="st-quiet" aria-label={`${p.name}: count up from ${p.min ?? 1}`} onClick={() => fill(i => (p.min ?? 1) + i)}>{p.min ?? 1}, {(p.min ?? 1) + 1}, {(p.min ?? 1) + 2}…</button>}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
+        {p.type === 'number' && <button type="button" className="st-quiet" aria-label={`${p.name}: count up from ${p.min ?? 1}`} onClick={() => fill(i => (p.min ?? 1) + (p.max !== undefined && p.max >= (p.min ?? 1) ? i % (p.max - (p.min ?? 1) + 1) : i))}>{p.min ?? 1}, {(p.min ?? 1) + 1}, {(p.min ?? 1) + 2}…</button>}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
@@ -138,34 +139,10 @@ function outside({ type, min, max }: Prop, v: unknown): string {
 }
 
 /** Pieces with nothing of their own are only counted. */
-function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props['commit'] }) {
+function HowMany({ def, kind, commit }: Pick<Props, 'def' | 'commit'> & { kind: string }) {
   const { count, ...set } = def.components.find(c => c.id === kind)!
-  const [words, setWords] = useState('')
-  const [each, setEach] = useState(1)
-  const values = [...new Set(words.split(',').map(w => w.trim()).filter(Boolean))]
-  // Pieces that differ by a word are one kind with a property, so one method does for all of them.
-  const make = () => {
-    const withKind = addProperty(def, { kind, name: 'Kind', type: 'list', values })
-    const id = properties(withKind, { on: 'piece', id: kind }).at(-1)!.id
-    // What starts on a board is dealt one to a space, not all onto the first.
-    const board = boardAt(def, set.zone?.split('@')[0] ?? '')
-    const spots = board && set.scope !== 'player' ? spaceIds(board).map(s => `${board.id}@${s}`) : []
-    commit('Pieces', setRows(withKind, { kind, rows: values.flatMap(v => Array.from({ length: each }, () => v)).map((v, i) => ({ [id]: v, ...(spots[i] ? { [AT]: spots[i] } : {}) })) }))
-  }
-  return (
-    <>
-      <span className="st-row st-word">How many
-        <NumberInput label="How many" min={0} value={set.items?.length ? set.items.reduce((n, i) => n + (i.count ?? count ?? 1), 0) : count ?? 1} onCommit={n => commit('Pieces', setCount(def, kind, n))} />
-        {set.scope === 'player' && 'each'}
-      </span>
-      <form className="st-row st-word" aria-label="Comes in kinds" onSubmit={e => { e.preventDefault(); if (values.length) make() }}>
-        or comes in kinds
-        <input type="text" aria-label="Kinds" placeholder="apple, bread, …" value={words} onChange={e => setWords(e.target.value)} />
-        ×<NumberInput label="Of each kind" min={1} value={each} onCommit={setEach} />each
-        <button type="submit" className="st-quiet" data-add="" disabled={!values.length}>Make pieces</button>
-      </form>
-    </>
-  )
+  const total = set.items?.length ? set.items.reduce((n, i) => n + (i.count ?? count ?? 1), 0) : count ?? 1
+  return <span className="st-row st-word">How many<NumberInput label="How many" min={0} value={total} onCommit={n => commit('Pieces', setCount(def, kind, n))} />{set.scope === 'player' && 'each'}</span>
 }
 
 interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop, fill: (value: (row: number) => number) => void) => ReactNode }
@@ -180,7 +157,6 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   const [asked, setOpen] = useState<boolean>()
   const open = asked ?? !(rows.length > 1 && props.every(finite))
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
-  const blanks = rows.flatMap(row => props.filter(c => (c.type === 'number' || c.type === 'list') && row[c.id] === undefined)).length
 
   return (
     <div style={{ display: 'contents' }} data-list="">
@@ -215,7 +191,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
       <div className="st-row">
         <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); setOpen(true); set([...rows, {}]) }}>+ Piece</button>
         <button type="button" className="st-quiet" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden="true">{open ? '▾' : '▸'}</span> {rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</button>
-        {blanks > 0 && <span className="st-mark">{blanks} blank</span>}
+        {unfilledIn(def, kind).map(b => <span key={b.prop} className="st-mark">{b.words}</span>)}
       </div>
     </div>
   )
@@ -242,14 +218,16 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
     ? on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}])
       .flatMap(c => Array.from({ length: Math.max(0, copies - whole.filter(r => on.every(p => r[p.id] === c[p.id])).length) }, () => c))
     : []
-  // A row already begun (a kind without its number) is finished rather than left beside a new one.
+  // A row already begun (a kind without its number) is finished rather than left beside a new one, and none is left blank.
+  const begun = rows.filter(r => !whole.includes(r) && props.some(p => ![undefined, '', false].includes(r[p.id] as never)))
+  const [fills, more] = [made.length ? begun.length : 0, Math.max(0, made.length - begun.length)]
   const make = () => {
-    const begun = rows.filter(r => !whole.includes(r) && props.some(p => ![undefined, '', false].includes(r[p.id] as never)))
+    const rest = [...begun]
     const filled = made.map(c => {
-      const i = begun.findIndex(r => on.every(p => blank(r[p.id]) || r[p.id] === c[p.id]))
-      return i < 0 ? c : { ...begun.splice(i, 1)[0], ...c }
+      const i = rest.findIndex(r => on.every(p => blank(r[p.id]) || r[p.id] === c[p.id]))
+      return i < 0 ? c : { ...rest.splice(i, 1)[0], ...c }
     })
-    onMake([...whole, ...begun, ...filled])
+    onMake([...whole, ...rest.map((r, i) => ({ ...r, ...Object.fromEntries(on.filter(p => blank(r[p.id])).map(p => [p.id, finite(p)![i % finite(p)!.length]])) })), ...filled])
   }
   return (
     <div className="st-row st-word" role="group" aria-label="Pieces for every combination">
@@ -258,7 +236,7 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
         const words = p.type === 'number' ? `${p.name} ${p.min}–${p.max}` : p.name
         return choosable.length === 1 ? <span key={p.id}>{words}</span> : <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {words}</label>
       })}
-      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>+ {made.length} pieces</button>
+      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>{fills ? `Fill in ${fills} ${fills === 1 ? 'piece' : 'pieces'}${more ? `, add ${more}` : ''}` : `+ ${made.length} pieces`}</button>
     </div>
   )
 }

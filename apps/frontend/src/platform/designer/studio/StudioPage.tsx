@@ -7,6 +7,7 @@ import { editKey, useHistory } from '../useHistory'
 import { places } from './model/boards'
 import { unfinished, type Line } from './model/lines'
 import { atFor, needs } from './model/reach'
+import { same } from './model/ast'
 import { opened } from './model/adopt'
 import { allRefs, keyOf, objects, remove, ruleset, rulesetName, studioOf, withStudio, type Def, type ObjRef, type RulesetRef, type Target } from './model/objects'
 import { Announce, FIELD, focusRemoved, focusSoon } from './focus'
@@ -39,6 +40,7 @@ function Studio({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>('edit')
   // `undo`: the note says what was just deleted, and takes it back.
   const [note, setNote] = useState<{ words: string; undo?: boolean } | string | null>(null)
+  const kept = `studio:${id}:deleted` // the last thing deleted: it can be taken back after a reload, until the next change
   // What is being written now. Lines still to finish are also saved in the game's notes, and come from there on opening.
   const [drafts, setDrafts] = useState<Drafts>({})
   const [tryShut, setTryShut] = useState(false)
@@ -95,13 +97,18 @@ function Studio({ id }: { id: string }) {
     was.current = after
     setDefinition(() => after)
     setNote(null)
-  }, [readOnly, push, setDefinition])
+    localStorage.removeItem(kept)
+  }, [readOnly, push, setDefinition, kept])
 
   const step = useCallback((back: boolean) => {
     const entry = back ? undo() : redo()
     // Back to what was saved with that moment of the game, unfinished lines and all.
-    if (entry) { replaceDefinition(entry.def); setDrafts({}); setNote(null) }
-  }, [undo, redo, replaceDefinition])
+    if (entry) { replaceDefinition(entry.def); setDrafts({}); setNote(null); localStorage.removeItem(kept) }
+  }, [undo, redo, replaceDefinition, kept])
+  useEffect(() => {
+    const was = JSON.parse(localStorage.getItem(kept) ?? 'null') as { words: string; after: Def } | null
+    if (was && same(was.after, latest.current)) setNote({ words: was.words, undo: true })
+  }, [!def, kept])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -174,7 +181,9 @@ function Studio({ id }: { id: string }) {
     if ('uses' in result) return onUsed(result.uses)
     const name = target.on === 'ruleset' ? rulesetName(def, target.ref) : objects(def).find(o => keyOf(o.ref) === keyOf(target as ObjRef))?.name
     commit('Delete', result.def)
-    setNote({ words: `Deleted ${name ?? ''}`.trim(), undo: true })
+    const words = `Deleted ${name ?? ''}`.trim()
+    localStorage.setItem(kept, JSON.stringify({ words, before: def, after: latest.current }))
+    setNote({ words, undo: true })
   }
 
   return (
@@ -200,8 +209,8 @@ function Studio({ id }: { id: string }) {
       {note && (
         <p className="st-msg" role="alert">
           <strong>{typeof note === 'string' ? note : note.words}</strong>{' '}
-          {typeof note !== 'string' && note.undo && <button type="button" className="st-quiet" onClick={() => step(true)}>Undo</button>}
-          <button type="button" className="st-quiet" onClick={() => setNote(null)}>OK</button>
+          {typeof note !== 'string' && note.undo && <button type="button" className="st-quiet" onClick={() => (history.canUndo ? step(true) : commit('Undo delete', (JSON.parse(localStorage.getItem(kept)!) as { before: Def }).before))}>Undo</button>}
+          <button type="button" className="st-quiet" onClick={() => { setNote(null); localStorage.removeItem(kept) }}>OK</button>
         </p>
       )}
       <div className="st-areas">

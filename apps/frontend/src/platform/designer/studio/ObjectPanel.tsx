@@ -310,7 +310,6 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
   )
 }
 
-/** Who acts while the game is in this stage. */
 /** How a round of choosing ends, said at the foot of "everyone has chosen": the last thing those lines do, or another round. */
 function AfterRound({ def, stage, lines, onChange }: { def: Def; stage: string; lines: Line[]; onChange: (lines: Line[]) => void }) {
   const last = lines.at(-1)

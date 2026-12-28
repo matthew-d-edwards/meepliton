@@ -194,7 +194,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
         trace?.Add("do", "effect", $"{NameOf(playerId)}'s '{action.Label}' ran its effect.", path: ActionPath(action) + ".effect");
         // A leading hold(...) asked its question when the action was taken; by the time the effect runs it has been answered.
         state.Mover = playerId;
-        Evaluator(playerId, allowRandom: true).Execute(action.StartsWithHold ? action.Effect.Statements.Skip(1).ToList() : action.Effect.Statements, new Scope(scope));
+        Evaluator(playerId, allowRandom: true).Execute(action.StartsWithHold ? action.Effect.Statements.Skip(1).ToList() : action.Effect.Statements, new Scope(scope), _running);
         state.Mover = null;
         NoteNobody();
         state.Events.Enqueue(new Acted(playerId, action.Id));
@@ -534,7 +534,7 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
     private void Execute(CompiledScript script, Scope scope, string? me)
     {
         _watchDirty = true;
-        Evaluator(me, allowRandom: true).Execute(script.Statements, scope);
+        Evaluator(me, allowRandom: true).Execute(script.Statements, scope, _running);
         NoteNobody();
     }
 

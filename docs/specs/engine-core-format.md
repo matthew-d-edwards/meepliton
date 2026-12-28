@@ -206,10 +206,13 @@ Lambdas are marked `x => …`.
 | Zones | `last(zone)` is the top piece and `first(zone)` the bottom one (a place is a list, bottom first); `zoneOf(piece)` (the key of the place it is in), `owner(piece or place)` (the player whose place it is, or `null`; 34.3) |
 | Players | `next(p, where?)`, `prev(p, where?)` (seat order, wrapping; with a test `p => …`, the first player after / before `p` that passes it, possibly `p` itself, else `null`), `opponents(p)`, `teammates(p)` (excluding `p`), `canAct(p)` (13.5) |
 | Who played | `mover(piece)`: the player whose own action or answer last moved (or made) the piece, or `null` when no player's has. A move made by a rule leaves it as it was. Kept in the state (`movers`) |
-| Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when empty), `abs(n)`, `str(v)` |
+| Math and text | `min(a, b)`, `max(a, b)` (with one list: its smallest / largest number, `null` when there is none), `abs(n)`, `str(v)` |
 | Chance | `random(min, max)` — inclusive; **not allowed** in `require`, `from`, `view` or functions |
 
-`maxBy` / `minBy` return the first element with the extreme key, or `null` for an empty list.
+`maxBy` / `minBy` return the first element with the extreme key. A key, item or worth that is `null` (a property left blank)
+is passed over by `maxBy`, `minBy`, `max(l)`, `min(l)` and `sum`; `maxBy`, `minBy`, `max` and `min` give `null` when nothing
+is left, and `sortBy` puts such items last. A rule error from a statement of an action or rule names it, by the statement's
+place in that script: `Rule error: <message> (action 'playCard', line 3)`.
 
 ### 1.9 Commands (statements)
 

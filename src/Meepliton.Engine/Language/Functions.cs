@@ -154,6 +154,7 @@ internal static partial class Functions
                         foreach (var x in Loop(it, a, s))
                         {
                             var worth = call is null ? x : call.Invoke(x);
+                            if (worth is null) continue; // a blank number adds nothing
                             if (limit is null || worth is not List<object?> several) total = checked(total + Num(worth, "sum"));
                             else if (several.Count == 0) throw new RuleException("sum(): an item that may count as one of several numbers needs at least one.");
                             else (choices ??= []).Add(several.Select(n => Num(n, "sum")).Distinct().ToList());
@@ -162,17 +163,17 @@ internal static partial class Functions
                     }
                     catch (OverflowException) { throw new RuleException("Number overflow."); }
                 }),
-            new("maxBy", queries, "The first item with the biggest number, or nothing for an empty list.", [E("list"), L("value")],
+            new("maxBy", queries, "The first item with the biggest number, or nothing when none has a number.", [E("list"), L("value")],
                 (it, a, s) => Extreme(it, a, s, wantMax: true)),
-            new("minBy", queries, "The first item with the smallest number, or nothing for an empty list.", [E("list"), L("value")],
+            new("minBy", queries, "The first item with the smallest number, or nothing when none has a number.", [E("list"), L("value")],
                 (it, a, s) => Extreme(it, a, s, wantMax: false)),
             new("sortBy", queries, "The items sorted by a number, smallest first; ties keep their order.", [E("list"), L("value")],
                 (it, a, s) =>
                 {
                     var items = Loop(it, a, s);
                     var call = it.Prepare(Lambda(a[1]), s);
-                    var keys = items.Select(x => Num(call.Invoke(x), "sortBy")).ToList();
-                    return Enumerable.Range(0, items.Count).OrderBy(i => keys[i]).Select(i => items[i]).ToList();
+                    var keys = items.Select(x => call.Invoke(x) is { } k ? Num(k, "sortBy") : (long?)null).ToList();
+                    return Enumerable.Range(0, items.Count).OrderBy(i => keys[i] is null).ThenBy(i => keys[i]).Select(i => items[i]).ToList();
                 }),
 
             // ---- zones ----
@@ -235,9 +236,9 @@ internal static partial class Functions
                 (it, a, _) => Others(it, a[0], sameTeam: true)),
 
             // ---- math and text ----
-            new("min", math, "The smaller of two numbers, or the smallest number in a list (nothing when it is empty).", [E("a"), O("b")],
+            new("min", math, "The smaller of two numbers, or the smallest number in a list (nothing when there is none).", [E("a"), O("b")],
                 (it, a, _) => a.Length > 1 ? Math.Min(Num(a[0], "min"), Num(a[1], "min")) : Numbers(it, a[0], "min") is { Count: > 0 } n ? n.Min() : null),
-            new("max", math, "The larger of two numbers, or the largest number in a list (nothing when it is empty).", [E("a"), O("b")],
+            new("max", math, "The larger of two numbers, or the largest number in a list (nothing when there is none).", [E("a"), O("b")],
                 (it, a, _) => a.Length > 1 ? Math.Max(Num(a[0], "max"), Num(a[1], "max")) : Numbers(it, a[0], "max") is { Count: > 0 } n ? n.Max() : null),
             new("abs", math, "A number without its sign.", [E("n")],
                 (_, a, _) => Num(a[0], "abs") is var n && n != long.MinValue ? Math.Abs(n) : throw new RuleException("Number overflow.")),
@@ -296,7 +297,7 @@ internal static partial class Functions
     {
         var l = it.AsList(list);
         it.Charge(l.Count);
-        return l.Select(x => Num(x, fn)).ToList();
+        return l.Where(x => x is not null).Select(x => Num(x, fn)).ToList(); // a blank number is not one of them
     }
 
     private static long Num(object? v, string fn) =>
@@ -336,7 +337,8 @@ internal static partial class Functions
         long? bestKey = null;
         foreach (var x in items)
         {
-            var key = Num(call.Invoke(x), wantMax ? "maxBy" : "minBy");
+            if (call.Invoke(x) is not { } value) continue;
+            var key = Num(value, wantMax ? "maxBy" : "minBy");
             if (bestKey is not { } had || (wantMax ? key > had : key < had)) (best, bestKey) = (x, key);
         }
         return best;

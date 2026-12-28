@@ -578,7 +578,6 @@ export function addProperty(def: Def, { name, type, values, of: holds, start, ch
   return { ...def, vars: [...def.vars, { id, scope: of.on === 'game' ? 'shared' : 'player', ...v }] }
 }
 
-
 /** A method of a piece kind works on a piece in the place `from`; a method of the game is a button. */
 export function addMethod(def: Def, { on, name, from }: { on: ObjRef; name: string; from?: string }): Def {
   const id = newId(def, name)
@@ -1093,7 +1092,6 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
     case 'ruleset': return { def: sync(dropRuleset(rest, target.ref)) }
   }
 }
-
 
 /** How many may play. A player's own pieces get a start square for each.
  *  Partners sit opposite each other, so they need exactly four: with more, "my partner" would not be a pair. */

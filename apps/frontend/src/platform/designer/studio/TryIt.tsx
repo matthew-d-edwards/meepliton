@@ -14,32 +14,14 @@ import { useTry } from '../useTry'
 import { useDry } from './useDry'
 import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
-import { kindName, linesOf, properties, rulesetName, type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { kindName, properties, type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
-import { movedTo, picksFrom, readFirst } from './model/lineEdits'
 import { eventInfo, eventsOf } from './model/events'
-import { plain, problems, type Problem } from './model/problems'
+import { plain, problems, refused, type Problem } from './model/problems'
 import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersToAdd, shown, type Screen } from './model/table'
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
 const STUCK: Problem = { severity: 'warning', words: 'Nobody can move, and no rule says what then — Game › nobody can do anything', at: { object: { on: 'game' } } }
-
-/** A turn given to nobody: which block and line did it, instead of the engine's account. */
-function toNobody(def: Def, reason: string): string {
-  const [, kind, id] = /set to nothing by (action|rule) '([^']+)'/.exec(reason) ?? []
-  const action = kind === 'action' ? def.actions.find(x => x.id === id) : undefined
-  const list = (action?.effect ?? def.rules?.find(x => x.id === id)?.do ?? []) as unknown[]
-  const i = list.findIndex(s => /"name":"current"/.test(JSON.stringify(s)))
-  if (i < 0) return reason
-  const at = `${kind}s.${id}` as RulesetRef
-  const lines = linesOf(def, at)
-  const places = def.zones.map(z => z.id)
-  // Only advice that then works: a place already emptied leaves nobody, whatever is asked of it.
-  const empty = readFirst(lines, places) !== lines && def.zones.find(z => movedTo(list, z.id))
-  const shared = def.zones.find(z => z.scope !== 'player' && picksFrom(list[i], z.id, ['owner']))
-  const why = empty ? `: ${empty.label ?? empty.id} is already empty by then` : shared ? `: a piece in ${shared.label ?? shared.id} has no owner. Use “who played the highest …”` : ''
-  return `${rulesetName(def, at)}, line ${(action?.require?.length ?? 0) + i + 1}: nobody is next${why}`
-}
 
 /** Without a kind of piece nothing has been said about yet: it is not a mistake until something has. */
 function begun(def: Def): Def {
@@ -85,6 +67,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
   const stuck = !!view && !view.result && Object.values(t.response!.views).every(v => !v.legalActions.length && !v.prompts?.length)
     && !eventsOf(def, { on: 'game' }).some(at => eventInfo(def, at)?.name === 'stuck')
   const listed = [...short, ...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : []), ...(stuck ? [STUCK] : [])]
+  const said = t.refusal ? refused(def, t.refusal.reason) : ''
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   // Said by Studio's one live region. The table says for itself what happens in play.
   const announce = useContext(Announce)
@@ -139,7 +122,6 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
           <select value={players} disabled={full} onChange={e => { onPick(Number(e.target.value)); t.startAgain(); t.setSeat(0) }}>
             {Array.from({ length: maxPlayers - minPlayers + 1 }, (_, i) => minPlayers + i).map(n => <option key={n} value={n}>{n}{short.some(d => d.at && (d.at as Dry & { players: number }).players === n) ? ' ⚠' : ''}</option>)}
           </select>
-          {short.length > 0 && <span className="st-mark">⚠ {short.map(d => (d.at as Dry & { players: number }).players).join(', ')}</span>}
         </label>
         <label className="st-row st-word">Seat
           <select value={Math.min(t.seat, players - 1)} onChange={e => t.setSeat(Number(e.target.value))}>
@@ -177,7 +159,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
           ))}
         </ul>
       )}
-      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {plain(toNobody(def, t.refusal.reason))}</p>}
+      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {said}</p>}
       {t.error && t.diagnostics.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {plain(t.error)}</p>}
       {view && t.error && <p className="st-type">This table is from before your change.</p>}
       {replayed && <p className="st-row st-type">{replayed} <button type="button" className="st-icon" aria-label="Dismiss" onClick={t.dismiss}>×</button></p>}
@@ -195,7 +177,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
       <div className="st-table-box" data-screen={arrange ? screen : undefined} ref={box} onFocus={() => { inTable.current = true }}
         onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) inTable.current = false }} onClickCapture={e => { if ((e.target as Element).closest('a:not([href^="#"])')) e.preventDefault() }}>
         {view && <CustomGame key={`${t.seat}.${deal}`} state={view} players={[]} myPlayerId={seatPlayerId(Math.min(t.seat, players - 1))} roomId="studio-try" dispatch={t.play}
-          rejection={t.refusal ? { id: t.refusal.id, reason: t.refusal.reason } : null} embedded bare ruledOut={types => ruledOut(def, types)}
+          rejection={t.refusal ? { id: t.refusal.id, reason: said } : null} embedded bare ruledOut={types => ruledOut(def, types)}
           arrange={arrange ? { onChange: (on, widgets) => arrange('Arrange table', arranged(def, on, widgets)) } : undefined} />}
       </div>
     </div>

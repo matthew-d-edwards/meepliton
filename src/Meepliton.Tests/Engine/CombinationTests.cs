@@ -1463,7 +1463,7 @@ public class PromptComputedValueTests
         var prompts = ", \"prompts\": [ { \"id\": \"q\", \"text\": \"\\\"?\\\"\", \"timeLimit\": \"" + limit + "\", \"onTimeout\": \"n += 1;\", \"choices\": [ { \"id\": \"a\", \"label\": \"A\" } ] } ]";
         var r = Try("""{ "id": "go", "effect": "prompt(me, \"q\");" }""", prompts, "go", out _, out _);
         Assert.False(r.Accepted);
-        Assert.Equal("Rule error: The time limit of prompt 'q' must be a whole number of seconds from 1 to 86,400.", r.Rejection);
+        Assert.Equal("Rule error: The time limit of prompt 'q' must be a whole number of seconds from 1 to 86,400. (action 'go', line 1)", r.Rejection);
     }
 
     [Theory]
