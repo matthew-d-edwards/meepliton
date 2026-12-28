@@ -125,7 +125,7 @@ export function useTry(def: GameDefinition | null, enabled: boolean, players: nu
   return {
     response, loading, moves, restarted, dismiss: () => setRestarted(false), seat, setSeat: (n: number) => { follow.current = false; setSeat(n) }, play, refusal, error, diagnostics, seed,
     stepBack: () => { pending.current = false; follow.current = true; setRefusal(null); setRestarted(false); setMoves(m => m.slice(0, -1)) },
-    startAgain: () => { pending.current = false; follow.current = true; setRefusal(null); setRestarted(false); setMoves([]) },
-    newShuffle: () => { pending.current = false; follow.current = true; setRefusal(null); setRestarted(false); setMoves([]); setSeed(s => s + 1) },
+    startAgain: () => { pending.current = false; follow.current = true; turn.current = undefined; setRefusal(null); setRestarted(false); setMoves([]) },
+    newShuffle: () => { pending.current = false; follow.current = true; turn.current = undefined; setRefusal(null); setRestarted(false); setMoves([]); setSeed(s => s + 1) },
   }
 }

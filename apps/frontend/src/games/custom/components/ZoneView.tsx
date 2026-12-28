@@ -38,7 +38,12 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const stateText = stateWords(zone, table.players)
   // For the pointer only: the move's own button is the keyboard's way.
   const go = onPlace?.(zone.key)
-  const press = go && { 'data-go': '', onClick: (e: { target: EventTarget }) => { if (!(e.target as Element).closest('button, a, [role="button"]')) go() } }
+  // A piece here that is not itself a choice counts as the place: it covers most of it.
+  const press = go && { 'data-go': '', onClickCapture: (e: { target: EventTarget; stopPropagation: () => void }) => {
+    if ((e.target as Element).closest('button, a')) return
+    e.stopPropagation()
+    go()
+  } }
   if (zone.display === 'count') return <CountChip label={label} count={count} />
   // A count the viewer is not shown: the cards they do see are what there is to count.
   const shown: number | null = count ?? (cards === null ? null : cards.length)
