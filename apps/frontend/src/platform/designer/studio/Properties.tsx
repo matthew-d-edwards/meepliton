@@ -29,18 +29,16 @@ interface Props {
   working: (at: RulesetRef) => ReactNode
   gameId: string
   onNote: (words: string) => void
-  onShow?: (object: ObjRef) => void
 }
 
 /** How a number of the game or a player is drawn on the table. */
 const DRAWN: [string, string][] = [['no', 'no'], ['value', 'a number'], ['die', 'a die'], ['track', 'a track'], ['tokens', 'tokens']]
 
-export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, shut, working, gameId, onNote, onShow }: Props) {
+export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOpen, shut, working, gameId, onNote }: Props) {
   const kind = object.on === 'piece' || object.on === 'place' ? object.id : undefined
   const all = properties(def, object)
   const board = object.on === 'place' && isBoard(def, object.id)
   const player = object.on === 'player'
-  const [whose, setWhose] = useState<'game' | 'player'>(player ? 'player' : 'game')
   // Down the table: what starts somewhere and changes, what is worked out, and a board's painted ones.
   const listed = all.filter(p => !(object.on === 'piece' && p.fixed))
   const target = (p: Prop) => ({ on: 'property' as const, id: p.id, ...(kind === undefined ? {} : { kind }) })
@@ -79,8 +77,7 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
   const remove = (p: Prop) => <button type="button" className="st-icon" data-del="property" aria-label={`Delete ${called(p)}`} onClick={() => onRemove(target(p))}>×</button>
   return (
     <>
-      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={(p, fill) => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}
-        {p.type === 'number' && <button type="button" className="st-quiet" aria-label={`${p.name}: count up from ${p.min ?? 1}`} onClick={() => fill(i => (p.min ?? 1) + (p.max !== undefined && p.max >= (p.min ?? 1) ? i % (p.max - (p.min ?? 1) + 1) : i))}>{p.min ?? 1}, {(p.min ?? 1) + 1}, {(p.min ?? 1) + 2}…</button>}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
+      {object.on === 'piece' && (all.some(p => p.fixed) || def.options?.length ? <Grid def={def} kind={object.id} props={all.filter(p => p.fixed)} commit={commit} head={p => <><span className="st-th">{name(p)}{remove(p)}</span>{type(p)}{limits(p)}</>} /> : <HowMany def={def} kind={object.id} commit={commit} />)}
       {listed.length > 0 && (
         <table className="st-table st-props" aria-label={object.on === 'piece' ? 'Changing properties' : undefined}>
           <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Starts at</th><th scope="col">On the table</th>{player && <th scope="col">Who sees it</th>}<th><span className="sr-only">Delete</span></th></tr></thead>
@@ -117,16 +114,11 @@ export function Properties({ def, object, commit, onRemove, onUsed, onWhen, onOp
           </tbody>
         </table>
       )}
-      <PropertyForm def={def} label={kind === undefined ? 'New property' : `New property of ${object.on === 'piece' ? 'each ' : ''}${objectName(def, object)}`} whose={kind === undefined && (
-        // The page it was typed on says whose it is, and it can be the other's instead.
-        <label>Of<select value={whose} onChange={e => setWhose(e.target.value as typeof whose)}>{optionsOf([['game', 'the Game'], ['player', 'each Player']])}</select></label>
-      )} each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
+      <PropertyForm def={def} label={kind === undefined ? 'New property' : `New property of ${object.on === 'piece' ? 'each ' : ''}${objectName(def, object)}`} each={board ? 'painted on spaces' : object.on === 'piece' ? 'typed for each piece' : undefined} links={board && shapeOf(boardAt(def, object.id)) === 'map'}
         onAdd={p => {
-          const to: ObjRef = kind === undefined ? { on: whose } : object
-          const next = addProperty(def, { ...(kind === undefined ? { on: whose } : { kind }), ...p })
+          const next = addProperty(def, { ...(kind === undefined ? { on: object.on as 'game' | 'player' } : { kind }), ...p })
           commit('Add property', next)
-          if (to.on !== object.on) onShow?.(to)
-          if (p.worked) onOpen(workedRef(to, properties(next, to).at(-1)!.id), true)
+          if (p.worked) onOpen(workedRef(object, properties(next, object).at(-1)!.id), true)
         }} />
     </>
   )
@@ -145,7 +137,7 @@ function HowMany({ def, kind, commit }: Pick<Props, 'def' | 'commit'> & { kind: 
   return <span className="st-row st-word">How many<NumberInput label="How many" min={0} value={total} onCommit={n => commit('Pieces', setCount(def, kind, n))} />{set.scope === 'player' && 'each'}</span>
 }
 
-interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop, fill: (value: (row: number) => number) => void) => ReactNode }
+interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop) => ReactNode }
 
 /** The pieces of one kind: a row for each piece, a column for each property. */
 function Grid({ def, kind, props, commit, head }: GridProps) {
@@ -160,13 +152,13 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
 
   return (
     <div style={{ display: 'contents' }} data-list="">
-      <Combos props={props} rows={rows} onMake={set} />
+      <Combos props={props} rows={rows} lacks={unfilledIn(def, kind)} onMake={set} />
       <div className="st-table-wrap">
         <table className="st-table" aria-label="Pieces">
           <thead>
             <tr>
               <th scope="col" className="st-line-no">Piece</th>
-              {props.map(c => <th scope="col" key={c.id} data-type={c.type}>{head(c, value => set(rows.map((row, i) => ({ ...row, [c.id]: value(i) }))))}</th>)}
+              {props.map(c => <th scope="col" key={c.id} data-type={c.type}>{head(c)}</th>)}
               {gated && <th scope="col">In the game</th>}
               <th><span className="sr-only">Delete</span></th>
             </tr>
@@ -191,7 +183,6 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
       <div className="st-row">
         <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); setOpen(true); set([...rows, {}]) }}>+ Piece</button>
         <button type="button" className="st-quiet" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden="true">{open ? '▾' : '▸'}</span> {rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</button>
-        {unfilledIn(def, kind).map(b => <span key={b.prop} className="st-mark">{b.words}</span>)}
       </div>
     </div>
   )
@@ -203,12 +194,14 @@ function finite({ type, values, min, max }: Prop): (string | number)[] | undefin
   return type === 'number' && min !== undefined && max !== undefined && max >= min && max - min < 50 ? Array.from({ length: max - min + 1 }, (_, i) => min + i) : undefined
 }
 
-/** A piece for every combination of the ticked properties' values, in the place of rows with nothing filled in. */
-function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; onMake: (rows: Record<string, unknown>[]) => void }) {
+/**
+ * A piece for every combination of the ticked properties' values, in the place of rows with nothing filled in. While pieces
+ * lack a value, the warning that says so is the button that fills it.
+ */
+function Combos({ props, rows, lacks, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; lacks: ReturnType<typeof unfilledIn>; onMake: (rows: Record<string, unknown>[]) => void }) {
   const [off, setOff] = useState<string[]>([])
   const [copies, setCopies] = useState(1)
   const choosable = props.filter(finite)
-  if (!choosable.length) return null
   const on = choosable.filter(p => !off.includes(p.id))
   // Only as many as are not there yet, so that widening a range or a number adds just the new pieces.
   const size = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
@@ -220,7 +213,6 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
     : []
   // A row already begun (a kind without its number) is finished rather than left beside a new one, and none is left blank.
   const begun = rows.filter(r => !whole.includes(r) && props.some(p => ![undefined, '', false].includes(r[p.id] as never)))
-  const [fills, more] = [made.length ? begun.length : 0, Math.max(0, made.length - begun.length)]
   const make = () => {
     const rest = [...begun]
     const filled = made.map(c => {
@@ -229,14 +221,22 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
     })
     onMake([...whole, ...rest.map((r, i) => ({ ...r, ...Object.fromEntries(on.filter(p => blank(r[p.id])).map(p => [p.id, finite(p)![i % finite(p)!.length]])) })), ...filled])
   }
+  const filled = made.length ? lacks.filter(b => on.some(p => p.id === b.prop)) : []
+  const [ranges, lists] = [on.filter(p => p.type === 'number').map(p => `${p.min} to ${p.max}`), on.filter(p => p.type === 'list').map(p => p.name)]
+  const how = [ranges.join(' and '), lists.length ? `${ranges.length ? 'for ' : ''}each ${lists.join(' and ')}` : ''].filter(Boolean).join(' ')
+  const marks = lacks.filter(b => !filled.includes(b)).map(b => <span key={b.prop} className="st-mark">{b.words}</span>)
+  if (!choosable.length) return <div className="st-row">{marks}</div>
   return (
     <div className="st-row st-word" role="group" aria-label="Pieces for every combination">
+      {marks}
       <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every{' '}
       {choosable.map(p => {
         const words = p.type === 'number' ? `${p.name} ${p.min}–${p.max}` : p.name
         return choosable.length === 1 ? <span key={p.id}>{words}</span> : <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {words}</label>
       })}
-      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>{fills ? `Fill in ${fills} ${fills === 1 ? 'piece' : 'pieces'}${more ? `, add ${more}` : ''}` : `+ ${made.length} pieces`}</button>
+      <button type="button" className={filled.length ? 'st-quiet st-mark' : 'st-quiet'} data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>
+        {filled.length ? `${filled.map(b => b.words).join(', ')} · fill ${how}` : `+ ${made.length} pieces`}
+      </button>
     </div>
   )
 }

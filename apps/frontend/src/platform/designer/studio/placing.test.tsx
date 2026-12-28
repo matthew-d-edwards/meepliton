@@ -5,7 +5,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { StartSquares } from './Board'
-import { addKind, addPlace, blank, setCount, startIn, linesOf, type Def } from './model/objects'
+import { addKind, addPlace, blank, setCount, startIn, type Def } from './model/objects'
 import { startsOf as startOf } from './model/boards'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -47,13 +47,9 @@ describe('where pieces start', () => {
     expect(box('their nearest row').checked).toBe(true)
   })
 
-  it('gives each shared piece a space, and shuffles them at the start if asked', () => {
+  it('gives each shared piece a space', () => {
     draw(frogs(), 'frog')
     press('One on each space, in order')
     expect(new Set(def.components[0]!.items!.map(i => (i as { at?: string }).at)).size).toBe(4)
-    act(() => box('shuffled when the game starts').click())
-    expect(linesOf(def, 'setup')).toEqual([{ kind: 'do', do: { do: 'shuffle', place: { op: 'ref', name: 'board' } } }])
-    act(() => box('shuffled when the game starts').click())
-    expect(linesOf(def, 'setup')).toEqual([])
   })
 })

@@ -2,7 +2,7 @@
 import { HeldSelect } from '../HeldSelect'
 import { useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
-import { HOLE, unfinished, writables, written, type Line } from './model/lines'
+import { unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
 import { boardAt, grows, isBoard, movesNowhere, places, shapeOf, startPlace } from './model/boards'
 import { addEvent, eventChoices, eventInfo, moveChoices, namedEvents, type EventChoice } from './model/events'
@@ -90,7 +90,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
   function row(named: Ruleset, editName = true, deletable = true) {
     const target: Target = { on: 'ruleset', ref: named.ref }
     const listed = obj!.rulesets.some(r => r.ref === named.ref)
-    const lines = shownLines(def, named.ref, drafts[named.ref])
     const isOpen = !shut.includes(named.ref)
     const label = named.name
     return (
@@ -102,12 +101,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {listed && uses(def, { on: 'ruleset', ref: named.ref }).length === 0 && <span className="st-mark">Nothing runs this</span>}
           {named.event?.name === 'start' && named.event.on.on === 'stage' && named.event.on.id !== def.phases[0]!.id && !uses(def, named.event.on).length && <span className="st-mark">Never: nothing goes here</span>}
           {named.action && movesNowhere(named.action) && <span className="st-mark">Nothing moves here</span>}
-          {named.action && turnStays(def, named.action.id) && (
-            <>
-              <span className="st-mark">Turn stays</span>
-              <button type="button" className="st-quiet" data-add="" onClick={() => change(def, named.ref)([...lines, { kind: 'do', do: { do: 'pass', next: 'usual' } }])}>+ End the turn</button>
-            </>
-          )}
+          {named.action && turnStays(def, named.action.id) && <span className="st-mark">Turn stays</span>}
           {isOpen && editName && named.ref !== 'setup' && (
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
@@ -129,7 +123,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
         )}
         {isOpen && !named.action && gatable(def, named.ref) && <WhenPick def={def} of={label} value={whenOf(def, { on: 'event', ref: named.ref })} onPick={w => commit('Only when', setWhen(def, { on: 'event', ref: named.ref }, w))} />}
         {body(named.ref, isOpen, named.title)}
-        {isOpen && named.event?.name === 'chosen' && named.event.on.on === 'stage' && <AfterRound def={def} stage={named.event.on.id} lines={lines} onChange={change(def, named.ref)} />}
       </li>
     )
   }
@@ -191,7 +184,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
         {object.on === 'place' && <PlaceFacts def={def} id={object.id} commit={commit} onUsed={onUsed} />}
         {object.on === 'place' && isBoard(def, object.id) && <BoardFacts def={def} id={object.id} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <Sides def={def} kind={object.id} commit={commit} />}
-        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} shut={shut} working={working} gameId={gameId} onNote={onNote} onShow={onShow} />}
+        {object.on === 'stage' ? <StageFacts def={def} id={object.id} commit={commit} /> : <Properties def={def} object={object} commit={commit} onRemove={onRemove} onUsed={onUsed} onWhen={whenChanged} onOpen={setOpen} shut={shut} working={working} gameId={gameId} onNote={onNote} />}
         {object.on === 'game' && <Options def={def} commit={commit} onUsed={onUsed} onRemove={onRemove} />}
         {object.on === 'game' && <GameLook def={def} gameId={gameId} commit={commit} onNote={onNote} />}
         {object.on === 'piece' && <KindLook def={def} gameId={gameId} kind={object.id} commit={commit} onNote={onNote} />}
@@ -274,7 +267,6 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
 
 function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit: Props['commit']; onUsed: Props['onUsed'] }) {
   const z = boardAt(def, id) ?? def.zones.find(x => x.id === id)!
-  const starts = def.components.filter(c => startPlace(c) === id).map(c => `${(c.items ?? []).reduce((n, i) => n + (i.count ?? c.count ?? 1), 0)} ${kindName(def, c.id)}`)
   const growing = grows(boardAt(def, id))
   const change = (to: { each?: boolean; sees?: Sees; layout?: Made; grows?: boolean }) => {
     const result = setPlace(def, { id, ...to })
@@ -285,7 +277,6 @@ function PlaceFacts({ def, id, commit, onUsed }: { def: Def; id: string; commit:
     <div className="st-facts">
       <PlaceChoices made={isBoard(def, id) ? shapeOf(boardAt(def, id)) : (z as { layout?: ZoneLayout }).layout ?? 'pile'} grows={growing} onMade={(layout, grows) => change({ layout, grows })}
         each={z.scope === 'player'} sees={seesOf(z)} onEach={each => change({ each, ...(each && !isBoard(def, id) && (z as { layout?: ZoneLayout }).layout === 'pile' ? { layout: 'fan' as const } : {}) })} onSees={sees => change({ sees })} />
-      {!isBoard(def, id) && <span>Starts with: {starts.join(', ') || 'nothing'}</span>}
       {growing && <MiddlePick def={def} value={middleOf(def, id)} onPick={kind => commit('Starts in the middle', setMiddle(def, { board: id, kind }))} />}
     </div>
   )
@@ -311,21 +302,6 @@ function PlayerCount({ def, commit, onNote }: { def: Def; commit: Props['commit'
   )
 }
 
-/** How a round of choosing ends, said at the foot of "everyone has chosen": the last thing those lines do, or another round. */
-function AfterRound({ def, stage, lines, onChange }: { def: Def; stage: string; lines: Line[]; onChange: (lines: Line[]) => void }) {
-  const last = lines.at(-1)
-  const done = last?.kind === 'do' && (last.do.do === 'goto' || last.do.do === 'end') ? last.do : undefined
-  const value = !done ? '' : done.do === 'goto' ? done.stage : '*'
-  return (
-    <label className="st-row st-word">Then
-      <HeldSelect aria-label="After everyone has chosen" value={value} onPick={to => onChange([...(done ? lines.slice(0, -1) : lines),
-        ...(to ? [{ kind: 'do' as const, do: to === '*' ? { do: 'end' as const, winners: { who: 'player' as const, player: HOLE } } : { do: 'goto' as const, stage: to } }] : [])])}>
-        {optionsOf([['', 'choose again'], ...def.phases.filter(p => p.id !== stage).map(p => [p.id, `go to ${stageName(def, p.id)}`] as [string, string]), ['*', 'end the game']])}
-      </HeldSelect>
-    </label>
-  )
-}
-
 function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['commit'] }) {
   const acts = actsOf(def, id)
   const players = stagePlayers(def)
@@ -338,8 +314,6 @@ function StageFacts({ def, id, commit }: { def: Def; id: string; commit: Props['
             ...players.map((o, i) => [i, o.words] as const), ...(value === '-1' ? [['-1', 'one player (Advanced)'] as const] : [])])}
         </HeldSelect>
       </label>
-      {acts === 'all' && <span className="st-word">Choices stay hidden until everyone has chosen.</span>}
-      {def.phases[0]!.id === id && def.phases.length > 1 && <span className="st-word">The game starts here.</span>}
     </div>
   )
 }

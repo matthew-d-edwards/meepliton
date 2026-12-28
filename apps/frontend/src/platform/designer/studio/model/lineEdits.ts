@@ -38,6 +38,14 @@ export function dropDo(line: Line, i: number): Line | null {
   return line.kind === 'if' ? { ...line, then: line.then.filter((_, n) => n !== i) } : line
 }
 
+/** Outcome `i` of a line one up or down; null when it cannot go there. What ends the game stays last: nothing follows it. */
+export function moveStep(line: Line, i: number, by: -1 | 1): Line | null {
+  if (line.kind !== 'if' || !line.then[i + by] || [line.then[i]!.do, line.then[i + by]!.do].includes('end')) return null
+  const then = [...line.then]
+  ;[then[i], then[i + by]] = [then[i + by]!, then[i]!]
+  return { ...line, then }
+}
+
 export function setStop(line: Line, stop: boolean): Line {
   if (line.kind !== 'if') return line
   const { stop: _was, ...rest } = line

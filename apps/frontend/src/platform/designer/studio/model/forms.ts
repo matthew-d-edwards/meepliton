@@ -3,7 +3,7 @@
 // whether it is finished all come from a form's row; its slots take any value of their kind, so forms nest.
 import { bin, call, get, HOLE, isHole, isNode, lambda, lambdaBody, lit, litOf, path, pathOf, ref, same, type Arg, type Expr } from './ast'
 import { boardOfSet, isAlong, isLinks, straightLink } from './boards'
-import { kindIn, setParts } from './events'
+import { anyonesOf, kindIn, setParts } from './events'
 import { isNamed } from './point'
 
 export type Args = Record<string, Expr>
@@ -261,11 +261,13 @@ export function shape(e: unknown): unknown {
   const f = formOf(e as Expr)
   // The pieces in a place that has a name are a choice of their own; in a space found from another, the space is chosen beside it.
   // Likewise the number of pieces in one: "in my Hand" and "in the Bag" are two choices.
-  if (!f || isFlat(f) || (f.form.id === 'in' && isNamed(f.args['place']!)) || (f.form.id === 'count' && pathOf(f.args['set']!) !== null)) return e
+  if (!f || isFlat(f) || (f.form.id === 'in' && (isNamed(f.args['place']!) || anyonesOf(f.args['place']!) !== undefined)) || (f.form.id === 'count' && pathOf(f.args['set']!) !== null)) return e
   const named = tokens(f.form.words).some(t => 'head' in t && t.prop)
   const under = f.args['of'] === undefined ? undefined : formOf(f.args['of'])
   return [f.form.id, ...Object.entries(f.args).filter(([k]) => !f.form.slots.some(s => s.name === k) || (named && k === 'prop')).map(([, v]) => v),
-    ...(under ? [under.args['set'] === undefined ? under.form.gives : setParts(filtered(under.args['set']).base)?.kind] : [])]
+    ...(under ? [under.args['set'] === undefined ? under.form.gives : setParts(filtered(under.args['set']).base)?.kind] : []),
+    // Each way of finding the space the pieces are on is a choice of its own.
+    ...(f.args['place'] === undefined ? [] : [formOf(f.args['place'])?.form.id])]
 }
 
 /** A form chosen again keeps what was already chosen for the slots it shares with the old one. */

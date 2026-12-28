@@ -33,7 +33,7 @@ describe('who played the highest', () => {
   it('is offered once, filled with the place the method moves to and the one number', () => {
     const line = offered.apply() as Extract<Line, { kind: 'do' }>
     const winner = (line.do as { winners: { player: Expr } }).winners.player
-    expect(say(def, winner, at)).toBe('who played the highest rank Card in Trick where … is …')
+    expect(say(def, winner, at)).toBe('who played the highest rank Card in Trick')
   })
 
   it('is marked below the move that empties the place it picks from, and not above it', () => {

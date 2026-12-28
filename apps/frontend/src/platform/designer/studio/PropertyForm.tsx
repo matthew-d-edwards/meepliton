@@ -1,6 +1,6 @@
 // The controls of one property (its type, its list of values, where it starts) and the "New property" form.
 import { HeldSelect } from '../HeldSelect'
-import { useContext, useRef, useState, type ReactNode } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { AddForm, NumberInput, optionsOf } from './Pick'
 import { a } from './model/events'
@@ -116,7 +116,7 @@ export function SeenBy({ name, own, atOnce, onChange }: { name: string; own: boo
 }
 
 /** `each` is how a property that does not change is filled in; every property can also change in play or be worked out. */
-export function PropertyForm({ def, label, each, links, whose, onAdd }: { def: Def; label: string; each?: string; /** A board drawn by hand: its links can have it too. */ links?: boolean; /** Whose it will be, where that can be changed. */ whose?: ReactNode; onAdd: (p: NewProperty) => void }) {
+export function PropertyForm({ def, label, each, links, onAdd }: { def: Def; label: string; each?: string; /** A board drawn by hand: its links can have it too. */ links?: boolean; /** Whose it will be, where that can be changed. */ onAdd: (p: NewProperty) => void }) {
   const first = each ? 'each' : 'changes'
   const [chosen, setFilled] = useState<'each' | 'changes' | 'worked'>(first)
   const [onLinks, setOnLinks] = useState(false)
@@ -138,7 +138,6 @@ export function PropertyForm({ def, label, each, links, whose, onAdd }: { def: D
         ...(link ? { link: true } : each && filled === 'changes' ? { changes: true } : {}), ...(filled === 'worked' ? { worked: true } : {}) })
       setPicked('number'); setValues(''); setStart(undefined); setFilled(first)
     }}>
-      {whose}
       {links && (
         <label>On
           <select value={onLinks ? 'link' : 'space'} onChange={e => setOnLinks(e.target.value === 'link')}>

@@ -9,7 +9,7 @@ import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { holds, isConditional, movedTo, picksFrom, tidy, withCond, type Conditional } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, fromBoard, standsOn, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, fromBoard, standsOn, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -325,18 +325,14 @@ export function verbs(at: At, line?: Line, def?: Def): Option<string>[] {
   const make = (words: string, apply: Option['apply'], group = 'Check'): Option<string> => ({ words, group, ast: words, apply })
   const test: Cond = { join: 'and', tests: [EMPTY] }
   const each = (at.loops?.length ?? 0) < 3 ? [make('For each', (l, i = 0) => editDo(l, i, () => ({ do: 'each', var: loopVar(at.loops?.length ?? 0), each: HOLE, lines: [] })), 'Flow')] : []
-  // Places that share a property are usually all treated alike: going through them is then offered before anything else.
-  const had = (def?.zones ?? []).filter(z => z.scope !== 'player').flatMap(z => (z.vars ?? []).map(v => v.id))
-  const alike = new Set(had).size < had.length
   return [
-    ...(alike ? each : []),
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
     // A line of its own: it goes above the other lines of the method.
     ...(line || at.loops || at.trigger !== 'method' ? [] : [make('Refuse when… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     ...(line ? [make('If…', (l, i = 0) => editDo(l, i, () => ({ do: 'if', lines: [{ kind: 'if', cond: test, then: [] }] })))] : []),
     // Where all choose at once there is no turn to end.
     ...VERBS.filter(([, , d]) => ((def?.phases.length ?? 0) > 1 || d.do !== 'goto') && (at.event?.name !== 'chosen' || d.do !== 'pass')).map(([words, group, d]) => make(words, (l, i = 0) => editDo(l, i, () => d), group)),
-    ...(alike ? [] : each),
+    ...each,
   ]
 }
 
@@ -432,7 +428,11 @@ export const step = (offset: string, put: PutTest = onLine): Option<string> => (
   return { ...near, offsets: near.offsets.includes(offset) ? near.offsets.filter(o => o !== offset) : [...near.offsets, offset] }
 }) })
 
-/** What a condition can be about, wherever it stands: scope alone decides. Inside a "where", each one's own comes first. */
+/** Something of the one a filter is asking about: `x`, where it is not a filter's own further in. */
+const ofEach = (e: unknown): boolean => typeof e === 'object' && e !== null && !((e as { param?: string }).param === 'x')
+  && ((e as { name?: string }).name === 'x' && (e as { op?: string }).op === 'ref' || Object.values(e).some(ofEach))
+
+/** What a condition can be about: everything in scope; inside a "where", only what each one of the set has. */
 export function conditionLefts(def: Def, at: At, put: PutTest = onLine): Option<Test>[] {
   const entries = reach(def, at)
   const option = (words: string, group: string, test: Test, deep?: boolean): Option<Test> => ({ words, group, ast: test, deep, apply: put(old => keeping(def, at, old, test)) })
@@ -459,8 +459,10 @@ export function conditionLefts(def: Def, at: At, put: PutTest = onLine): Option<
     }) }))
   const shown = entries.filter(e => e.type === 'piece').map(e => option(`${e.words} is face up or down…`, e.group, { t: 'shown', piece: e.path, player: ref('players'), not: false }))
   const all = [...simple, ...near, ...ofSets, ...whole, ...work, ...acts, ...shown]
-  const own = (o: Option<Test>) => Number(!!at.within && holds(about(o.ast), n => n.op === 'ref' && n.name === 'x'))
-  return all.map(o => (own(o) ? { ...o, group: `Each ${sayKind(def, at.within!)}` } : o)).sort((a, b) => own(b) - own(a))
+  const within = at.within
+  if (!within) return all
+  // "It" says nothing of a piece; a player has no other way to be told apart.
+  return all.filter(o => ofEach(about(o.ast)) && (isPlayers(within) || !same(about(o.ast), ref('x')))).map(o => ({ ...o, group: `Each ${sayKind(def, within)}` }))
 }
 
 // ── values: what can stand in a slot, and the parts it is chosen by ─────────
@@ -505,9 +507,9 @@ function justPlayed(def: Def, at: At): Record<string, Expr> {
   const mine = def.actions.find(x => `actions.${x.id}` === at.ref)
   const place = movedTo(mine?.effect, 'this') ?? movedTo(def.actions, 'this')
   const kind = def.components.length === 1 ? def.components[0]!.id : at.owner.on === 'piece' ? at.owner.id : undefined
-  if (!kind) return { set: withWhere(HOLE, writeCond({ join: 'and', tests: [EMPTY] })) }
+  if (!kind) return {}
   const numbers = properties(def, { on: 'piece', id: kind }).filter(p => p.type === 'number')
-  return { set: withWhere(place ? kindIn(ref(place), kind) : HOLE, writeCond({ join: 'and', tests: [EMPTY] })), ...(numbers.length === 1 ? { prop: lit(numbers[0]!.id) } : {}) }
+  return { ...(place ? { set: kindIn(ref(place), kind) } : {}), ...(numbers.length === 1 ? { prop: lit(numbers[0]!.id) } : {}) }
 }
 
 /** The forms that give a type; those about spaces only where a board has them. */
@@ -544,7 +546,7 @@ export function values(def: Def, at: At, type: T, kind?: string): Option<Expr>[]
   switch (type) {
     // One chosen by a number of theirs has a choice for each number.
     case 'player': return [...named, ...properties(def, { on: 'player' }).filter(p => p.type === 'number').flatMap(p => ['most', 'fewest', 'only-most', 'only-fewest'].map(id => written(id, { prop: lit(p.id) }, 'Players'))), ...formChoices(def, at, type)]
-    case 'place': return [...named, ...spaceValues(def, at), ...formChoices(def, at, type, f => f.id !== 'placeOf')]
+    case 'place': return [...named, ...spaceValues(def, at).filter(s => !named.some(n => same(n.ast, s.ast))), ...formChoices(def, at, type, f => f.id !== 'placeOf')]
     // Either end of every named place; without a board every set has a name, so the forms that ask for one add nothing.
     case 'piece': return [...named, ...movable(def, reach(def, at)).flatMap(p => def.components.filter(c => !kind || c.id === kind).flatMap(c => ['top', 'bottom'].map(id => written(id, { set: kindIn(p.path, c.id) }, 'Places')))),
       ...formChoices(def, at, type, f => !def.boards?.length && isEndForm(f))]
@@ -747,10 +749,10 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
   const put = c.put ?? onLine
   const retest: Put = next => put(old => spotTest(def, at, next, s.rel, old))
   /** A space chosen among the spaces (`others`: and whatever else the slot can hold); `short`: "next to this Pawn". */
-  const space = (e: Expr, put: Put, label: string, others: () => Option[] = () => [], short = false) => slot(c, want('place'), e, put, label, { head: text =>
-    pick(label, short && !pathOf(e) && isNamed(e) ? say(def, formOf(e)!.args['piece']!, at) : text, () => [...spaceValues(def, at).map(o => ({ ...o, apply: put(keep(e, o.ast)) })), ...others()],
+  const space = (e: Expr, put: Put, label: string, others: () => Option[] = () => [], short = false, own = false) => slot(c, want('place'), e, put, label, { head: text =>
+    pick(label, short && !pathOf(e) && isNamed(e) ? say(def, formOf(e)!.args['piece']!, at) : text, () => { const near = spaceValues(def, at).filter(o => !own || ofEach(o.ast)); return [...near.map(o => ({ ...o, apply: put(keep(e, o.ast)) })), ...others().filter(o => !near.some(n => n.words === o.words))] },
       ast => same(shape(ast), shape(e)), { filled: !isHole(e), shown: isHole(e) ? 'choose…' : text }) })
-  const subject = space(s.space, retest, 'What is tested', () => conditionLefts(def, at, put))
+  const subject = space(s.space, retest, testedLabel(at), () => conditionLefts(def, at, put), false, !!at.within)
   // Read back, a next-to with no way said goes by corners too.
   const now = s.rel === 'next' && t.t === 'near' && !t.ways && shapeOf(boardAt(def, boardOf(def, at, t.space) ?? def.boards![0]!.id)) === 'square' ? 'next/any' : s.rel
   const words = relations(def, at, t, put).find(o => o.ast === now)?.words ?? s.rel
@@ -1020,12 +1022,13 @@ export interface Ctx { def: Def; at: At; line?: Line; /** Where the test being c
 /** What a test is about, however it is compared: the "what is tested" choice it came from. */
 const about = (t: Test | SetTest): unknown => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : t.t === 'near' ? t.space : t.t === 'acts' ? t.player : t.t === 'group' ? t : t.t === 'shown' ? t.piece : t.set)
 
-const left = ({ def, at, put }: Ctx, t: Test | SetTest, text: string): Part => {
-  // What each one of a filtered set has is said by its name alone: "where Colour is Red".
-  const own = at.within && t.t !== 'group' ? pathOf(about(t) as Expr) : null
-  return pick('What is tested', own?.length === 2 && own[0] === 'x' ? propFor(def, at, 'x', own[1]!)?.name ?? own[1]! : text, d => conditionLefts(d, at, put),
-    ast => (ast as Test).t !== 'near' && same(shape(about(ast as Test) as Expr), shape(about(t) as Expr)), { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: text })
-}
+/** What the first slot of a test is called while nothing is chosen in it. */
+const testedLabel = (at: At): string => (!at.within ? 'What is tested' : isPlayers(at.within) ? 'their …' : 'its …')
+
+const left = ({ at, put }: Ctx, t: Test | SetTest, text: string): Part =>
+  pick(testedLabel(at), text, d => conditionLefts(d, at, put),
+    ast => (ast as Test).t !== 'near' && ((ast as Test).t === 'acts') === (t.t === 'acts') && same(shape(about(ast as Test) as Expr), shape(about(t) as Expr)),
+    { filled: !(t.t === 'cmp' && isHole(t.left)), news: at.within ? [] : ['player', 'game'], shown: text })
 
 /** "is" or "is not", for a test that is not a comparison. */
 const isOrNot = (c: Ctx, no: boolean, [yes, not]: [string, string] = ['is', 'is not']): Part =>
@@ -1087,7 +1090,7 @@ function ofSet(c: Ctx, t: SetTest, word: string, stored?: SetTest): Part[] {
 
 /** What a test is about: chosen from everything a test can be about, then by the parts of its form. */
 const tested = (c: Ctx, t: Test, e: Expr, key: 'left' | 'value'): Part[] =>
-  slot(c, want('number'), e, x => intoTest(c.put, { [key]: x }), 'What is tested', { head: text => left(c, t, text) })
+  slot(c, want('number'), e, x => intoTest(c.put, { [key]: x }), testedLabel(c.at), { head: text => left(c, t, text) })
 
 const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] } = {
   near: (c, t) => spotParts(c, t, spotOf(c.def, c.at, t)!),
@@ -1238,7 +1241,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => tokens(READS[d.do === 'set' ? 
 
 /** What a slot nothing is chosen for asks for, by its label. */
 const NEEDS: Record<string, string> = {
-  'What is tested': 'what to test', 'There is, or the number of': '"there is a", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What goes': 'what to remove', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
+ 'What is tested': 'what to test', 'its …': 'what to test', 'their …': 'what to test', 'There is, or the number of': '"there is a", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What goes': 'what to remove', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
   'Who wins': 'who wins', 'Who loses': 'who loses', 'Except whom': 'who is left out', 'Who is next': 'who is next', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',

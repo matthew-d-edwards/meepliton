@@ -178,7 +178,7 @@ describe('Coin or Power, built from Blank', () => {
       'If this Item\'s Power is “Draw a card” → Move the top Item of Draw pile to my Hand',
     ])
     expect(say('procedures.afterATurn')).toEqual([
-      'If there is a player where Points ≥ 20 → End the game, that player wins',
+      'If there is a player where their Points ≥ 20 → End the game, that player wins',
       "If there is no Item in Draw pile → End the game, whoever has the most Points (ties share) wins",
       'End the turn, next: the next player',
     ])
@@ -457,7 +457,7 @@ function tally() {
       const found = parts.slice(from + 1).find(p => typeof p !== 'string' && 'slot' in p && (p.slot === 'pick' || p.slot === 'value') && (p.slot === 'value' ? label === 'Value' : p.label === label)) as Slot<'pick'> | Slot<'value'>
       return pick(found.slot === 'pick' ? found.options(b.def) : found.options(), words).apply(line)
     }
-    return [choose('What is tested', left), choose('Compare', op), choose('Value', right)].reduce<Line>((line, s) => s(line), l!)
+    return [choose('its …', left), choose('Compare', op), choose('Value', right)].reduce<Line>((line, s) => s(line), l!)
   }
   const worked = (ref: string) => ({ at: atFor(b.def, ref), start: linesOf(b.def, ref)[0]! })
   const calculate = (ref: string, how: string, ...steps: ((at: At) => (l?: Line) => Line)[]) => {
@@ -518,7 +518,7 @@ describe('Tally, built from Blank', () => {
   it('reads back as sentences', () => {
     expect(say('worked.place:pile.topPoints')).toEqual(['the highest Points of Cards in this Pile'])
     expect(say('worked.player.handTotal')).toEqual(["the total Points of Cards in this player's Hand"])
-    expect(say('worked.player.reds')).toEqual(["the number of Cards in this player's Hand where Colour is “Red”"])
+    expect(say('worked.player.reds')).toEqual(["the number of Cards in this player's Hand where its Colour is “Red”"])
     expect(say('worked.player.standing')).toEqual([
       "If this player's Hand total ≥ 15 → give back “Strong”", "If this player's Hand total ≥ 8 → give back “Fair”", 'Otherwise → give back “Weak”',
     ])
@@ -701,7 +701,7 @@ function hop() {
     const parts = () => testParts({ def: b.def, at }, (l as Cond).cond.tests[i]!)
     const last = <K extends 'pick' | 'value'>(kind: K, label: string) => parts().filter((p): p is Extract<Part, { slot: K }> => typeof p !== 'string' && 'slot' in p && p.slot === kind && (p as Picked).label === label).at(-1)!
     l = (parts().find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(l, i)
-    l = pick(last('pick', 'What is tested').options(b.def), 'its owner').apply(l, i)
+    l = pick(last('pick', 'its …').options(b.def), 'its owner').apply(l, i)
     l = pick(last('pick', 'Compare').options(b.def), 'is not').apply(l, i)
     return pick(last('value', 'Compared with').options(), 'me').apply(l, i)
   }
@@ -750,7 +750,7 @@ function hop() {
     return pick(found.options(), words).apply(l)
   }
   const where = (l: Line): Line => (given(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(l)
-  save(left, [value('the number of'), inGive('Which', 'Stone on Mat'), where, inGive('What is tested', 'its owner', true), inGive('Compared with', 'this player', true)]
+  save(left, [value('the number of'), inGive('Which', 'Stone on Mat'), where, inGive('its …', 'its owner', true), inGive('Compared with', 'this player', true)]
     .reduce<Line>((l, step) => step(l), start))
 
   const arrive = event({ on: 'place', id: mat }, 'a piece arrives on a space')
@@ -788,14 +788,14 @@ describe('Hop, built from Blank', () => {
   it('reads back as sentences', () => {
     const onward = "(the chosen space is ahead of this Stone for me or this Stone's Crowned is yes)"
     expect(say('where.slide')).toEqual([`A space where the chosen space is next to (corners) this Stone and there is no Stone on the chosen space and ${onward}`])
-    expect(say('where.jump')[0]).toContain("there is a Stone on the space between this Stone's space and the chosen space where owner is not me")
+    expect(say('where.jump')[0]).toContain("there is a Stone on the space between this Stone's space and the chosen space where its owner is not me")
     expect(say('where.jump')[0]).toContain('the chosen space is in a line from this Stone diagonally exactly 2 away over anything')
     expect(say('actions.jump')).toEqual([
       "Move the Stone on the space between this Stone's space and the chosen space to Box",
       'Move this Stone to the chosen space',
       'End the turn, next: the next player',
     ])
-    expect(say('worked.player.stonesLeft')).toEqual(['the number of Stones on Mat where owner is this player'])
+    expect(say('worked.player.stonesLeft')).toEqual(['the number of Stones on Mat where its owner is this player'])
     expect(say(refs.arrive)).toEqual(["If this space is on the edge on the far side for the arrived piece's owner → Set the arrived piece's Crowned to yes"])
     expect(say(refs.turn)).toEqual([
       "If the current player's Stones left is 0 → End the game, whoever has the most Stones left (ties share) wins",
@@ -857,7 +857,7 @@ function lead() {
   l = part(testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!), 'button').option.apply(l)
   const test = () => testParts({ def: b.def, at }, (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!)
   const lastPick = (label: string) => test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label).at(-1) as Slot<'pick'>
-  l = pick(lastPick('What is tested').options(b.def), 'its Colour').apply(l)
+  l = pick(lastPick('its …').options(b.def), 'its Colour').apply(l)
   l = pick((test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value').at(-1) as Slot<'value'>).options(), "the game's Led colour").apply(l)
   l = pick(part(parts(at, l), 'value').options(), 'yes').apply(l)
   follow = [l, pick(part(parts(at, follow[1]!), 'value').options(), 'no').apply(follow[1])]
@@ -905,7 +905,7 @@ function lead() {
     made = pick(part(test(), 'pick', 'There is, or the number of').options(b.def), 'there is no').apply(made, 1)
     made = part(test(), 'button').option.apply(made, 1)
     const last = (label: string) => test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label).at(-1) as Slot<'pick'>
-    made = pick(last('What is tested').options(b.def), 'Cards in their Hand').apply(made, 1)
+    made = pick(last('their …').options(b.def), 'Cards in their Hand').apply(made, 1)
     made = pick(last('There is, or the number of').options(b.def), 'the number of').apply(made, 1)
     made = pick(last('Compare').options(b.def), '>').apply(made, 1)
     return (test().filter(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value').at(-1) as Slot<'value'>).type(0).apply(made, 1)
@@ -937,7 +937,7 @@ describe('Lead, built from Blank', () => {
   it('is the recorded definition', () => pinned('lead', def))
 
   it('reads back as sentences', () => {
-    expect(say('worked.player.canFollow')).toEqual(["If there is a Card in this player's Hand where Colour is the game's Led colour → give back yes", 'Otherwise → give back no'])
+    expect(say('worked.player.canFollow')).toEqual(["If there is a Card in this player's Hand where its Colour is the game's Led colour → give back yes", 'Otherwise → give back no'])
     expect(say('worked.player.score')).toEqual(["the number of Cards in this player's Won"])
     expect(say('actions.play')).toEqual([
       "Refuse when the game's Played > 0 and this Card's Colour is not the game's Led colour and my Can follow is yes because “Follow the colour”",
@@ -1110,12 +1110,12 @@ function offer() {
   save(high, pick(the(slots(limit, at), 'value').options(), 'my Coins').apply(limit))
 
   const run = (at: At, words: string) => line(pick(runTargets(b.def, at), words).apply)
-  /** "the turn goes to the next player after the current player where Out is no", on a line. */
+  /** "the turn goes to the next player after the current player where their Out is no", on a line. */
   const onward = (at: At, l?: Line): Line => {
     let made = l ?? pick(verbs(at), 'End the turn').apply()
     made = pick(the(slots(made, at), 'pick', 'Who is next').options(b.def), 'the next player after…').apply(made)
     made = the(slots(made, at), 'button').option.apply(made)
-    for (const [label, words] of [['What is tested', 'their Out'], ['Value', 'no']] as const) {
+    for (const [label, words] of [['their …', 'their Out'], ['Value', 'no']] as const) {
       const parts = slots(made, at)
       if (label === 'Value') {
         const values = parts.filter((p): p is Value => typeof p !== 'string' && 'slot' in p && p.slot === 'value')
@@ -1156,7 +1156,7 @@ function offer() {
     made = (testParts({ def: b.def, at }, (made as If).cond.tests[i]!).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(made, i)
     const parts = () => testParts({ def: b.def, at }, (made as If).cond.tests[i]!)
     const last = <K extends 'pick' | 'value'>(kind: K, label: string) => { const all = parts(); return all.slice(all.findIndex(p => typeof p !== 'string' && 'word' in p && p.word === 'where')).find((p): p is Extract<Part, { slot: K }> => typeof p !== 'string' && 'slot' in p && p.slot === kind && (p as Picked).label === label)! }
-    made = pick(last('pick', 'What is tested').options(b.def), 'their Out').apply(made, i)
+    made = pick(last('pick', 'their …').options(b.def), 'their Out').apply(made, i)
     return pick(last('value', 'Compared with').options(), 'no').apply(made, i)
   }
   void inner
@@ -1224,9 +1224,9 @@ describe('Offer, built from Blank', () => {
     `)
     expect(say('procedures.carryOn')).toMatchInlineSnapshot(`
       [
-        "If the game's Leader is nobody and there is no player where Out is no → Run “Settle”",
-        "Otherwise if the game's Leader is not nobody and the number of players where Out is no is 1 → Run “Settle”",
-        "Otherwise → End the turn, next: the next player after the current player where Out is no",
+        "If the game's Leader is nobody and there is no player where their Out is no → Run “Settle”",
+        "Otherwise if the game's Leader is not nobody and the number of players where their Out is no is 1 → Run “Settle”",
+        "Otherwise → End the turn, next: the next player after the current player where their Out is no",
       ]
     `)
     expect(say('procedures.settle')).toMatchInlineSnapshot(`
@@ -1389,7 +1389,7 @@ function reveal() {
   let alone = about(b, at, 'players')()
   alone = s.test(alone, 0, ['There is, or the number of', 'the number of'])
   alone = s.filter(alone, 0)
-  alone = s.test(alone, 0, ['What is tested', 'their Bid'], ['Compared with', "the game's Top"])
+  alone = s.test(alone, 0, ['their …', 'their Bid'], ['Compared with', "the game's Top"])
   alone = pick(operatorsFor('number', at), 'is').apply(alone, 0)
   alone = literal(at, 1, 'test').apply(alone, 0)
   let winner = about(b, each, "their Bid")()
@@ -1403,13 +1403,13 @@ function reveal() {
   let enough = about(b, at, 'players')()
   enough = s.test(enough, 0, ['There is, or the number of', 'there is a'])
   enough = s.filter(enough, 0)
-  enough = s.test(enough, 0, ['What is tested', 'their Score'], ['Compare', '≥'], ['Compared with', 'Rounds to win'])
+  enough = s.test(enough, 0, ['their …', 'their Score'], ['Compare', '≥'], ['Compared with', 'Rounds to win'])
   enough = pick(endWinners(b.def, at, enough), 'that player').apply(enough, 0)
 
   let out = about(b, at, 'players')()
   out = s.test(out, 0, ['There is, or the number of', 'there is no'])
   out = s.filter(out, 0)
-  out = s.test(out, 0, ['What is tested', 'Chips in their Rack'], ['There is, or the number of', 'the number of'], ['Compare', '>'])
+  out = s.test(out, 0, ['their …', 'Chips in their Rack'], ['There is, or the number of', 'the number of'], ['Compare', '>'])
   out = s.number(out, 0, 0)
   out = pick(endWinners(b.def, at, out), 'whoever has the most Score (ties share)').apply(out, 0)
   const [, otherwise] = addElse([enough], 0, true) as [IfLine, IfLine]
@@ -1436,9 +1436,9 @@ describe('Reveal, built from Blank', () => {
       "For each player (they) → Turn everything in their Slot face up",
       "Set the game's Top to 0",
       "For each player (they) → If their Bid > the game's Top → Set the game's Top to their Bid",
-      "If the number of players where Bid is the game's Top is 1 → For each player (they) → If their Bid is the game's Top → Add 1 to their Score",
+      "If the number of players where their Bid is the game's Top is 1 → For each player (they) → If their Bid is the game's Top → Add 1 to their Score",
       "For each player (they) → Move everything in their Slot to Used",
-      "If there is a player where Score ≥ Rounds to win → End the game, that player wins",
+      "If there is a player where their Score ≥ Rounds to win → End the game, that player wins",
       "Otherwise if there is no player where the number of Chips in their Rack > 0 → End the game, whoever has the most Score (ties share) wins",
     ])
     for (const at of allRefs(def)) expect(linesOf(def, at).filter(l => l.kind === 'raw'), at).toEqual([])
@@ -1512,7 +1512,7 @@ function swap() {
       let made = pick(conditionLefts(b.def, at), `Goods in ${place}`).apply(l, i)
       made = s.test(made, i, ['There is, or the number of', 'the number of'])
       made = s.filter(made, i)
-      made = s.test(made, i, ['What is tested', 'its Kind'], ['Compared with', kind])
+      made = s.test(made, i, ['its …', 'its Kind'], ['Compared with', kind])
       made = pick(operatorsFor('number', at), '≥').apply(made, i)
       return literal(at, n, 'test').apply(made, i)
     }
@@ -1563,7 +1563,7 @@ describe('Swap, built from Blank', () => {
     expect([say(turn), say('actions.propose'), say('actions.accept')]).toEqual([
       [
         "Add 1 to the game's Turns",
-        "If the number of Goods in the current player's Stock where Kind is “Red” ≥ 3 or the number of Goods in the current player's Stock where Kind is “Green” ≥ 3 or the number of Goods in the current player's Stock where Kind is “Blue” ≥ 3 → End the game, the current player wins",
+        "If the number of Goods in the current player's Stock where its Kind is “Red” ≥ 3 or the number of Goods in the current player's Stock where its Kind is “Green” ≥ 3 or the number of Goods in the current player's Stock where its Kind is “Blue” ≥ 3 → End the game, the current player wins",
         "Otherwise if the game's Turns > 12 → End the game, whoever has the most Best (ties share) wins",
       ],
       [

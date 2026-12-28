@@ -4,7 +4,7 @@ import { act, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { addKind, addMethod, addPlace, addProperty, blank, type Def } from './model/objects'
+import { addKind, addMethod, addPlace, blank, type Def } from './model/objects'
 import StudioPage from './StudioPage'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -170,16 +170,5 @@ describe('the Studio page', () => {
     click('+ Piece kind')
     const starts = host.querySelector<HTMLSelectElement>('select[aria-label="Starts in"]')!
     expect([...starts.options].map(o => o.textContent)).toEqual(['choose a place', 'a new place each player has'])
-  })
-
-  it('counts a number property up in one step', () => {
-    const def = piece()
-    open(addProperty(def, { kind: def.components[0]!.id, name: 'rank', type: 'number' }))
-    click('Coin')
-    for (let i = 0; i < 2; i++) click('+ Piece')
-    click('rank: count up from 1')
-    const ranks = [...host.querySelectorAll<HTMLInputElement>('input[aria-label^="rank, row"]')].map(x => x.value)
-    expect(ranks).toEqual(ranks.map((_, i) => String(i + 1)))
-    expect(ranks.length).toBeGreaterThan(1)
   })
 })

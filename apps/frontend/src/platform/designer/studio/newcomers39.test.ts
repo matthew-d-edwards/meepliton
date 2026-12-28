@@ -38,7 +38,7 @@ describe('jumping over a neighbour on a hex board', () => {
     line = choose(def, slots(def, at, line, 1), 'There is, or the number of', /there is a/, line, 1)
     const filter = slots(def, at, line, 1).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button')
     line = (filter as { option: Option }).option.apply(line, 1)
-    line = choose(def, slots(def, at, line, 1), 'What is tested', /owner/, line, 1)
+    line = choose(def, slots(def, at, line, 1), 'its …', /owner/, line, 1)
     line = choose(def, slots(def, at, line, 1), 'Compare', /is not/, line, 1)
     line = choose(def, slots(def, at, line, 1), 'Compared with', /^me$/, line, 1)
     def = setRuleset(def, { ref: at, lines: [line] })
@@ -49,7 +49,7 @@ describe('jumping over a neighbour on a hex board', () => {
     const act = 'actions.jump'
     let remove: Line = verbs(atFor(def, act)).find(o => o.words === 'Remove')!.apply()
     remove = does(def, act, remove, 0, 'What goes', /Frogs on the space between.* where /)
-    expect(lineWords(def, remove, atFor(def, act))).toMatch(/^Remove Frog on the space between .* where owner is not me/)
+    expect(lineWords(def, remove, atFor(def, act))).toMatch(/^Remove Frog on the space between .* where its owner is not me/)
     def = setRuleset(def, { ref: act, lines: [remove] })
     expect(linesOf(def, act)).toEqual([remove])
     expect(JSON.stringify(def.actions[0]!.effect)).toContain('"fn":"destroy"')

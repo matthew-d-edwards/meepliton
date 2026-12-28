@@ -182,7 +182,7 @@ describe('the ruleset editor', () => {
     choose(1, 'What is tested', 'players')
     choose(1, 'There is, or the number of', 'there is a')
     click(control<HTMLButtonElement>(1, 'add a filter to players'))
-    choose(1, 'What is tested', 'their Points', 1)
+    choose(1, 'their …', 'their Points')
     choose(1, 'Compare', '≥')
     number(1, '20')
     choose(1, 'then… what happens to line 1', 'End the game')

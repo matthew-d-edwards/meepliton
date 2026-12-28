@@ -28,12 +28,12 @@ describe('many similar pieces', () => {
   it('starts a new row blank and says so once', () => {
     expect(rowsOf(made, made.components[0]!.id)[0]).not.toHaveProperty('colour')
     expect(rowsOf(made, made.components[0]!.id)[0]).not.toHaveProperty('number')
-    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['1 Card has no Colour', '1 Card has no Number'])
+    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['1 Card has no Colour, 1 Card has no Number · fill 1 to 4 for each Colour'])
   })
 
   it('gives each kind already there its number, without a second row', () => {
     const card = made.components[0]!.id
-    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === '+ 12 pieces')!.click())
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent!.endsWith('· fill 1 to 4 for each Colour') || b.textContent === '+ 12 pieces')!.click())
     // Twelve whole rows cover the columns, so their boxes are put away.
     expect(host.querySelectorAll('table[aria-label="Pieces"] tbody tr')).toHaveLength(0)
     expect([...host.querySelectorAll('button')].some(b => b.textContent === '▸ 12 pieces')).toBe(true)
@@ -41,7 +41,7 @@ describe('many similar pieces', () => {
   })
 
   it('makes one of each combination in place of the blank rows', () => {
-    const button = [...host.querySelectorAll('button')].find(b => b.textContent === '+ 12 pieces')!
+    const button = [...host.querySelectorAll('button')].find(b => b.textContent!.endsWith('· fill 1 to 4 for each Colour') || b.textContent === '+ 12 pieces')!
     act(() => button.click())
     const rows = rowsOf(made, made.components[0]!.id)
     expect(rows).toHaveLength(12)
@@ -54,11 +54,11 @@ describe('many similar pieces', () => {
 describe('a number added after the pieces', () => {
   it('is filled in by the button, which says it fills and leaves no blank', () => {
     const card = made.components[0]!.id
-    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === '+ 12 pieces')!.click())
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent!.endsWith('· fill 1 to 4 for each Colour') || b.textContent === '+ 12 pieces')!.click())
     const without = rowsOf(made, card).map(({ number: _, ...rest }) => rest)
     act(() => createRoot(host).render(<Page start={setRows(made, { kind: card, rows: [...without, { colour: 'red' }] })} />))
-    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['13 Cards have no Number'])
-    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Fill in 13 pieces')!.click())
+    expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual([expect.stringContaining('13 Cards have no Number · fill')])
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent!.startsWith('13 Cards have no Number · fill'))!.click())
     expect(host.querySelector('.st-mark')).toBeNull()
     expect(rowsOf(made, card)).toHaveLength(13)
   })

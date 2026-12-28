@@ -119,7 +119,9 @@
 /* A rule reads as one sentence: its parts wrap word by word, not group by group. */
 .st-sentence .st-row:not(.st-stop, .st-new) { display: contents; }
 /* Each thing that happens starts a row of its own: a long line breaks between clauses, never inside one. */
-.st-sentence .st-row.st-outcome { display: flex; flex-basis: 100%; padding-left: var(--space-4); }
+.st-outcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; flex-basis: 100%; margin-left: var(--space-3); padding-left: var(--space-1); border-left: 2px solid var(--edge-subtle); }
+.st-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+.st-step > .st-ruleset { flex-basis: 100%; }
 /* A possessive and the player or piece it belongs to are one thing. */
 .st-unit { display: inline-flex; flex-wrap: nowrap; gap: var(--space-1); max-width: 100%; }
 .st-unit > select:last-child { flex-shrink: 0; }

@@ -1,7 +1,7 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same } from './model/ast'
-import { addElse, addIf, dropDo, dropLine, moveLine, setStop } from './model/lineEdits'
+import { addElse, addIf, dropDo, dropLine, moveLine, moveStep, setStop } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
 import { openTurns } from './model/order'
 import type { Def, NewThing } from './model/objects'
@@ -15,6 +15,18 @@ import { StepGrid } from './Board'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
 type Edit = (line: Line | null, def?: Def) => void
+
+/** The corner of a line, or of a step inside one: move it, copy it, take it off. `what`: how its buttons name it. */
+function Tools({ what, gone = `Delete ${what}`, kind, up, down, onCopy, onDel }: { what: string; gone?: string; kind: 'line' | 'outcome'; up?: () => void; down?: () => void; onCopy?: () => void; onDel: () => void }) {
+  return (
+    <span className="st-line-tools">
+      <button type="button" className="st-icon" aria-label={`Move ${what} up`} disabled={!up} onClick={up}>↑</button>
+      <button type="button" className="st-icon" aria-label={`Move ${what} down`} disabled={!down} onClick={down}>↓</button>
+      {onCopy && <button type="button" className="st-icon" aria-label={`Copy ${what}`} title="Copy" onClick={onCopy}>⧉</button>}
+      <button type="button" className="st-icon" data-del={kind} aria-label={gone} onClick={onDel}>×</button>
+    </span>
+  )
+}
 
 /** A ruleset read at a glance: its lines as numbered sentences. */
 export function RulesetWords({ def, at, lines }: { def: Def; at: At; lines: Line[] }) {
@@ -97,12 +109,10 @@ export function RulesetEditor({ def, at, lines, onChange, label, into = label.sp
                   {lineMark(def, at, lines, i) && <p className="st-mark st-said">{lineMark(def, at, lines, i)}</p>}
                 </div>
                 {/* "Otherwise" stays last; a worked-out value's own is always there. */}
-                {line.kind !== 'where' && (isElse(line) || !otherwise(line)) && <span className="st-line-tools">
-                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} up`} disabled={!up} onClick={() => up && move(up, line, 'up')}>↑</button>
-                  <button type="button" className="st-icon" aria-label={`Move line ${i + 1} down`} disabled={!down} onClick={() => down && move(down, line, 'down')}>↓</button>
-                  {!isElse(line) && <button type="button" className="st-icon" aria-label={`Copy line ${i + 1}`} title="Copy" onClick={() => copy(i)}>⧉</button>}
-                  <button type="button" className="st-icon" data-del="line" aria-label={`Delete line ${i + 1}`} onClick={() => replace(i, null)}>×</button>
-                </span>}
+                {line.kind !== 'where' && (isElse(line) || !otherwise(line)) && (
+                  <Tools what={`line ${i + 1}`} kind="line" up={up ? () => move(up, line, 'up') : undefined} down={down ? () => move(down, line, 'down') : undefined}
+                    onCopy={isElse(line) ? undefined : () => copy(i)} onDel={() => replace(i, null)} />
+                )}
               </li>
             )
           })}
@@ -184,8 +194,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       const otherwiseLine = otherwise(line)
       const where = line.kind === 'where'
       return (
-        <>
-        <span className="st-row st-sentence">
+        <div className="st-row st-sentence">
           {!otherwiseLine && <span className="st-word">{line.kind === 'refuse' ? 'Refuse when' : !where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? `A ${whereNoun(def, at)} where` : `Any ${whereNoun(def, at)}`}</span>}
           {!otherwiseLine && <Parts def={def} line={line} i={0} parts={lineCond({ def, at }, line, where ? 'the To line' : name)} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
@@ -202,12 +211,19 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
             </span>
           ) : line.kind === 'if' && (
             <>
-              {then.map((d, i) => (
-                <span className="st-row st-outcome" key={i}>
-                  <Parts def={def} line={line} i={i} parts={doParts({ def, at, line }, d)} onEdit={onEdit} />
-                  <button type="button" className="st-icon" data-del="outcome" aria-label={`Remove outcome ${i + 1} of ${name}`} onClick={() => onEdit(dropDo(line, i))}>×</button>
-                </span>
-              ))}
+              {then.map((d, i) => {
+                const [up, down] = [moveStep(line, i, -1), moveStep(line, i, 1)]
+                return (
+                  <div className="st-outcome" key={i}>
+                    <div className="st-step">
+                      <Parts def={def} line={line} i={i} parts={doParts({ def, at, line }, d)} onEdit={onEdit} />
+                      <Nested def={def} at={at} d={d} name={name} onChange={(to, next) => onEdit({ ...line, then: then.map((x, n) => (n === i ? to : x)) }, next)} />
+                    </div>
+                    <Tools what={`step ${i + 1} of ${name}`} gone={`Remove outcome ${i + 1} of ${name}`} kind="outcome"
+                      up={up ? () => onEdit(up) : undefined} down={down ? () => onEdit(down) : undefined} onDel={() => onEdit(dropDo(line, i))} />
+                  </div>
+                )
+              })}
               {/* Ending the game always stops, so nothing can follow it. */}
               {then[then.length - 1]?.do !== 'end' && (
                 <>
@@ -220,9 +236,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
               )}
             </>
           )}
-        </span>
-        {then.map((d, i) => <Nested key={i} def={def} at={at} d={d} name={name} onChange={(to, next) => onEdit({ ...(line as Extract<Line, { kind: 'if' }>), then: then.map((x, n) => (n === i ? to : x)) }, next)} />)}
-        </>
+        </div>
       )
     }
   }
@@ -249,7 +263,7 @@ export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i
           case 'value': return <Value key={n} slot={p} onPick={put} />
           case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
           case 'button': return <button type="button" key={n} className={p.look === 'del' ? 'st-icon' : 'st-quiet st-join'} {...(p.look === 'del' ? { 'data-del': 'test' } : { 'data-add': '' })} aria-label={p.label}
-            onClick={() => { if (p.look === 'add') focusAdded(); put(p.option) }}>{p.text}</button>
+            onClick={() => { if (p.look === 'add') focusAdded(true); put(p.option) }}>{p.text}</button>
           case 'values': return (
             <fieldset className="st-values" key={n}>
               <legend className="sr-only">Any of</legend>
