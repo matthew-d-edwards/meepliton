@@ -25,10 +25,11 @@ afterEach(() => { act(() => root.unmount()); host.remove() })
 let made: Def = def
 
 let start: Line[] = []
-afterEach(() => { start = [] })
+let startDef: Def = def
+afterEach(() => { start = []; startDef = def })
 
 function Editor({ at }: { at: RulesetRef }) {
-  const [state, setState] = useState<{ def: Def; lines: Line[] }>({ def, lines: start })
+  const [state, setState] = useState<{ def: Def; lines: Line[] }>({ def: startDef, lines: start })
   lines = state.lines
   made = state.def
   return <RulesetEditor def={state.def} at={atFor(state.def, at)} lines={state.lines} onChange={(next, d) => setState(was => ({ def: d ?? was.def, lines: next }))} label={at} />
@@ -80,6 +81,31 @@ describe('the ruleset editor', () => {
     expect(host.querySelector('[aria-label="+ and: add a test to line 1"]')).not.toBeNull()
     click(host.querySelector<HTMLElement>('[aria-label="+ and: add a test to line 1"]')!)
     expect(lines[0]).toMatchObject({ kind: 'refuse', cond: { join: 'and', tests: [{}, {}] } })
+  })
+
+  it("asks whose partner, and takes any player for it", () => {
+    startDef = { ...def, meta: { ...def.meta, teams: 'seatParity', minPlayers: 4, maxPlayers: 4 } }
+    open('actions.spend')
+    add('Add')
+    choose(1, 'What changes', 'a player’s Points…')
+    choose(1, 'Which player', 'a player’s partner…')
+    // Whose partner is still to choose: it has its own dropdown, and is not said as a finished name.
+    expect(texts(control(1, 'What changes'))[control<HTMLSelectElement>(1, 'What changes').selectedIndex]).not.toContain('…')
+    choose(1, 'Which player', 'the current player')
+    number(1, '1')
+    expect(written(lines)).toHaveLength(1)
+    expect(lineWords(made, lines[0]!, atFor(made, 'actions.spend'))).toBe("Add 1 to the current player's partner's Points")
+  })
+
+  it('leaves the first test alone when the next one is chosen, told apart by where it stands', () => {
+    open('actions.spend')
+    add('Refuse when… (checked first)')
+    choose(1, 'What is tested', 'my Coins this turn')
+    click(host.querySelector<HTMLElement>('[aria-label="+ and: add a test to line 1"]')!)
+    choose(1, 'What is tested', "this Item's Cost", 1)
+    const tests = (lines[0] as unknown as { cond: { tests: { left: unknown }[] } }).cond.tests
+    expect(JSON.stringify(tests[0]!.left)).toContain('me')
+    expect(JSON.stringify(tests[1]!.left)).toContain('this')
   })
 
   it('starts a line with a verb, its slots empty and marked', () => {
