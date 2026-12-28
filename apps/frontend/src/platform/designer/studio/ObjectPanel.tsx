@@ -111,6 +111,10 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
             <input type="text" className="st-name" aria-label={`Name of ${label}`} value={label}
               onChange={e => commit('Rename', rename(def, { target, name: e.target.value }), true)} />
           )}
+          {/* The stages it can be used in: the way back to the one that sent the designer here. */}
+          {named.action && def.phases.filter(p => p.actions?.includes(named.action!.id)).map(p => (
+            <button type="button" key={p.id} className="st-link" onClick={() => onShow({ on: 'stage', id: p.id })}>in {stageName(def, p.id)}</button>
+          ))}
           {/* Words, not the × of its lines: this takes the whole of it. */}
           {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>

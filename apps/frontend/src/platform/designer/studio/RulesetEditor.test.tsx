@@ -74,9 +74,17 @@ function number(n: number, value: string, nth = 0, within?: Element) {
 const open = (at: RulesetRef) => act(() => root.render(<Editor key={at} at={at} />))
 
 describe('the ruleset editor', () => {
+  it('offers + and and + or on a requirement from the start, before its first test is filled in', () => {
+    open('actions.spend')
+    add('Refuse when… (checked first)')
+    expect(host.querySelector('[aria-label="+ and: add a test to line 1"]')).not.toBeNull()
+    click(host.querySelector<HTMLElement>('[aria-label="+ and: add a test to line 1"]')!)
+    expect(lines[0]).toMatchObject({ kind: 'refuse', cond: { join: 'and', tests: [{}, {}] } })
+  })
+
   it('starts a line with a verb, its slots empty and marked', () => {
     open('actions.spend')
-    expect(texts(control(0, '+ line'))).toEqual(['+ line in actions.spend', 'If…', 'Refuse… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Remove', 'Turn face up or down', 'Shuffle', 'Run', 'Raise', 'End the turn', 'A player loses', 'End the game', 'For each'])
+    expect(texts(control(0, '+ line'))).toEqual(['+ line in actions.spend', 'If…', 'Refuse when… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Remove', 'Turn face up or down', 'Shuffle', 'Run', 'Raise', 'End the turn', 'A player loses', 'End the game', 'For each'])
     add('Add')
     expect(host.querySelector('li')!.textContent).toContain('Needs')
     expect(written(lines)).toEqual([])
@@ -101,7 +109,7 @@ describe('the ruleset editor', () => {
 
   it('builds Play, with the Refuse line', () => {
     open('actions.play')
-    add('Refuse… (checked first)')
+    add('Refuse when… (checked first)')
     choose(1, 'What is tested', 'my Coins this turn')
     choose(1, 'Compare', '<')
     choose(1, 'Compared with', "this Item's Cost")

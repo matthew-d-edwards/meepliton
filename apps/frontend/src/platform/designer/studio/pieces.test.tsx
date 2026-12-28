@@ -31,6 +31,15 @@ describe('many similar pieces', () => {
     expect([...host.querySelectorAll('.st-mark')].map(m => m.textContent)).toEqual(['2 blank'])
   })
 
+  it('gives each kind already there its number, without a second row', () => {
+    const card = made.components[0]!.id
+    act(() => [...host.querySelectorAll('button')].find(b => b.textContent === '+ 12 pieces')!.click())
+    // Twelve whole rows cover the columns, so their boxes are put away.
+    expect(host.querySelectorAll('table[aria-label="Pieces"] tbody tr')).toHaveLength(0)
+    expect([...host.querySelectorAll('button')].some(b => b.textContent === '▸ 12 pieces')).toBe(true)
+    expect(rowsOf(made, card)).toHaveLength(12)
+  })
+
   it('makes one of each combination in place of the blank rows', () => {
     const button = [...host.querySelectorAll('button')].find(b => b.textContent === '+ 12 pieces')!
     act(() => button.click())

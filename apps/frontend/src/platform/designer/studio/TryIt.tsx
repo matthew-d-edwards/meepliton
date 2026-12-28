@@ -14,7 +14,7 @@ import { useTry } from '../useTry'
 import { useDry } from './useDry'
 import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
-import { linesOf, rulesetName, type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { kindName, linesOf, properties, rulesetName, type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
 import { movedTo, picksFrom, readFirst } from './model/lineEdits'
 import { eventInfo, eventsOf } from './model/events'
@@ -41,6 +41,12 @@ function toNobody(def: Def, reason: string): string {
   return `${rulesetName(def, at)}, line ${(action?.require?.length ?? 0) + i + 1}: nobody is next${why}`
 }
 
+/** Without a kind of piece nothing has been said about yet: it is not a mistake until something has. */
+function begun(def: Def): Def {
+  const untouched = (c: Def['components'][number]) => !c.zone && c.count === undefined && !c.items?.length && /^Piece( \d+)?$/.test(kindName(def, c.id)) && !properties(def, { on: 'piece', id: c.id }).length
+  return def.components.some(untouched) ? { ...def, components: def.components.filter(c => !untouched(c)) } : def
+}
+
 interface Props {
   def: Def
   onShow: (object: ObjRef, ruleset?: RulesetRef) => void
@@ -60,7 +66,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
   const full = !!arrange && !written(def)
   // The counts the game allows may have changed since one was picked.
   const players = full ? maxPlayers : Math.min(maxPlayers, Math.max(minPlayers, picked ?? maxPlayers))
-  const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
+  const sent = useMemo(() => previewable(begun(def) as unknown as GameDefinition), [def])
   const options = def.options ?? []
   const [chosen, setChosen] = useState<OptionValues>({})
   // A setting that was changed or removed since it was picked goes back to the usual.

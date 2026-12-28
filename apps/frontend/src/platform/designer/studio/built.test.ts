@@ -127,7 +127,7 @@ function build(): { def: Def; lines: Record<string, Line[]> } {
 
   at = atFor(b.def, 'actions.play')
   save('actions.play',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, 'my Coins this turn', '<', "this Item's Cost"), refuseWith('Needs more coins').apply),
     line(set(at, 'my Coins this turn', 'Subtract', (a, e) => pick(rightsFor(b.def, a, e, 'set'), "this Item's Cost"))),
     line(move(at, 'this Item', 'Discard')),
     line(when(at, "this Item's Power", 'is', GAIN), set(at, 'my Points', 'Add', a => literal(a, 2, 'set'))),
@@ -169,7 +169,7 @@ describe('Coin or Power, built from Blank', () => {
 
   it('reads as the spec writes it', () => {
     expect(say('actions.play')).toEqual([
-      'If my Coins this turn < this Item\'s Cost → Refuse “Needs more coins”',
+      'Refuse when my Coins this turn < this Item\'s Cost because “Needs more coins”',
       "Subtract this Item's Cost from my Coins this turn",
       'Move this Item to Discard',
       'If this Item\'s Power is “Gain 2 points” → Add 2 to my Points',
@@ -221,7 +221,7 @@ function relay() {
 
   let at = atFor(b.def, 'actions.place')
   save('actions.place',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "Row's count", '≥', 6), refuseWith('Row is full').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "Row's count", '≥', 6), refuseWith('Row is full').apply),
     line(move(at, 'this Token', 'Row')))
   at = atFor(b.def, 'actions.clearRow')
   save('actions.clearRow', line(move(at, 'everything in Row', 'my Scored')))
@@ -282,7 +282,7 @@ describe('Relay, built from Blank', () => {
       "Add the arrived piece's Value to the current player's Score",
       'Raise “Token placed”',
     ])
-    expect(say('actions.place')[0]).toBe("If the number of Tokens in Row ≥ 6 → Refuse “Row is full”")
+    expect(say('actions.place')[0]).toBe("Refuse when the number of Tokens in Row ≥ 6 because “Row is full”")
     expect(say(refs.streak)).toEqual(["If the new value ≥ 3 → Add 5 to this player's Score. Set this player's Streak to 0"])
     expect(say(refs.heard)).toEqual(["If the number of Tokens in Bag > 0 → Move the top Token of Bag to the current player's Rack", 'End the turn'])
     expect(say(refs.turn)).toEqual(["If there is no Token in the current player's Rack → End the game, whoever has the most Score (ties share) wins"])
@@ -335,13 +335,13 @@ function gemDash() {
 
   let at = atFor(b.def, 'actions.roll')
   save('actions.roll',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
     line(set(at, "the game's Steps", 'Set', (a, e) => pick(rightsFor(b.def, a, e, 'set'), 'a random number from … to …')), typed(() => b.def, at, 'Second number', 3)))
 
   const stop = `actions.${def.actions.find(a => a.label === 'Stop')!.id}`
   at = atFor(b.def, stop)
   save(stop,
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", 'is', 0), refuseWith('Roll first').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "the game's Steps", 'is', 0), refuseWith('Roll first').apply),
     line(set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
   at = atFor(b.def, 'where.step')
@@ -357,7 +357,7 @@ function gemDash() {
   for (const [name, needs, op, reason] of [['step', 1, 'is', 'Roll first'], ['leap', 2, '<', 'Needs 2 steps']] as const) {
     at = atFor(b.def, `actions.${name}`)
     save(`actions.${name}`,
-      line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
+      line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "the game's Steps", op, name === 'step' ? 0 : 2), refuseWith(reason).apply),
       line(move(at, 'this Pawn', 'the chosen space')),
       line(set(at, "the game's Steps", 'Subtract', a => literal(a, needs, 'set'))))
   }
@@ -391,11 +391,11 @@ describe('Gem Dash, built from Blank', () => {
   it('is the recorded definition', () => pinned('gem-dash', def))
 
   it('reads back as sentences', () => {
-    expect(say('actions.roll')).toEqual(["If the game's Steps > 0 → Refuse “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
+    expect(say('actions.roll')).toEqual(["Refuse when the game's Steps > 0 because “Finish your move”", "Set the game's Steps to a random number from 1 to 3"])
     expect(say('where.step')).toEqual(['A space where the chosen space is next to (edges) this Pawn and there is no Pawn on the chosen space'])
     expect(say('where.leap')).toEqual(['A space where the chosen space is a painted step from this Pawn (2 up, 2 down, 2 left, 2 right) and there is no Pawn on the chosen space'])
-    expect(say('actions.step')).toEqual(["If the game's Steps is 0 → Refuse “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
-    expect(say('actions.stop2')).toEqual(["If the game's Steps is 0 → Refuse “Roll first”", "Set the game's Steps to 0"])
+    expect(say('actions.step')).toEqual(["Refuse when the game's Steps is 0 because “Roll first”", 'Move this Pawn to the chosen space', "Subtract 1 from the game's Steps"])
+    expect(say('actions.stop2')).toEqual(["Refuse when the game's Steps is 0 because “Roll first”", "Set the game's Steps to 0"])
     expect(say(refs.arrive).at(-1)).toBe("If this space's Mud is yes → Set the game's Steps to 0")
     expect(say(refs.steps)).toEqual([
       'If the new value is 0 and there is no Gem on Field → End the game, whoever has the most Score (ties share) wins',
@@ -481,7 +481,7 @@ function tally() {
 
   let at = atFor(b.def, 'actions.lay')
   save('actions.lay',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "this Card's Beats pile", 'is', 'no'), refuseWith('Too low').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "this Card's Beats pile", 'is', 'no'), refuseWith('Too low').apply),
     line(move(at, 'this Card', 'Pile')),
     line(set(at, 'my Score', 'Add', a => literal(a, 1, 'set'))),
     line(when(at, 'my Score', '≥', 6), l => pick(endWinners(b.def, at, l), 'me').apply(l)),
@@ -521,7 +521,7 @@ describe('Tally, built from Blank', () => {
       "If this player's Hand total ≥ 15 → give back “Strong”", "If this player's Hand total ≥ 8 → give back “Fair”", 'Otherwise → give back “Weak”',
     ])
     expect(say(`worked.piece:${card}.beatsPile`)).toEqual(["If this Card's Points > Pile's Top points → give back yes", 'Otherwise → give back no'])
-    expect(say('actions.lay')[0]).toBe("If this Card's Beats pile is no → Refuse “Too low”")
+    expect(say('actions.lay')[0]).toBe("Refuse when this Card's Beats pile is no because “Too low”")
     expect(say(turn)).toEqual(["If there is no Card in the current player's Hand → End the game, whoever has the most Score (ties share) wins"])
   })
 
@@ -586,7 +586,7 @@ function harvest() {
     const test = (l as Extract<Line, { kind: 'if' }>).cond.tests[i]!
     return pick((testParts({ def: b.def, at }, test)[0] as Picked).options(b.def), words).apply(l, i)
   }
-  const refuse = (at: At) => pick(verbs(at), 'Refuse… (checked first)').apply
+  const refuse = (at: At) => pick(verbs(at), 'Refuse when… (checked first)').apply
   /** The number of Crops in Sack against 0: a count is what every player may be told of a Sack nobody can see into. */
   const sack = (at: At, op: string, i = 0) => (l?: Line) => literal(at, 0, 'test').apply(
     pick(operatorsFor('number', at), op).apply(many(at, 'the number of', i)(pick(conditionLefts(b.def, at), 'Crops in Sack').apply(l, i)), i), i)
@@ -631,8 +631,8 @@ describe('Harvest, built from Blank', () => {
     expect(say('worked.player.score')).toEqual(["the total Worth of Crops in this player's Basket"])
     expect(say('worked.game.growing')).toEqual(['the number of Crops on Garden'])
     expect(say('where.plant')).toEqual(['A space where there is no Crop on the chosen space'])
-    expect(say('actions.plant')).toEqual(['If there is no Crop in Sack → Refuse “Sack is empty”', 'Move the top Crop of Sack to the chosen space', 'End the turn'])
-    expect(say('actions.pick')).toEqual(["If the game's Growing < 3 and the number of Crops in Sack > 0 → Refuse “Let it grow”", 'Move this Crop to my Basket', 'End the turn'])
+    expect(say('actions.plant')).toEqual(['Refuse when there is no Crop in Sack because “Sack is empty”', 'Move the top Crop of Sack to the chosen space', 'End the turn'])
+    expect(say('actions.pick')).toEqual(["Refuse when the game's Growing < 3 and the number of Crops in Sack > 0 because “Let it grow”", 'Move this Crop to my Basket', 'End the turn'])
     expect(say(leaves)).toEqual(["If this space's Rich is yes → Add 2 to the current player's Bonus"])
     expect(say(turn)).toEqual(['If there is no Crop in Sack and there is no Crop on Garden → End the game, whoever has the most Score (ties share) wins'])
   })
@@ -909,7 +909,7 @@ function lead() {
   }
 
   save('actions.play',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, ifThe("the game's Played", '>', 0),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, ifThe("the game's Played", '>', 0),
       also(1, "this Card's Colour", 'is not', "the game's Led colour"), also(2, 'my Can follow', 'is', 'yes'), refuseWith('Follow the colour').apply),
     line(move(at, 'this Card', 'Middle')),
     line(ifThe("the game's Played", 'is', 0), setting("the game's Led colour", "this Card's Colour"),
@@ -937,7 +937,7 @@ describe('Lead, built from Blank', () => {
     expect(say('worked.player.canFollow')).toEqual(["If there is a Card in this player's Hand where Colour is the game's Led colour → give back yes", 'Otherwise → give back no'])
     expect(say('worked.player.score')).toEqual(["the number of Cards in this player's Won"])
     expect(say('actions.play')).toEqual([
-      "If the game's Played > 0 and this Card's Colour is not the game's Led colour and my Can follow is yes → Refuse “Follow the colour”",
+      "Refuse when the game's Played > 0 and this Card's Colour is not the game's Led colour and my Can follow is yes because “Follow the colour”",
       'Move this Card to Middle',
       "If the game's Played is 0 → Set the game's Led colour to this Card's Colour. Set the game's Best card to this Card. Set the game's Best player to me",
       "If this Card's Colour is the game's Led colour and this Card's Rank > the game's Best card's Rank → Set the game's Best card to this Card. Set the game's Best player to me",
@@ -1006,7 +1006,7 @@ function keeper() {
 
   at = atFor(b.def, 'actions.raid')
   const refuse = (left: string, right: string, why: string) =>
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, left, 'is', right), refuseWith(why).apply)
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, left, 'is', right), refuseWith(why).apply)
   const d = (l: Line) => doParts({ def: b.def, at, line: l }, (l as Extract<Line, { kind: 'do' }>).do)
   let raid = pick(moveWhats(b.def, at), 'the one with the highest…').apply()
   raid = pick(found(d(raid), 'pick', 'Which').options(b.def), "Token in the game's Guarded").apply(raid)
@@ -1043,8 +1043,8 @@ describe('Keeper, built from Blank', () => {
       'End the turn',
     ])
     expect(say('actions.raid')).toEqual([
-      "If the game's Guarded is nothing → Refuse “Nothing guarded”",
-      "If the game's Keeper is me → Refuse “Your own shelf”",
+      "Refuse when the game's Guarded is nothing because “Nothing guarded”",
+      "Refuse when the game's Keeper is me because “Your own shelf”",
       "Move the Token in the game's Guarded with the highest Weight to my Shelf",
       "End the turn, next is the next player after the game's Keeper",
     ])
@@ -1172,14 +1172,14 @@ function offer() {
 
   at = atFor(b.def, 'actions.raise')
   save('actions.raise',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, 'my Out', 'is', 'yes'), refuseWith('You are out').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, 'my Out', 'is', 'yes'), refuseWith('You are out').apply),
     line(set(at, "the game's High", 'Set', from('the chosen number'))),
     line(set(at, "the game's Leader", 'Set', from('me'))),
     run(at, 'Carry on'))
 
   at = atFor(b.def, 'actions.drop')
   save('actions.drop',
-    line(pick(verbs(at), 'Refuse… (checked first)').apply, when(at, "the game's Leader", 'is', 'me'), refuseWith('You lead').apply),
+    line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "the game's Leader", 'is', 'me'), refuseWith('You lead').apply),
     line(set(at, 'my Out', 'Set', a => literal(a, true, 'set'))),
     run(at, 'Carry on'))
 
@@ -1206,7 +1206,7 @@ describe('Offer, built from Blank', () => {
     expect(say('limit.raise.askNumber.max')).toEqual(['my Coins'])
     expect(say('actions.raise')).toMatchInlineSnapshot(`
       [
-        "If my Out is yes → Refuse “You are out”",
+        "Refuse when my Out is yes because “You are out”",
         "Set the game's High to the chosen number",
         "Set the game's Leader to me",
         "Run “Carry on”",
@@ -1214,7 +1214,7 @@ describe('Offer, built from Blank', () => {
     `)
     expect(say('actions.drop')).toMatchInlineSnapshot(`
       [
-        "If the game's Leader is me → Refuse “You lead”",
+        "Refuse when the game's Leader is me because “You lead”",
         "Set my Out to yes",
         "Run “Carry on”",
       ]

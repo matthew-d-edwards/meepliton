@@ -100,7 +100,7 @@ function Studio({ id }: { id: string }) {
   const step = useCallback((back: boolean) => {
     const entry = back ? undo() : redo()
     // Back to what was saved with that moment of the game, unfinished lines and all.
-    if (entry) { replaceDefinition(entry.def); setDrafts({}) }
+    if (entry) { replaceDefinition(entry.def); setDrafts({}); setNote(null) }
   }, [undo, redo, replaceDefinition])
 
   useEffect(() => {
@@ -140,7 +140,9 @@ function Studio({ id }: { id: string }) {
     return <p className="dz-loading" role="status">This game was not made in Studio. <Link to="/designer" className="st-link">← Games</Link></p>
 
   const show = (object: ObjRef, at?: RulesetRef, move = true) => {
-    setSelected(object); setTab('edit'); setNote(null)
+    setSelected(object); setTab('edit')
+    // What was deleted can be taken back until the next change, wherever the designer goes.
+    setNote(n => (typeof n !== 'string' && n?.undo ? n : null))
     if (at) setOpen(at, true)
     if (move) focusSoon(() => (at ? document.querySelector(`[data-ref="${at}"]`)?.querySelector(FIELD) : document.querySelector('.st-head .st-title')))
   }
@@ -198,7 +200,7 @@ function Studio({ id }: { id: string }) {
       {note && (
         <p className="st-msg" role="alert">
           <strong>{typeof note === 'string' ? note : note.words}</strong>{' '}
-          {typeof note !== 'string' && note.undo && <button type="button" className="st-quiet" onClick={() => { step(true); setNote(null) }}>Undo</button>}
+          {typeof note !== 'string' && note.undo && <button type="button" className="st-quiet" onClick={() => step(true)}>Undo</button>}
           <button type="button" className="st-quiet" onClick={() => setNote(null)}>OK</button>
         </p>
       )}

@@ -65,18 +65,18 @@ function mill(): Def {
     'If there is no Plot in Lots → End the game, whoever has the most Grain (ties share) wins',
     'End the turn')
   def = rules(def, 'actions.roll',
-    "If the game's Rolled is yes → Refuse “Already rolled”",
+    "Refuse when the game's Rolled is yes because “Already rolled”",
     "Set the game's Die to a random number from 1 to 6",
     "Set the game's Rolled to yes",
     'Add 1 to my Grain',
     ['For each player (they)', "Add the number of Plots in their Farm where Number is the game's Die to their Grain"])
   def = rules(def, 'actions.buy',
-    "If the game's Rolled is no → Refuse “Roll first”",
-    "If my Grain < the game's Price → Refuse “Needs more grain”",
+    "Refuse when the game's Rolled is no because “Roll first”",
+    "Refuse when my Grain < the game's Price because “Needs more grain”",
     "Subtract the game's Price from my Grain",
     'Move this Plot to my Farm',
     'Run “Next”')
-  def = rules(def, 'actions.done', "If the game's Rolled is no → Refuse “Roll first”", 'Run “Next”')
+  def = rules(def, 'actions.done', "Refuse when the game's Rolled is no because “Roll first”", 'Run “Next”')
   return def
 }
 
@@ -141,8 +141,8 @@ function snatch(): Def {
     'Move the top Tile of Bag to Middle',
     'If there is no Tile in Bag → End the game, whoever has the most Haul (ties share) wins')
   def = rules(def, 'actions.snatch',
-    'If there is no Tile in Middle → Refuse “Nothing to snatch”',
-    "If Shape of the top Tile of Middle is not “Star” → Refuse “Not a star”",
+    'Refuse when there is no Tile in Middle because “Nothing to snatch”',
+    "Refuse when Shape of the top Tile of Middle is not “Star” because “Not a star”",
     'Move everything in Middle to my Won')
   return def
 }
@@ -290,7 +290,7 @@ function patch(): Def {
     'End the turn')
   const facing: Record<string, string> = { up: 'Down', down: 'Up', left: 'Right', right: 'Left' }
   def = rules(def, 'actions.lay',
-    ...ways.map(w => `If there is a Tile on the space 1 ${w} from the chosen space where ${facing[w]} is not this Tile's ${w[0]!.toUpperCase()}${w.slice(1)} → Refuse “Edges differ”`),
+    ...ways.map(w => `Refuse when there is a Tile on the space 1 ${w} from the chosen space where ${facing[w]} is not this Tile's ${w[0]!.toUpperCase()}${w.slice(1)} because “Edges differ”`),
     'Move this Tile to the chosen space',
     'Add 1 to my Score',
     'Run “Next”')
@@ -323,7 +323,7 @@ function reach(): Def {
   def = rules(def, 'worked.player.land', 'the biggest group of spaces on Map where Holder is this player')
   def = rules(def, 'where.go', "A space where the chosen space's Holder is nobody")
   def = rules(def, 'actions.go',
-    "If my Coins < the steps from this Cart's space to the chosen space → Refuse “Too far”",
+    "Refuse when my Coins < the steps from this Cart's space to the chosen space because “Too far”",
     "Subtract the steps from this Cart's space to the chosen space from my Coins",
     'Move this Cart to the chosen space',
     "Set the chosen space's Holder to me",
@@ -408,7 +408,7 @@ const lines = once(() => {
     'If there is no link on Map where Owner is nobody → End the game, whoever has the most Chain (ties share) wins',
     'Otherwise → End the turn')
   def = rules(def, 'where.ride', 'A space where the chosen space is joined to this Rider through links where Owner is me')
-  def = rules(def, 'actions.ride', 'If there is a Rider on the chosen space → Refuse “Taken”', 'Move this Rider to the chosen space', "Add the chosen space's Prize to my Coins", 'End the turn')
+  def = rules(def, 'actions.ride', 'Refuse when there is a Rider on the chosen space because “Taken”', 'Move this Rider to the chosen space', "Add the chosen space's Prize to my Coins", 'End the turn')
   def = rules(def, 'actions.rest', 'Add 1 to my Coins', 'End the turn')
   return def
 })
@@ -450,7 +450,7 @@ const spread = once(() => {
   const beside = Object.keys(facing).map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')
   def = rules(def, 'where.lay', `A space where there is no Tile on the chosen space and (${beside})`)
   def = rules(def, 'actions.lay',
-    ...Object.keys(facing).map(w => `If there is a Tile on the space 1 ${w} from the chosen space where Facing ${facing[w]} is not this Tile's Facing ${w} → Refuse “Sides differ”`),
+    ...Object.keys(facing).map(w => `Refuse when there is a Tile on the space 1 ${w} from the chosen space where Facing ${facing[w]} is not this Tile's Facing ${w} because “Sides differ”`),
     'Move this Tile to the chosen space',
     "Set the chosen space's Holder to me",
     'Run “Next”')

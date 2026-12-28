@@ -177,12 +177,16 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   // Once the game has settings, a row may be left out by one of them.
   const gated = !!def.options?.length && def.components.some(c => c.id === kind)
   const set = (next: Record<string, unknown>[]) => commit('Pieces', setRows(def, { kind, rows: next }))
+  // The boxes for one piece at a time are put away when every property can be filled in one go.
+  const [asked, setOpen] = useState<boolean>()
+  const open = asked ?? !(rows.length > 1 && props.every(finite))
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
   const paste = (text: string, row: number, col: number) => commit('Paste', pasteRows(def, { kind, cells: parseTsv(text), row, col }))
   const blanks = rows.flatMap(row => props.filter(c => (c.type === 'number' || c.type === 'list') && row[c.id] === undefined)).length
 
   return (
     <div style={{ display: 'contents' }} data-list="">
+      <Combos props={props} rows={rows} onMake={set} />
       <div className="st-table-wrap">
         <table className="st-table" aria-label="Pieces">
           <thead>
@@ -194,7 +198,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
             </tr>
           </thead>
           <tbody>
-            {rows.map((_, r) => (
+            {open && rows.map((_, r) => (
               <tr key={r}>
                 <th scope="row" className="st-line-no">{r + 1}</th>
                 {props.map((c, n) => (
@@ -216,11 +220,10 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
         </table>
       </div>
       <div className="st-row">
-        <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); set([...rows, {}]) }}>+ Piece</button>
-        <span className="st-type">{rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</span>
+        <button type="button" className="st-quiet" data-add="" onClick={() => { focusAdded(); setOpen(true); set([...rows, {}]) }}>+ Piece</button>
+        <button type="button" className="st-quiet" aria-expanded={open} onClick={() => setOpen(!open)}><span aria-hidden="true">{open ? '▾' : '▸'}</span> {rows.length} {rows.length === 1 ? 'piece' : 'pieces'}</button>
         {blanks > 0 && <span className="st-mark">{blanks} blank</span>}
       </div>
-      <Combos props={props} rows={rows} onMake={set} />
     </div>
   )
 }
@@ -240,15 +243,28 @@ function Combos({ props, rows, onMake }: { props: Prop[]; rows: Record<string, u
   const on = choosable.filter(p => !off.includes(p.id))
   // Only as many as are not there yet, so that widening a range or a number adds just the new pieces.
   const size = on.length ? on.reduce((n, p) => n * finite(p)!.length, 1) : 0
+  const blank = (v: unknown) => v === undefined || v === ''
+  const whole = rows.filter(r => on.every(p => !blank(r[p.id])))
   const made = size && size <= 500
     ? on.reduce<Record<string, unknown>[]>((all, p) => all.flatMap(row => finite(p)!.map(v => ({ ...row, [p.id]: v }))), [{}])
-      .flatMap(c => Array.from({ length: Math.max(0, copies - rows.filter(r => on.every(p => r[p.id] === c[p.id])).length) }, () => c))
+      .flatMap(c => Array.from({ length: Math.max(0, copies - whole.filter(r => on.every(p => r[p.id] === c[p.id])).length) }, () => c))
     : []
-  const make = () => onMake([...rows.filter(row => props.some(p => ![undefined, '', false].includes(row[p.id] as never))), ...made])
+  // A row already begun (a kind without its number) is finished rather than left beside a new one.
+  const make = () => {
+    const begun = rows.filter(r => !whole.includes(r) && props.some(p => ![undefined, '', false].includes(r[p.id] as never)))
+    const filled = made.map(c => {
+      const i = begun.findIndex(r => on.every(p => blank(r[p.id]) || r[p.id] === c[p.id]))
+      return i < 0 ? c : { ...begun.splice(i, 1)[0], ...c }
+    })
+    onMake([...whole, ...begun, ...filled])
+  }
   return (
     <div className="st-row st-word" role="group" aria-label="Pieces for every combination">
       <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every{' '}
-      {choosable.length === 1 ? choosable[0]!.name : choosable.map(p => <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {p.name}</label>)}
+      {choosable.map(p => {
+        const words = p.type === 'number' ? `${p.name} ${p.min}–${p.max}` : p.name
+        return choosable.length === 1 ? <span key={p.id}>{words}</span> : <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {words}</label>
+      })}
       <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>+ {made.length} pieces</button>
     </div>
   )

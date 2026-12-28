@@ -322,7 +322,7 @@ export function verbs(at: At, line?: Line, def?: Def): Option<string>[] {
     ...(alike ? each : []),
     ...(line ? [] : [make('If…', () => ({ kind: 'if', cond: test, then: [] }))]),
     // A line of its own: it goes above the other lines of the method.
-    ...(line || at.loops || at.trigger !== 'method' ? [] : [make('Refuse… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
+    ...(line || at.loops || at.trigger !== 'method' ? [] : [make('Refuse when… (checked first)', () => ({ kind: 'refuse', cond: test, message: '' }))]),
     ...(line ? [make('If…', (l, i = 0) => editDo(l, i, () => ({ do: 'if', lines: [{ kind: 'if', cond: test, then: [] }] })))] : []),
     // Where all choose at once there is no turn to end.
     ...VERBS.filter(([, d]) => ((def?.phases.length ?? 0) > 1 || d.do !== 'goto') && (at.event?.name !== 'chosen' || d.do !== 'pass')).map(([words, d]) => make(words, (l, i = 0) => editDo(l, i, () => d),
@@ -1381,7 +1381,7 @@ export function lineWords(def: Def, line: Line, at: At, alone = false): string {
       case 'where': return line.cond.tests.length ? `A ${whereNoun(def, at)} where ${sayCond(def, line.cond, at)}` : `Any ${whereNoun(def, at)}`
       case 'do': return sayDo(line.do)
       case 'if': return `${when(line)} → ${[...line.then.map(sayDo), ...(line.stop ? ['Stop'] : [])].join('. ')}`
-      case 'refuse': return `If ${sayCond(def, line.cond, at)} → Refuse “${line.message}”`
+      case 'refuse': return `Refuse when ${sayCond(def, line.cond, at)} because “${line.message}”`
       default: return 'Advanced'
     }
   }

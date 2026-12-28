@@ -29,8 +29,8 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
     else tryIt(o.words, () => o.apply(line, i))
   })
   if (!line) {
-    // A line starts with its verb: "If", "Refuse" for one that refuses, or the first words of what it does.
-    const refuses = target.includes('→ Refuse “')
+    // A line starts with its verb: "If", "Refuse when" for one that refuses, or the first words of what it does.
+    const refuses = target.startsWith('Refuse when ')
     const word = (o: Option) => o.words.replace(/….*$/, '')
     verbs(at, undefined, def).filter(o => (refuses ? o.words.startsWith('Refuse') : target.startsWith(word(o)))).forEach(o => tryIt(o.words, () => o.apply()))
     return out

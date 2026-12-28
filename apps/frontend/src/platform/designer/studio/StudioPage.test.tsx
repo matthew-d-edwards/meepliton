@@ -99,7 +99,11 @@ describe('the Studio page', () => {
     method()
     click('Delete Go')
     expect(host.querySelector('[role="alert"]')!.textContent).toContain('Deleted Go')
+    // Looking elsewhere keeps it: only the next change takes it away.
+    click('Player')
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Deleted Go')
     click('Undo')
+    click('Game')
     expect(host.textContent).toContain('▾ Go')
   })
 

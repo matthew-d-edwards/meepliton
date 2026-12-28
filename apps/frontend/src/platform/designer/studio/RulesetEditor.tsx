@@ -2,7 +2,7 @@
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same } from './model/ast'
 import { addGroup, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, readFirst, setJoin, setStop, type Conditional } from './model/lineEdits'
-import { isElse, isHole, isRefuse, otherwise, tested, unfinished, type Do, type Line } from './model/lines'
+import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
 import { doParts, inEach, lineMark, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/forms'
@@ -183,10 +183,11 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
       return (
         <>
         <span className="st-row st-sentence">
-          {!otherwiseLine && <span className="st-word">{!where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? `A ${whereNoun(def, at)} where` : `Any ${whereNoun(def, at)}`}</span>}
+          {!otherwiseLine && <span className="st-word">{line.kind === 'refuse' ? 'Refuse when' : !where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? `A ${whereNoun(def, at)} where` : `Any ${whereNoun(def, at)}`}</span>}
           {!otherwiseLine && <Tests def={def} at={at} line={line} name={name} onEdit={onEdit} />}
+          {!otherwiseLine && <Joins line={line} name={where ? 'the To line' : name} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
-          {!where && !(otherwiseLine && alone) && <span className="st-word"><span aria-hidden="true">→</span><span className="sr-only">then</span></span>}
+          {!where && line.kind !== 'refuse' && !(otherwiseLine && alone) && <span className="st-word"><span aria-hidden="true">→</span><span className="sr-only">then</span></span>}
           {gives ? (
             <>
               {!(otherwiseLine && alone) && <span className="st-word">give back</span>}
@@ -194,7 +195,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
             </>
           ) : line.kind === 'refuse' ? (
             <span className="st-row">
-              <span className="st-word">Refuse</span>
+              <span className="st-word">because</span>
               <input type="text" className="st-reason" aria-label="Reason the player sees" placeholder="why not, told to the player" value={line.message} onChange={e => onEdit(refuseWith(e.target.value).apply(line))} />
             </span>
           ) : line.kind === 'if' && (
@@ -217,7 +218,6 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
               )}
             </>
           )}
-          {!otherwiseLine && <Joins line={line} name={where ? 'the To line' : name} onEdit={onEdit} />}
         </span>
         {then.map((d, i) => <Nested key={i} def={def} at={at} d={d} name={name} onChange={(to, next) => onEdit({ ...(line as Extract<Line, { kind: 'if' }>), then: then.map((x, n) => (n === i ? to : x)) }, next)} />)}
         </>
@@ -264,7 +264,7 @@ function Tests({ def, at, line, name, onEdit }: { def: Def; at: At; line: Condit
 /** "+ and" and "+ or", at the end of the line they add a test to, and named for it. */
 function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit: Edit }) {
   const { tests, join } = line.cond
-  if (!tests.length || !tested(line.cond)) return null
+  if (!tests.length) return null
   return (
     <>
       {(['and', 'or'] as const).map(j => (
