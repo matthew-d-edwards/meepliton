@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ref } from './ast'
 import { dropDo, dropTest, moveLine, setStop, withCond } from './lineEdits'
 import { readRuleset, writeLine, type Line } from './lines'
-import { addKind, addMethod, addPlace, addProperty, blank, fromOf, pasteRows, rowsOf, setPick, updateProperty, whereIs } from './objects'
+import { addKind, addMethod, addPlace, addProperty, blank, fromOf, setPick, updateProperty, whereIs } from './objects'
 import { atFor, conditionLefts, endWinners, literal, testParts, type Part } from './reach'
 
 const test = (v: string) => ({ t: 'cmp' as const, left: ref(v), op: '>' as const, right: 0 })
@@ -49,13 +49,6 @@ describe('commands the screens use', () => {
   def = addPlace(def, { name: 'Pile', each: false, sees: 'nobody', startsWith: 'item' })
   def = addPlace(def, { name: 'Hand', each: true, sees: 'owner' })
   def = addMethod(def, { on: { on: 'piece', id: 'item' }, name: 'Play', from: 'hand' })
-
-  it('pastes spreadsheet cells, by header or by position', () => {
-    const headed = pasteRows(def, { kind: 'item', cells: [['Cost', 'Name'], ['2', 'Bell']], row: 0, col: 0 })
-    expect(rowsOf(headed, 'item')).toMatchObject([{ name: 'Bell', cost: 2 }])
-    const placed = pasteRows(headed, { kind: 'item', cells: [['3', 'none'], ['4', 'Draw']], row: 0, col: 1 })
-    expect(rowsOf(placed, 'item')).toMatchObject([{ name: 'Bell', cost: 3, power: 'None' }, { name: '', cost: 4, power: 'Draw' }])
-  })
 
   it('changes where a method works from, and a property', () => {
     expect(fromOf(def.actions[0]!)).toBe('hand')

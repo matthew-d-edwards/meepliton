@@ -1364,27 +1364,6 @@ export function rowsOf(def: Def, kind: string): Record<string, unknown>[] {
   return def.components.find(c => c.id === kind)?.items?.map(i => ({ ...(i.props ?? {}), ...(i.id ? { [ID]: i.id } : {}), ...(startsOf(i).length ? { [AT]: i.at } : {}), ...(i.when ? { [WHEN]: i.when } : {}) })) ?? []
 }
 
-/** Cells copied from a spreadsheet, laid over the table from row `row`, column `col`. A first row of column names places them by name. */
-export function pasteRows(def: Def, { kind, cells, row, col }: { kind: string; cells: string[][]; row: number; col: number }): Def {
-  const cols = columns(def, kind)
-  // A spreadsheet's blank first lines are not pieces, and pasted pieces take the place of blank rows at the end.
-  cells = cells.slice(Math.max(0, cells.findIndex(line => line.some(x => x.trim()))))
-  const names = cells[0]?.map(x => x.trim().toLowerCase()) ?? []
-  const headed = names.length > 0 && names.every(n => cols.some(c => c.name.toLowerCase() === n))
-  const at = headed ? names.map(n => cols.find(c => c.name.toLowerCase() === n)!) : cols.slice(col)
-  const rows = rowsOf(def, kind).map(r => ({ ...r }))
-  if (row >= rows.length) while (rows.length && Object.entries(rows.at(-1)!).every(([k, v]) => k === ID || ['', '0', 'false', 'undefined'].includes(String(v)))) rows.pop()
-  row = Math.min(row, rows.length)
-  ;(headed ? cells.slice(1) : cells).forEach((line, i) => {
-    const target = (rows[row + i] ??= {})
-    line.forEach((text, j) => {
-      const c = at[j]
-      if (c) target[c.id] = c.type === 'list' ? (c.values?.find(v => v.toLowerCase() === text.trim().toLowerCase()) ?? text.trim()) : text.trim()
-    })
-  })
-  return setRows(def, { kind, rows })
-}
-
 /** The object, and the ruleset if any, that a problem's path (`actions[0].effect[1]`) is about. */
 export function whereIs(def: Def, path: string): { object: ObjRef; ruleset?: RulesetRef } | null {
   const m = /^\/?(\w+)(?:[[./](\d+))?/.exec(path)

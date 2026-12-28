@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
-  addKind, addMethod, addPlace, addProperty, addValue, blank, linesOf, pasteRows, setRows, updateProperty, remove, renameValue, resizeBoard, rowsOf, setPick, setPlayers, setStart, type Def,
+  addMethod, addPlace, addProperty, addValue, blank, linesOf, updateProperty, remove, renameValue, resizeBoard, rowsOf, setPick, setPlayers, setStart, type Def,
 } from './objects'
 import { atFor, lineWords, reach } from './reach'
 import { startsOf } from './boards'
@@ -101,15 +101,6 @@ describe('an unfinished line', () => {
     const bare: Def = { ...def, procedures: [], rules: [], setup: '', actions: def.actions.map(a => ({ ...a, require: [], effect: [], params: [] })), zones: def.zones.map(z => ({ ...z, vars: [] })), vars: [], components: def.components.map(c => ({ ...c, vars: [], zone: '' })) }
     expect(remove(bare, { target: { on: 'place', id: 'deck' } })).toHaveProperty('def')
     expect(remove(withDrafts(bare, { 'actions.lay': [half] }), { target: { on: 'place', id: 'deck' } })).toEqual({ uses: ['Lay'] })
-  })
-})
-
-describe('pasting rows', () => {
-  const def = addProperty(addProperty(addKind(blank('g'), { name: 'Coin' }), { kind: 'coin', name: 'Title', type: 'text' }), { kind: 'coin', name: 'Points', type: 'number' })
-  it('takes the place of blank rows and skips blank first lines', () => {
-    const empty = setRows(def, { kind: 'coin', rows: [{}] })
-    const next = pasteRows(empty, { kind: 'coin', cells: [['', ''], ['Ace', '4']], row: 1, col: 0 })
-    expect(rowsOf(next, 'coin')).toEqual([expect.objectContaining({ title: 'Ace', points: 4 })])
   })
 })
 

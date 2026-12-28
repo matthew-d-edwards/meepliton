@@ -28,7 +28,7 @@ On a phone the same three areas are tabs: **Objects**, **Edit**, **Try it**.
 
 ## Pieces
 
-Press **+ Piece kind** and name it. Add a property for each thing that differs between pieces (Worth, Colour). Add pieces with **+ Row**, or **Paste rows** to add many at once, one per line. Tick **one set for each player** when every player gets their own. **Starts in** says where the pieces are when the game begins.
+Press **+ Piece kind** and name it. Add a property for each thing that differs between pieces (Worth, Colour). Add pieces one at a time with **+ Piece**, or all at once: give a number property **from** and **to**, and **of every** makes one for each kind. Tick **one set for each player** when every player gets their own. **Starts in** says where the pieces are when the game begins.
 
 ## Places
 

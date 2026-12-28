@@ -1,10 +1,9 @@
 // The properties of the game, a player or a kind of piece: one set of controls for a property, whatever it is on. The
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
-import { parseTsv } from '../paste'
 import { holds } from './model/lineEdits'
 import { boardAt, isBoard, shapeOf, spaceIds } from './model/boards'
-import { addProperty, AT, isChosen, isRef, objectName, pasteRows, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, AT, isChosen, isRef, objectName, properties, rename, rowsOf, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
@@ -171,7 +170,7 @@ function HowMany({ def, kind, commit }: { def: Def; kind: string; commit: Props[
 
 interface GridProps { def: Def; kind: string; props: Prop[]; commit: Props['commit']; head: (p: Prop, fill: (value: (row: number) => number) => void) => ReactNode }
 
-/** The pieces of one kind: a row for each piece, a column for each property. Cells copied from a spreadsheet can be pasted. */
+/** The pieces of one kind: a row for each piece, a column for each property. */
 function Grid({ def, kind, props, commit, head }: GridProps) {
   const rows = rowsOf(def, kind)
   // Once the game has settings, a row may be left out by one of them.
@@ -181,7 +180,6 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
   const [asked, setOpen] = useState<boolean>()
   const open = asked ?? !(rows.length > 1 && props.every(finite))
   const setCell = (r: number, id: string, v: unknown) => set(rows.map((row, i) => (i === r ? { ...row, [id]: v } : row)))
-  const paste = (text: string, row: number, col: number) => commit('Paste', pasteRows(def, { kind, cells: parseTsv(text), row, col }))
   const blanks = rows.flatMap(row => props.filter(c => (c.type === 'number' || c.type === 'list') && row[c.id] === undefined)).length
 
   return (
@@ -201,13 +199,8 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
             {open && rows.map((_, r) => (
               <tr key={r}>
                 <th scope="row" className="st-line-no">{r + 1}</th>
-                {props.map((c, n) => (
-                  <td key={c.id} data-type={c.type} onPaste={e => {
-                    const text = e.clipboardData.getData('text/plain')
-                    if (!/[\t\n]/.test(text.trim())) return
-                    e.preventDefault()
-                    paste(text, r, n)
-                  }}>
+                {props.map(c => (
+                  <td key={c.id} data-type={c.type}>
                     <StartInput blank label={`${c.name}, row ${r + 1}`} type={c.type} values={c.values} value={rows[r]![c.id]} onChange={v => setCell(r, c.id, v)} />
                     {outside(c, rows[r]![c.id]) && <span className="st-mark">{outside(c, rows[r]![c.id])}</span>}
                   </td>
