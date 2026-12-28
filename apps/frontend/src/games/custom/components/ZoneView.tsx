@@ -20,12 +20,13 @@ interface Props {
   selectedIds: ReadonlySet<string>
   dimUnselectable: boolean
   onPick: (id: string) => void
+  onPlace?: (zone: string) => (() => void) | undefined
 }
 
 /** Some piece here is drawn as a picture (full art or framed): the zone gives it more room. */
 const hasArt = (cards: readonly CardView[]): boolean => cards.some(c => (c.face === 'art' || c.face === 'framed') && toImageRef(c.image) !== null)
 
-export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPick }: Props) {
+export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPick, onPlace }: Props) {
   const headingId = useId()
   const { cards, count, label, layout, visibility } = zone
   const { zones: zoneArt } = useArtContext()
@@ -35,6 +36,9 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   const dropOk = zone.owner === null && table.dragging !== null && table.dropTargets.has(zone.id)
   const dropAttrs = zone.owner === null ? { 'data-drop': zone.id, 'data-drop-ok': dropOk ? 'true' : undefined } : {}
   const stateText = stateWords(zone, table.players)
+  // For the pointer only: the move's own button is the keyboard's way.
+  const go = onPlace?.(zone.key)
+  const press = go && { 'data-go': '', onClick: (e: { target: EventTarget }) => { if (!(e.target as Element).closest('button, a, [role="button"]')) go() } }
   if (zone.display === 'count') return <CountChip label={label} count={count} />
   // A count the viewer is not shown: the cards they do see are what there is to count.
   const shown: number | null = count ?? (cards === null ? null : cards.length)
@@ -100,12 +104,12 @@ export function ZoneView({ zone, selectable, selectedIds, dimUnselectable, onPic
   }
 
   if (count === 0 && (cards === null || cards.length === 0)) {
-    return <p className={styles.zoneEmptyLine} data-shape={layout === 'pile' ? 'piece' : undefined} {...dropAttrs}><Marks at={zone.key} />{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
+    return <p className={styles.zoneEmptyLine} data-shape={layout === 'pile' ? 'piece' : undefined} {...dropAttrs} {...press}><Marks at={zone.key} />{label}: empty{stateText ? ` (${stateText})` : ''}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</p>
   }
   const compact = (!cards?.length || visibility === 'top' || stacked) && !mat
   const fit = zoneArt[zone.id]?.fit === 'cover' ? 'cover' : 'contain'
   return (
-    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} data-frame={zoneArt[zone.id]?.frame || undefined} aria-labelledby={headingId} {...dropAttrs}>
+    <section className={`${styles.zone} ${compact ? styles.zoneCompact : ''}`} data-frame={zoneArt[zone.id]?.frame || undefined} aria-labelledby={headingId} {...dropAttrs} {...press}>
       <h3 id={headingId} className={zoneArt[zone.id]?.title === false && !dropOk ? 'sr-only' : styles.zoneHeading}><RichText text={label} />{shown !== null && <> ({shown})</>}{dropOk && <strong className={styles.dropWord}> {'\u2193'} Drop here</strong>}</h3>
       <Marks at={zone.key} />
       {stateText && <p className={styles.zoneState}>{stateText}</p>}

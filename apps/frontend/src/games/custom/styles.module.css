@@ -1279,3 +1279,6 @@ button.pieceWrap:focus-visible .faceFull, button.pieceWrap:focus-visible .faceFr
 .plane.plane[data-ground] .space:not(.spaceFill):not(.spaceSelected) .shape { inset: 4%; background: rgba(20, 30, 10, .1); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); border: 2px dashed rgba(255, 255, 255, .6); border-radius: var(--radius-md); }
 .plane.plane[data-ground] .space:not(.spaceFill):not(.spaceSelected) .shape::after { content: none; }
 .plane.plane[data-ground] .spaceTarget:not(.spaceFill):not(.spaceSelected) .shape { background: color-mix(in srgb, var(--g-cue) 38%, transparent); border: 3px solid var(--g-cue); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 0, 0, .55); }
+
+/* A place a press moves to. */
+[data-go] { cursor: pointer; outline: 2px dashed var(--g-accent); outline-offset: 2px; }

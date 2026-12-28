@@ -72,11 +72,11 @@ export function Tray({ model: m, blocks, cover }: Props) {
           <button type="button" className={`btn btn-secondary btn-sm ${styles.miniBtn}`} onClick={() => m.setNotice(null)}>OK</button>
         </p>
       )}
-      {yourTurn && !showActions && <p className={free.turnChip}><span aria-hidden="true">{'\u25C6'} </span>Your turn</p>}
+      {yourTurn && !showActions && <p className={free.turnChip}><span aria-hidden="true">{'\u25C6'} </span>{m.bare ? m.turnText : 'Your turn'}</p>}
       {strays.length > 0 && <section className={free.strays} aria-label="Choose here">{strays}</section>}
       {showActions && (
         <div className={`${styles.footerRegion} ${free.trayActions}`} ref={m.actionsRef} tabIndex={-1} role="group" aria-label="Actions" data-skip="actions">
-          {yourTurn && <p className={free.turnChip}><span aria-hidden="true">{'\u25C6'} </span>Your turn</p>}
+          {yourTurn && <p className={free.turnChip}><span aria-hidden="true">{'\u25C6'} </span>{m.bare ? m.turnText : 'Your turn'}</p>}
           {ActionsBody({ m, kind, covered: cover.buttons })}
         </div>
       )}

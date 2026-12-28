@@ -10,6 +10,7 @@ export interface ZoneProps {
   selectedIds: ReadonlySet<string>
   dimUnselectable: boolean
   onPick: (id: string) => void
+  onPlace?: (zone: string) => (() => void) | undefined
 }
 
 /** The number on this player's pieces, when their pieces carry one. */

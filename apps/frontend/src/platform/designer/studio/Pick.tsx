@@ -138,7 +138,7 @@ export function AddForm({ label, ready = true, row, autoFocus, initial, onAdd, o
       onKeyDown={onCancel && (e => { if (e.key === 'Escape') onCancel(); else if (e.key === 'Enter') { e.preventDefault(); add() } })}>
       {onCancel
         ? <input type="text" autoFocus aria-label={`${label} name`} placeholder={`${label.replace(/ name$/, '')} name`} value={name} onChange={e => setName(e.target.value)} autoComplete="off" />
-        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} placeholder={label} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
+        : <label>{label}<input type="text" data-add="" autoFocus={autoFocus} value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>}
       {children}
       {why && <span className="st-mark" role="alert">{why}</span>}
       <button type={onCancel ? 'button' : 'submit'} className={onCancel ? 'st-quiet' : 'btn btn-secondary btn-sm'} disabled={blocked} onClick={onCancel && add}>{initial !== undefined ? 'Save' : onCancel ? label.replace(/^New /, 'Add ').replace(/ name$/, '') : 'Add'}</button>
@@ -157,7 +157,7 @@ export function PlacePick({ def, label, value, own, onPick }: { def: Def; label:
 }
 
 /** A typed whole number, taken a moment after the typing stops, on Enter or on leaving the field. */
-export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
+export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, placeholder }: { placeholder?: string; label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
   const announce = useContext(Announce)
   const n = Math.trunc(Number(typed))
@@ -182,7 +182,7 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
     setTyped(null)
   }
   return (
-    <input type="number" className="st-num" aria-label={label} placeholder={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))}
+    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} placeholder={placeholder} value={typed ?? (value === null ? '' : String(value))}
       onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }

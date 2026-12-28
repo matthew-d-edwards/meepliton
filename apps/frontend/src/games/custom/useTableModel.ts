@@ -224,6 +224,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     selectedIds: picker.selectedIds,
     dimUnselectable: false,
     onPick: picker.pick,
+    onPlace: canAct && !ask ? picker.place : undefined,
   }
   // Only my own cards are dimmed, and only while some piece can be chosen (the rest cannot be played now); public cards stay at full strength.
   // A move that starts from no piece (a draw, a pass) leaves every piece looking normal.
@@ -262,7 +263,7 @@ export function useTableModel({ view, myPlayerId, dispatch, rejection, bare = fa
     if (isActive) turnText = view.mySubmission ? 'You are locked in' : 'Choose your move'
     else turnText = 'Waiting for players'
   } else if (nActive > 1) turnText = isActive ? `You can act. ${whoCanAct}` : whoCanAct
-  else if (isActive) turnText = 'Your turn'
+  else if (isActive) turnText = bare ? `${nameOf(myPlayerId!)}'s turn` : 'Your turn' // Try it plays every seat
   else if (view.currentPlayerId) turnText = `${nameOf(view.currentPlayerId)}'s turn`
   else turnText = 'Waiting'
   const waitingLine = gameOver ? null : waitingText(view.waitingOn ?? [], nameOf)

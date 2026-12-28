@@ -1004,7 +1004,8 @@ do; it then goes back to step 3.
 - Asked more than once before it happens, the turn is handed on once. Asked again afterwards (by a `turn` rule), it ends
   that new turn too; the firing limits stop a rule that does this for ever.
 - `endGame` anywhere in the same action wins: no turn is handed on.
-- If something else changes `current` first (an assignment, a standing rule), the request is dropped, so no one is skipped.
+- If something assigns `current` first (a rule, a standing rule), the request is dropped, so no one is skipped. That
+  holds when it names the player already current: that player goes again.
   `goto`, `enter` and `leave` are applied first, with the same player still current.
 - It may be written in an action's effect, any rule, a procedure or a question's answer. In `setup`, and in rules set off by
   what `setup` did, it does nothing. From the first phase's `entered` rules on it ends the first turn.

@@ -161,6 +161,9 @@ internal sealed partial class Interpreter : IRuleEvaluator
                         if (value is null) State.SetCurrent(null);
                         else if (value is string p && State.PlayerById.ContainsKey(p)) State.SetCurrent(p);
                         else throw new RuleException($"'current' must be a player, not {Values.TypeName(value)}.");
+                        // Saying who is next replaces a pending end of turn, also when it names the player already current.
+                        State.Finishing = null;
+                        State.TurnGiven = true;
                         return;
                     case "order":
                         State.Order = PlayersOf(value, "order");

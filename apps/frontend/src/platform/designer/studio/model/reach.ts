@@ -607,7 +607,7 @@ function filterParts(c: Ctx, base: Expr, where: Expr | undefined, back: (where?:
 }
 
 /** The space found from another that a set is on. Shown for choosing only: the sentence has said it with the set. */
-const whereThat = (c: Ctx, place: Expr | undefined, put: Put): Part[] => (place && !isNamed(place) ? unsaid(slot(c, want('place'), place, put, 'Where that is')) : [])
+const whereThat = (c: Ctx, place: Expr | undefined, put: Put): Part[] => (place && !isNamed(place) && !(typeof place === 'object' && place.op === 'call' && place.fn === 'flatten') ? unsaid(slot(c, want('place'), place, put, 'Where that is')) : []) // anyone's places are named, not found
 
 /** A set: which one, where its pieces are when that is a space found from another, and the filter each is put to. */
 function setSlot(c: Ctx, v: Expr, put: Put, label: string, fits: (set: Expr) => boolean, many: boolean, into = 'in'): Part[] {

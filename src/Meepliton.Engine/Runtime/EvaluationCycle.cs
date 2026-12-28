@@ -368,10 +368,11 @@ internal sealed partial class EvaluationCycle(GameModel model, GameState state, 
             budget.CountStandingFiring();
             var ending = state.Finishing;
             state.Finishing = null;
+            state.TurnGiven = false;
             Execute(rule.Do!, new Scope(scope), me: null);
             // A turn a standing rule ends is handed on at once: "whoever cannot move is skipped" is then false for the next.
             if (state.Finishing is not null) HandOn();
-            else state.Finishing = ending;
+            else state.Finishing = state.TurnGiven ? null : ending;
             return true;
         }
         return false;

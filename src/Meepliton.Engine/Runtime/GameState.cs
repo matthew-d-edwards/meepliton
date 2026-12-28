@@ -444,6 +444,9 @@ internal sealed class GameState
     /// <summary>The player whose turn <c>finishTurn()</c> asked to end; the cycle hands it on once everything has settled. Never stored.</summary>
     public string? Finishing { get; set; }
 
+    /// <summary>Set when a rule says who is current, so that a standing rule's choice is not undone by a pending end of turn. Never stored.</summary>
+    public bool TurnGiven { get; set; }
+
     /// <summary>True while a game is being created: there is no turn to end yet. Never stored.</summary>
     public bool Starting { get; set; }
 

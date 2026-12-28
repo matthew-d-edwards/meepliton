@@ -435,13 +435,19 @@ export function useActionPicker(
     return { selectable, names, ids, badges }
   }, [form, activeInput, ix])
 
+  /** A press on a place makes the move when exactly one on offer goes there. */
+  const place = (zone: string): (() => void) | undefined => {
+    const hits = form ? [] : candidates.filter(a => Object.values(a.params).includes(zone))
+    return hits.length === 1 ? () => send(hits[0]!) : undefined
+  }
+
   return {
     selected,
     selectedIds: table?.ids ?? normalSelectedIds,
     selectable: table?.selectable ?? (form ? new Map<string, string>() : normalSelectable),
     actionNames: table?.names ?? (form ? new Map<string, string[]>() : normalNames),
     badges: table?.badges ?? NO_BADGES,
-    armed, refused, bar, pick, send, cancel, clear, setSelection,
+    armed, refused, bar, pick, place, send, cancel, clear, setSelection,
     form, setValue, setActive, confirm, reopen, settle,
   }
 }

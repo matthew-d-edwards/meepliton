@@ -64,6 +64,17 @@ public class MoverAndPassTests
         Assert.DoesNotContain(Log(state), l => l.EndsWith("cannot move"));
     }
 
+    [Theory]
+    [InlineData("moved\", \"if\": \"to == table")]
+    [InlineData("always\", \"if\": \"count(table) == 1 and by == null")]
+    public void Naming_the_current_player_as_next_gives_them_another_turn(string when)
+    {
+        var game = Game(Sections($$"""{ "id": "again", "on": "{{when}}", "do": "by = actor; current = actor;" }"""), 2, 2);
+        var state = Start(game, 2);
+        Play(game, ref state, "p1");
+        Assert.Equal("p1", Current(state));
+    }
+
     [Fact]
     public void A_turn_set_to_nobody_names_the_rule_that_set_it()
     {

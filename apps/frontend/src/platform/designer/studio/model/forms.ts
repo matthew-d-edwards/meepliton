@@ -269,7 +269,8 @@ export function keep(old: Expr | undefined, next: Expr): Expr {
   const args = { ...now.args }
   for (const s of now.form.slots) {
     const [o, n] = [was.args[s.name], now.args[s.name]!]
-    if (o !== undefined && was.form.slots.find(x => x.name === s.name)?.takes === s.takes) args[s.name] = isHole(n) ? o : keep(o, n)
+    // Which piece was chosen stays chosen, whatever is now asked about it.
+    if (o !== undefined && was.form.slots.find(x => x.name === s.name)?.takes === s.takes) args[s.name] = s.takes === 'piece' || isHole(n) ? o : keep(o, n)
   }
   return now.form.write(args)
 }

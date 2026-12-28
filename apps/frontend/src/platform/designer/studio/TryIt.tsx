@@ -14,7 +14,7 @@ import { useTry } from '../useTry'
 import { useDry } from './useDry'
 import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
-import { type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { rulesetName, type Def, type ObjRef, type RulesetRef } from './model/objects'
 import { ruledOut } from './model/reach'
 import { eventInfo, eventsOf } from './model/events'
 import { problems, type Problem } from './model/problems'
@@ -22,6 +22,18 @@ import { addOthers, arranged, automatic, hiddenOn, isArranged, written, othersTo
 
 const CUT: Problem = { severity: 'warning', words: 'Some values are too big to show on the table', at: null }
 const STUCK: Problem = { severity: 'warning', words: 'Nobody can move, and no rule says what then — Game › nobody can do anything', at: { object: { on: 'game' } } }
+
+/** A turn given to nobody: which block and line did it, instead of the engine's account. */
+function toNobody(def: Def, reason: string): string {
+  const [, kind, id] = /set to nothing by (action|rule) '([^']+)'/.exec(reason) ?? []
+  const action = def.actions.find(x => x.id === id)
+  const list = ((kind === 'action' ? action?.effect : def.rules?.find(x => x.id === id)?.do) ?? []) as unknown[]
+  const i = list.findIndex(s => /"name":"current"/.test(JSON.stringify(s)))
+  if (i < 0) return reason
+  const before = kind === 'action' ? action?.require?.length ?? 0 : 0
+  const why = JSON.stringify(list[i]).includes('"owner"') ? ': a piece in a shared place has no owner. Use “who played …”' : ''
+  return `${rulesetName(def, `${kind}s.${id}` as RulesetRef)}, line ${before + i + 1}: nobody is next${why}`
+}
 
 interface Props {
   def: Def
@@ -154,12 +166,12 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
           ))}
         </ul>
       )}
-      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {t.refusal.reason}</p>}
+      {t.refusal && <p className="st-msg"><strong>Not allowed:</strong> {toNobody(def, t.refusal.reason)}</p>}
       {t.error && t.diagnostics.length === 0 && <p className="st-msg" role="alert"><strong>Cannot start:</strong> {t.error}</p>}
       {replayed && <p className="st-row st-type">{replayed} <button type="button" className="st-icon" aria-label="Dismiss" onClick={t.dismiss}>×</button></p>}
       {view?.result && (
         <div className="st-msg st-over">
-          <strong>Game over.</strong> {winners.length ? `${winnersWord(winners, false)}: ${winners.map((w, i) => between(i, winners.length) + w).join('')}` : 'Draw'}
+          <strong>Game over.</strong> {winners.length ? `${winnersWord(winners, view.players.some(p => p.team != null))}: ${winners.map((w, i) => between(i, winners.length) + w).join('')}` : 'Draw'}
           {/* Why: what each player ended with. */}
           {view.players.map(p => {
             const vars = p.vars.filter(v => v.display !== 'none')
