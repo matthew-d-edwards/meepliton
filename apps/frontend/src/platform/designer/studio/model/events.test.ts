@@ -1,3 +1,4 @@
+import { conditionLefts, rightsFor } from '../../testkit/options'
 import { writeFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { call, get, lit, ref, same } from './ast'
@@ -8,7 +9,7 @@ import {
   uses, type Def, type ObjRef,
 } from './objects'
 import { problems } from './problems'
-import { atFor, conditionLefts, forEachSets, reach, rightsFor, entryFor } from './reach'
+import { atFor, forEachSets, reach, entryFor } from './reach'
 import { say } from './words'
 import { lineWords } from './reach'
 

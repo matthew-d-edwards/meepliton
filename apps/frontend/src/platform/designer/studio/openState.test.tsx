@@ -46,11 +46,12 @@ describe('a test with a filter', () => {
     const def = addMethod(blank('g'), { on: { on: 'game' }, name: 'Go' })
     const any = (name: string) => ({ t: 'any' as const, not: false, set: call('pieces', lit(name)), where: { join: 'and' as const, tests: name === 'a' ? [{ t: 'cmp' as const, left: call('count', call('filter', call('pieces', lit('a')), lambda('x', lit(true)))), op: '==' as const, right: lit(1) }] : [] } })
     act(() => root.render(<RulesetEditor def={def} at={atFor(def, 'actions.go')} label="Go" onChange={() => undefined}
-      lines={[{ kind: 'if', cond: { join: 'and', tests: [any('a'), any('b')] }, then: [{ do: 'pass' }] }]} />))
+      lines={[{ kind: 'if', cond: { join: 'and', tests: [any('a'), any('b')] }, then: [{ do: 'pass', next: 'usual' }] }]} />))
     const first = host.querySelector('button[aria-label="Remove test 1 of line 1"]')!
     const filter = host.querySelector('.st-filter')!
     expect(first.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(filter.querySelector('button[data-del="test"]')).toBeNull()
+    expect(filter.querySelector('button[aria-label$="of line 1"]')).toBeNull()
+    expect(filter.querySelector('button[aria-label^="Remove test 1 of the filter"]')).not.toBeNull()
     act(() => root.unmount()); host.remove()
   })
 })

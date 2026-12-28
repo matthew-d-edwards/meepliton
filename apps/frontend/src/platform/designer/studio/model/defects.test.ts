@@ -88,7 +88,7 @@ describe('the place of a piece in its own worked-out value', () => {
 describe('an unfinished line', () => {
   const def = built('tally')
   // "If Deck's count > ⟨nothing yet⟩ → End the turn".
-  const half: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: call('count', ref('deck')), op: '>', right: HOLE }] }, then: [{ do: 'pass' }] }
+  const half: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: call('count', ref('deck')), op: '>', right: HOLE }] }, then: [{ do: 'pass', next: 'usual' }] }
   const drafts = () => ({ 'actions.lay': [...linesOf(def, 'actions.lay'), half] })
 
   it('keeps its place when something else rewrites the ruleset', () => {

@@ -1,9 +1,10 @@
 // The second round of first-time designers: what each screen offered and what it now does.
+import { conditionLefts, rightsFor, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { addEvent, anyones, besideKind, eventChoices, eventsOf, setParts } from './model/events'
 import { ref, type Expr } from './model/ast'
 import { addAsk, addKind, addMethod, addPlace, addProperty, blank, setActs, startIn, type Def, properties, setPlace, startInOwn } from './model/objects'
-import { atFor, conditionLefts, type Option, forEachSets, inEach, lineWords, relations, rightsFor, lineMark, setTargets, shufflePlaces, testParts, entryFor, endWinners, needs } from './model/reach'
+import { atFor, type Option, forEachSets, inEach, lineWords, relations, lineMark, setTargets, shufflePlaces, entryFor, endWinners, needs } from './model/reach'
 import { readRuleset, writeRuleset, type Line } from './model/lines'
 
 const words = (all: { words: string }[]) => all.map(o => o.words)
@@ -43,7 +44,7 @@ describe('where nobody is acting', () => {
   })
 
   it('marks a line that already says it, and only the line that does', () => {
-    const me: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: { op: 'get', target: { op: 'ref', name: 'actor' }, prop: 'bid' } as Expr, op: '==', right: 1 as never }] }, then: [{ do: 'pass' }] }
+    const me: Line = { kind: 'if', cond: { join: 'and', tests: [{ t: 'cmp', left: { op: 'get', target: { op: 'ref', name: 'actor' }, prop: 'bid' } as Expr, op: '==', right: 1 as never }] }, then: [{ do: 'pass', next: 'usual' }] }
     expect(lineMark(made.def, at, [me], 0)).toContain('Nobody is acting')
     expect(lineMark(made.def, at, [{ kind: 'do', do: { do: 'each', var: 'each', each: ref('players'), lines: [me] } }], 0)).toBeNull()
     const method = addMethod(made.def, { on: { on: 'game' }, name: 'Go' })

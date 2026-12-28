@@ -1,10 +1,11 @@
 // Test kit: writes a ruleset the way a designer does, one line at a time, choosing only what the editor offers (the verbs,
 // the slot options of `doParts`/`testParts`, typed numbers and text, and the line edits) until the line reads as the sentence
 // asked for. A sentence nobody can reach through the screens cannot be written here either.
-import { addGroup, addElse, addIf, addTest, setStop } from '../studio/model/lineEdits'
+import { addElse, addIf, setStop } from '../studio/model/lineEdits'
 import { tested, unfinished, type Do, type Line } from '../studio/model/lines'
 import { linesOf, setRuleset, type Def } from '../studio/model/objects'
-import { atFor, conditionLefts, doParts, inEach, lineWords, refuseWith, testParts, verbs, type At, type Option, type Part } from '../studio/model/reach'
+import { atFor, conditionLefts, inEach, lineCond, lineWords, refuseWith, verbs, type At, type Option, type Part } from '../studio/model/reach'
+import { doParts, flat, testParts } from './options'
 
 type Each = Extract<Do, { do: 'each' }>
 /** A line by its sentence; a For each by its head and the lines inside. */
@@ -39,7 +40,7 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
   const texts = [...target.matchAll(/“([^”]*)”/g)].map(m => m[1]!)
   const from = (parts: Part[], i: number) => {
     for (const p of parts) {
-      if (typeof p === 'string' || 'word' in p) continue
+      if (typeof p === 'string' || !('slot' in p)) continue
       if (p.slot === 'pick') all(p.options(def), i)
       else if (p.slot === 'value') {
         all(p.options(), i)
@@ -51,14 +52,12 @@ function next(def: Def, at: At, line: Line | undefined, target: string): Choice[
   }
   if (line.kind === 'do') from(doParts({ def, at, line }, line.do), 0)
   else if (line.kind !== 'raw') {
-    line.cond.tests.forEach((t, i) => from(testParts({ def, at }, t), i))
-    // A "where" line starts with nothing asked: its first test is chosen from what can be asked about.
-    if (!line.cond.tests.length) all(conditionLefts(def, at), 0)
     // Written from the left: a test is added once the ones before it are whole, an outcome once the line so far is.
     const whole = !lineWords(def, line, at).includes('…')
-    if (line.cond.tests.length && tested(line.cond) && whole) {
-      tryIt('+ and', () => addTest(line, 'and')); tryIt('+ or', () => addTest(line, 'or')); tryIt('+ group', () => addGroup(line))
-    }
+    const open = tested(line.cond) && whole
+    from(flat(lineCond({ def, at }, line, 'line')).filter(p => typeof p === 'string' || !('slot' in p) || p.slot !== 'button' || (p.look !== 'del' && (open || !/^\+ (and|or)$/.test(p.text)))), 0)
+    // A "where" line starts with nothing asked: its first test is chosen from what can be asked about.
+    if (!line.cond.tests.length) all(conditionLefts(def, at), 0)
     if (line.kind === 'refuse') texts.forEach(t => tryIt(t, () => refuseWith(t).apply(line)))
     if (line.kind === 'if') {
       line.then.forEach((d, i) => from(doParts({ def, at, line }, d), i))

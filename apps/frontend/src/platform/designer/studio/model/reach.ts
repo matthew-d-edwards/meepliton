@@ -5,7 +5,7 @@ import { askOf, call, get, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf
 import { a, anyones, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
-import { isConditional, movedTo, picksFrom, withCond } from './lineEdits'
+import { holds, isConditional, movedTo, picksFrom, tidy, withCond, type Conditional } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, rulesetName, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
 import { boardOf, fromBoard, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propFor, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
@@ -20,7 +20,14 @@ export function atFor(def: Def, at: RulesetRef): At {
   return { owner, trigger, ref: at, ...(event ? { event } : {}) }
 }
 
+const seen = new WeakMap<Def, Map<string, Entry[]>>()
+/** Everything in reach of a ruleset. A definition is never changed in place, so what was found in it stays found. */
 export function reach(def: Def, at: At): Entry[] {
+  const known = seen.get(def) ?? seen.set(def, new Map()).get(def)!, key = JSON.stringify(at)
+  return known.get(key) ?? known.set(key, reached(def, at)).get(key)!
+}
+
+function reached(def: Def, at: At): Entry[] {
   const out: Entry[] = []
   let deep = false
   const add = (path: Expr, type: T, group: string, more: Partial<Entry> = {}) => out.push({ path, words: say(def, path, at), type, group, writable: false, ...(deep ? { deep } : {}), ...more })
@@ -111,7 +118,11 @@ export function reach(def: Def, at: At): Entry[] {
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
   const through = (root: string, set: Expr) => (placeList(def, set) ? placeOfList(root, placeList(def, set)!) : listOf(def, set) ? add(ref(root), 'list', 'The game', { values: listOf(def, set)!.values }) : boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
   ;(at.loops ?? []).map((set, i) => [loopVar(i), set] as const).reverse().forEach(([root, set]) => through(root, set))
-  if (at.within) through('x', at.within)
+  if (at.within) {
+    const [from, one] = [out.length, `Each ${sayKind(def, at.within)}`]
+    through('x', at.within)
+    out.slice(from).forEach(e => { e.group = one })
+  }
   if (at.trigger === 'worked') {
     // The object's own names; never the value being worked out, which cannot be found from itself.
     const own = at.owner
@@ -256,7 +267,6 @@ export interface Option<A = unknown> { words: string; group?: string; deep?: boo
 
 const places = (entries: Entry[]) => entries.filter(e => e.type === 'place')
 const root = (e: Entry) => pathOf(e.path)?.[0]
-const isCurrent = (e: Expr) => pathOf(e)?.join('.') === 'current'
 
 const condOf = (line?: Line): Cond | null => (isConditional(line) ? line.cond : null)
 
@@ -265,16 +275,14 @@ function editCond(line: Line | undefined, f: (c: Cond | null) => Cond): Line {
   return { kind: 'if', cond: f(null), then: [] }
 }
 
-/** Test `i` of the line's condition; inside "any / no / how many", the first test of that one. */
-function editTest(line: Line | undefined, i: number, at: At, f: (t?: Test) => Test): Line {
-  return editCond(line, c => {
-    const tests = [...(c?.tests ?? [])]
-    const t = tests[i]
-    const of = at.within ? viewOf(t) : null
-    tests[i] = of ? stored({ ...of, where: { ...of.where, tests: [f(of.where.tests[0] ?? EMPTY), ...of.where.tests.slice(1)] } }) : f(t)
-    return { join: c?.join ?? 'and', tests }
-  })
-}
+/** Puts a changed test where the old one stood: test `i` of a line, unless it stands inside another. */
+export type PutTest = (f: (t?: Test) => Test) => Option['apply']
+type PutCond = (f: (c: Cond) => Cond) => Option['apply']
+export const onLine: PutTest = f => (line, i = 0) => editCond(line, c => {
+  const tests = [...(c?.tests ?? [])]
+  tests[i] = f(tests[i])
+  return { join: c?.join ?? 'and', tests }
+})
 
 /** Outcome `i` of a line; an index past the end adds one more. */
 function editDo(line: Line | undefined, i: number, f: (d?: Do) => Do): Line {
@@ -289,7 +297,7 @@ function fits(def: Def, at: At, entry: Entry, value: Expr): boolean {
   const typed = entry.type === 'number' ? 'number' : entry.type === 'text' ? 'string' : null
   // Whoever's property it is, a number of theirs stays a number.
   const owned = entry.type !== 'list' && formOf(value)?.form.id === 'prop' && entryFor(def, at, value).type === entry.type
-  return isHole(value) || typeof litOf(value) === typed || formOf(value)?.form.gives === entry.type || owned || rightsFor(def, at, entry, 'test').some(o => same(shape(o.ast), shape(value)))
+  return isHole(value) || typeof litOf(value) === typed || formOf(value)?.form.gives === entry.type || owned || choices(def, at, entry, 'test').some(o => same(shape(o.ast), shape(value)))
 }
 
 /** The new thing to test, keeping the other slots of the old test wherever they still fit. */
@@ -299,15 +307,13 @@ function keeping(def: Def, at: At, old: Test | undefined, next: Test): Test {
   next = { ...next, left: keep(old.t === 'cmp' ? old.left : old.value, next.left) }
   const entry = entryFor(def, at, next.left)
   if (old.t === 'oneOf') return entry.type === 'list' && old.of.every(v => entry.values?.includes(String(v))) ? { ...old, value: next.left } : next
-  return { ...next, op: operatorsFor(entry.type, at, isDistance(next.left)).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
+  return { ...next, op: operatorsFor(entry.type, isDistance(next.left)).some(o => o.ast === old.op) ? old.op : next.op, right: fits(def, at, entry, old.right) ? old.right : HOLE }
 }
 
-/** Puts values into slots of outcome `i`, or of test `i`; the other slots stay. */
+/** Puts values into slots of outcome `i`, or of a test; the other slots stay. */
 const intoDo = (patch: object): Option['apply'] => (line, i = 0) => editDo(line, i, d => ({ ...d, ...patch }) as Do)
-const intoTest = (at: At, patch: object): Option['apply'] => (line, i = 0) => editTest(line, i, at, t => ({ ...t, ...patch }) as Test)
+const intoTest = (put: PutTest | undefined, patch: object): Option['apply'] => (put ?? onLine)(t => ({ ...t, ...patch }) as Test)
 
-const testOption = (def: Def, words: string, group: string, at: At, test: Test): Option<Test> =>
-  ({ words, group, ast: test, apply: (line, i = 0) => editTest(line, i, at, old => keeping(def, at, old, test)) })
 const doOption = (words: string, make: (old?: Do) => Do, group?: string): Option<Do> => ({ words, group, ast: make(), apply: (line, i = 0) => editDo(line, i, make) })
 
 /** The verbs a line, or (with `line`) one more outcome of it, can start with. Its slots start empty. */
@@ -336,13 +342,12 @@ const set = (how: 'to' | 'add' | 'subtract'): Do => ({ do: 'set', target: HOLE, 
 const VERBS: [string, Do][] = [
   ['Set', set('to')], ['Add', set('add')], ['Subtract', set('subtract')], ['Move', { do: 'move', what: HOLE, to: HOLE }], ['Remove', { do: 'remove', what: HOLE }],
   ['Turn face up or down', { do: 'show', what: HOLE, to: ref('players') }], ['Shuffle', { do: 'shuffle', place: HOLE }], ['Run', { do: 'run', ruleset: '' }], ['Raise', { do: 'raise', event: '' }],
-  ['Go to stage', { do: 'goto', stage: '' }], ['End the turn', { do: 'pass' }], ['A player loses', { do: 'lose', player: HOLE }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
+  ['Go to stage', { do: 'goto', stage: '' }], ['End the turn', { do: 'pass', next: HOLE }], ['A player loses', { do: 'lose', player: HOLE }], ['End the game', { do: 'end', winners: { who: 'player', player: HOLE } }],
 ]
 const HOW_WORDS = { to: 'Set', add: 'Add', subtract: 'Subtract' } as const
 
-const equals = (e: Entry): Test => ({ t: 'cmp', left: e.path, op: '==', right: HOLE })
 /** "me" or "this card" on its own is not something to test; of places, only where a moved piece was or went. */
-const testable = (e: Entry) => (e.type === 'place' ? e.moved || e.writable : (e.type === 'player' && /^each\d?$/.test(pathOf(e.path)?.join('.') ?? '')) || !['me', 'this', 'each', 'x', 'piece', 'thing', 'player', 'self'].includes(pathOf(e.path)?.join('.') ?? ''))
+const testable = (e: Entry) => (e.type === 'place' ? e.moved || e.writable : (e.type === 'player' && /^(each\d?|x)$/.test(pathOf(e.path)?.join('.') ?? '')) || !['me', 'this', 'each', 'piece', 'thing', 'player', 'self'].includes(pathOf(e.path)?.join('.') ?? ''))
 
 /** What can be gone through or asked about, besides the players. */
 const pieceSets = (def: Def, at: At): { set: Expr; group: string }[] => [
@@ -413,10 +418,10 @@ const POSITION: [rel: string, words: string, on: Shape[]][] = [
 ]
 
 /** Everything that can be said of a space, in three short groups. */
-export function relations(def: Def, at: At, t: Test): Option<string>[] {
+export function relations(def: Def, at: At, t: Test, put: PutTest = onLine): Option<string>[] {
   const spot = spotOf(def, at, t)!
   const make = (group: string) => ([rel, words]: [string, string]): Option<string> =>
-    ({ words, group, ast: rel, apply: (line, i = 0) => editTest(line, i, at, old => spotTest(def, at, spot.space, rel, old)) })
+    ({ words, group, ast: rel, apply: put(old => spotTest(def, at, spot.space, rel, old)) })
   const board = boardOf(def, at, spot.space)
   const shape = shapeOf(boardAt(def, board ?? def.boards![0]!.id))
   const positions = POSITION.filter(([rel, , on]) => on.includes(shape) && (rel !== 'steps' || fromBoard(def, at))).flatMap(([rel, words]): [string, string][] => (
@@ -428,46 +433,37 @@ export function relations(def: Def, at: At, t: Test): Option<string>[] {
 }
 
 /** A square painted, or unpainted, around the piece. */
-export function step(at: At, offset: string): Option<string> {
-  return { words: offset, ast: offset, apply: (line, i = 0) => editTest(line, i, at, t => {
-    const near = t as Extract<Test, { t: 'near' }>
-    return { ...near, offsets: near.offsets.includes(offset) ? near.offsets.filter(o => o !== offset) : [...near.offsets, offset] }
-  }) }
-}
+export const step = (offset: string, put: PutTest = onLine): Option<string> => ({ words: offset, ast: offset, apply: put(t => {
+  const near = t as Extract<Test, { t: 'near' }>
+  return { ...near, offsets: near.offsets.includes(offset) ? near.offsets.filter(o => o !== offset) : [...near.offsets, offset] }
+}) })
 
-/** What an If can be about. With `at.within` set: what "any / no / how many" can test. */
-export function conditionLefts(def: Def, at: At): Option<Test>[] {
+/** What a condition can be about, wherever it stands: scope alone decides. Inside a "where", each one's own comes first. */
+export function conditionLefts(def: Def, at: At, put: PutTest = onLine): Option<Test>[] {
   const entries = reach(def, at)
-  if (at.within) {
-    // Of each one's own places, how many they hold.
-    const counts = places(entries).filter(p => root(p) === 'x' && (pathOf(p.path)!.length > 1 || !!boardSet(at.within))).map(p => counted(def, at, p))
-    return [...entries.filter(e => root(e) === 'x' && testable(e)).map(e => ({ ...testOption(def, e.words, e.group, at, equals(e)), deep: e.deep })), ...counts]
-  }
+  const option = (words: string, group: string, test: Test, deep?: boolean): Option<Test> => ({ words, group, ast: test, deep, apply: put(old => keeping(def, at, old, test)) })
   // The steps between two spaces are said with the other places a space can be.
-  const simple = entries.filter(e => testable(e) && !isDistance(e.path)).map(e => ({ ...testOption(def, e.words, e.group, at, equals(e)), deep: e.deep }))
+  const simple = entries.filter(e => testable(e) && !isDistance(e.path)).map(e => option(e.words, e.group, { t: 'cmp', left: e.path, op: '==', right: HOLE }, e.deep))
   // What a space has that no property says: where it is, and what stands on it.
-  const near = namedSpaces(def, at).map(s => testOption(def, `where ${say(def, s.ast, at)} is`, 'Places', at, spotTest(def, at, s.ast, 'next')))
+  const near = namedSpaces(def, at).map(s => option(`where ${say(def, s.ast, at)} is`, 'Places', spotTest(def, at, s.ast, 'next')))
   // Only where nothing is being decided can it be asked whether a player has a move.
-  const stuck = at.trigger === 'method' || at.trigger === 'worked' ? []
-    : entries.filter(e => e.type === 'player' && !holes(e.path))
-      .map(e => testOption(def, `${e.words} can do nothing`, 'Players', at, { t: 'stuck', player: e.path }))
+  const acts = at.trigger === 'method' || at.trigger === 'worked' ? []
+    : entries.filter(e => e.type === 'player' && !holes(e.path)).map(e => option(`${e.words} can do nothing`, 'Players', { t: 'acts', player: e.path, not: true }))
   // Of the move's own two places only "this place" is counted, and only where it has no name of its own (one per player).
   const moved = def.zones.find(z => z.id === at.event?.zone)?.scope === 'player' ? (at.event?.name === 'leave' ? 'from' : 'to') : ''
   // A place holding one kind is counted as the set of that kind; any other also as all its pieces.
-  const whole = places(entries).filter(p => (!['to', 'from'].includes(root(p)!) || root(p) === moved) && !soleSet(def, at, p.path)).map(p => counted(def, at, p))
+  const whole = places(entries).filter(p => (!['to', 'from'].includes(root(p)!) || root(p) === moved) && !soleSet(def, at, p.path))
+    .map((p): Option<Test> => { const left = call('count', p.path); return option(say(def, left, at), 'Places', { t: 'cmp', left, op: '==', right: HOLE }) })
   // The set comes first; "any", "no" or "how many" of it is chosen beside it.
   const ofSets = sets(def, at).map(({ set, group }): Option<Test> => ({ words: setWords(def, at, set, group, true), group, ast: { t: 'any', set, where: NO_TESTS },
-    apply: (line, i = 0) => editTest(line, i, at, old => {
+    apply: put(old => {
       const was = old && asSet(def, at, old)
       return was ? asStored(def, at, { ...was, set, where: sameSort(was.set, set) ? was.where : NO_TESTS }) : { t: 'any', set, where: NO_TESTS }
     }) }))
-  const shown = namedPieces(def, at).map(e => testOption(def, `${e.words} is face up or down…`, e.group, at, { t: 'shown', piece: e.path, player: ref('players'), not: false }))
-  return [...simple, ...near, ...ofSets, ...whole, ...stuck, ...shown]
-}
-
-const counted = (def: Def, at: At, p: Entry): Option<Test> => {
-  const left = call('count', p.path)
-  return testOption(def, say(def, left, at), 'Places', at, { t: 'cmp', left, op: '==', right: HOLE })
+  const shown = namedPieces(def, at).map(e => option(`${e.words} is face up or down…`, e.group, { t: 'shown', piece: e.path, player: ref('players'), not: false }))
+  const all = [...simple, ...near, ...ofSets, ...whole, ...acts, ...shown]
+  const own = (o: Option<Test>) => Number(!!at.within && holds(about(o.ast), n => n.op === 'ref' && n.name === 'x'))
+  return all.map(o => (own(o) ? { ...o, group: `Each ${sayKind(def, at.within!)}` } : o)).sort((a, b) => own(b) - own(a))
 }
 
 // ── values: what can stand in a slot, and the parts it is chosen by ─────────
@@ -542,14 +538,14 @@ const ends = (def: Def, at: At, kind?: string): Option<Expr>[] => movable(def, r
   .flatMap(c => ['top', 'bottom'].map(id => { const ast = FORM[id]!.write({ set: kindIn(p.path, c.id) }); return choice(say(def, ast, at), 'Places', ast) })))
 
 /** The pieces a ruleset is given by name, and the kind of each. */
-const namedPieces = (def: Def, at: At): Entry[] => reach(def, at).filter(e => e.type === 'piece' && root(e) !== 'x')
+const namedPieces = (def: Def, at: At): Entry[] => reach(def, at).filter(e => e.type === 'piece')
 
 /** The spaces that have a name: those the ruleset is given, and where its pieces stand. */
 function namedSpaces(def: Def, at: At): Option<Expr>[] {
   const made = (ast: Expr) => choice(say(def, ast, at), 'Places', ast)
   const given = places(reach(def, at)).filter(p => isSpace(def, at, p.path)).map(p => made(p.path))
-  const stands = (e: Entry) => (root(e) === 'this' ? !!fromBoard(def, at) : isBoard(def, startPlace(def.components.find(c => c.id === e.kind)!)))
-  return [...given, ...namedPieces(def, at).filter(e => /^(this|each\d?|piece|thing|self)$/.test(root(e)!) && stands(e)).map(e => made(call('spaceOf', e.path)))]
+  const stands = (e: Entry) => (root(e) === 'this' ? !!fromBoard(def, at) : def.components.some(c => c.id === e.kind && isBoard(def, startPlace(c))))
+  return [...given, ...namedPieces(def, at).filter(e => /^(this|each\d?|x|piece|thing|self)$/.test(root(e)!) && stands(e)).map(e => made(call('spaceOf', e.path)))]
 }
 
 /** Every space: the named ones, those a property remembers, then those found from another. */
@@ -562,7 +558,7 @@ function spaceValues(def: Def, at: At): Option<Expr>[] {
  * Everything that can stand where `entry` says: the values of a list, yes and no, what is in reach of the same type and
  * the forms that give it; for a player, a piece or a place also nobody or nothing. Numbers and text are also typed in.
  */
-function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', plain = false): Option<Expr>[] {
+export function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', plain = false): Option<Expr>[] {
   if (isRef(entry.type)) {
     const all = entry.type === 'player' ? playerValues(def, at)
       : entry.type === 'place' ? [...movable(def, reach(def, at)).map(p => choice(p.words, p.group, p.path)), ...spaceValues(def, at), ...formChoices(def, at, 'place', f => f.id !== 'placeOf')]
@@ -571,9 +567,9 @@ function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', p
           ...formChoices(def, at, 'piece', f => !def.boards?.length && (f.id === 'top' || f.id === 'bottom'))]
     return [choice(entry.type === 'player' ? 'nobody' : 'nothing', '', null), ...askedFirst(all.filter(o => !same(o.ast, entry.path)), ast => youChose(at, ast as Expr))]
   }
-  // What is asked of a filtered piece is asked plainly; chance is for what happens, not for what is asked.
-  const asked = into === 'test' || at.trigger === 'worked' || !!at.ref?.startsWith('limit.')
-  const chance = entry.type === 'number' && !at.within && !asked
+  // Chance is for what happens, not for what is asked.
+  const asked = into === 'test' || !!at.within || at.trigger === 'worked' || !!at.ref?.startsWith('limit.')
+  const chance = entry.type === 'number' && !asked
   const fixed = entry.type === 'list' ? [...(entry.empty ? [choice('—', '', lit(''))] : []), ...(entry.values ?? []).map(v => choice(v, '', lit(v)))]
     : entry.type === 'yesno' ? [choice('yes', '', true), choice('no', '', false)] : []
   // Lists go together when one holds all the other's words; a value set must fit what it is set on.
@@ -581,12 +577,12 @@ function choices(def: Def, at: At, entry: Entry, into: 'test' | 'set' = 'set', p
   // What is changed can also be what goes in ("add my Total to my Score, set my Total to 0"); only a test of it against itself says nothing.
   const peers = reach(def, at).filter(e => e.type === entry.type && (into === 'set' || !same(e.path, entry.path)) &&
     (e.type !== 'list' || within(e.values, entry.values) || (into === 'test' && within(entry.values, e.values))))
-  const work = entry.type === 'number' && !at.within ? formChoices(def, at, 'number', f => (plain && infix(f)) || f.id === 'random') : []
+  const work = entry.type === 'number' ? formChoices(def, at, 'number', f => (plain && infix(f)) || f.id === 'random') : []
   // A roll is a value of its own: it stands with the typed number, not among the sums.
   const roll = chance ? [{ ...choice(FORM['random']!.menu, '', fresh(def, at, FORM['random']!)) }] : []
   // The same object's properties come first.
   const near = (e: Entry) => Number(same(pathOf(e.path)?.slice(0, -1), pathOf(entry.path)?.slice(0, -1)))
-  const theirs = entry.type === 'number' && !at.within ? ofAPlayer(def, p => p.type === 'number') : []
+  const theirs = entry.type === 'number' ? ofAPlayer(def, p => p.type === 'number') : []
   return [...fixed, ...roll, ...askedFirst(peers.sort((a, b) => near(b) - near(a)).map(e => choice(e.words, e.group, e.path, e.deep)), ast => youChose(at, ast as Expr)), ...theirs, ...work]
 }
 
@@ -610,13 +606,17 @@ function membersHave(def: Def, set: Expr): Prop[] {
   return board ? spaceProps(def, board, isLinks(set)) : isPlayers(set) ? properties(def, { on: 'player' }) : properties(def, { on: 'piece', id: kindOfSet(def, set) })
 }
 
-/** The filter each of a set is put to: "+ where" until there is one. */
-function filterParts(c: Ctx, base: Expr, where: Expr | undefined, back: (where?: Expr) => Option['apply']): Part[] {
-  const cond = where === undefined ? NO_TESTS : parseWhere(where)
-  if (!cond) return [{ said: 'where (Advanced)', word: 'where (Advanced)' }]
-  const view: SetTest = { t: 'count', set: base, where: cond, op: '>=', right: HOLE }
-  return onOwn(() => whereParts(c, view, true), stored(view), made => { const v = viewOf(made); return back(v?.where.tests.length ? writeCond(v.where) : undefined) })
+/** The filter each of a set is put to: a condition like any other, about each one. */
+function filterParts(c: Ctx, base: Expr, where: Cond | null, back: (where: Cond) => Option['apply']): Part[] {
+  if (!where) return [{ said: 'where (Advanced)', word: 'where (Advanced)' }]
+  const of = sayOne(c.def, base, c.at, true)
+  const parts = condParts({ ...c, at: { ...c.at, within: base } }, where, f => back(f(where)), `the filter of ${of}`, ['+ where', `add a filter to ${of}`])
+  // Several tests are said in brackets: what follows them is about something else.
+  return !where.tests.length ? parts : [{ said: where.tests.length > 1 ? `where (${said(parts)})` : '', row: [{ said: 'where', word: 'where' }, ...parts], filter: true }]
 }
+/** The filter of a set that is a value: written and read as the expression it is. */
+const filterOf = (c: Ctx, base: Expr, where: Expr | undefined, put: (where?: Expr) => Option['apply']): Part[] =>
+  filterParts(c, base, where === undefined ? NO_TESTS : parseWhere(where), w => put(w.tests.length ? writeCond(w) : undefined))
 
 /** The space found from another that a set is on. Shown for choosing only: the sentence has said it with the set. */
 const whereThat = (c: Ctx, place: Expr | undefined, put: Put): Part[] => (place && !isNamed(place) && !(typeof place === 'object' && place.op === 'call' && place.fn === 'flatten') ? unsaid(slot(c, want('place'), place, put, 'Where that is')) : []) // anyone's places are named, not found
@@ -629,7 +629,7 @@ function setSlot(c: Ctx, v: Expr, put: Put, label: string, fits: (set: Expr) => 
   const over = (): Option<Expr>[] => sets(def, at).filter(o => fits(o.set)).map(o => ({ words: setWords(def, at, o.set, o.group, many && isPlayers(o.set)), group: o.group, ast: o.set, apply: put(same(o.set, base) ? v : withWhere(o.set, sameSort(o.set, base) ? where : undefined)) }))
   const parts = setParts(base)
   const found = whereThat(c, parts?.place, x => put(withWhere(kindIn(x, parts!.kind, parts!.others), where)))
-  return [pick(label, words, over, ast => same(ast, base), { filled: !holes(base), shown: words }), ...found, ...(isHole(base) ? [] : filterParts(c, base, where, w => put(withWhere(base, w))))]
+  return [pick(label, words, over, ast => same(ast, base), { filled: !holes(base), shown: words }), ...found, ...(isHole(base) ? [] : filterOf(c, base, where, w => put(withWhere(base, w))))]
 }
 
 /**
@@ -672,10 +672,12 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
       case 'prop': return [pick(spec.label, named ?? '…', () => sorts.flatMap(s => s.props.filter(usable).map(p => ({
         words: sorts.length > 1 ? `${s.of} ${p.name}` : p.name, ast: p.id, apply: into(name)(lit(p.id)) }))), ast => ast === prop, { filled: named !== undefined, shown: named ?? 'property' })]
       case 'set': {
-        const has = (s: Expr) => (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : ofPieces ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
+        // These ask the set again of each one, so a set found from "it" would be found from the wrong one.
+        const again = form.id === 'same' || form.id.startsWith('only-') || form.id.startsWith('who-')
+        const has = (s: Expr) => !(again && holds(s, n => n.op === 'ref' && n.name === 'x')) && (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : ofPieces ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
         return setSlot(c, v, into(name), spec.label, has, !ofPieces, form.id === 'top' || form.id === 'bottom' ? 'of' : 'in')
       }
-      case 'cond': return filterParts(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))
+      case 'cond': return filterOf(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))
       case 'way': {
         const board = boardOf(def, at, args['from'] ?? HOLE) ?? def.boards?.[0]?.id ?? ''
         const on = shapeOf(boardAt(def, board))
@@ -739,8 +741,8 @@ function slot(c: Ctx, entry: Entry, e: Expr, put: Put, label: string,
   const own = head ?? ((text: string, form: boolean): Part => (form ? pick(label, text, all, ast => same(shape(ast), shape(shown)))
     : { slot: 'value', label, said: text, value: blank ? HOLE : shown, typed, options: all as () => Option<Expr>[], type: n => ({ words: String(n), ast: lit(n), apply: put(lit(n)) }) }))
   // Said in one go, and still narrowed by a filter: "the first player with the most Bid", "+ where".
-  const narrow = !f || made ? [] : isEnd(f) ? filterParts(c, f.args['set']!, undefined, w => to(f.form.write({ set: withWhere(f.args['set']!, w) })))
-    : f.form.slots.some(s => s.takes === 'cond') ? filterParts(c, ref('players'), undefined, w => to(f.form.write({ ...f.args, where: w ?? true }))) : []
+  const narrow = !f || made ? [] : isEnd(f) ? filterOf(c, f.args['set']!, undefined, w => to(f.form.write({ set: withWhere(f.args['set']!, w) })))
+    : f.form.slots.some(s => s.takes === 'cond') ? filterOf(c, ref('players'), undefined, w => to(f.form.write({ ...f.args, where: w ?? true }))) : []
   return made ? formParts(c, made, entry, to, text => own(text, true)) : [own(blank ? '…' : shown === null && entry.type === 'player' ? 'nobody' : say(def, shown, at), false), ...narrow]
 }
 
@@ -753,24 +755,25 @@ export function sayForm(def: Def, at: At, e: Expr): string | null {
 /** A test of a space, read as "⟨space⟩ is next to ⟨space⟩" or "⟨space⟩ has another player's Stone". */
 function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
   const { def, at } = c
-  const retest: Put = next => (line, i = 0) => editTest(line, i, at, old => spotTest(def, at, next, s.rel, old))
+  const put = c.put ?? onLine
+  const retest: Put = next => put(old => spotTest(def, at, next, s.rel, old))
   /** A space chosen among the spaces (`others`: and whatever else the slot can hold); `short`: "next to this Pawn". */
   const space = (e: Expr, put: Put, label: string, others: () => Option[] = () => [], short = false) => slot(c, want('place'), e, put, label, { head: text =>
     pick(label, short && !pathOf(e) && isNamed(e) ? say(def, formOf(e)!.args['piece']!, at) : text, () => [...spaceValues(def, at).map(o => ({ ...o, apply: put(keep(e, o.ast)) })), ...others()],
       ast => same(shape(ast), shape(e)), { filled: !isHole(e), shown: isHole(e) ? 'choose…' : text }) })
-  const subject = space(s.space, retest, 'What is tested', () => conditionLefts(def, at))
+  const subject = space(s.space, retest, 'What is tested', () => conditionLefts(def, at, put))
   // Read back, a next-to with no way said goes by corners too.
   const now = s.rel === 'next' && t.t === 'near' && !t.ways && shapeOf(boardAt(def, boardOf(def, at, t.space) ?? def.boards![0]!.id)) === 'square' ? 'next/any' : s.rel
-  const words = relations(def, at, t).find(o => o.ast === now)?.words ?? s.rel
-  const rel = pick('Where it is', words.replace(/ …$/, ''), d => relations(d, at, t), ast => ast === now, { shown: words })
+  const words = relations(def, at, t, put).find(o => o.ast === now)?.words ?? s.rel
+  const rel = pick('Where it is', words.replace(/ …$/, ''), d => relations(d, at, t, put), ast => ast === now, { shown: words })
   if (t.t === 'cmp') {
     const entry = entryFor(def, at, t.left)
     if (s.rel === 'steps') return [...subject, 'is', rel, `this ${kindName(def, kindOfRoot(def, at, 'this'))}`, ...compare(c, entry, t.op, t.right),
       { said: 'steps away', word: 'steps' }]
-    return [...subject, pick('Where it is', `'s ${propName(def, at, s.space, s.rel.slice(5))}`, d => relations(d, at, t), ast => ast === s.rel), ...compare(c, entry, t.op, t.right)]
+    return [...subject, pick('Where it is', `'s ${propName(def, at, s.space, s.rel.slice(5))}`, d => relations(d, at, t, put), ast => ast === s.rel), ...compare(c, entry, t.op, t.right)]
   }
   const near = t as Extract<Test, { t: 'near' }>
-  const set = (patch: Partial<typeof near>): Option['apply'] => (line, i = 0) => editTest(line, i, at, old => ({ ...old as typeof near, ...patch }))
+  const set = (patch: Partial<typeof near>) => intoTest(put, patch)
   const board = def.boards?.find(b => b.id === boardOf(def, at, near.space)) ?? def.boards?.[0]
   const grid = board?.generate?.kind === 'grid' ? board.generate : undefined
   const spelled = near.offsets.map(sayStep).join(', ')
@@ -790,14 +793,14 @@ function spotParts(c: Ctx, t: Test, s: Spot): Part[] {
   ]
   const edges: [Edge, string][] = [['top', 'at the top'], ['bottom', 'at the bottom'], ['left', 'on the left'], ['right', 'on the right'], ['far', 'on the far side']]
   return [
-    ...subject, 'is', rel,
+    ...subject, isOrNot(c, !!near.not), rel,
     ...(near.rel === 'edge' ? [choose<Edge | undefined>('Which edge', near.edge, edges, edge => ({ edge, ...(edge === 'far' ? { player: near.player ?? HOLE, board: board!.id } : { player: undefined, board: shape_ === 'hex' ? 'hex' : undefined }) }))] : []),
     ...(near.of === undefined ? [] : space(near.of, v => set({ of: v }), 'The other space', undefined, true)),
     ...ways, ...narrow,
-    ...(near.rel === 'joined' ? ['through links', ...filterParts(c, call('links', placeOf(def, board!.id)), near.through === true ? undefined : near.through, w => set({ through: w ?? true }))] : []),
+    ...(near.rel === 'joined' ? ['through links', ...filterOf(c, call('links', placeOf(def, board!.id)), near.through === true ? undefined : near.through, w => set({ through: w ?? true }))] : []),
     ...(near.player ? ['for', ...slot(c, want('player'), near.player, p => set({ player: p }), 'For which player')] : []),
     ...(near.rel === 'painted' ? [{ slot: 'grid', said: spelled ? `(${spelled})` : '(…)', rows: grid?.rows ?? 1, cols: grid?.cols ?? 1,
-      chosen: near.offsets, tick: (o: string) => step(at, o), piece: kindName(def, kindOfRoot(def, at, 'this')) } as Part] : []),
+      chosen: near.offsets, tick: (o: string) => step(o, put), piece: kindName(def, kindOfRoot(def, at, 'this')) } as Part] : []),
   ]
 }
 
@@ -822,7 +825,7 @@ function soleSet(def: Def, at: At, place: Expr): Expr | undefined {
 /** A test about a set: "there is a" or "there is no", or how many there are (a comparison with their number). */
 type SetTest = Extract<Test, { t: 'any' }> | { t: 'count'; set: Expr; where: Cond; op: Cmp; right: Expr }
 
-function viewOf(t: Test | undefined): SetTest | null {
+export function viewOf(t: Test | undefined): SetTest | null {
   if (t?.t === 'any') return t
   const f = t?.t === 'cmp' ? formOf(t.left) : null
   if (t?.t !== 'cmp' || f?.form.id !== 'count') return null
@@ -832,7 +835,7 @@ function viewOf(t: Test | undefined): SetTest | null {
 }
 
 /** "There is no" is stored as a count of none, however it was chosen. */
-const stored = (t: SetTest): Test => (t.t === 'any' && !t.not ? t
+export const stored = (t: SetTest): Test => (t.t === 'any' && !t.not ? t
   : { t: 'cmp', left: FORM['count']!.write({ set: withWhere(t.set, t.where.tests.length ? writeCond(t.where) : undefined) }), ...(t.t === 'any' ? { op: '==', right: lit(0) } : { op: t.op, right: t.right }) })
 
 /** The test as one about a set; how many a one-kind place holds is stored as the place's plain count. */
@@ -863,39 +866,21 @@ export function entryFor(def: Def, at: At, e: Expr): Entry {
 /** How far away a space is. */
 const FAR: Partial<Record<Cmp, string>> = { '==': 'exactly', '<=': 'at most' }
 
-export function operatorsFor(type: T, at: At, far = false): Option<Cmp | 'oneOf'>[] {
+export function operatorsFor(type: T, far = false, put: PutTest = onLine): Option<Cmp | 'oneOf' | 'notOneOf'>[] {
   const ops: Cmp[] = far ? ['==', '<='] : type === 'number' ? ['==', '!=', '<', '<=', '>', '>='] : ['==', '!=']
-  const out: Option<Cmp | 'oneOf'>[] = ops.map(op => ({
+  const out: Option<Cmp | 'oneOf' | 'notOneOf'>[] = ops.map(op => ({
     words: far ? FAR[op]! : sayOp(op), ast: op,
     // Coming from "is one of", the first value ticked is kept.
-    apply: (line, i = 0) => editTest(line, i, at, t => (t?.t === 'oneOf' ? { t: 'cmp', left: t.value, op, right: t.of.length ? lit(t.of[0]!) : HOLE } : ({ ...t, op }) as Test)),
+    apply: put(t => (t?.t === 'oneOf' ? { t: 'cmp', left: t.value, op, right: t.of.length ? lit(t.of[0]!) : HOLE } : ({ ...t, op }) as Test)),
   }))
-  if (type === 'list') out.push({
-    words: 'is one of', ast: 'oneOf',
-    apply: (line, i = 0) => editTest(line, i, at, t =>
-      t?.t === 'cmp' ? { t: 'oneOf', value: t.left, of: [litOf(t.right)].filter(v => typeof v === 'string') } : t!),
-  })
+  if (type === 'list') out.push(...[false, true].map((no): Option<'oneOf' | 'notOneOf'> => ({
+    words: no ? 'is not one of' : 'is one of', ast: no ? 'notOneOf' : 'oneOf',
+    apply: put(t => {
+      const { not: _was, ...some } = t?.t === 'cmp' ? { t: 'oneOf' as const, value: t.left, of: [litOf(t.right)].filter(v => typeof v === 'string'), not: false } : t as Extract<Test, { t: 'oneOf' }>
+      return no ? { ...some, not: true } : some
+    }),
+  })))
   return out
-}
-
-/** A typed-in value, for the right side of a test or the value of a Set. */
-export function literal(at: At, value: number | string | boolean | null, into: 'test' | 'set', words = String(value)): Option<Expr> {
-  const v = lit(value)
-  if (into === 'set') return { words, ast: v, apply: intoDo({ value: v }) }
-  return {
-    words, ast: v,
-    // "is one of" takes several: choosing a value adds or removes it.
-    apply: (line, i = 0) => editTest(line, i, at, t => (t?.t === 'oneOf'
-      ? { ...t, of: t.of.includes(value!) ? t.of.filter(x => x !== value) : [...t.of, value!] }
-      : ({ ...t, right: v }) as Test)),
-  }
-}
-
-/** What can stand on the right of a test (`into` 'test') or be the value of a Set, each put there when chosen. */
-export function rightsFor(def: Def, at: At, entry: Entry, into: 'test' | 'set'): Option<Expr>[] {
-  return choices(def, at, entry, into).map(o => (o.group === '' && litOf(o.ast) !== undefined ? literal(at, litOf(o.ast)!, into, o.words) : { ...o, apply: (line, i = 0) => (into === 'set'
-    ? editDo(line, i, d => ({ ...d, value: keep((d as { value?: Expr })?.value, o.ast) }) as Do)
-    : editTest(line, i, at, t => ({ ...t, right: keep((t as { right?: Expr })?.right, o.ast) }) as Test)) }))
 }
 
 /** What Set (any property) or Add and Subtract (numbers) can change. */
@@ -950,7 +935,7 @@ function testedSets(def: Def, at: At): { set: Expr; words: string }[] {
     const v = viewOf(t)
     if (!v || (v.t === 'any' ? v.not : litOf(v.right) === 0 && v.op === '==') || !setParts(v.set)) return []
     const set = v.where.tests.length ? withWhere(v.set, writeCond(v.where)) : v.set
-    const where = v.where.tests.length ? ` where ${sayCond(def, v.where, { ...at, within: v.set })}` : ''
+    const where = v.where.tests.length ? ` ${said(filterParts({ def, at }, v.set, v.where, () => line => line!))}` : ''
     return [{ set, words: `${sayOne(def, v.set, at, true)}${where}` }]
   })
   return found.filter((x, i) => found.findIndex(y => same(x.set, y.set)) === i)
@@ -1065,18 +1050,22 @@ export const refuseWith = (message: string): Option<string> => ({ words: message
  */
 export type Part = string | ({ said: string; hidden?: boolean } & (
   | { word: string }
+  /** Parts that stay together, said as they are read; `filter`: they stand under the rest of their test. */
+  | { row: Part[]; filter?: boolean }
   | { slot: 'pick'; label: string; options: (def: Def) => Option[]; is: (ast: unknown, words: string) => boolean; shown?: string; news?: News[] }
   | { slot: 'value'; label: string; value: Expr; typed?: 'number' | 'text'; options: () => Option<Expr>[]; type: (v: number | string) => Option<Expr> }
   | { slot: 'values'; values: string[]; chosen: unknown[]; tick: (v: string) => Option<Expr> }
   | { slot: 'grid'; rows: number; cols: number; chosen: string[]; tick: (offset: string) => Option<string>; piece: string }
-  | { slot: 'button'; label: string; text: string; option: Option }
+  | { slot: 'button'; label: string; text: string; option: Option; look?: 'add' | 'del' }
 ))
 export type News = NewThing | { kind: 'player' | 'game'; numberOnly: true }
 
 /** Said in the sentence, and shown once the slot before it is chosen. */
 const hide = (p: Part): Part => (typeof p === 'string' ? p : { ...p, hidden: true })
 
-const said = (parts: Part[]) => parts.map(p => (typeof p === 'string' ? p : p.said)).filter(Boolean).join(' ').replace(/ '/g, "'").replace(/\( /g, '(').replace(/ \)/g, ')')
+const said = (parts: Part[]): string => parts.map(p => (typeof p === 'string' ? p : 'row' in p && !p.said ? said(p.row) : p.said)).filter(Boolean).join(' ').replace(/ '/g, "'").replace(/\( /g, '(').replace(/ \)/g, ')')
+
+const button = (text: string, label: string, apply: Option['apply'], look?: 'add' | 'del'): Part => ({ slot: 'button', said: '', text, label, look, option: { words: text, ast: label, apply } })
 
 /** A dropdown; while nothing is chosen it shows what it is for. */
 const pick = (label: string, text: string, options: (def: Def) => Option[], is: (ast: unknown, words: string) => boolean,
@@ -1085,54 +1074,55 @@ const pick = (label: string, text: string, options: (def: Def) => Option[], is: 
 
 /** The right side of a test, the value of a Set or what is given back. */
 const valueOf = (c: Ctx, entry: Entry, v: Expr, into: 'test' | 'set'): Part[] =>
-  slot(c, entry, v, x => (into === 'set' ? intoDo({ value: x }) : intoTest(c.at, { right: x })), into === 'test' ? 'Compared with' : 'Value', { into })
-
-/** The part with every choice in it passed through `f`. */
-function through(p: Part, f: <A>(o: Option<A>) => Option<A>): Part {
-  if (typeof p === 'string' || !('slot' in p)) return p
-  switch (p.slot) {
-    case 'pick': return { ...p, options: d => p.options(d).map(f) }
-    case 'value': return { ...p, options: () => p.options().map(f), type: (n: string | number) => f(p.type(n)) }
-    case 'values': return { ...p, tick: v => f(p.tick(v)) }
-    case 'grid': return { ...p, tick: o => f(p.tick(o)) }
-    case 'button': return { ...p, option: f(p.option) }
-  }
-}
+  slot(c, entry, v, x => (into === 'set' ? intoDo({ value: x }) : intoTest(c.put, { right: x })), into === 'test' ? 'Compared with' : 'Value', { into })
 
 /** Where the line is; `line` is needed only by what follows a test of it (the winners). */
-interface Ctx { def: Def; at: At; line?: Line }
+export interface Ctx { def: Def; at: At; line?: Line; /** Where the test being chosen stands, when that is not the line itself. */ put?: PutTest }
 
 /** What a test is about, however it is compared: the "what is tested" choice it came from. */
-const about = (t: Test | SetTest): unknown => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : t.t === 'near' ? t.space : t.t === 'stuck' ? t.player : t.t === 'group' ? t : t.t === 'shown' ? t.piece : t.set)
+const about = (t: Test | SetTest): unknown => (t.t === 'cmp' ? t.left : t.t === 'oneOf' ? t.value : t.t === 'near' ? t.space : t.t === 'acts' ? t.player : t.t === 'group' ? t : t.t === 'shown' ? t.piece : t.set)
 
-const left = ({ at }: Ctx, t: Test | SetTest, text: string): Part => pick('What is tested', text, d => conditionLefts(d, at),
-  ast => (ast as Test).t !== 'near' && same(shape(about(ast as Test) as Expr), shape(about(t) as Expr)), { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: text })
+const left = ({ def, at, put }: Ctx, t: Test | SetTest, text: string): Part => {
+  // What each one of a filtered set has is said by its name alone: "where Colour is Red".
+  const own = at.within && t.t !== 'group' ? pathOf(about(t) as Expr) : null
+  return pick('What is tested', own?.length === 2 && own[0] === 'x' ? propFor(def, at, 'x', own[1]!)?.name ?? own[1]! : text, d => conditionLefts(d, at, put),
+    ast => (ast as Test).t !== 'near' && same(shape(about(ast as Test) as Expr), shape(about(t) as Expr)), { filled: !(t.t === 'cmp' && isHole(t.left)), news: ['player', 'game'], shown: text })
+}
+
+/** "is" or "is not", for a test that is not a comparison. */
+const isOrNot = (c: Ctx, no: boolean, [yes, not]: [string, string] = ['is', 'is not']): Part =>
+  pick('Is or is not', no ? not : yes, () => [yes, not].map(words => ({ words, ast: words, apply: intoTest(c.put, { not: words === not || undefined }) })), ast => ast === (no ? not : yes))
 
 /** The operator and what it compares with. */
 function compare(c: Ctx, entry: Entry, op: Cmp, right: Expr): Part[] {
-  const { at } = c
   const far = isDistance(entry.path)
-  return [pick('Compare', (far && FAR[op]) || sayOp(op), () => operatorsFor(entry.type, at, far), ast => ast === op, { shown: 'Compare' }), ...valueOf(c, entry, right, 'test')]
+  return [pick('Compare', (far && FAR[op]) || sayOp(op), () => operatorsFor(entry.type, far, c.put), ast => ast === op, { shown: 'Compare' }), ...valueOf(c, entry, right, 'test')]
 }
 
 /**
- * The filter of what a test or a calculation goes through, put to each: "+ where" until there is one. `short` names only
- * the property ("where Colour is Red").
+ * A condition: its tests, each a row of its own, joined by "and" or "or", and what adds one or takes one off. The same
+ * wherever a condition stands: If, Refuse when, what may be chosen, and what narrows a set. `none`: it may hold no test,
+ * and is then started with this.
  */
-function whereParts(c: Ctx, t: SetTest, short: boolean): Part[] {
-  const { def, at } = c
-  const inner: At = { ...at, within: t.set }
-  const [first, ...more] = t.where.tests
-  const filter = (text: string, label: string, tests: Test[]): Part => ({ slot: 'button', said: '', text, label,
-    option: { words: text, ast: tests, apply: (line, i = 0) => editTest(line, i, at, old => asStored(def, at, { ...asSet(def, at, old!)!, where: { join: 'and', tests } })) } })
-  const of = sayOne(def, t.set, at, true)
-  if (!first) return [filter('+ where', `add a filter to ${of}`, [EMPTY])]
-  const rest = testParts({ ...c, at: inner }, first)
-  const own = first.t === 'cmp' ? pathOf(first.left) : first.t === 'oneOf' ? pathOf(first.value) : null
-  if (short && own?.[0] === 'x' && own.length === 2) rest[0] = { ...(rest[0] as Exclude<Part, string>), said: propFor(def, inner, 'x', own[1]!)?.name ?? own[1]! }
-  return [{ said: 'where', word: 'where' }, ...rest, filter('− where', `remove the filter from ${of}`, []),
-    ...(more.length ? [{ said: `${t.where.join} ${more.map(m => said(testParts({ ...c, at: inner }, m))).join(` ${t.where.join} `)}`, word: `${t.where.join} more (Advanced)` }] : [])]
+export function condParts(c: Ctx, { join, tests }: Cond, put: PutCond, name: string, none?: [text: string, label: string]): Part[] {
+  const to: PutCond = f => put(old => tidy(f(old)))
+  const add = (j: Cond['join'], [text, label]: [string, string] = [`+ ${j}`, `+ ${j}: add a test to ${name}`]) => button(text, label, to(old => (old.tests.length > 1 && j !== old.join
+    // Among several joined one way, the other way brackets the last of them.
+    ? { ...old, tests: [...old.tests.slice(0, -1), { t: 'group', join: j, tests: [old.tests.at(-1)!, EMPTY] }] } : { join: j, tests: [...old.tests, EMPTY] })), 'add')
+  if (!tests.length) return none ? [add('and', none)] : []
+  return [...tests.map((t, i): Part => {
+    const parts = testParts({ ...c, put: f => to(old => ({ ...old, tests: old.tests.map((x, n) => (n === i ? f(x) : x)) })) }, t)
+    const under = (p: Part) => typeof p !== 'string' && 'row' in p && !!p.filter
+    const and: Part[] = i ? [pick('And or', join, () => (['and', 'or'] as const).map(j => ({ words: j, ast: j, apply: to(old => ({ ...old, join: j })) })), ast => ast === join)] : []
+    return { said: said([...and, ...parts]), row: [...and, ...parts.filter(p => !under(p)),
+      ...(tests.length > 1 || none ? [button('×', `Remove test ${i + 1} of ${name}`, to(old => ({ ...old, tests: old.tests.filter((_, n) => n !== i) })), 'del')] : []), ...parts.filter(under)] }
+  }), ...(name === BRACKETS ? [add(join)] : [add('and'), add('or')])]
 }
+const BRACKETS = 'the brackets'
+
+/** The condition of a line. */
+export const lineCond = (c: Ctx, line: Conditional, name: string): Part[] =>
+  condParts(c, line.cond, f => l => withCond(l as Conditional, f((l as Conditional).cond)), name, line.kind === 'where' ? ['+ test', '+ test'] : undefined)
 
 /**
  * "there is a", "there is no" or "the number of", then the set, then, when one is added, the filter each is put to:
@@ -1146,49 +1136,34 @@ function ofSet(c: Ctx, t: SetTest, word: string, stored?: SetTest): Part[] {
   const bare = !first && !isPlayers(t.set)
   const stated = !bare || t.t === 'count' ? one : `${sayKind(def, t.set)} ${sayAt(def, t.set, at) || 'anywhere'}`
   const count = t.t === 'count' ? compare(c, entryFor(def, at, call('count', t.set)), t.op, t.right) : []
-  const many = (words: string, make: (old: SetTest) => SetTest): Option<string> => ({ words, ast: words,
-    apply: (line, i = 0) => editTest(line, i, at, old => asStored(def, at, make(asSet(def, at, old!)!))) })
+  const to = (make: (old: SetTest) => SetTest) => (c.put ?? onLine)(old => asStored(def, at, make(asSet(def, at, old!)!)))
+  const many = (words: string, make: (old: SetTest) => SetTest): Option<string> => ({ words, ast: words, apply: to(make) })
   const how = pick('There is, or the number of', word, () => [
     ...(['there is a', 'there is no'] as const).map(w => many(w, old => ({ t: 'any', not: w === 'there is no', set: old.set, where: old.where }))),
     // Asked how many again where it is stored as none: the number is to choose.
     many('the number of', old => (old.t === 'count' && !stored ? old : { t: 'count', set: old.set, where: old.where, op: '==', right: HOLE })),
   ], ast => ast === word, { filled: word !== '…' })
-  const moved = whereThat(c, setParts(t.set)?.place, next => (line, i = 0) =>
-    editTest(line, i, at, old => asStored(def, at, { ...asSet(def, at, old!)!, set: kindIn(next, kindOfSet(def, t.set)) })))
-  return [how, left(c, t, stated), ...moved, ...whereParts(c, t, t.t === 'any'), ...count]
-}
-
-/** One test edited as the only test of a line of its own, and put back where it stands. */
-function onOwn(parts: (own: Line) => Part[], test: Test, back: (made: Test) => Option['apply']): Part[] {
-  const own: Line = { kind: 'where', cond: { join: 'and', tests: [test] } }
-  return parts(own).map(p => through(p, o => ({ ...o, apply: (line, i) => back((o.apply(own, 0) as Extract<Line, { kind: 'where' }>).cond.tests[0]!)(line, i) })))
+  const moved = whereThat(c, setParts(t.set)?.place, next => to(old => ({ ...old, set: kindIn(next, kindOfSet(def, t.set)) })))
+  return [how, left(c, t, stated), ...moved, ...filterParts(c, t.set, t.where, where => to(old => ({ ...old, where }))), ...count]
 }
 
 /** What a test is about: chosen from everything a test can be about, then by the parts of its form. */
 const tested = (c: Ctx, t: Test, e: Expr, key: 'left' | 'value'): Part[] =>
-  slot(c, want('number'), e, x => intoTest(c.at, { [key]: x }), 'What is tested', { head: text => left(c, t, text) })
+  slot(c, want('number'), e, x => intoTest(c.put, { [key]: x }), 'What is tested', { head: text => left(c, t, text) })
 
 const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] } = {
   near: (c, t) => spotParts(c, t, spotOf(c.def, c.at, t)!),
-  stuck: (c, t) => [left(c, t, `${asSubject(say(c.def, t.player, c.at))} can do nothing`)],
+  acts: (c, t) => [left(c, t, asSubject(say(c.def, t.player, c.at))), isOrNot(c, !!t.not, ['can do something', 'can do nothing'])],
   shown: (c, t) => {
     // Of everybody it is which way up the piece lies; of one player, whether they see it.
     const all = isPlayers(t.player)
     const ways: [string, boolean, boolean][] = [['is face up', true, false], ['is face down', true, true], ['is shown to', false, false], ['is not shown to', false, true]]
     const now = ways.find(([, a, no]) => a === all && no === t.not)![0]
     return [left(c, t, say(c.def, t.piece, c.at)),
-      pick('Is or is not', now, () => ways.map(([words, a, no]) => ({ words, ast: words,
-        apply: (line, i = 0) => editTest(line, i, c.at, old => ({ ...old as typeof t, player: a ? ref('players') : all ? HOLE : t.player, not: no })) })), ast => ast === now),
-      ...(all ? [] : slot(c, want('player'), t.player, p => intoTest(c.at, { player: p }), 'For which player'))]
+      pick('Is or is not', now, () => ways.map(([words, a, no]) => ({ words, ast: words, apply: intoTest(c.put, { player: a ? ref('players') : all ? HOLE : t.player, not: no }) })), ast => ast === now),
+      ...(all ? [] : slot(c, want('player'), t.player, p => intoTest(c.put, { player: p }), 'For which player'))]
   },
-  group: (c, t) => {
-    const put = (tests: Test[]): Option['apply'] => (line, i = 0) => editTest(line, i, c.at, () => (tests.length === 1 ? tests[0]! : { ...t, tests }))
-    return ['(', ...t.tests.flatMap((inner, j): Part[] => [
-      ...(j ? [t.join] : []),
-      ...onOwn(() => testParts(c, inner), inner, made => put(t.tests.map((x, n) => (n === j ? made : x)))),
-      { slot: 'button', said: '', text: `− ${t.join}`, label: `Remove "${t.join}" test ${j + 1}`, option: { words: `− ${t.join}`, ast: j, apply: put(t.tests.filter((_, n) => n !== j)) } },
-    ]), ')']
-  },
+  group: (c, t) => ['(', ...condParts(c, t, f => (c.put ?? onLine)(old => ({ t: 'group', ...f(old as typeof t) })), BRACKETS), ')'],
   cmp: (c, t) => {
     const counted = asSet(c.def, c.at, t)
     // A count of none is "there is no", however it was chosen.
@@ -1202,8 +1177,8 @@ const TESTS: { [K in Test['t']]: (c: Ctx, t: Extract<Test, { t: K }>) => Part[] 
   oneOf: (c, t) => {
     const entry = entryFor(c.def, c.at, t.value)
     return [...tested(c, t, t.value, 'value'),
-      pick('Compare', `is one of ${t.of.map(v => say(c.def, lit(v), c.at)).join(', ')}`, () => operatorsFor(entry.type, c.at), ast => ast === 'oneOf', { shown: 'Compare' }),
-      { slot: 'values', said: '', values: entry.values ?? [], chosen: t.of, tick: v => literal(c.at, v, 'test') }]
+      pick('Compare', `is ${t.not ? 'not ' : ''}one of ${t.of.map(v => say(c.def, lit(v), c.at)).join(', ')}`, () => operatorsFor(entry.type, false, c.put), ast => ast === (t.not ? 'notOneOf' : 'oneOf'), { shown: 'Compare' }),
+      { slot: 'values', said: '', values: entry.values ?? [], chosen: t.of, tick: v => ({ words: v, ast: lit(v), apply: intoTest(c.put, { of: t.of.includes(v) ? t.of.filter(x => x !== v) : [...t.of, v] }) }) }]
   },
   any: (c, t) => ofSet(c, t, t.not === undefined ? '…' : t.not ? 'there is no' : 'there is a'),
 }
@@ -1214,25 +1189,26 @@ export function testParts(c: Ctx, t: Test): Part[] {
   return space ? spotParts(c, t, space) : (TESTS[t.t] as (c: Ctx, t: Test) => Part[])(c, t)
 }
 
-/** A condition as one sentence; a distance and a straight line to the same space are said as one. */
-function sayCond(def: Def, c: Cond, at: At): string {
-  const far = c.join === 'and' ? c.tests.findIndex(t => t.t === 'cmp' && isDistance(t.left)) : -1
-  const straight = far < 0 ? -1 : c.tests.findIndex(t => t.t === 'near' && t.rel === 'line' && t.ways === 'straight' && t.n === undefined && !t.clear)
-  return c.tests.flatMap((t, i) => (i === straight ? [] : [said(testParts({ def, at }, t)) + (i === far && straight >= 0 ? ' (straight)' : '')])).join(` ${c.join} `)
-}
+/** A condition as one sentence. */
+const sayCond = (def: Def, c: Cond, at: At): string => said(condParts({ def, at }, c, () => line => line!, ''))
 
 const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = {
   each: (c, d) => {
     const { base, where } = filtered(d.each)
     return ['For', pick('Each', `each ${sayOne(c.def, base, c.at)}`, n => forEachSets(n, c.at), ast => same(ast, base), { filled: !isHole(base) }),
-      ...(isHole(base) || listOf(c.def, base) ? [] : filterParts(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
+      ...(isHole(base) || listOf(c.def, base) ? [] : filterOf(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
       // The one gone through is "they" and "their" in the lines inside: said here, where it is chosen.
       ...(isPlayers(base) ? ['(they)'] : [])]
   },
   if: () => [],
-  // One verb: who is next is the next player, or a player of the designer's choosing (which sets whose turn it is).
-  pass: ({ def, at }) => ['End the turn', { slot: 'pick', label: 'Who is next', said: '', shown: 'next: the next player', is: () => false,
-    options: () => playerValues(def, at).map(o => ({ ...o, apply: (line, i = 0) => editDo(line, i, () => ({ do: 'set', target: ref('current'), how: 'to', value: o.ast })) })) }],
+  // Who goes next is always said: usually the next player, else any player that can be named.
+  pass: (c, d) => {
+    const to: Put = x => intoDo({ next: x })
+    const usual: Option = { words: 'the next player', ast: 'usual', apply: intoDo({ next: 'usual' }) }
+    const who = (text: string): Part => pick('Who is next', text, n => [usual, ...choices(n, c.at, want('player')).filter(o => o.ast !== null).map(o => ({ ...o, apply: to(o.ast) }))],
+      ast => ast === d.next || (ast !== 'usual' && same(shape(ast), shape(d.next))), { filled: !isHole(d.next) })
+    return ['End the turn, next:', ...(d.next === 'usual' ? [who('the next player')] : slot(c, want('player'), d.next, to, 'Who is next', { head: who }))]
+  },
   give: (c, d) => {
     // Its type is the worked-out property's; a limit is a number.
     const own = c.at.ref!.startsWith('limit.') ? undefined : properties(c.def, c.at.owner).find(p => p.id === c.at.ref!.split('.')[2])!
@@ -1240,8 +1216,6 @@ const DOS: { [K in Do['do']]: (c: Ctx, d: Extract<Do, { do: K }>) => Part[] } = 
   },
   set: (c, d) => {
     const { def, at } = c
-    // Whose turn it is, said as ending the turn: who is next is a player value like any other.
-    if (isCurrent(d.target)) return ['End the turn, next is', ...slot(c, want('player', { path: d.target }), d.value, x => intoDo({ value: x }), 'Who is next', { others: () => [asUsual] })]
     const empty = isHole(d.target)
     const entry = !empty ? entryFor(def, at, d.target) : d.how === 'to' ? undefined : want('number')
     const target = slot(c, want('number'), d.target, x => intoDo({ target: x }), 'What changes', { head: text => pick('What changes', text, n => setTargets(n, at, d.how),
@@ -1303,11 +1277,8 @@ function takenParts(c: Ctx, d: Taking): Part[] {
     return pick(label, what, n => moveWhats(n, at, d.do !== 'move'), ast => { const o = ast as typeof d; return same(shape(o.what), shape(d.what)) && (o.top !== undefined) === (d.top !== undefined) },
       { filled: !isHole(d.what), shown: text })
   } })
-  return [...moved, ...(where === undefined ? [] : filterParts(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: '×' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
+  return [...moved, ...(where === undefined ? [] : filterOf(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: '×' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
 }
-
-/** The turn ends the usual way: on to the next player. */
-const asUsual: Option<Expr> = { words: 'the next player', ast: ref('?next'), apply: (line, i = 0) => editDo(line, i, () => ({ do: 'pass' })) }
 
 export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) => Part[])(c, d)
 
@@ -1315,7 +1286,7 @@ export const doParts = (c: Ctx, d: Do): Part[] => (DOS[d.do] as (c: Ctx, d: Do) 
 const NEEDS: Record<string, string> = {
   'What is tested': 'what to test', 'There is, or the number of': '"there is a", "there is no" or "the number of"', 'Which edge': 'which edge', 'What changes': 'what to change', 'What moves': 'what moves', 'What goes': 'what to remove', 'What turns': 'what turns', 'Which way up': 'which way up', Stage: 'a stage',
   'Where it goes': 'where it goes', Place: 'a place', Where: 'a place', 'Where that is': 'a space', Property: 'a property', Which: 'which ones', Ruleset: 'a ruleset', Event: 'an event',
-  'Who wins': 'who wins', 'Who loses': 'who loses', 'Except whom': 'who is left out', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
+  'Who wins': 'who wins', 'Who loses': 'who loses', 'Except whom': 'who is left out', 'Who is next': 'who is next', Each: 'what to go through', 'For which player': 'a player', 'Which player': 'a player', 'The other space': 'the other space', Between: 'a space', And: 'a second space',
   From: 'a space to start from', To: 'a space', 'Which piece': 'a piece', 'Which space': 'a space', 'Which way': 'a direction',
 }
 const NUMBERS = ['How many', 'How far', 'Distance', 'First number', 'Second number']
@@ -1323,7 +1294,9 @@ const NUMBERS = ['How many', 'How far', 'Distance', 'First number', 'Second numb
 /** What the first empty slot of these parts asks for. */
 function missing(parts: Part[]): string | null {
   for (const p of parts) {
-    if (typeof p === 'string' || !('slot' in p) || p.hidden) continue
+    if (typeof p === 'string' || p.hidden) continue
+    if ('row' in p) { const inside = missing(p.row); if (inside) return inside; continue }
+    if (!('slot' in p)) continue
     if (p.slot === 'pick' && p.shown === undefined) return NEEDS[p.label] ?? p.label.toLowerCase()
     if (p.slot === 'value' && isHole(p.value)) return NEEDS[p.label] ?? (NUMBERS.includes(p.label) ? 'a number' : 'a value')
     if (p.slot === 'values' && !p.chosen.length) return 'a value'

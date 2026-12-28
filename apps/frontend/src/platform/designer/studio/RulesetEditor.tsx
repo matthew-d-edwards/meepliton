@@ -1,10 +1,10 @@
 // A ruleset as a flat list of lines. A line is added by its verb and reads as one sentence of dropdown slots, empty until
 // chosen. Lines are changed only through the slot options of `model/reach.ts` and the edits of `model/lineEdits.ts`.
 import { litOf, same } from './model/ast'
-import { addGroup, addElse, addIf, addTest, dropDo, dropLine, dropTest, moveLine, readFirst, setJoin, setStop, type Conditional } from './model/lineEdits'
+import { addElse, addIf, dropDo, dropLine, moveLine, readFirst, setStop } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
 import type { Def, NewThing } from './model/objects'
-import { doParts, inEach, lineMark, lineWords, needs, refuseWith, testParts, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
+import { doParts, inEach, lineCond, lineMark, lineWords, needs, refuseWith, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/forms'
 import { sayOne } from './model/words'
 import { useContext, useRef, useState } from 'react'
@@ -184,8 +184,7 @@ function LineView({ def, at, line, alone, name, onEdit }: { def: Def; at: At; li
         <>
         <span className="st-row st-sentence">
           {!otherwiseLine && <span className="st-word">{line.kind === 'refuse' ? 'Refuse when' : !where ? (isElse(line) ? 'Otherwise if' : 'If') : line.cond.tests.length ? `A ${whereNoun(def, at)} where` : `Any ${whereNoun(def, at)}`}</span>}
-          {!otherwiseLine && <Tests def={def} at={at} line={line} name={name} onEdit={onEdit} />}
-          {!otherwiseLine && <Joins line={line} name={where ? 'the To line' : name} onEdit={onEdit} />}
+          {!otherwiseLine && <Parts def={def} line={line} i={0} parts={lineCond({ def, at }, line, where ? 'the To line' : name)} onEdit={onEdit} />}
           {otherwiseLine && !alone && <span className="st-word">Otherwise</span>}
           {!where && line.kind !== 'refuse' && !(otherwiseLine && alone) && <span className="st-word"><span aria-hidden="true">→</span><span className="sr-only">then</span></span>}
           {gives ? (
@@ -234,60 +233,20 @@ function Nested({ def, at, d, name, onChange }: { def: Def; at: At; d: Do; name:
     onChange={(lines, next) => onChange({ ...d, lines }, next)} />
 }
 
-/** A condition: its tests, joined by "and" or "or", and the buttons that add one. A method's "to a space" may have none. */
-function Tests({ def, at, line, name, onEdit }: { def: Def; at: At; line: Conditional; name: string; onEdit: Edit }) {
-  const tests = line.cond.tests
-  return (
-    <>
-      {tests.map((t, i) => {
-        const parts = testParts({ def, at }, t)
-        // A filter goes on a row of its own, under the test: the test's × stays with the test.
-        const from = parts.findIndex(p => typeof p !== 'string' && p.said === 'where')
-        const to = from < 0 ? -1 : parts.findIndex((p, n) => n > from && typeof p !== 'string' && 'slot' in p && p.slot === 'button' && p.text === '− where')
-        const [own, filter] = from < 0 || to < 0 ? [parts, []] : [[...parts.slice(0, from), ...parts.slice(to + 1)], parts.slice(from, to + 1)]
-        return (
-        <span className="st-row" key={i}>
-          {i > 0 && (
-            <Pick label="And or" choices={[{ words: 'and' }, { words: 'or' }]} at={line.cond.join === 'and' ? 0 : 1} onPick={n => onEdit(setJoin(line, n === 0 ? 'and' : 'or'))} />
-          )}
-          <Parts def={def} line={line} i={i} parts={own} onEdit={onEdit} />
-          {(tests.length > 1 || line.kind === 'where') && <button type="button" className="st-icon" data-del="test" aria-label={`Remove test ${i + 1} of ${name}`} onClick={() => onEdit(dropTest(line, i))}>×</button>}
-          {filter.length > 0 && <span className="st-row st-filter"><Parts def={def} line={line} i={i} parts={filter} onEdit={onEdit} /></span>}
-        </span>
-        )
-      })}
-      {line.kind === 'where' && tests.length === 0 && <button type="button" className="st-quiet st-join" data-add="" onClick={() => { focusAdded(); onEdit(addTest(line, 'and')) }}>+ test</button>}
-    </>
-  )
-}
-
-/** "+ and" and "+ or", at the end of the line they add a test to, and named for it. */
-function Joins({ line, name, onEdit }: { line: Conditional; name: string; onEdit: Edit }) {
-  const { tests, join } = line.cond
-  if (!tests.length) return null
-  return (
-    <>
-      {(['and', 'or'] as const).map(j => (
-        // Among several joined one way, the other way brackets the last of them.
-        <button type="button" key={j} className="st-quiet st-join" aria-label={`+ ${j}: add a test to ${name}`}
-          onClick={() => { focusAdded(); onEdit(tests.length > 1 && j !== join ? addGroup(line) : addTest(line, j)) }}>+ {j}</button>
-      ))}
-    </>
-  )
-}
-
 /** The words and slots of one test or outcome, from the slot table; choosing puts it into the line at `i`. */
 export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i: number; parts: Part[]; onEdit: Edit }) {
   const put = (o: Option, next?: Def) => onEdit(o.apply(line, i), next)
   const drawn = parts.map((p, n) => {
         if (typeof p === 'string') return <span className="st-word" key={n}>{p}</span>
         if (p.hidden) return null
+        if ('row' in p) return <span className={p.filter ? 'st-row st-filter' : 'st-row'} key={n}><Parts def={def} line={line} i={i} parts={p.row} onEdit={onEdit} /></span>
         if ('word' in p) return <span className="st-word" key={n}>{p.word}</span>
         switch (p.slot) {
           case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={put} />
           case 'value': return <Value key={n} slot={p} onPick={put} />
           case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
-          case 'button': return <button type="button" key={n} className="st-quiet st-join" aria-label={p.label} onClick={() => put(p.option)}>{p.text}</button>
+          case 'button': return <button type="button" key={n} className={p.look === 'del' ? 'st-icon' : 'st-quiet st-join'} {...(p.look === 'del' ? { 'data-del': 'test' } : { 'data-add': '' })} aria-label={p.label}
+            onClick={() => { if (p.look === 'add') focusAdded(); put(p.option) }}>{p.text}</button>
           case 'values': return (
             <fieldset className="st-values" key={n}>
               <legend className="sr-only">Any of</legend>

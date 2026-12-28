@@ -194,6 +194,7 @@ describe('the ruleset editor', () => {
     choose(2, 'then… what happens to line 2', 'End the game')
     choose(2, 'Who wins', 'whoever has the most Points (ties share)')
     add('End the turn')
+    choose(3, 'Who is next', 'the next player')
     expect(lines).toEqual(linesOf(def, 'procedures.afterATurn'))
   })
 

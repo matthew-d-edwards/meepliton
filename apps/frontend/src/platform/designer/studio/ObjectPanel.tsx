@@ -104,7 +104,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           {named.action && turnStays(def, named.action.id) && (
             <>
               <span className="st-mark">Turn stays</span>
-              <button type="button" className="st-quiet" data-add="" onClick={() => change(def, named.ref)([...lines, { kind: 'do', do: { do: 'pass' } }])}>+ End the turn</button>
+              <button type="button" className="st-quiet" data-add="" onClick={() => change(def, named.ref)([...lines, { kind: 'do', do: { do: 'pass', next: 'usual' } }])}>+ End the turn</button>
             </>
           )}
           {isOpen && editName && named.ref !== 'setup' && (

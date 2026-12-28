@@ -1,10 +1,11 @@
 // What stopped three first-time designers, each as the general thing that was missing.
+import { conditionLefts, doParts, rightsFor, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { shape } from './model/forms'
 import { call, ref, same, type Expr } from './model/ast'
 import { addIf } from './model/lineEdits'
 import { addKind, addMethod, addPlace, addProperty, blank, linesOf, middleOf, objects, setActs, setMiddle, setPick, setPlace, setRandom, setRows, setRuleset, startIn, takesAny, withStudio, type Def } from './model/objects'
-import { atFor, conditionLefts, doParts, inEach, lineWords, needs, rightsFor, setTargets, testParts, verbs, type Option, type Part } from './model/reach'
+import { atFor, inEach, lineWords, needs, setTargets, verbs, type Option, type Part } from './model/reach'
 import { readRuleset, writeDo, written, type Line } from './model/lines'
 import { setParts } from './model/events'
 import { shownLines } from './ObjectPanel'
@@ -95,7 +96,7 @@ describe('the player with the most of something', () => {
     const t = (l as Extract<Line, { kind: 'if' }>).cond.tests[0]!
     const right = testParts({ def, at: each }, t).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as Extract<Part, { slot: 'value' }>
     l = pick(right.options(), 'the only player with the most Bid').apply(l)
-    expect(lineWords(def, { ...l, kind: 'if', then: [{ do: 'pass' }] } as Line, each)).toBe('If that player is the only player with the most Bid → End the turn')
+    expect(lineWords(def, { ...l, kind: 'if', then: [{ do: 'pass', next: 'usual' }] } as Line, each)).toBe('If that player is the only player with the most Bid → End the turn, next: the next player')
   })
 })
 
@@ -106,7 +107,7 @@ describe('a stage where everyone acts at once', () => {
     expect(events(all)).toEqual(['everyone has chosen'])
     expect(events(setActs(all, { id: 'play', acts: 'all' }))).toHaveLength(1)
     expect(events(setActs(all, { id: 'play', acts: 'turn' }))).toEqual([])
-    const written = setRuleset(all, { ref: objects(all).find(o => o.ref.on === 'stage')!.events[0]!.ref, lines: [{ kind: 'do', do: { do: 'pass' } }] })
+    const written = setRuleset(all, { ref: objects(all).find(o => o.ref.on === 'stage')!.events[0]!.ref, lines: [{ kind: 'do', do: { do: 'pass', next: 'usual' } }] })
     expect(events(setActs(written, { id: 'play', acts: 'turn' }))).toHaveLength(1)
   })
 })

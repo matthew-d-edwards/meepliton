@@ -1,9 +1,10 @@
+import { conditionLefts, literal, press, testParts } from '../../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { ref } from './ast'
-import { dropDo, dropTest, moveLine, setStop, withCond } from './lineEdits'
+import { dropDo, moveLine, setStop, withCond } from './lineEdits'
 import { readRuleset, writeLine, type Line } from './lines'
 import { addKind, addMethod, addPlace, addProperty, blank, fromOf, setPick, updateProperty, whereIs } from './objects'
-import { atFor, conditionLefts, endWinners, literal, testParts, type Part } from './reach'
+import { atFor, endWinners, type Part } from './reach'
 
 const test = (v: string) => ({ t: 'cmp' as const, left: ref(v), op: '>' as const, right: 0 })
 const shuffle = { do: 'shuffle' as const, place: ref('pile') }
@@ -12,7 +13,7 @@ const refuse: Line = { kind: 'refuse', cond: { join: 'and', tests: [test('a')] }
 
 describe('line edits', () => {
   it('takes tests and outcomes off', () => {
-    const one = dropTest(iff, 0)!
+    const one = press(blank('g'), atFor(blank('g'), 'setup'), iff, 'Remove test 1')
     expect(one).toEqual({ kind: 'if', cond: { join: 'and', tests: [test('b')] }, then: [shuffle] })
     expect(dropDo({ kind: 'do', do: shuffle }, 0)).toBeNull()
     expect(dropDo(iff, 0)).toMatchObject({ then: [] })

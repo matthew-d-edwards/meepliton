@@ -1,7 +1,8 @@
 // What three first-time designers asked for, built by the choices they were offered.
+import { conditionLefts, doParts, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { addKind, addMethod, addPlace, blank, linesOf, setPick, setRuleset, startIn, type Def } from './model/objects'
-import { atFor, conditionLefts, doParts, lineWords, testParts, verbs, type Option } from './model/reach'
+import { atFor, lineWords, verbs, type Option } from './model/reach'
 import type { Line } from './model/lines'
 
 const slots = (def: Def, ref: string, line: Line, test: number) => testParts({ def, at: atFor(def, ref) }, (line as Extract<Line, { kind: 'where' }>).cond.tests[test]!)

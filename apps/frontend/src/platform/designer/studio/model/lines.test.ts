@@ -160,7 +160,7 @@ describe('lines', () => {
 describe('Otherwise lines', () => {
   const move = { op: 'do', fn: 'move', args: [ref('this'), ref('pile')] } as Stmt
   const [first, otherwiseIf, last] = readRuleset([{ op: 'if', cond: bin('>', ref('round'), 1), then: [move], else: [{ op: 'if', cond: bin('>', ref('round'), 2), then: [move], else: [move] }] }]) as [Line, Line, Line]
-  const plain: Line = { kind: 'do', do: { do: 'pass' } }
+  const plain: Line = { kind: 'do', do: { do: 'pass', next: 'usual' } }
 
   it('reads an else chain as lines and keeps them together', () => {
     expect([first, otherwiseIf, last].map(l => l.kind === 'if' && !!l.else)).toEqual([false, true, true])
@@ -172,7 +172,7 @@ describe('Otherwise lines', () => {
 
   it('makes the next one an If when its If goes, and writes none after an unfinished If', () => {
     expect(dropLine([first, otherwiseIf, last], 0).map(l => l.kind === 'if' && !!l.else)).toEqual([false, true])
-    expect(written(addElse([{ kind: 'if', cond: { join: 'and', tests: [EMPTY] }, then: [{ do: 'pass' }] }, plain], 0, false))).toEqual([plain])
+    expect(written(addElse([{ kind: 'if', cond: { join: 'and', tests: [EMPTY] }, then: [{ do: 'pass', next: 'usual' }] }, plain], 0, false))).toEqual([plain])
     expect(written(addElse([first], 0, false))).toEqual([first])
   })
 })

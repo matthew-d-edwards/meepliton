@@ -1,13 +1,11 @@
+import { conditionLefts, doParts, literal, operatorsFor, rightsFor, testParts } from '../../testkit/options'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { isNode, ref, same, type Expr } from './ast'
 import { HOLE, readMethod, readRuleset, unfinished, writeMethod, writeRuleset, written, type Line } from './lines'
 import type { Def } from './objects'
-import {
-  atFor, conditionLefts, endWinners, entryFor, forEachSets, literal, moveWhats, moveWheres, operatorsFor, reach, rightsFor,
-  runTargets, setHows, setTargets, shufflePlaces, verbs, type At, type Option,
-} from './reach'
-import { lineWords, testParts, type Part } from './reach'
+import { atFor, endWinners, entryFor, forEachSets, moveWhats, moveWheres, reach, runTargets, setHows, setTargets, shufflePlaces, needs, verbs, type At, type Option } from './reach'
+import { lineWords, type Part } from './reach'
 import { movesNowhere } from './boards'
 import { allRefs, linesOf } from './objects'
 
@@ -72,26 +70,28 @@ describe('reach', () => {
   it('offers a list exactly its values on the right', () => {
     const power = reach(def, play).find(e => e.words === "this Item's Power")!
     expect(rightsFor(def, play, power, 'test').map(o => o.words)).toEqual(['Gain 2 points', 'Draw a card', 'None', "an Item's Power"])
-    expect(operatorsFor(power.type, play).map(o => o.words)).toEqual(['is', 'is not', 'is one of'])
+    expect(operatorsFor(power.type, play).map(o => o.words)).toEqual(['is', 'is not', 'is one of', 'is not one of'])
   })
 
   it('starts every slot of a verb empty, and writes none of it until filled', () => {
     for (const verb of verbs(play)) {
       const line = verb.apply()
-      if (verb.words === 'End the turn') expect(lineWords(def, line, play)).toBe('End the turn')
-      else expect(written([line]), verb.words).toEqual([])
+      expect(written([line]), verb.words).toEqual([])
       expect(lineWords(def, line, play)).not.toContain(' 0')
     }
     expect(verbs(play).map(v => v.words)).toEqual(['If…', 'Refuse when… (checked first)', 'Set', 'Add', 'Subtract', 'Move', 'Remove', 'Turn face up or down', 'Shuffle', 'Run', 'Raise', 'End the turn', 'A player loses', 'End the game', 'For each'])
   })
 
   it('"End the turn" asks for the turn to pass once everything has happened', () => {
-    const line = verbs(play).find(v => v.words === 'End the turn')!.apply()
+    const asked = verbs(play).find(v => v.words === 'End the turn')!.apply()
+    // Who goes next is always chosen.
+    expect(needs(def, asked, play)).toBe('who is next')
+    const line = (doParts({ def, at: play }, (asked as Extract<Line, { kind: 'do' }>).do)[1] as Extract<Part, { slot: 'pick' }>).options(def)[0]!.apply(asked)
     expect(writeRuleset([line])).toEqual([{ op: 'do', fn: 'finishTurn', args: [] }])
     expect(readRuleset(writeRuleset([line]))).toEqual([line])
     // Passing at once is still a line, read as the Set it is.
     const atOnce = readRuleset([{ op: 'assign', target: ref('current'), value: { op: 'call', fn: 'next', args: [ref('current')] } }])
-    expect(lineWords(def, atOnce[0]!, play)).toBe("End the turn, next is the next player after the current player")
+    expect(lineWords(def, atOnce[0]!, play)).toBe("End the turn, next: the next player after the current player")
   })
 
   it('does not offer the current player\'s places to move to while going through the players', () => {
@@ -216,7 +216,7 @@ describe('set tests', () => {
     const filtered = button(line, 'add a filter to Gems on Field').option.apply(line, 0)
     expect(unfinished(filtered)).toBe(true)
     expect(button(filtered, 'add a filter to Gems on Field')).toBeUndefined()
-    expect(button(filtered, 'remove the filter from Gems on Field').option.apply(filtered, 0)).toEqual(line)
+    expect(button(filtered, 'Remove test 1 of the filter of Gems on Field').option.apply(filtered, 0)).toEqual(line)
   })
 
   it('says a count of 0 as there is no, however it was chosen', () => {

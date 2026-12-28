@@ -1,10 +1,11 @@
 // The stumbles of a first build: asking where a move goes, a turn that never ends, corners and brackets, and naming what refuses.
+import { doParts, testParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { readRuleset, writeMethod, writeRuleset, type Line } from './model/lines'
 import { ref, same } from './model/ast'
 import { addKind, addMethod, addPlace, addProperty, blank, setPlace, setRuleset, startIn, turnStays, type Def } from './model/objects'
 import { problems } from './model/problems'
-import { atFor, doParts, lineWords, moveWheres, ruledOut, testParts, verbs, type Part } from './model/reach'
+import { atFor, lineWords, moveWheres, ruledOut, verbs, type Part } from './model/reach'
 
 /** A grid, a supply for each player, and a method that asks for one of its pieces. */
 function game(): { def: Def; method: string } {
@@ -28,7 +29,7 @@ describe('a first build', () => {
   it('marks a method that never ends the turn, until it does', () => {
     const { def, method } = game()
     expect(turnStays(def, method)).toBe(true)
-    const ended: Def = { ...def, actions: def.actions.map(a => ({ ...a, effect: writeRuleset([{ kind: 'do', do: { do: 'pass' } }]) })) }
+    const ended: Def = { ...def, actions: def.actions.map(a => ({ ...a, effect: writeRuleset([{ kind: 'do', do: { do: 'pass', next: 'usual' } }]) })) }
     expect(turnStays(ended, method)).toBe(false)
   })
 
@@ -41,7 +42,7 @@ describe('a first build', () => {
 
   it('keeps a corner test and a bracketed group as they were written', () => {
     const corner = { t: 'near' as const, rel: 'corner' as const, space: ref('target'), offsets: [] }
-    const line: Line = { kind: 'if', cond: { join: 'and', tests: [corner, { t: 'group', join: 'or', tests: [corner, corner] }] }, then: [{ do: 'pass' }] }
+    const line: Line = { kind: 'if', cond: { join: 'and', tests: [corner, { t: 'group', join: 'or', tests: [corner, corner] }] }, then: [{ do: 'pass', next: 'usual' }] }
     const ast = writeRuleset([line])
     const read = readRuleset(ast)
     expect((read[0] as Extract<Line, { kind: 'if' }>).cond.tests.map(t => t.t)).toEqual(['near', 'group'])

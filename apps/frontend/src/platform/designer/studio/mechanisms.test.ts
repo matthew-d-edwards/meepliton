@@ -1,5 +1,6 @@
 // Made-up games that each prove a mechanism through the general parts. Every object is made by the commands the screens
 // call, and every rule line is written by `writer.ts`: only what the editor offers, until the line reads as the sentence.
+import { conditionLefts, testParts } from '../testkit/options'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dressed } from '../testkit/dressed'
 import { describe, expect, it } from 'vitest'
@@ -10,7 +11,7 @@ import {
 } from './model/objects'
 import { addOption, setOption, setWhen } from './model/settings'
 import { writeWhen } from '../options'
-import { atFor, conditionLefts, endWinners, forEachSets, lineWords, moveWhats, moveWheres, setTargets, stagePlayers, testParts, verbs, type Part } from './model/reach'
+import { atFor, endWinners, forEachSets, lineWords, moveWhats, moveWheres, setTargets, stagePlayers, verbs, type Part } from './model/reach'
 import type { Line } from './model/lines'
 import { rules } from '../testkit/writer'
 
@@ -63,7 +64,7 @@ function mill(): Def {
     "Set the game's Rolled to no",
     'If the number of Plots in Stack > 0 → Move the top Plot of Stack to Lots',
     'If there is no Plot in Lots → End the game, whoever has the most Grain (ties share) wins',
-    'End the turn')
+    'End the turn, next: the next player')
   def = rules(def, 'actions.roll',
     "Refuse when the game's Rolled is yes because “Already rolled”",
     "Set the game's Die to a random number from 1 to 6",
@@ -111,7 +112,7 @@ function trail(): Def {
     'If my Score ≥ 12 → End the game, I win',
     'If there is no Card in my Deck → Move everything in my Discard to my Deck. Shuffle my Deck',
     'Move the top of my Deck to my Hand',
-    'End the turn')
+    'End the turn, next: the next player')
   const turn = event(def, { on: 'game' }, 'a turn starts')
   def = rules(turn.def, turn.ref, "If the number of Cards in the current player's Hand < 4 → Move the top of the current player's Deck to the current player's Hand")
   return setWhen(def, { on: 'event', ref: turn.ref }, { kind: 'toggle', option: long, on: true })
@@ -183,11 +184,11 @@ function rounds(): Def {
   def = rules(def, 'procedures.startBuying',
     ['For each player (they)', "Set their Done to no"],
     'Go to stage Buy',
-    'End the turn, next is the first player with the most Bid')
+    'End the turn, next: the first player with the most Bid')
   def = rules(def, 'procedures.startBuilding',
     ['For each player (they)', "Set their Done to no"],
     'Go to stage Build',
-    'End the turn')
+    'End the turn, next: the next player')
   def = rules(def, 'procedures.newRound',
     ['For each player (they)', "Set their Done to no", "Set their Bid to 0"],
     "Add 1 to the game's Round",
@@ -195,24 +196,24 @@ function rounds(): Def {
     'Move everything in Market to Bin',
     'Move the top 4 Goods of Stack to Market',
     'Go to stage Bid',
-    'End the turn')
+    'End the turn, next: the next player')
   def = rules(def, 'actions.offer',
     'Set my Bid to the chosen number',
     'Subtract the chosen number from my Coins',
     'Set my Done to yes',
     'If there is no player where Done is no → Run “Start buying”',
-    'Otherwise → End the turn')
+    'Otherwise → End the turn, next: the next player')
   def = rules(def, 'actions.take',
     'Move this Good to my Store',
     'Set my Done to yes',
     'If there is no player where Done is no → Run “Start building”',
-    'Otherwise → End the turn, next is the first player with the most Bid where Done is no')
+    'Otherwise → End the turn, next: the first player with the most Bid where Done is no')
   def = rules(def, 'actions.build',
     "Add the total Worth of Goods in my Store to my Score",
     'Add 2 to my Coins',
     'Set my Done to yes',
     'If there is no player where Done is no → Run “New round”',
-    'Otherwise → End the turn')
+    'Otherwise → End the turn, next: the next player')
   return def
 }
 
@@ -240,7 +241,7 @@ function pairs(): Def {
     { say: "If this Card's Value > the number of Cards in my partner's Pile → Add this Card's Value to my Score", via: ['the number of', "Cards in my partner's Pile"] },
     "Move this Card to my partner's Pile",
     'If there is no player where the number of Cards in their Hand > 0 → End the game, whoever has the most Team score (ties share) wins',
-    'Otherwise → End the turn')
+    'Otherwise → End the turn, next: the next player')
   return def
 }
 
@@ -287,7 +288,7 @@ function patch(): Def {
   def = rules(def, 'procedures.next',
     'If the number of Tiles in Stack > 0 → Move the top Tile of Stack to Row',
     'If there is no Tile in Row → End the game, whoever has the most Score (ties share) wins',
-    'End the turn')
+    'End the turn, next: the next player')
   const facing: Record<string, string> = { up: 'Down', down: 'Up', left: 'Right', right: 'Left' }
   def = rules(def, 'actions.lay',
     ...ways.map(w => `Refuse when there is a Tile on the space 1 ${w} from the chosen space where ${facing[w]} is not this Tile's ${w[0]!.toUpperCase()}${w.slice(1)} because “Edges differ”`),
@@ -295,7 +296,7 @@ function patch(): Def {
     'Add 1 to my Score',
     'Run “Next”')
   def = rules(def, 'actions.toss', 'Move this Tile to Bin', 'Run “Next”')
-  def = rules(def, 'actions.settle', 'Move this Worker to the chosen space', 'Add 3 to my Score', 'End the turn')
+  def = rules(def, 'actions.settle', 'Move this Worker to the chosen space', 'Add 3 to my Score', 'End the turn, next: the next player')
   return def
 }
 
@@ -328,8 +329,8 @@ function reach(): Def {
     'Move this Cart to the chosen space',
     "Set the chosen space's Holder to me",
     'If there is no space on Map where Holder is nobody → End the game, whoever has the most Land (ties share) wins',
-    'Otherwise → End the turn')
-  def = rules(def, 'actions.rest', 'Add 2 to my Coins', 'End the turn')
+    'Otherwise → End the turn, next: the next player')
+  def = rules(def, 'actions.rest', 'Add 2 to my Coins', 'End the turn, next: the next player')
   return def
 }
 
@@ -365,7 +366,7 @@ const plots = once(() => {
     "Set the game's Room to no",
     ['For each player (they)', "If the number of Seeds on their Plot < 8 → Set the game's Room to yes"],
     "If the game's Room is no → End the game, whoever has the most Score (ties share) wins",
-    'Otherwise → End the turn')
+    'Otherwise → End the turn, next: the next player')
   return def
 })
 
@@ -406,10 +407,10 @@ const lines = once(() => {
     "Subtract the chosen link's cost from my Coins",
     "Set the chosen link's Owner to me",
     'If there is no link on Map where Owner is nobody → End the game, whoever has the most Chain (ties share) wins',
-    'Otherwise → End the turn')
+    'Otherwise → End the turn, next: the next player')
   def = rules(def, 'where.ride', 'A space where the chosen space is joined to this Rider through links where Owner is me')
-  def = rules(def, 'actions.ride', 'Refuse when there is a Rider on the chosen space because “Taken”', 'Move this Rider to the chosen space', "Add the chosen space's Prize to my Coins", 'End the turn')
-  def = rules(def, 'actions.rest', 'Add 1 to my Coins', 'End the turn')
+  def = rules(def, 'actions.ride', 'Refuse when there is a Rider on the chosen space because “Taken”', 'Move this Rider to the chosen space', "Add the chosen space's Prize to my Coins", 'End the turn, next: the next player')
+  def = rules(def, 'actions.rest', 'Add 1 to my Coins', 'End the turn, next: the next player')
   return def
 })
 
@@ -444,7 +445,7 @@ const spread = once(() => {
   def = rules(def, 'procedures.next',
     'If the number of Tiles in Stack > 0 → Move the top Tile of Stack to Row',
     'If there is no Tile in Row → End the game, whoever has the most Group (ties share) wins',
-    'End the turn')
+    'End the turn, next: the next player')
   def = rules(def, 'actions.turn', "If this Tile's Turned is 3 → Set this Tile's Turned to 0", "Otherwise → Add 1 to this Tile's Turned")
   const facing: Record<string, string> = { up: 'down', down: 'up', left: 'right', right: 'left' }
   const beside = Object.keys(facing).map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')

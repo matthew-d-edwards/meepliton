@@ -13,20 +13,20 @@ export { HOLE, isHole, lambdaBody } from './ast'
 export type Cmp = '==' | '!=' | '<' | '<=' | '>' | '>='
 const CMP: string[] = ['==', '!=', '<', '<=', '>', '>=']
 
-/** A set is `players`, a place, the pieces of one kind in a place, or every piece of a kind (`setParts`). */
+/** A set is `players`, a place, the pieces of one kind in a place, or every piece of a kind (`setParts`). `not`: the opposite. */
 export type Test =
   | { t: 'cmp'; left: Expr; op: Cmp; right: Expr }
-  | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[] }
+  | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[]; not?: boolean }
   | { t: 'any'; not?: boolean; set: Expr; where: Cond }
   /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
    *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
    *  distance, or exactly `n`. */
-  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string;
+  | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string; not?: boolean;
       /** `joined`: the test a link must pass to be gone along (`x` is the link); true for any link. */ through?: Expr | true }
   /** The player is shown the piece (by where it is, or because it was shown to them). */
   | { t: 'shown'; piece: Expr; player: Expr; not: boolean }
-  /** The player could do nothing if it were their turn. */
-  | { t: 'stuck'; player: Expr }
+  /** The player could do something if it were their turn. */
+  | { t: 'acts'; player: Expr; not?: boolean }
   /** Tests in brackets, joined the other way than those around them. */
   | { t: 'group'; join: Cond['join']; tests: Test[] }
 
@@ -57,8 +57,8 @@ export type Do =
   | { do: 'lose'; player: Expr }
   | { do: 'run'; ruleset: string }
   | { do: 'raise'; event: string }
-  /** End the turn: it passes once everything the ruleset caused has happened. */
-  | { do: 'pass' }
+  /** End the turn: it passes once everything the ruleset caused has happened. `next`: who then goes ('usual': the next player). */
+  | { do: 'pass'; next: Expr | 'usual' }
   /** Go through a set: `var` is what each one is called inside (`each`, `each2` in an inner one, …). */
   | { do: 'each'; var: string; each: Expr; lines: Line[] }
   /** An If among the outcomes of another line. */
@@ -265,19 +265,23 @@ const parseNear = (e: Expr): Test | null => guessNear(e).find(t => same(writeNea
 
 // ── conditions ────────────────────────────────────────────────────────────
 
-export function writeTest(t: Test): Expr {
-  if (t.t === 'near') return writeNear(t)
-  if (t.t === 'shown') {
+/** The test as it is asked; the opposite of it is `!` around that. */
+function writeYes(t: Exclude<Test, { t: 'cmp' | 'group' }>): Expr {
+  switch (t.t) {
+    case 'near': return writeNear(t)
+    case 'acts': return call('canAct', t.player)
+    case 'oneOf': return call('contains', list(...t.of.map(lit)), t.value)
     // Of everybody: face up is shown to all, face down to none.
-    const see = same(t.player, players) ? call(t.not ? 'any' : 'all', players, lambda('x', call('canSee', ref('x'), t.piece))) : call('canSee', t.player, t.piece)
-    return t.not ? not(see) : see
+    case 'shown': return same(t.player, players) ? call(t.not ? 'any' : 'all', players, lambda('x', call('canSee', ref('x'), t.piece))) : call('canSee', t.player, t.piece)
+    case 'any': return call('any', t.set, lambda('x', writeCond(t.where)))
   }
-  if (t.t === 'stuck') return not(call('canAct', t.player))
+}
+
+export function writeTest(t: Test): Expr {
   if (t.t === 'group') return writeCond(t)
   if (t.t === 'cmp') return bin(t.op, t.left, t.right)
-  if (t.t === 'oneOf') return call('contains', list(...t.of.map(lit)), t.value)
-  const any = call('any', t.set, lambda('x', writeCond(t.where)))
-  return t.not === undefined ? bin('==', any, HOLE) : t.not ? not(any) : any
+  const yes = writeYes(t)
+  return t.t === 'any' && t.not === undefined ? bin('==', yes, HOLE) : t.not ? not(yes) : yes
 }
 
 export function writeCond(c: Cond): Expr {
@@ -287,50 +291,43 @@ export function writeCond(c: Cond): Expr {
 /** The condition of a lambda: `true` asks nothing. */
 export const parseWhere = (body: Expr | undefined): Cond | null => (body === undefined ? null : body === true ? { join: 'and', tests: [] } : parseCond(body))
 
-export function parseTest(e: Expr): Test | null {
-  if (!isNode(e)) return null
+/** The test an expression asks, whichever way round `writeTest` has the last word on. */
+function guessYes(e: Expr): Test | null {
+  if (!isNode(e) || e.op !== 'call') return null
   const near = parseNear(e)
   if (near) return near
-  const shown = e.op === 'unary' && e.operator === '!' ? e.operand : e
-  if (isNode(shown) && shown.op === 'call' && (shown.fn === 'all' || shown.fn === 'any') && same(shown.args[0], players)) {
-    const seen = lambdaBody(shown.args[1])
-    const piece = seen && isNode(seen) && seen.op === 'call' && seen.fn === 'canSee' ? seen.args[1] as Expr : undefined
-    if (piece !== undefined) {
-      const t: Test = { t: 'shown', player: players, piece, not: shown !== e }
-      if (same(writeTest(t), e)) return t
-    }
+  const [a, b] = e.args
+  if (e.fn === 'canAct') return isValue(a!) ? { t: 'acts', player: a } : null
+  if (e.fn === 'canSee') return a !== undefined && b !== undefined && isValue(a) && isValue(b) ? { t: 'shown', player: a, piece: b, not: false } : null
+  if (e.fn === 'contains') {
+    const values = isNode(a!) && a.op === 'list' && b !== undefined && isValue(b) ? a.items.map(litOf) : [null]
+    return values.every(v => v !== undefined && v !== null) ? { t: 'oneOf', value: b as Expr, of: values as (number | string | boolean)[] } : null
   }
-  if (isNode(shown) && shown.op === 'call' && shown.fn === 'canSee') {
-    const [player, piece] = shown.args as Expr[]
-    return player && piece && isValue(player) && isValue(piece) ? { t: 'shown', player, piece, not: shown !== e } : null
-  }
+  if (e.fn !== 'any' && e.fn !== 'all') return null
+  const body = lambdaBody(b)
+  if (same(a, players) && body !== undefined && isNode(body) && body.op === 'call' && body.fn === 'canSee' && same(body.args[0], ref('x'))) return { t: 'shown', player: players, piece: body.args[1] as Expr, not: e.fn === 'any' }
+  const where = e.fn === 'any' ? parseWhere(body) : null
+  return where && isSet(a!) ? { t: 'any', not: false, set: a as Expr, where } : null
+}
+
+export function parseTest(e: Expr): Test | null {
+  if (!isNode(e)) return null
   if (e.op === 'unary' && e.operator === '!') {
-    const o = e.operand
-    if (isNode(o) && o.op === 'call' && o.fn === 'canAct') return isValue(o.args[0]!) ? { t: 'stuck', player: o.args[0] as Expr } : null
-    const t = parseTest(e.operand)
-    return t?.t === 'any' && !t.not ? { ...t, not: true } : null
+    const t = guessYes(e.operand)
+    const opposite = t && { ...t, not: true } as Test
+    return opposite && same(writeTest(opposite), e) ? opposite : null
   }
-  if (e.op === 'call' && e.fn === 'contains') {
-    const [of, value] = e.args
-    if (!of || !value || !isNode(of) || of.op !== 'list' || !isValue(value)) return null
-    const values = of.items.map(litOf)
-    return values.every(v => v !== undefined && v !== null) ? { t: 'oneOf', value, of: values as (number | string | boolean)[] } : null
-  }
-  if (e.op === 'call' && e.fn === 'any') {
-    const [set, l] = e.args
-    const where = parseWhere(lambdaBody(l))
-    return where && set && isSet(set) ? { t: 'any', not: false, set: set as Expr, where } : null
-  }
-  if (e.op === 'binary' && (e.operator === '&&' || e.operator === '||')) {
+  const yes = e.op === 'binary' ? parseNear(e) : guessYes(e)
+  if (yes) return same(writeTest(yes), e) ? yes : null
+  if (e.op !== 'binary') return null
+  if (e.operator === '&&' || e.operator === '||') {
     const all = parseCond(e)
     return all && all.tests.length > 1 ? { t: 'group', ...all } : null
   }
   // "There is a" or "there is no", not chosen yet.
-  if (e.op === 'binary' && e.operator === '==' && isHole(e.right)) {
-    const t = parseTest(e.left)
-    if (t?.t === 'any' && t.not === false) return { t: 'any', set: t.set, where: t.where }
-  }
-  return e.op === 'binary' && CMP.includes(e.operator) && isValue(e.right) && isValue(e.left) ? { t: 'cmp', left: e.left, op: e.operator as Cmp, right: e.right } : null
+  const open = e.operator === '==' && isHole(e.right) ? guessYes(e.left) : null
+  if (open?.t === 'any') return { t: 'any', set: open.set, where: open.where }
+  return CMP.includes(e.operator) && isValue(e.right) && isValue(e.left) ? { t: 'cmp', left: e.left, op: e.operator as Cmp, right: e.right } : null
 }
 
 function parseCond(e: Expr): Cond | null {
@@ -420,7 +417,7 @@ export function writeDo(d: Do): Stmt {
     case 'lose': return cmd('eliminate', d.player)
     case 'run': return cmd(d.ruleset)
     case 'raise': return cmd(d.event)
-    case 'pass': return cmd('finishTurn')
+    case 'pass': return d.next === 'usual' ? cmd('finishTurn') : { op: 'assign', target: ref('current'), value: d.next }
     case 'give': throw new Error('Only a worked-out value gives one back.')
   }
 }
@@ -428,6 +425,7 @@ export function writeDo(d: Do): Stmt {
 function parseDo(s: Stmt): Do | null {
   if (s.op === 'assign') {
     const { target, value } = s
+    if (same(target, ref('current'))) return isValue(value) ? { do: 'pass', next: value } : null
     if (!pathOf(target) && formOf(target)?.form.id !== 'prop') return null
     if (isNode(value) && value.op === 'binary' && (value.operator === '+' || value.operator === '-') && same(value.left, target) && isValue(value.right))
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
@@ -455,7 +453,7 @@ function parseDo(s: Stmt): Do | null {
     return typeof stage === 'string' && s.args.length === 1 ? { do: 'goto', stage } : null
   }
   if (s.fn === 'shuffle') return a !== undefined && isValue(a) ? { do: 'shuffle', place: a } : null
-  if (s.fn === 'finishTurn' && s.args.length === 0) return { do: 'pass' }
+  if (s.fn === 'finishTurn' && s.args.length === 0) return { do: 'pass', next: 'usual' }
   if (s.fn === 'eliminate') return a !== undefined && isValue(a) && s.args.length === 1 ? { do: 'lose', player: a } : null
   if (s.fn === 'endGame') {
     const winners = a === undefined ? null : parseWinners(a)

@@ -21,31 +21,15 @@ export function withCond(line: Conditional, cond: Cond): Line {
   return { ...line, cond, then }
 }
 
-/** One more test, still empty, joined the way asked. */
-export const addTest = (line: Conditional, join: Cond['join']): Line =>
-  withCond(line, { join, tests: [...line.cond.tests, EMPTY] })
-
-const other = (join: Cond['join']): Cond['join'] => (join === 'and' ? 'or' : 'and')
-
-/** One more test joined the other way, bracketed with the last one. */
-export function addGroup(line: Conditional): Line {
-  const tests = [...line.cond.tests]
-  const last = tests.pop()!
-  return withCond(line, { join: line.cond.join, tests: [...tests, { t: 'group', join: other(line.cond.join), tests: [...(last.t === 'group' ? last.tests : [last]), EMPTY] }] })
-}
-
-export function setJoin(line: Line, join: Cond['join']): Line {
-  return isConditional(line) ? withCond(line, { join, tests: line.cond.tests.map(t => (t.t === 'group' ? { ...t, join: other(join) } : t)) }) : line
-}
-
-/** Takes test `i` off a line. */
-export function dropTest(line: Line, i: number): Line {
-  if (!isConditional(line)) return line
-  const tests = line.cond.tests.filter((_, n) => n !== i)
-  // Brackets left alone are no brackets.
-  const [only] = tests
-  if (tests.length === 1 && only!.t === 'group') return withCond(line, { join: only!.join, tests: only!.tests })
-  return withCond(line, { join: tests.length > 1 ? line.cond.join : 'and', tests })
+/** Brackets left with one test, or joined like the tests around them, are no brackets. */
+export function tidy({ join, tests }: Cond): Cond {
+  const flat = tests.flatMap((t): Test[] => {
+    if (t.t !== 'group') return [t]
+    const inner = tidy(t)
+    return inner.tests.length < 2 || inner.join === join ? inner.tests : [{ t: 'group', ...inner }]
+  })
+  const [only] = flat
+  return flat.length === 1 && only!.t === 'group' ? { join: only!.join, tests: only!.tests } : { join: flat.length > 1 ? join : 'and', tests: flat }
 }
 
 /** Takes outcome `i` off a line; null when nothing is left of the line. */
