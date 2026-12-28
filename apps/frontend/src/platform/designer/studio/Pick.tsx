@@ -3,6 +3,7 @@
 // The arrow keys (and typing) only look through a closed list: Enter, or leaving the field, takes the choice; Escape drops it.
 import { HeldSelect } from '../HeldSelect'
 import { useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Announce, focusAdded, focusSoon } from './focus'
 import { places } from './model/boards'
 import { create, kindName, type Def, type Made, type NewThing, type Sees } from './model/objects'
@@ -168,6 +169,12 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }:
     const t = setTimeout(() => soon.current(), 400)
     return () => clearTimeout(t)
   }, [typed])
+  // A page closed before that moment still takes it, ahead of the editor's last save (which listens without capture).
+  useEffect(() => {
+    const leave = () => flushSync(() => soon.current())
+    window.addEventListener('pagehide', leave, true)
+    return () => window.removeEventListener('pagehide', leave, true)
+  }, [])
   const take = () => {
     if (typed !== null && !typed.trim() && value !== null) onClear?.()
     if (whole && min !== undefined && n < min) announce(`${label}: at least ${min}`)

@@ -158,3 +158,18 @@ describe('places gone through one after another', () => {
     expect(asked.actions.at(-1)!.params!.at(-1)).toMatchObject({ name: 'askPlace', from: { op: 'list' } })
   })
 })
+
+describe('a filtered set changed to another of the same sort', () => {
+  it('keeps its filter', () => {
+    const made = addPlace(game(), { name: 'Box', each: false, sees: 'everyone', id: 'box' })
+    const { def, ref: at } = withEvent(made, { on: 'game' }, 'a turn starts')
+    const where = { op: 'binary', operator: '==', left: { op: 'get', target: { op: 'ref', name: 'x' }, prop: 'owner' }, right: { op: 'ref', name: 'current' } }
+    const filtered = { op: 'call', fn: 'count', args: [{ op: 'call', fn: 'filter', args: [{ op: 'ref', name: 'grid' }, { op: 'lambda', param: 'x', body: { op: 'binary', operator: '==', left: { op: 'get', target: { op: 'ref', name: 'x' }, prop: 'kind' }, right: { op: 'lit', value: 'tile' } } }] }, { op: 'lambda', param: 'x', body: where }] }
+    const test = { t: 'cmp', left: filtered, op: '==', right: { op: 'lit', value: 1 } } as never
+    const slots = testParts({ def, at: atFor(def, at) }, test).filter(p => typeof p !== 'string' && 'options' in p) as unknown as { options: (d: Def) => Option<Line>[] }[]
+    const other = slots.flatMap(p => p.options(def)).find(o => o.words === 'Tiles in Box')!
+    const next = other!.apply({ kind: 'if', cond: { join: 'and', tests: [test] }, then: [], else: [] } as never, 0)
+    expect(JSON.stringify(next)).toContain('"box"')
+    expect(JSON.stringify(next)).toContain('"name":"current"')
+  })
+})

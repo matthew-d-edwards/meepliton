@@ -447,7 +447,7 @@ export function conditionLefts(def: Def, at: At): Option<Test>[] {
   const ofSets = sets(def, at).map(({ set, group }): Option<Test> => ({ words: setWords(def, at, set, group, true), group, ast: { t: 'any', set, where: NO_TESTS },
     apply: (line, i = 0) => editTest(line, i, at, old => {
       const was = old && asSet(def, at, old)
-      return was ? asStored(def, at, { ...was, set, where: same(was.set, set) ? was.where : NO_TESTS }) : { t: 'any', set, where: NO_TESTS }
+      return was ? asStored(def, at, { ...was, set, where: sameSort(was.set, set) ? was.where : NO_TESTS }) : { t: 'any', set, where: NO_TESTS }
     }) }))
   const shown = namedPieces(def, at).map(e => testOption(def, `${e.words} is face up or down…`, e.group, at, { t: 'shown', piece: e.path, player: ref('players'), not: false }))
   return [...simple, ...near, ...ofSets, ...whole, ...stuck, ...shown]
@@ -604,7 +604,7 @@ function setSlot(c: Ctx, v: Expr, put: Put, label: string, fits: (set: Expr) => 
   const { def, at } = c
   const { base, where } = filtered(v)
   const words = sayOne(def, base, at, many, into)
-  const over = (): Option<Expr>[] => sets(def, at).filter(o => fits(o.set)).map(o => ({ words: setWords(def, at, o.set, o.group, many && isPlayers(o.set)), group: o.group, ast: o.set, apply: put(same(o.set, base) ? v : o.set) }))
+  const over = (): Option<Expr>[] => sets(def, at).filter(o => fits(o.set)).map(o => ({ words: setWords(def, at, o.set, o.group, many && isPlayers(o.set)), group: o.group, ast: o.set, apply: put(same(o.set, base) ? v : withWhere(o.set, sameSort(o.set, base) ? where : undefined)) }))
   const parts = setParts(base)
   const found = whereThat(c, parts?.place, x => put(withWhere(kindIn(x, parts!.kind, parts!.others), where)))
   return [pick(label, words, over, ast => same(ast, base), { filled: !holes(base), shown: words }), ...found, ...(isHole(base) ? [] : filterParts(c, base, where, w => put(withWhere(base, w))))]
@@ -785,6 +785,9 @@ function sets(def: Def, at: At): { set: Expr; group: string }[] {
   return [{ set: ref('players'), group: 'Players' }, ...pieceSets(def, at), ...on.map(p => ({ set: spacesOf(p.path), group: 'Places' })),
     ...on.filter(p => shapeOf(boardAt(def, boardNamed(def, p.path)!)) === 'map').map(p => ({ set: call('links', p.path), group: 'Places' }))]
 }
+/** Two sets a filter fits alike: the players, the spaces of one board, or pieces of one kind. */
+const sameSort = (a: Expr, b: Expr): boolean => same(a, b) || (isPlayers(a) ? isPlayers(b) : (setParts(a)?.kind ?? boardSet(a)) === (setParts(b)?.kind ?? boardSet(b)))
+
 const setWords = (def: Def, at: At, set: Expr, group: string, many = false) => `${sayOne(def, set, at, many)}${group === 'Pieces' ? ' anywhere' : ''}`
 
 /** The one kind of piece a place holds, as a set. */
