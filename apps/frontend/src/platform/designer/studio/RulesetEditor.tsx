@@ -20,8 +20,8 @@ type Edit = (line: Line | null, def?: Def) => void
 function Tools({ what, gone = `Delete ${what}`, kind, up, down, onCopy, onDel }: { what: string; gone?: string; kind: 'line' | 'outcome'; up?: () => void; down?: () => void; onCopy?: () => void; onDel: () => void }) {
   return (
     <span className="st-line-tools">
-      <button type="button" className="st-icon" aria-label={`Move ${what} up`} disabled={!up} onClick={up}>↑</button>
-      <button type="button" className="st-icon" aria-label={`Move ${what} down`} disabled={!down} onClick={down}>↓</button>
+      <button type="button" className="st-icon" aria-label={`Move ${what} up`} title={`Move ${what} up`} disabled={!up} onClick={up}>↑</button>
+      <button type="button" className="st-icon" aria-label={`Move ${what} down`} title={`Move ${what} down`} disabled={!down} onClick={down}>↓</button>
       {onCopy && <button type="button" className="st-icon" aria-label={`Copy ${what}`} title="Copy" onClick={onCopy}>⧉</button>}
       <button type="button" className="st-icon" data-del={kind} aria-label={gone} onClick={onDel}>×</button>
     </span>
@@ -125,10 +125,12 @@ export function RulesetEditor({ def, at, lines, onChange, label, into = label.sp
       ) : lines[0]?.kind !== 'where' && <div className="st-add-line">
         <Pick label={`+ line in ${into}`} shown={`+ line in ${into}`} add choices={verbs(at, undefined, def)} onPick={n => {
           const made = verbs(at, undefined, def)[n]!.apply()
-          // A method refuses before it does anything, so a Refuse line joins the ones at the top.
-          const rest = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
-          onChange(rest < 0 ? [...lines, made] : [...lines.slice(0, rest), made, ...lines.slice(rest)])
-          focusSoon(() => row(rest < 0 ? lines.length : rest)?.querySelector(FIELD))
+          // A method refuses before it does anything: a Refuse line joins the top ones. Others go above a closing "End the turn".
+          const last = lines.at(-1), closed = last?.kind === 'do' && last.do.do === 'pass'
+          const first = made.kind === 'refuse' && at.trigger === 'method' ? lines.findIndex(l => !isRefuse(l)) : -1
+          const to = first >= 0 ? first : closed ? lines.length - 1 : lines.length
+          onChange([...lines.slice(0, to), made, ...lines.slice(to)])
+          focusSoon(() => row(to)?.querySelector(FIELD))
         }} />
       </div>}
     </div>

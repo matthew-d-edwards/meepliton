@@ -1,6 +1,6 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
 import { askOf, handed, isHole, isNode, litOf, pathOf, same, viaPartner, type Expr } from './ast'
-import { boardAt, boardNamed, boardOfSet, boardSet, hasForward, isBoard, isLinks, LINK_BUILTINS, shapeOf, places, SPACE_BUILTINS, startPlace, targetOf } from './boards'
+import { boardAt, boardNamed, boardOfSet, boardSet, hasForward, groupsIn, isBoard, isLinks, LINK_BUILTINS, shapeOf, places, SPACE_BUILTINS, startPlace, targetOf } from './boards'
 import { anyonesOf, setParts, type EventInfo } from './events'
 import { filtered, formOf, isSet } from './forms'
 import type { Cmp, Winners } from './lines'
@@ -24,7 +24,6 @@ export interface At {
 
 /** What each one is called inside the `i`th For each, and which For each a name is of. */
 export const loopVar = (i: number): string => (i ? `each${i + 1}` : 'each')
-export const loopOf = (at: At, root: string): Expr | undefined => at.loops?.find((_, i) => loopVar(i) === root)
 
 export const isPlayers = (set: Expr | undefined): boolean => set !== undefined && pathOf(set)?.[0] === 'players'
 
@@ -42,7 +41,13 @@ const wholePlace = (set: Expr): Expr | undefined => ((pathOf(set) && !isPlayers(
 /** What a name stands for, in one place: the kind of piece or the board it is, and how it is said alone and as an owner. */
 export interface Named { is: 'player' | 'piece' | 'space' | 'other'; kind?: string; board?: string; /** Of that board, a link and not a space. */ link?: boolean; /** Of one place out of several: the first of them, for what they all have. */ zone?: string; word: string; whose: string }
 
-const sortOf = (def: Def, set: Expr): string => (placeList(def, set) ? 'place' : boardSet(set) ? `${isLinks(set) ? '~' : ''}${boardSet(set)}` : isPlayers(set) ? 'player' : kindOfSet(def, set))
+/** The property of a board's spaces whose different values these are, and the board. */
+export function grouped(def: Def, set: Expr): (Prop & { board: string }) | undefined {
+  const by = groupsIn(set), board = by && boardNamed(def, by.board)
+  const prop = board ? spaceProps(def, board).find(p => p.id === by!.prop) : undefined
+  return prop && { ...prop, board: board! }
+}
+const sortOf = (def: Def, set: Expr): string => (grouped(def, set) ? JSON.stringify(set) : placeList(def, set) ? 'place' : boardSet(set) ? `${isLinks(set) ? '~' : ''}${boardSet(set)}` : isPlayers(set) ? 'player' : kindOfSet(def, set))
 
 export function named(def: Def, at: At, root: string): Named {
   const player = (word: string, whose = `${word}'s`): Named => ({ is: 'player', word, whose })
@@ -75,7 +80,7 @@ export function named(def: Def, at: At, root: string): Named {
     return at.ref?.startsWith('where.') && at.ref.endsWith(`.${root}`) ? piece(ask.kind!, name => `the ${name}`)
       : other(`the ${nth}chosen ${kindName(def, ask.kind!)}s`)
   }
-  const loop = loopOf(at, root)
+  const loop = at.loops?.find((_, i) => loopVar(i) === root)
   /** The one gone through or tested: "they" or "it", unless another of its sort is in reach to be told apart from. */
   const gone = (set: Expr): Named => {
     const alike = (x: Expr) => sortOf(def, x) === sortOf(def, set)
@@ -84,8 +89,8 @@ export function named(def: Def, at: At, root: string): Named {
     const only = inner || [...loops, ...(at.within ? [at.within] : [])].filter(alike).length < 2
     // An inner one of the same sort as an outer one is the second.
     const nth = !only && loops.slice(0, loops.indexOf(set)).some(alike) ? 'second ' : ''
-    const list = listOf(def, set)
-    if (list) return other(`that ${list.name}`)
+    const list = listOf(def, set) ?? grouped(def, set)
+    if (list) return other(`that ${nth}${list.name}`)
     const held = placeList(def, set)
     if (held) return { ...other(only ? 'that place' : `each ${nth}place`), zone: held[0] }
     const board = boardSet(set)
@@ -287,6 +292,8 @@ export const lists = (def: Def): Prop[] => [{ on: 'game' }, { on: 'player' }, ..
 export function sayKind(def: Def, set: Expr, many = false): string {
   const list = listOf(def, set)
   if (list) return list.name
+  const by = grouped(def, set)
+  if (by) return `${by.name} of ${placeName(def, by.board)}`
   const held = placeList(def, set)
   if (held) return `place of ${held.map(id => placeName(def, id)).join(', ')}`
   const name = boardSet(set) ? (isLinks(set) ? 'link' : 'space') : isPlayers(set) ? 'player' : wholePlace(set) && def.components.length !== 1 ? 'piece' : kindName(def, kindOfSet(def, set))

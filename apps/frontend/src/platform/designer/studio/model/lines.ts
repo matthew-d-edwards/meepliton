@@ -4,7 +4,7 @@
 import type { ActionDef } from '../../../../engine/types'
 import { bin, call, cmd, get, handed, holes, HOLE, isHole, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
 import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
-import { straightLink } from './boards'
+import { groupsIn, straightLink } from './boards'
 import { anyonesOf } from './events'
 import { isNamed } from './point'
 
@@ -446,7 +446,7 @@ function parseDo(s: Stmt): Do | null {
     return isValue(value) ? { do: 'set', target, how: 'to', value } : null
   }
   if (s.op === 'foreach' && s.var === MOVED) return parseMany(s)
-  if (s.op === 'foreach') return (isSet(s.in) || pathOf(s.in) !== null || (isNode(s.in) && s.in.op === 'list')) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
+  if (s.op === 'foreach') return (isSet(s.in) || groupsIn(s.in) || pathOf(s.in) !== null || (isNode(s.in) && s.in.op === 'list')) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
   if (s.op === 'if') { const lines = parseIf(s); return lines && { do: 'if', lines } }
   if (s.op !== 'do') return null
   const [a, b, c] = s.args

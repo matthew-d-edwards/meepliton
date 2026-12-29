@@ -1,7 +1,7 @@
 // The one source of every dropdown: what is in reach of the object a ruleset sits on, and the slot options made from it.
 // Nothing is guessed from names.
 import { orderMark } from './order'
-import { boardAt, boardNamed, boardSet, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, WAYS, type Shape } from './boards'
+import { boardAt, boardNamed, boardOfSet, boardSet, groupsOf, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, WAYS, type Shape } from './boards'
 import { askOf, call, get, handed, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { a, anyones, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
@@ -9,7 +9,7 @@ import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
 import { holds, isConditional, movedTo, picksFrom, tidy, withCond, type Conditional } from './lineEdits'
 import { unfinished, EMPTY, infix, NO_TESTS, otherwise, parseWhere, writeCond, type Cmp, type Cond, type Do, type Line, type Edge, type Rel, type Ways, type Test, type Winners } from './lines'
 import { allRefs, asNumber, hasTeams, isRef, kindName, linesOf, namedRulesets, properties, ruleset, setPick, stageName, type Def, type NewThing, type Prop, type RulesetRef, type T } from './objects'
-import { boardOf, fromBoard, standsOn, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
+import { boardOf, fromBoard, grouped, standsOn, isPlayers, isSpace, kindOfRoot, kindOfSet, listOf, lists, loopVar, named, placeList, propName, propsOf, say, sayAt, sayKind, sayOne, sayOp, sayStep, sayTop, sayWinners, asSubject, spaceProps, spaceRoot, whatIs, whoseOf, type At } from './words'
 
 export type { At }
 
@@ -120,7 +120,7 @@ function reached(def: Def, at: At): Entry[] {
   }
 
   // What the line is going through comes first: inside For each, "their Hand" is what is usually meant.
-  const through = (root: string, set: Expr) => (placeList(def, set) ? placeOfList(root, placeList(def, set)!) : listOf(def, set) ? add(ref(root), 'list', 'The game', { values: listOf(def, set)!.values }) : boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
+  const through = (root: string, set: Expr) => (grouped(def, set) ? add(ref(root), grouped(def, set)!.type, 'Spaces', listed(grouped(def, set)!)) : placeList(def, set) ? placeOfList(root, placeList(def, set)!) : listOf(def, set) ? add(ref(root), 'list', 'The game', { values: listOf(def, set)!.values }) : boardSet(set) ? space(root, 'Spaces') : isPlayers(set) ? player(root, 'Players') : piece(root, 'Pieces'))
   ;(at.loops ?? []).map((set, i) => [loopVar(i), set] as const).reverse().forEach(([root, set]) => through(root, set))
   if (at.within) {
     const [from, one] = [out.length, `Each ${sayKind(def, at.within)}`]
@@ -655,7 +655,9 @@ function formParts(c: Ctx, { form, args }: NonNullable<ReturnType<typeof formOf>
       case 'set': {
         // These ask the set again of each one, so a set found from "it" would be found from the wrong one.
         const again = form.id === 'same' || form.id.startsWith('only-') || form.id.startsWith('who-')
-        const has = (s: Expr) => !(again && holds(s, n => n.op === 'ref' && n.name === 'x')) && (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : ofPieces ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
+        // Only where the pieces are counts: the set's own test of each one is no matter.
+        const from = (s: Expr) => { const p = setParts(s); return p ? p.place ?? p.beside : s }
+        const has = (s: Expr) => !(again && holds(from(s), n => n.op === 'ref' && n.name === 'x')) && (form.id === 'only-owner' ? def.components.find(k => k.id === setParts(s)?.kind)?.scope === 'player' : form.id === 'group' ? !!boardSet(s) && !isLinks(s) : form.id === 'chain' ? isLinks(s) : ofPieces ? !!setParts(s) && (!entry.kind || setParts(s)!.kind === entry.kind) : typeof prop !== 'string' || membersHave(def, s).some(p => p.id === prop && usable(p)))
         return setSlot(c, v, into(name), spec.label, has, !ofPieces, isEndForm(form) ? 'of' : 'in')
       }
       case 'cond': return filterOf(c, ref('players'), v === true ? undefined : v, w => into(name)(w ?? true))
@@ -976,7 +978,10 @@ function lots(def: Def, at: At): Option<Expr>[] {
     const those = def.zones.filter(z => z.scope !== 'player' && properties(def, { on: 'place', id: z.id }).some(q => q.id === id))
     return { set: list(...those.map(z => ref(z.id))) as Expr, group: 'Places', say: `each place with ${name} (${those.map(z => placeName(def, z.id)).join(', ')})` }
   })
-  return [...sets(def, at).map(x => ({ ...x, say: `each ${setWords(def, at, x.set, x.group)}` })), ...having, ...words]
+  // A board's spaces fall into the different values of what they have: each row, each column, each thing painted.
+  const by = sets(def, at).flatMap(x => (boardSet(x.set) && !isLinks(x.set) ? spaceProps(def, boardSet(x.set)!).filter(p => !isRef(p.type))
+    .map(p => ({ set: groupsOf(boardOfSet(x.set)!, p.id), group: 'Places', say: `each ${p.name} of ${placeName(def, boardSet(x.set)!)}` })) : []))
+  return [...sets(def, at).map(x => ({ ...x, say: `each ${setWords(def, at, x.set, x.group)}` })), ...by, ...having, ...words]
     .map(({ set, group, say }) => ({ words: say, group, ast: set, apply: intoDo({ each: set }) }))
 }
 
@@ -1163,7 +1168,7 @@ const SLOTS = {
   each: (c: Ctx, d: Of<'each'>) => {
     const { base, where } = filtered(d.each)
     return [pick('Each', `each ${sayOne(c.def, base, c.at)}`, n => lots(n, c.at), ast => same(ast, base), { filled: !isHole(base) }),
-      ...(isHole(base) || listOf(c.def, base) ? [] : filterOf(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
+      ...(isHole(base) || listOf(c.def, base) || grouped(c.def, base) ? [] : filterOf(c, base, where, w => intoDo({ each: withWhere(base, w) }))),
       // The one gone through is "they" and "their" in the lines inside: said here, where it is chosen.
       ...(isPlayers(base) ? ['(they)'] : [])]
   },

@@ -9,7 +9,7 @@ import { kindName, linesOf, objectName, properties, rowsOf, rulesetName, whereIs
 import { atFor } from './reach'
 import { plural, say } from './words'
 
-export interface Problem { severity: Diagnostic['severity']; words: string; at: { object: ObjRef; ruleset?: RulesetRef } | null; detail?: string }
+export interface Problem { severity: Diagnostic['severity']; words: string; at: { object: ObjRef; ruleset?: RulesetRef } | null; detail?: string; /** Goes there, where `at` cannot say how. */ go?: () => void }
 
 /** The engine's own account in the words the editor uses. */
 const CALLS: Record<string, string> = { max: 'highest', min: 'lowest', maxBy: 'highest', minBy: 'lowest', sum: 'total', sortBy: 'sorting', count: 'the number of', next: 'the next player', prev: 'the previous player', create: 'making a piece', destroy: 'removing', endGame: 'ending the game', eliminate: 'putting a player out' }

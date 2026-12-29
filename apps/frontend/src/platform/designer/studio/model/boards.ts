@@ -1,7 +1,7 @@
 // A board is a place made of spaces: a grid of squares. Its spaces have properties like a kind of piece's rows do (`rowsOf`
 // and `setRows`), pieces start on them (`items[].at`), and a method may pick one of them as well as its piece.
 import type { ActionDef, ComponentSet, ItemDef } from '../../../../engine/types'
-import { bin, call, get, isNode, list, lit, ref, type Expr } from './ast'
+import { bin, call, get, isNode, lambda, lambdaBody, list, lit, path, pathOf, ref, same, type Arg, type Expr } from './ast'
 import type { Def, Prop, StudioBoard } from './objects'
 
 export const boards = (def: Def): StudioBoard[] => def.boards ?? []
@@ -210,6 +210,16 @@ export function movesNowhere(action: ActionDef): boolean {
 }
 
 export const spacesOf = (board: Expr): Expr => call('spaces', board)
+/** The different values a board's spaces have of one property: its rows, its columns, what is painted on it. */
+export const groupsOf = (board: Expr, prop: string): Expr => call('distinct', call('map', spacesOf(board), lambda('x', path('x', prop))))
+type Called = { op?: string; fn?: string; args?: Arg[] } | undefined
+export function groupsIn(set: unknown): { board: Expr; prop: string } | undefined {
+  const map = (set as Called)?.fn === 'distinct' ? ((set as Called)!.args![0] as Called) : undefined
+  const board = map?.fn === 'map' ? boardOfSet(map.args![0]) : undefined
+  const body = board && lambdaBody(map!.args![1])
+  const prop = body === undefined ? undefined : pathOf(body as Expr)?.[1]
+  return board && prop && same(groupsOf(board, prop), set as Expr) ? { board, prop } : undefined
+}
 /** The board, as it is named, whose spaces (or links) these all are. */
 export const boardOfSet = (set: unknown): Expr | undefined => {
   const e = set as { op?: string; fn?: string; args?: Expr[] } | undefined

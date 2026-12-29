@@ -90,7 +90,7 @@ Add a line with **+ line in …**. Each line is a sentence made of dropdowns tha
 | **Move** | Move a piece, the top of a place (**how many** says how many), or everything in a place or on a board, to a place or space. **its owner’s** Supply sends each back to whoever owns it. **each player’s** Hand deals that many to everyone; it is not offered for everything in a place |
 | **Remove** | Take a piece out of the game |
 | **Turn face up or down**, **Shuffle** | Turn pieces face up (for everyone or one player) or face down; shuffle a place |
-| **For each** | Repeat lines for each player, piece or space, with a filter, or for each place that has a value of one name (each place with Points). A method can ask the player for one of the places, and **the only player with the most…** pieces in a place wins it |
+| **For each** | Repeat lines for each player, piece or space, with a filter, or for each place that has a value of one name (each place with Points). A board can be gone through by what its spaces have: **each row of Field**, each column, each value you painted; a **+ where** inside compares a space's row with **that row**. A method can ask the player for one of the places, and **the only player with the most…** pieces in a place wins it |
 | **Run** | Run another ruleset |
 | **Raise** | Make a named event happen; every object listening for it runs its ruleset |
 | **Go to stage** | Change stage |

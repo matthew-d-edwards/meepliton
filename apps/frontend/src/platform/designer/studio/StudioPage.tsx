@@ -157,12 +157,12 @@ function Studio({ id }: { id: string }) {
   }
   const exists = !('id' in selected) || (selected.on === 'piece' ? def.components : selected.on === 'stage' ? def.phases : places(def)).some(x => x.id === selected.id)
   const object: ObjRef = exists ? selected : { on: 'game' }
-  // The first line still to finish: where it is, its number there and what it needs.
-  const half = allRefs(def).flatMap(at => {
+  // The lines still to finish: where each ruleset's first is, its number there and what it needs.
+  const halves = allRefs(def).flatMap(at => {
     const lines = allDrafts[at] ? shownLines(def, at, allDrafts[at]) : []
     const i = lines.findIndex(unfinished)
     return i < 0 ? [] : [{ at, i, words: `${rulesetName(def, at)}, line ${i + 1}: needs ${needs(def, lines[i]!, atFor(def, at))}` }]
-  })[0]
+  }), half = halves[0]
   /** Opens the object and the ruleset, with focus on the line's first empty slot. A "to a space" line is inside its method. */
   const toLine = ({ at, i }: { at: RulesetRef; i: number }) => {
     const [kind, method, ask] = at.split('.')
@@ -228,7 +228,7 @@ function Studio({ id }: { id: string }) {
         </main>
         <aside className="st-area st-area-try" aria-label="Try it">
           <h2 className="st-try-title">{arranging ? 'Table' : 'Try it'}</h2>
-          <TryIt def={def} keep={`studio:${id}:try`} onShow={show} picked={players} onPick={setPlayers} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
+          <TryIt def={def} keep={`studio:${id}:try`} onShow={show} unfinished={halves.map(h => ({ severity: 'warning', words: h.words, at: null, go: () => toLine(h) }))} picked={players} onPick={setPlayers} arrange={arranging ? (label, next) => commit(label, next, true) : undefined} />
         </aside>
       </div>
     </div>

@@ -262,3 +262,6 @@ button.st-align-spot:focus-visible { outline: 3px solid var(--accent); outline-o
 .st-list .st-new fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .st-list .st-new label { align-items: flex-start; flex-wrap: nowrap; min-width: 0; letter-spacing: 0; }
 .st-list .st-new .st-new, .st-list .st-new [role=group] { border: 0; padding: 0; min-width: 0; }
+/* A name that is a heading is pressed to change it: a small pencil says so, and a line under it on hover or focus. */
+.st-page button.st-rename::after, .st-page button.st-game:not(:disabled)::after { content: ' ✎'; font-size: 0.75em; opacity: 0.6; }
+.st-page button.st-rename:hover, .st-page button.st-rename:focus-visible, .st-page button.st-game:hover:not(:disabled), .st-page button.st-game:focus-visible { text-decoration: underline dashed; text-underline-offset: 3px; }

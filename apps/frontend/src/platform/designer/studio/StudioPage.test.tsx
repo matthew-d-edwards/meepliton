@@ -130,7 +130,7 @@ describe('the Studio page', () => {
     pick(field<HTMLSelectElement>('What changes'), 'my Coins')
     pick([...host.querySelectorAll<HTMLSelectElement>('[aria-label="Value"]')].at(-1)!, 'the chosen number')
     act(() => { [...host.querySelectorAll('button')].find(b => b.getAttribute('aria-label')?.startsWith('Stop asking for'))!.click() })
-    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Still used by: Go, line 2')
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain('Still used by: Go, line 1')
     click('Show')
     await act(() => vi.waitFor(() => expect(document.activeElement!.closest('li')?.textContent).toContain('Coins')))
   })

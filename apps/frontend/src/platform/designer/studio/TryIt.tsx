@@ -14,7 +14,8 @@ import { useTry } from '../useTry'
 import { useDry } from './useDry'
 import { sayDry, type Dry } from './model/dry'
 import { Announce } from './focus'
-import { type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { properties, uses, type Def, type ObjRef, type RulesetRef } from './model/objects'
+import { places } from './model/boards'
 import { ruledOut } from './model/reach'
 import { eventInfo, eventsOf } from './model/events'
 import { plain, problems, refused, type Problem } from './model/problems'
@@ -32,9 +33,14 @@ interface Props {
   picked?: number
   onPick: (players: number) => void
   keep?: string
+  /** Lines the rules skip until they are finished, each with the way to it. */
+  unfinished?: Problem[]
 }
 
-export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
+/** Before there is any place, a kind of piece nothing has been said of is not yet a mistake: it is left out. */
+const begun = (def: Def): Def => (places(def).length ? def : { ...def, components: def.components.filter(c => c.count !== undefined || c.items?.length || uses(def, { on: 'piece', id: c.id }).length || properties(def, { on: 'piece', id: c.id }).length) })
+
+export function TryIt({ def, onShow, arrange, picked, onPick, keep, unfinished = [] }: Props) {
   const [screen, setScreen] = useState<Screen>('wide')
   const names = (id: string) => def.zones.find(z => z.id === id)?.label ?? def.boards?.find(b => b.id === id)?.label ?? id
   const { minPlayers, maxPlayers } = def.meta
@@ -42,7 +48,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
   const full = !!arrange && !written(def)
   // The counts the game allows may have changed since one was picked.
   const players = full ? maxPlayers : Math.min(maxPlayers, Math.max(minPlayers, picked ?? maxPlayers))
-  const sent = useMemo(() => previewable(def as unknown as GameDefinition), [def])
+  const sent = useMemo(() => previewable(begun(def) as unknown as GameDefinition), [def])
   const options = def.options ?? []
   const [chosen, setChosen] = useState<OptionValues>({})
   // A setting that was changed or removed since it was picked goes back to the usual.
@@ -60,7 +66,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
   // No seat has a move or a question, and the game has no rule for that.
   const stuck = !!view && !view.result && Object.values(t.response!.views).every(v => !v.legalActions.length && !v.prompts?.length)
     && !eventsOf(def, { on: 'game' }).some(at => eventInfo(def, at)?.name === 'stuck')
-  const listed = [...short, ...problems(def, t.diagnostics), ...(view?.valuesCut ? [CUT] : []), ...(stuck ? [STUCK] : [])]
+  const listed = [...short, ...problems(def, t.diagnostics), ...unfinished, ...(view?.valuesCut ? [CUT] : []), ...(stuck ? [STUCK] : [])]
   const said = t.refusal ? refused(def, t.refusal.reason) : ''
   const winners = view?.result?.winners.map(id => view.players.find(p => p.id === id)?.name ?? id) ?? []
   // Said by Studio's one live region. The table says for itself what happens in play.
@@ -147,7 +153,7 @@ export function TryIt({ def, onShow, arrange, picked, onPick, keep }: Props) {
           {listed.map((p, i) => (
             <li key={i} data-severity={p.severity}>
               <strong>{p.severity === 'error' ? 'Error' : 'Warning'}</strong>{' '}
-              {p.at ? <button type="button" className="st-link" onClick={() => onShow(p.at!.object, p.at!.ruleset)}>{p.words}</button> : p.words}
+              {p.at || p.go ? <button type="button" className="st-link" onClick={p.go ?? (() => onShow(p.at!.object, p.at!.ruleset))}>{p.words}</button> : p.words}
               {p.detail && <details><summary>Details</summary>{p.detail}</details>}
             </li>
           ))}
