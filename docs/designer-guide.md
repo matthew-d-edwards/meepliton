@@ -10,7 +10,7 @@ A game is a list of **objects**. Every object has the same three parts.
 |---|---|
 | **Properties** | Values the object holds: a number, text, yes/no, a word from a list, a player, a piece, a place or space |
 | **Methods** | What a player can do with it. A method is a button, or a press on a piece |
-| **Events** | What the object listens for: the game starts, a turn starts, a stage starts or ends, a property changes, an event you named |
+| **Events** | What the object listens for: the game starts, a turn starts, a stage starts or ends, a property changes, a piece arrives or leaves, an event you named |
 
 A method or an event runs a **ruleset**: a numbered list of lines, read top to bottom.
 
@@ -24,17 +24,23 @@ The objects are in the list on the left.
 | **Pieces** | A kind of piece (Card, Tile, Worker). Its rows are the pieces; its columns are their properties |
 | **Places** | Where pieces are: a pile, a row, a hand, a board |
 
+**+ Stage**, **+ Piece kind** and **+ Place** make the thing at once, open its page and select its name, ready to type. The name is the page's heading: press it to rename.
+
 On a phone the same three areas are tabs: **Objects**, **Edit**, **Try it**.
 
 ## Pieces
 
-Press **+ Piece kind** (the kind is made and its page opens; type its name). Add a property for each thing that differs between pieces (Worth, Colour). Add pieces one at a time with **+ Piece**, or all at once: give a number property **from** and **to**, and **of every** makes one for each kind. Tick **one set for each player** when every player gets their own. **Starts in** says where the pieces are when the game begins.
+Press **+ Piece kind**. Add a property for each thing that differs between pieces (Worth, Colour). Add pieces one at a time with **+ Piece**, or all at once: give a number property **from** and **to**, and **of every** makes one for each value. A kind with no properties just asks **How many**.
+
+**Starts in** says where the pieces are when the game begins. Choose **a new place each player has** when every player gets their own. For pieces that start on a board, tick **one set for each player** instead. Shared pieces on a board have **One on each space, in order**, with a tick for **shuffled when the game starts**.
+
+**Starts face down** lasts until the piece is turned up or moved. After a move, the place's **Who sees the pieces** decides. So a deck that takes cards back should be seen by **nobody**.
 
 ## Places
 
-Press **+ Place**: the place is made and its page opens. Type its name (press the name at the top to change it later), then choose:
+Press **+ Place**, then choose:
 
-- **Spaces**: none (a pile, side by side, or a hand), a row or grid of squares, a hex grid, a ring, or ones you link yourself. A row of five spaces is squares with 1 row and 5 columns; a property painted on spaces gives each its own value.
+- **Spaces**: none (a pile, side by side, or a hand), a row or grid of squares, a hex grid, a ring, or ones you link yourself. A row of five spaces is **a row or grid of squares** with 1 row and 5 columns. A property painted on spaces gives each its own value, and rules can read it ("the chosen space's Worth").
 - **Who has one**: everyone shares one, or each player has their own.
 - **Who sees it**: everyone, only its player, nobody. Pieces nobody may see show their backs and a count.
 
@@ -46,7 +52,7 @@ On a linked board press **+ space**, tick **link two spaces** and press both; ty
 
 A link can have properties as well: choose **On: each link** (a number, a yes/no, a player who owns it). A method can ask for **a link on** the board, rules Set the chosen link's properties, and a value can count links, find **the longest chain of** links, or test that one space **is joined to** another **through links where…**. A link whose property is a player is drawn in that player's colour.
 
-A piece kind with four fixed properties for its sides can be turned: open **Sides that turn**, say which property is up, right, down and left, and press **Add Turned and Facing**. Rules add 1 to Turned to turn it, and read Facing up, right, down and left to see what now points each way.
+In a game with a square board, a piece kind with four fixed properties for its sides can be turned: open **Sides that turn**, say which property is up, right, down and left, and press **Add Turned and Facing**. Rules add 1 to Turned to turn it, and read Facing up, right, down and left to see what now points each way.
 
 ## Properties
 
@@ -57,51 +63,60 @@ Type the name and press Enter. Choose the **Type**. **Value** is one of:
 
 Tick **On the table** to show it to the players.
 
+A player property also has **Who sees it**, for hidden choices:
+
+- **everyone (choices made at once: once all are in)**: when everyone acts at once, nobody sees a choice until all have chosen.
+- **only its player, never shown**.
+
 **Chosen before play** (on Game) are settings: yes/no, a number, or one of a list. Whoever starts a table chooses them. A method or a row can be in the game **only when** a setting has a value: that is how a variation or an add-on is made.
 
 ## Methods
 
-Type a name under **Methods**. A method on Game is a button. A method on a piece kind is a press on a piece **From** a place. Press **+ and…** beside the first choice to have it choose a second thing.
+Type a name under **Methods**. A method on Game is a button. A method on a piece kind is a press on a piece **From** a place. To have it choose a second thing, press **+ and…** beside the first choice. On a button, press **+ ask for…**.
 
-- **Asks for**: a piece from a place, a space or a link on a board, a number, a player. Each ask can have a **which** rule that says what may be chosen.
+- **It can ask for**: a piece or several pieces from a place, a space or a link on a board, a number, a player, one of a list, one of the places. A rule under the choice (**Which piece**, **Which player**) says what may be chosen.
 - **Ask to confirm**: the player answers yes or no first.
 - **Players can take back their move until the turn ends** is a tick on Game.
 
 ## Lines
 
-Add a line with **+ line**. Each line is a sentence made of dropdowns that list only what your own objects provide.
+Add a line with **+ line in …**. Each line is a sentence made of dropdowns that list only what your own objects provide.
 
 | Line | Does |
 |---|---|
-| **If…** | Tests something, then does what follows. **+ and**, **+ or**, **+ otherwise**, **+ otherwise if** |
+| **If…** | Tests something, then does what follows (**then…**, **then also…**). **+ and**, **+ or**, **+ otherwise**, **+ otherwise if**. Tick **stop here** to end the ruleset there |
 | **Refuse…** | Stops the method with a reason the player sees. Refuse lines are checked first |
 | **Set**, **Add**, **Subtract** | Change a property |
-| **Move** | Move a piece, the top of a place (**how many** says how many), or everything in a place or on a board, to a place or space. **its owner’s** Supply sends each back to whoever owns it; **each player’s** Hand deals to everyone |
-| **Show**, **Shuffle** | Show a piece or place to a player or everyone; shuffle a place |
+| **Move** | Move a piece, the top of a place (**how many** says how many), or everything in a place or on a board, to a place or space. **its owner’s** Supply sends each back to whoever owns it. **each player’s** Hand deals that many to everyone; it is not offered for everything in a place |
+| **Remove** | Take a piece out of the game |
+| **Turn face up or down**, **Shuffle** | Turn pieces face up (for everyone or one player) or face down; shuffle a place |
 | **For each** | Repeat lines for each player, piece or space, with a filter, or for each place that has a value of one name (each place with Points). A method can ask the player for one of the places, and **the only player with the most…** pieces in a place wins it |
 | **Run** | Run another ruleset |
 | **Raise** | Make a named event happen; every object listening for it runs its ruleset |
 | **Go to stage** | Change stage |
 | **End the turn** | Choose who is next: the next player, or any player you can name (**who played the highest…**) |
-| **End the game** | Say who wins: a player, or whoever has the most or least of a property |
+| **A player loses** | Put one player out |
+| **End the game** | Say who wins: a player, whoever has the most or least of a property, or **the team with the most** of a player property |
 
-Values can be counted and worked out in the line: a random roll from … to …, the number of, the total of, the highest, the lowest, +, −, ×, the steps between two spaces, the biggest group of spaces that match.
+Values can be counted and worked out in the line: **a random roll from … to …**, the number of, the total of, the highest, the lowest, +, −, ×, the steps between two spaces, the biggest group of spaces that match. If a list property holds whole numbers and you need it in a sum, pick it and choose **make it a number**.
 
 Conditions are the same everywhere: in **If**, **Refuse**, and after **+ where** on any set. **+ and** and **+ or** add a test; mixing them brackets the last one.
 
-A line that is not finished says **Needs…** and what it needs. Lines run top to bottom, and a line is marked when the order defeats it: it reads a place emptied above it, or ends the game before what it goes by has changed. A branch that leaves the turn open while another ends it says **Turn stays**.
+A line that is not finished says **Needs…** and what it needs. Lines run top to bottom, and a line is marked when the order defeats it: it reads a place emptied above it, or ends the game before what it goes by has changed. A branch that leaves the turn open while another ends it says **Turn stays**, with **+ End the turn** beside it.
 
-A space's **row** and **column** count from 0: the top left space is row 0, column 0.
+In rules, a space's **row** and **column** count from 0: the top left space is row 0, column 0. Screens name the same space "row 1, column 1".
 
 ## Stages
 
-A game starts with one stage. Add more with **+ Stage** when a round has parts (bid, buy, build). In each stage choose who acts (the current player in turn, anyone in any order, everyone at once) and tick the methods allowed.
+A game starts with one stage. Add more with **+ Stage** when a round has parts (bid, buy, build). In each stage choose who acts (the current player in turn, anyone in any order, everyone at once).
+
+The stage's page lists every method, open to edit. Tick the box beside each one the stage allows. **+ method on Game**, or **+ method on** a piece kind, makes a new one there. A method with no lines is marked **Does nothing yet**.
 
 If the player whose turn it is has nothing they can do, the turn passes on and the log says so. Add **the current player can do nothing** on the Game page to do something else. For a piece in a shared place (a trick, a market), **who played** it names the player who last moved it.
 
 ## Teams
 
-On Game, choose **partners sit opposite**. Rules can then say "my partner" and "my partner's Pile".
+On Game, choose **partners sit opposite**. The game is then for 4 players. Rules can say "my partner" and "my partner's Pile". To score by team, keep the score on a player property and show it **On the table**: the table shows each team's total. End with **the team with the most** of that property.
 
 ## How it looks
 
@@ -115,7 +130,7 @@ A look is set on the thing it belongs to, under **Look** in its Properties. Try 
 
 Pieces slide to where they are moved and turn over as they are dealt; not for anyone who has asked their device for less motion. Every move is written in the game log. The player who moved reads what they did and chose; everyone else reads only what they saw change at their own table.
 
-If a game writes log lines of its own, they replace these. A line you write is read by everyone, so it should not show a hidden value.
+If a move turns a piece face up and then face down again, those who saw it see it briefly, and the log says so. A typed number outside its range is refused, and the message gives the range.
 
 ## The table
 
