@@ -65,7 +65,7 @@ describe('reach', () => {
     expect(reach(def, rule).find(e => e.words === 'my Points')!.path).toMatchObject({ target: { name: 'actor' } })
     expect(words(rule).some(w => w.startsWith('their'))).toBe(false)
     expect(words({ ...rule, loops: [ref('players')] })).toContain('their Hand')
-    expect(words({ ...rule, loops: [ref('drawPile')] })).toContain('its Cost')
+    expect(words({ ...rule, loops: [ref('drawPile')] })).toContain("that Item's Cost")
   })
 
   it('offers a list exactly its values on the right', () => {

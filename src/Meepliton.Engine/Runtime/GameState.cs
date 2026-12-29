@@ -345,6 +345,7 @@ internal sealed class GameState
         var fromKey = Location[component];
         if (fromKey != toKey)
         {
+            if (fromKey.Contains('@')) LeftFrom.TryAdd(component, fromKey);
             ClearVisibility(component);
             if (TracksEntry) Entered[component] = ++EnterSeq;
             if (Mover is not null) Movers[component] = Mover;
@@ -356,6 +357,9 @@ internal sealed class GameState
         else target.Add(component);
         Location[component] = toKey;
     }
+
+    /// <summary>The first board space each piece was moved off during the action being processed. Emptied when it is over. Never stored.</summary>
+    public Dictionary<string, string> LeftFrom { get; private init; } = [];
 
     /// <summary>True for the id of a piece the game once had: a declared one that was destroyed, or one made in play.</summary>
     public bool WasPiece(GameModel model, string id) =>
@@ -395,6 +399,7 @@ internal sealed class GameState
     {
         foreach (var id in Gone.Keys) Pieces.Remove(id);
         Gone.Clear();
+        LeftFrom.Clear();
     }
 
     /// <summary>
@@ -595,6 +600,7 @@ internal sealed class GameState
             TracksEntry = TracksEntry,
             Entered = new Dictionary<string, long>(Entered),
             Movers = new Dictionary<string, string>(Movers),
+            LeftFrom = new Dictionary<string, string>(LeftFrom),
             EnterSeq = EnterSeq,
             Phase = Phase,
             Stack = [.. Stack],

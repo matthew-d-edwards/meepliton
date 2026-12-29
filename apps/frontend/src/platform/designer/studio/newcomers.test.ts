@@ -72,7 +72,7 @@ describe('the player with the most of something', () => {
   it('can be added to: a player’s property, then which player', () => {
     let l = pick(verbs(at), 'Add').apply()
     l = pick(setTargets(def, at, 'add'), 'a player’s Points…').apply(l)
-    expect(needs(def, l, at)).toBe('a value')
+    expect(needs(def, l, at)).toBe('a number')
     const who = slots(l).find(p => p.label === 'Which player') as Extract<Part, { slot: 'value' }>
     l = pick(who.options(), 'the only player with the most Bid').apply(l)
     const value = slots(l).find(p => p.label === 'Value') as Extract<Part, { slot: 'value' }>

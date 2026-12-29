@@ -63,10 +63,7 @@ export const spaceName = (b: StudioBoard, id: string): string => {
 export const startPlace = (set: ComponentSet): string => set.zone.split('@')[0]!
 
 /** What every space of a grid has besides what the designer gave it. */
-export const SPACE_BUILTINS: Prop[] = [
-  { id: 'row', name: 'row', type: 'number', fixed: true },
-  { id: 'col', name: 'column', type: 'number', fixed: true },
-]
+export const SPACE_BUILTINS: Prop[] = [{ id: 'row', name: 'row', type: 'number', fixed: true }, { id: 'col', name: 'column', type: 'number', fixed: true }]
 
 /** What every link has: what it costs to go along it. */
 export const LINK_BUILTINS: Prop[] = [{ id: 'cost', name: 'cost', type: 'number', fixed: true, link: true }]

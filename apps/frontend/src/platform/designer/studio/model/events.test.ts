@@ -209,6 +209,6 @@ describe('events', () => {
       expect(same(writeRuleset(readRuleset(stmts)), stmts)).toBe(true)
     }
     const inner = { ...at, loops: [call('pieces', lit('item'))] }
-    expect(reach(def, inner).map(e => e.words)).toContain('its Colour')
+    expect(reach(def, inner).map(e => e.words)).toContain("that Item's Colour")
   })
 })

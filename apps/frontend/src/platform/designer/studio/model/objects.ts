@@ -227,11 +227,7 @@ export function objects(def: Def): Obj[] {
     return { ref: at, name, properties: own, methods: [], events: events(at), rulesets: [], worked: own.filter(p => p.worked !== undefined).map(p => ruleset(def, workedRef(at, p.id))), ...more }
   }
   return [
-    obj({ on: 'game' }, 'Game', {
-      methods: methods(null),
-      events: [ruleset(def, 'setup'), ...events({ on: 'game' })],
-      rulesets: namedRulesets(def),
-    }),
+    obj({ on: 'game' }, 'Game', { methods: methods(null), events: [ruleset(def, 'setup'), ...events({ on: 'game' })], rulesets: namedRulesets(def) }),
     obj({ on: 'player' }, 'Player'),
     ...def.components.map(c => obj({ on: 'piece', id: c.id }, kindName(def, c.id), { methods: methods(c.id) })),
     ...places(def).map(p => obj({ on: 'place', id: p.id }, p.name)),
@@ -1023,12 +1019,13 @@ export function setPlace(def: Def, { id, each, sees, layout, grows: growing }: {
 }
 
 /** A thing made from inside a dropdown: the new definition and the new thing's id. */
-export type NewThing = 'ruleset' | 'event' | 'player' | 'game'
+export type NewThing = 'ruleset' | 'event' | 'player' | 'game' | `of:${string}`
 export function create(def: Def, kind: NewThing, name: string, option: string): { def: Def; id: string } {
   if (kind === 'ruleset') { const next = addRuleset(def, { name }); return { def: next, id: next.procedures!.at(-1)!.id } }
   if (kind === 'event') return addNamedEvent(def, name)
-  const next = addProperty(def, { on: kind, name, type: (option || 'number') as T })
-  return { def: next, id: next.vars.at(-1)!.id }
+  if (kind === 'player' || kind === 'game') { const next = addProperty(def, { on: kind, name, type: (option || 'number') as T }); return { def: next, id: next.vars.at(-1)!.id } }
+  const next = addProperty(def, { kind: kind.slice(3), name, type: 'number' })
+  return { def: next, id: properties(next, { on: 'piece', id: kind.slice(3) }).at(-1)!.id }
 }
 
 /** Takes out the look of a place that is gone and the table's widgets for a thing that is, which would name nothing. */

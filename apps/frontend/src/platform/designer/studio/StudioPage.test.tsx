@@ -90,6 +90,8 @@ describe('the Studio page', () => {
     type(verbs, [...verbs.options].find(o => o.text === 'Set')!.value)
     click('▾ Go')
     expect(field('What changes')).toBeNull()
+    // The line to finish is named beside the state of the save, not in its place.
+    expect(host.querySelector('.st-bar [role="status"]')!.textContent).toMatch(/^Sav(ed|ing…)$/)
     act(() => { [...host.querySelectorAll('button')].find(b => b.textContent!.startsWith('Go, line 1'))!.click() })
     expect(field<HTMLSelectElement>('What changes').hasAttribute('data-missing')).toBe(true)
   })

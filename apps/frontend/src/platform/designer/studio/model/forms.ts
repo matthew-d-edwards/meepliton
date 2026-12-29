@@ -214,6 +214,7 @@ export const FORMS: Form[] = [
     row(only ? `only-${w}` : `one-${w}`, 'piece', 'Pieces', `the ${only ? 'only ' : ''}one with the ${w}…`, `the ${only ? 'only ' : ''}{set} [with the ${w}] {prop}`, [SET, PROP], amongPlayers(best(i ? 'minBy' : 'maxBy', only), false)))),
   // ── places ──
   row('spaceOf', 'place', 'Places', 'a piece’s space…', "{piece}['s space]", [PIECE], calls('spaceOf', 'piece')),
+  row('left', 'place', '', '', '[the space] {piece} left', [PIECE], calls('spaceBefore', 'piece')),
   row('placeOf', 'place', 'Places', 'a piece’s place…', "{piece}['s place]", [PIECE], calls('placeOf', 'piece')),
   row('between', 'place', 'Places', 'the space between…', '[the space between] {a} and {b}', [S('a', 'place', 'Between'), S('b', 'place', 'And')], calls('spaceBetween', 'a', 'b')),
   row('step', 'place', 'Places', 'the space … steps from…', '[the space] {n} {way} from {from}', [S('n', 'number', 'How far'), S('way', 'way', 'Which way'), S('from', 'place', 'From')], stepping),

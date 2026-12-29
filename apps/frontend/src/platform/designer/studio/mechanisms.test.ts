@@ -108,7 +108,7 @@ function trail(): Def {
   def = rules(def, 'setup', ['For each player (they)', "Shuffle their Deck", "Move the top 3 of their Deck to their Hand"])
   def = rules(def, 'actions.play',
     "Add this Card's Steps to my Score",
-    ['For each Marker where its owner is me', "Move it to the space this Card's Steps onwards from its space"],
+    ['For each Marker where its owner is me', "Move that Marker to the space this Card's Steps onwards from that Marker's space"],
     'Move this Card to my Discard',
     'If my Score ≥ 12 → End the game, I win',
     'If there is no Card in my Deck → Move everything in my Discard to my Deck. Shuffle my Deck',
@@ -285,7 +285,7 @@ function patch(): Def {
   const beside = ways.map(w => `there is a Tile on the space 1 ${w} from the chosen space`).join(' or ')
   def = rules(def, 'where.lay', `A space where there is no Tile on the chosen space and (${beside})`)
   def = rules(def, 'where.settle', 'A space where there is a Tile on the chosen space where its Shrine is yes and there is no Worker on the chosen space')
-  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land where its First is yes', 'Move the top Tile of Stack to it'], 'Move the top 3 of Stack to Row')
+  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land where its First is yes', 'Move the top Tile of Stack to that space'], 'Move the top 3 of Stack to Row')
   def = rules(def, 'procedures.next',
     'If the number of Tiles in Stack > 0 → Move the top Tile of Stack to Row',
     'If there is no Tile in Row → End the game, whoever has the most Score (ties share) wins',
@@ -442,7 +442,7 @@ const spread = once(() => {
   def = addMethod(def, { on: { on: 'piece', id: 'tile' }, name: 'Toss', from: 'row' })
   menu(def, 'actions.lay')
   def = rules(def, 'worked.player.group', 'the biggest group of spaces on Land where its Holder is this player joined side by side')
-  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land', 'Move the top Tile of Stack to it'], 'Move the top Tile of Stack to Row')
+  def = rules(def, 'setup', 'Shuffle Stack', ['For each space on Land', 'Move the top Tile of Stack to that space'], 'Move the top Tile of Stack to Row')
   def = rules(def, 'procedures.next',
     'If the number of Tiles in Stack > 0 → Move the top Tile of Stack to Row',
     'If there is no Tile in Row → End the game, whoever has the most Group (ties share) wins',

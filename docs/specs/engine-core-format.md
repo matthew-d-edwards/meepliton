@@ -858,6 +858,7 @@ A space or link value has read-only properties: `id`, `label`, `kind`
 | `reachable(start, l => bool, s => bool)` | `start` and the spaces reachable from it, nearest first. Both tests are optional (`null` skips the first): which links may be used, which spaces may be entered (empty when `start` fails it) |
 | `longestTrail(links, l => int)` | Greatest total weight of a continuous route through those links using none twice (at most 60 links; superseded: see 28) |
 | `spaceOf(piece)` | The space or link a piece is on, or `null` |
+| `spaceBefore(piece)` | The space or link a piece was on before the move being carried out first took it off a space; if it has not left one, as `spaceOf`. Forgotten when the move is done; never stored |
 
 **Shorthands** for a board whose spaces carry `row` and `col` props (read as `s.row`, `s.col`) are in 7.3:
 `space(board, row, col)`, `rows` and `cols`.

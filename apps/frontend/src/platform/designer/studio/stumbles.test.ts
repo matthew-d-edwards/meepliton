@@ -22,10 +22,10 @@ describe('a first build', () => {
   it('offers a space the method has not asked for, and asks for it when chosen', () => {
     const { def, method } = game()
     const at = atFor(def, `actions.${method}`)
-    const offered = moveWheres(def, at).find(o => o.words === 'a space on Board (asks the player)')!
+    const offered = moveWheres(def, at).find(o => o.words === '+ ask for a space on Board')!
     const next = offered.make!(def)
     expect(next.actions.find(a => a.id === method)!.params).toHaveLength(1)
-    expect(moveWheres(next, atFor(next, `actions.${method}`)).some(o => o.words.includes('asks the player'))).toBe(false)
+    expect(moveWheres(next, atFor(next, `actions.${method}`)).some(o => o.words.startsWith('+ ask for'))).toBe(false)
   })
 
   it('marks a method that never ends the turn, until it does', () => {

@@ -68,7 +68,8 @@
 .st-page .st-when { display: block; min-height: 32px; font-size: .8rem; }
 .st-facts { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
 .st-form { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2); background: var(--surface-raised); border: 1px dashed var(--edge-strong); border-radius: var(--radius-md); }
-.st-form-row { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
+/* From the top: a box that appears under one label moves no other box. */
+.st-form-row { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
 .st-form label { display: flex; flex-direction: column; gap: 2px; font-family: var(--font-mono); font-size: .72rem; max-width: 100%; }
 .st-form label > * { font-family: var(--font-body); font-size: .9rem; }
 .st-area-objects .st-form input:not([type=radio]), .st-area-objects .st-form select, .st-area-objects .st-form label { width: 100%; }
@@ -139,6 +140,7 @@
 .st-page .st-line input.st-num { width: 5em; }
 .st-line .st-word { line-height: 32px; }
 .st-line-tools { display: flex; }
+.st-line-tools .st-icon { min-width: 40px; min-height: 40px; font-size: 1.15rem; }
 .st-page .st-line select { min-width: 44px; }
 .st-add-line { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-2); padding-left: 1.2em; }
 .st-page select.st-slot-add { background: none; border-style: dashed; color: var(--text-primary); }

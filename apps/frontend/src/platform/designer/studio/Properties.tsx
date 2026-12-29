@@ -2,7 +2,7 @@
 // game and players list theirs down a table; a kind of piece has them across the top of its grid, with a row for each piece.
 import { Fragment, useState, type ReactNode } from 'react'
 import { boardAt, isBoard, shapeOf } from './model/boards'
-import { addProperty, isChosen, isRef, objectName, properties, rename, rowsOf, AT, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
+import { addProperty, isChosen, isRef, kindName, objectName, properties, rename, rowsOf, AT, setCount, setRows, updateProperty, WHEN, workedRef, type Def, type ObjRef, type Prop, type RulesetRef, type Target } from './model/objects'
 import { readWhen, writeWhen } from '../options'
 import type { Expr } from '../../../engine/types'
 import { WhenPick } from './Settings'
@@ -12,6 +12,7 @@ import { PropertyForm, SeenBy, StartInput, TypeSelect } from './PropertyForm'
 import { HeldSelect } from '../HeldSelect'
 import { PicturePick, type Change } from './Looks'
 import { unfilledIn } from './model/problems'
+import { plural } from './model/words'
 
 interface Props {
   def: Def
@@ -151,7 +152,7 @@ function Grid({ def, kind, props, commit, head }: GridProps) {
 
   return (
     <div style={{ display: 'contents' }} data-list="">
-      <Combos props={props} rows={rows} lacks={unfilledIn(def, kind)} onMake={made => { setOpen(false); set(made) }} />
+      <Combos name={kindName(def, kind)} props={props} rows={rows} lacks={unfilledIn(def, kind)} onMake={made => { setOpen(false); set(made) }} />
       <div className="st-table-wrap">
         <table className="st-table" aria-label="Pieces">
           <thead>
@@ -193,8 +194,8 @@ function finite({ type, values, min, max }: Prop): (string | number)[] | undefin
   return type === 'number' && min !== undefined && max !== undefined && max >= min && max - min < 50 ? Array.from({ length: max - min + 1 }, (_, i) => min + i) : undefined
 }
 
-/** A piece for every combination of the ticked properties' values. Rows already begun, or standing somewhere, are filled in where they are. */
-function Combos({ props, rows, lacks, onMake }: { props: Prop[]; rows: Record<string, unknown>[]; lacks: ReturnType<typeof unfilledIn>; onMake: (rows: Record<string, unknown>[]) => void }) {
+/** A piece for every combination of the ticked properties' values, said as one sentence with its total. Rows already begun, or standing somewhere, are filled in where they are. */
+function Combos({ name, props, rows, lacks, onMake }: { name: string; props: Prop[]; rows: Record<string, unknown>[]; lacks: ReturnType<typeof unfilledIn>; onMake: (rows: Record<string, unknown>[]) => void }) {
   const [off, setOff] = useState<string[]>([])
   const [typed, setCopies] = useState<number>() // until typed: as many of each as there are, or as the blank rows have room for
   const choosable = props.filter(finite)
@@ -215,19 +216,22 @@ function Combos({ props, rows, lacks, onMake }: { props: Prop[]; rows: Record<st
       const i = rest.findIndex(r => on.every(p => blank(r[p.id]) || r[p.id] === c[p.id]))
       return i < 0 ? c : { ...rest.splice(i, 1)[0], ...c }
     })
-    onMake([...whole, ...rest.map((r, i) => ({ ...r, ...Object.fromEntries(on.filter(p => blank(r[p.id])).map(p => [p.id, finite(p)![i % finite(p)!.length]])) })), ...filled])
+    return [...whole, ...rest.map((r, i) => ({ ...r, ...Object.fromEntries(on.filter(p => blank(r[p.id])).map(p => [p.id, finite(p)![i % finite(p)!.length]])) })), ...filled]
   }
+  const total = make().length, pieces = `${total} ${total === 1 ? name : plural(name)}`
   const marks = lacks.map(b => <span key={b.prop} className="st-mark">{b.words}</span>)
   if (!choosable.length) return <div className="st-row">{marks}</div>
   return (
     <div className="st-row st-word" role="group" aria-label="Pieces for every combination">
       {marks}
-      <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every{' '}
-      {choosable.map(p => {
+      <NumberInput label="Of each" min={1} value={copies} onCommit={setCopies} />of every
+      {choosable.map((p, i) => {
         const words = p.type === 'number' ? `${p.name} ${p.min}–${p.max}` : p.name
-        return choosable.length === 1 ? <span key={p.id}>{words}</span> : <label key={p.id}><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {words}</label>
+        const tick = <label><input type="checkbox" checked={!off.includes(p.id)} onChange={e => setOff(e.target.checked ? off.filter(x => x !== p.id) : [...off, p.id])} /> {words}</label>
+        return <Fragment key={p.id}>{i > 0 && '×'}{choosable.length === 1 ? <span>{words}</span> : tick}</Fragment>
       })}
-      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); make() }}>{begun.length && made.length ? `Fill in ${made.length} pieces` : `+ ${made.length} pieces`}</button>
+      = {pieces}
+      <button type="button" className="st-quiet" data-add="" disabled={!made.length} onClick={() => { focusAdded(); onMake(make()) }}>Make {pieces}</button>
     </div>
   )
 }

@@ -37,9 +37,7 @@ function Row({ def, o, commit, onUsed, onRemove }: Props & { o: OptionDef }) {
   return (
     <li className="st-behaviour st-row st-word">
       <input type="text" className="st-name" aria-label={`Name of setting ${name}`} value={o.label} onChange={e => set({ label: e.target.value })} />
-      {o.kind === 'toggle' && (
-        <label><input type="checkbox" checked={o.default === true} onChange={e => set({ default: e.target.checked })} /> {name} starts on</label>
-      )}
+      {o.kind === 'toggle' && (<label><input type="checkbox" checked={o.default === true} onChange={e => set({ default: e.target.checked })} /> {name} starts on</label>)}
       {o.kind === 'number' && (
         <>
           from <NumberInput label={`Lowest ${name}`} value={o.min ?? 0} onCommit={n => set({ min: n })} />

@@ -4,13 +4,13 @@ import { litOf, same } from './model/ast'
 import { addElse, addIf, dropDo, dropLine, moveLine, moveStep, setStop } from './model/lineEdits'
 import { isElse, isHole, isRefuse, otherwise, unfinished, type Do, type Line } from './model/lines'
 import { openTurns } from './model/order'
-import type { Def, NewThing } from './model/objects'
+import { create, type Def, type NewThing } from './model/objects'
 import { doParts, inEach, lineCond, lineMark, lineWords, needs, verbs, whereNoun, type At, type News, type Option, type Part } from './model/reach'
 import { shape } from './model/forms'
 import { sayOne } from './model/words'
 import { useContext, useRef, useState } from 'react'
 import { Announce, FIELD, focusAdded, focusSoon } from './focus'
-import { NumberInput, Pick, type New } from './Pick'
+import { Namer, NumberInput, Pick, type New } from './Pick'
 import { StepGrid } from './Board'
 
 /** A changed line (null: taken off), with the definition it was made against when something new was created for it. */
@@ -146,15 +146,15 @@ interface SlotProps<O> {
   shown?: string
   onPick: (o: O, def?: Def) => void
   news?: News[]
+  /** With nothing to choose, a link that makes the one thing missing instead of an empty dropdown. */
+  link?: string
 }
 
 const TYPES: [string, string][] = [['number', 'number'], ['text', 'text'], ['yesno', 'yes/no']]
-const NEW_WORDS: Record<NewThing, [words: string, group: string]> = {
-  ruleset: ['New ruleset…', 'New'], event: ['New event…', 'New'], player: ['New player property…', 'New'], game: ['New game property…', 'New'],
-}
+const NEW_WORDS: Partial<Record<NewThing, string>> = { ruleset: 'New ruleset…', event: 'New event…', player: 'New player property…', game: 'New game property…' }
 
 /** A dropdown of slot options; what it needs and does not have can be made from its end, and is then chosen. */
-function Slot<O extends { words: string; group?: string; ast: unknown; make?: (def: Def) => Def }>({ def, label, options, is, shown, onPick, news = [] }: SlotProps<O>) {
+function Slot<O extends { words: string; group?: string; ast: unknown; make?: (def: Def) => Def }>({ def, label, options, is, shown, onPick, news = [], link }: SlotProps<O>) {
   const choices = options(def)
   const at = choices.findIndex(is)
   // The new thing is the choice that was not there before it was made.
@@ -164,10 +164,10 @@ function Slot<O extends { words: string; group?: string; ast: unknown; make?: (d
   }
   const made: New[] = news.map(n => {
     const kind = typeof n === 'string' ? n : n.kind
-    const [words, group] = NEW_WORDS[kind]
     const types = kind === 'ruleset' || kind === 'event' ? undefined : typeof n === 'string' ? TYPES : TYPES.slice(0, 1)
-    return { words, group, kind, done, ...(types ? { types } : {}) }
+    return { words: NEW_WORDS[kind] ?? `New ${link}…`, group: 'New', kind, done, ...(types ? { types } : {}) }
   })
+  if (link && !choices.length && made.length) return <Namer className="st-link" label={`${link} name`} onName={name => done(create(def, made[0]!.kind, name, 'number').def)}>+ {link}</Namer>
   return <Pick label={label} def={def} choices={choices} at={at} shown={shown} news={made} onPick={n => onPick(choices[n]!, choices[n]!.make?.(def))} />
 }
 
@@ -261,7 +261,7 @@ export function Parts({ def, line, i, parts, onEdit }: { def: Def; line: Line; i
         if ('row' in p) return <span className={p.filter ? 'st-row st-filter' : 'st-row'} key={n}><Parts def={def} line={line} i={i} parts={p.row} onEdit={onEdit} /></span>
         if ('word' in p) return <span className="st-word" key={n}>{p.word}</span>
         switch (p.slot) {
-          case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} onPick={put} />
+          case 'pick': return <Slot key={n} def={def} label={p.label} options={p.options} is={o => p.is(o.ast, o.words)} shown={p.shown} news={p.news} link={p.link} onPick={put} />
           case 'value': return <Value key={n} slot={p} onPick={put} />
           case 'grid': return <StepGrid key={n} rows={p.rows} cols={p.cols} chosen={p.chosen} piece={p.piece} onTick={o => put(p.tick(o))} />
           case 'button': return <button type="button" key={n} className={p.look === 'del' ? 'st-icon' : 'st-quiet st-join'} {...(p.look === 'del' ? { 'data-del': 'test' } : { 'data-add': '' })} aria-label={p.label}

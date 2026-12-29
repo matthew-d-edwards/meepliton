@@ -17,7 +17,7 @@ const ORDER = ['The game', 'Players', 'Pieces', 'Places', 'The bottom of', 'Calc
 const rank = (g: string) => (!g ? -2 : g === 'You chose' ? -3 : g.startsWith('This ') ? -1 : ORDER.indexOf(g))
 
 /** What an empty list is waiting for. */
-const NONE: Record<string, string> = { Place: 'add a place first', From: 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first', Property: 'add a number property first' }
+const NONE: Record<string, string> = { Place: 'add a place first', From: 'add a place first', 'Where it goes': 'add a place first', 'What moves': 'add a piece kind first', Each: 'add a piece kind or place first' }
 
 /** A thing the dropdown can make. */
 export interface New { words: string; kind: NewThing; group?: string; types?: [value: string, words: string][]; done: (def: Def, id: string) => void }

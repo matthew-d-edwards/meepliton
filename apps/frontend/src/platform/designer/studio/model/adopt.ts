@@ -299,7 +299,5 @@ export function editorReport(def: Def): EditorReport {
     for (const z of [...read.zones, ...(read.boards ?? [])]) custom(z.label ?? z.id, z.id, z.when)
     for (const r of read.rules ?? []) custom(r.id, `rules.${r.id}`, r.when)
     return { opens: true, advanced, notShown: hidden(read) }
-  } catch {
-    return { opens: false, why: 'The editor cannot read it.', advanced, notShown: [] }
-  }
+  } catch { return { opens: false, why: 'The editor cannot read it.', advanced, notShown: [] } }
 }

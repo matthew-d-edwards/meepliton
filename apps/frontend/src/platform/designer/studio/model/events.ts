@@ -3,10 +3,7 @@
 import { boardAt, isBoard, places, spaceIds, spaceName, spacesOf } from './boards'
 import { isValue } from './lines'
 import { askOf, bin, call, cmd, get, isNode, lambda, lit, litOf, not, path, pathOf, ref, same, type Arg, type Expr, type Stmt } from './ast'
-import {
-  addRuleset, keyOf, kindName, newId, objOf, placeName, properties, rowsOf, studioOf, unused, withStudio,
-  type Def, type ObjRef, type Prop, type Rule, type RulesetRef,
-} from './objects'
+import { addRuleset, keyOf, kindName, newId, objOf, placeName, properties, rowsOf, studioOf, unused, withStudio, type Def, type ObjRef, type Prop, type Rule, type RulesetRef } from './objects'
 
 export type EventName = 'arrive' | 'leave' | 'moves' | 'changes' | 'turn' | 'happens' | 'start' | 'chosen' | 'end' | 'blocked' | 'stuck'
 
@@ -52,8 +49,11 @@ export const anyonesOf = (e: unknown): string | undefined => {
   return zone !== undefined && same(e as Expr, anyones(zone)) ? zone : undefined
 }
 
-/** The kind and place a set of pieces is about: `pieces("k")` or `filter(place, x => x.kind == "k")`. */
-export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean; beside?: Expr; straight?: boolean } | null {
+/** Of a set on a board, those in the row, column or painted area that For each is on: "Stones in that column". */
+export const inGroup = (set: Expr, prop: string, loop: string): Expr => call('filter', set, lambda('x', bin('==', get(call('spaceOf', ref('x')), prop), ref(loop))))
+
+/** The kind and place a set of pieces is about: `pieces("k")`, `filter(place, x => x.kind == "k")`, or that in one row or column (`group`). */
+export function setParts(set: Arg): { kind: string; place?: Expr; others?: boolean; beside?: Expr; straight?: boolean; group?: Expr } | null {
   // Several pieces the player chose are a set of their own.
   if (isNode(set) && set.op === 'ref') { const kind = askOf(set.name)?.kind; return kind ? { kind } : null }
   if (!isNode(set) || set.op !== 'call') return null
@@ -69,6 +69,12 @@ export function setParts(set: Arg): { kind: string; place?: Expr; others?: boole
   if (typeof of === 'string') {
     const straight = !same(set, besideKind(near!, of))
     return !straight || same(set, besideKind(near!, of, true)) ? { kind: of, beside: near!, straight } : null
+  }
+  const by = isNode(test) && test.op === 'binary' && test.operator === '==' ? test : undefined
+  const loop = by && pathOf(by.right as Expr)?.join('.')
+  if (loop && /^each\d?$/.test(loop) && isNode(by!.left) && by!.left.op === 'get' && same(set, inGroup(a as Expr, by!.left.prop, loop))) {
+    const of = setParts(a)
+    return of && { ...of, group: by!.right as Expr }
   }
   if (!isValue(a)) return null
   const others = isNode(b.body) && b.body.op === 'binary' && b.body.operator === '&&'
@@ -212,10 +218,7 @@ export function eventChoices(def: Def, on: ObjRef): EventChoice[] {
     .filter(c => (c.info.name === 'arrive' || c.info.name === 'leave' ? !moveEvent(def, c.info) : !has.has(c.words)))
 }
 
-/**
- * "This Token arrives at…": the places it can be said of, then each board's spaces and those with some property value.
- * `addEvent` opens the event when the place has it already.
- */
+/** "This Token arrives at…": the places it can be said of, then each board's spaces and those with some property value. `addEvent` opens the event when the place has it already. */
 export function moveChoices(def: Def, kind: string, name: 'arrive' | 'leave'): (EventChoice & { group?: string })[] {
   const of = (zone: string, space?: EventInfo['space']): EventInfo => ({ name, on: { on: 'place', id: zone }, zone, kind, ...(space ? { space } : {}) })
   const all = places(def)
@@ -255,10 +258,7 @@ export function addEvent(def: Def, { info }: { info: EventInfo }): { def: Def; r
     const body = [cmd(id)]
     const procedures = [...(def.procedures ?? []).map(p => (p.id === info.named ? { ...p, body: [...stmtsOf(p.body), ...body] } : p)), { id, params: [], body: [] }]
     // The engine hands out the first turn silently, so the start of the game runs it too.
-    const wiring: Rule[] = name === 'happens' ? [] : [
-      { id: `${id}_turn`, on: 'turn', do: body },
-      { id: `${id}_first`, on: 'started', do: body },
-    ]
+    const wiring: Rule[] = name === 'happens' ? [] : [{ id: `${id}_turn`, on: 'turn', do: body }, { id: `${id}_first`, on: 'started', do: body }]
     return done({ ...def, procedures, ...(wiring.length ? { rules: [...rules, ...wiring] } : {}) }, `procedures.${id}`)
   }
   const id = unused(`on ${name}`, new Set(rules.map(r => r.id)))

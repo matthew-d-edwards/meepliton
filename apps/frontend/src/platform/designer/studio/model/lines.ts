@@ -174,9 +174,7 @@ type Near = Extract<Test, { t: 'near' }>
 const list4 = (...kinds: string[]) => list(...kinds.map(lit))
 const WAY_LISTS: Record<Ways, Expr> = { straight: list4('n', 'e', 's', 'w'), diagonal: list4('ne', 'se', 'sw', 'nw') }
 /** The directions that lead off each edge: a grid's, then a hex board's where they differ. */
-const EDGE_WAYS: Record<Exclude<Edge, 'far'>, Expr[]> = {
-  top: [list4('n'), list4('ne', 'nw')], bottom: [list4('s'), list4('se', 'sw')], left: [list4('w')], right: [list4('e')],
-}
+const EDGE_WAYS: Record<Exclude<Edge, 'far'>, Expr[]> = { top: [list4('n'), list4('ne', 'nw')], bottom: [list4('s'), list4('se', 'sw')], left: [list4('w')], right: [list4('e')] }
 const ahead = (t: Near): Expr => FORM['forward']!.write({ board: lit(t.board!), player: t.player! })
 const edgeWays = (t: Near): Expr => (t.edge === 'far' ? list(ahead(t)) : EDGE_WAYS[t.edge!].at(t.board === 'hex' ? -1 : 0)!)
 

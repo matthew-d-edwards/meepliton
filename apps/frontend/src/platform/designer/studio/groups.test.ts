@@ -38,6 +38,6 @@ describe('the different values of a space property', () => {
   it('has every set of pieces in a place to find the only player with the most in', () => {
     const player = FORM['only-owner']!.write({ set: HOLE })
     const set = slot(doParts({ def, at }, { do: 'set', how: 'add', target: get(player, 'rowsWon'), value: 1 }), 'Which')
-    expect(set.options(def).map(o => o.words)).toEqual(expect.arrayContaining(['Marker anywhere', 'Marker on Field']))
+    expect(set.options(def).map(o => o.words)).toEqual(expect.arrayContaining(['Markers anywhere', 'Markers on Field']))
   })
 })

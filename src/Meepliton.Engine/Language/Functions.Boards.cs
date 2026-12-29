@@ -143,6 +143,14 @@ internal static partial class Functions
                     { } place => Ref(place.Board, place.Link!),
                     null => null,
                 }),
+            new("spaceBefore", boards, "The space or link a piece was on before what is happening now moved it off; if it has not moved, the one it is on. For putting something where a piece was taken from.", [E("piece")],
+                (it, a, _) =>
+                {
+                    if (a[0] is null) return null;
+                    var piece = Location(it, a[0], "spaceBefore");
+                    var key = a[0] is string id && it.State.LeftFrom.TryGetValue(id, out var left) ? left : piece;
+                    return it.State.PlaceOf(it.Model, key) switch { { Space: { } space } place => Ref(place.Board, space), { Link: { } link } place => Ref(place.Board, link), _ => null };
+                }),
             new("rows", boards, "How many rows the board's spaces cover, from the smallest row property to the largest.", [E("board")],
                 (it, a, _) => Board(it, a[0], "rows").Extent(rows: true)),
             new("cols", boards, "How many columns the board's spaces cover, from the smallest col property to the largest.", [E("board")],

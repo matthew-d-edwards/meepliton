@@ -51,7 +51,7 @@ describe('any number, any set, its own space', () => {
     const spaces = named(forEachSets(def, at), 'each space on Garden').apply()
     expect(spaces).toMatchObject({ do: { each: call('spaces', ref('garden')) } })
     const inner = inEach(at, call('spaces', ref('garden')))
-    expect(conditionLefts(def, inner).map(o => o.words)).toEqual(expect.arrayContaining(['its Rich', 'Crops on it', 'where it is']))
+    expect(conditionLefts(def, inner).map(o => o.words)).toEqual(expect.arrayContaining(["that space's Rich", 'Crops on that space', 'where that space is']))
     expect(conditionLefts(def, at).map(o => o.words)).toContain('spaces on Garden')
   })
 

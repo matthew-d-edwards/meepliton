@@ -94,10 +94,12 @@ export function named(def: Def, at: At, root: string): Named {
     const held = placeList(def, set)
     if (held) return { ...other(only ? 'that place' : `each ${nth}place`), zone: held[0] }
     const board = boardSet(set)
-    if (board) return only ? space(board, 'it', 'its', isLinks(set)) : space(board, `each ${nth}space`, undefined, isLinks(set))
+    // Of a filter's own it is "it"; what a For each is on is named, as "that row" is.
+    const word = inner ? 'it' : undefined
+    if (board) return only ? space(board, word ?? 'that space', word && 'its', isLinks(set)) : space(board, `each ${nth}space`, undefined, isLinks(set))
     if (isPlayers(set)) return only ? player('that player', 'their') : player(`each ${nth}player`)
     const kind = kindOfSet(def, set)
-    return only ? piece(kind, () => 'it', 'its') : piece(kind, name => `each ${nth}${name}`)
+    return only ? piece(kind, name => word ?? `that ${name}`, word && 'its') : piece(kind, name => `each ${nth}${name}`)
   }
   if (loop) return gone(loop)
   switch (root) {
@@ -163,7 +165,7 @@ export function whatIs(def: Def, at: At, e: Expr): Pick<Named, 'is' | 'kind' | '
       const p = propsOf(def, at, f.args['of']!).find(x => x.id === litOf(f.args['prop']!))
       return litOf(f.args['prop']!) === 'owner' || p?.type === 'player' ? { is: 'player' } : p?.type === 'piece' ? { is: 'piece', kind: p.of } : { is: 'other' }
     }
-    case 'spaceOf': {
+    case 'spaceOf': case 'left': {
       // Where a piece stands: the board its kind starts on, else the first there is.
       const taken = pathOf(f.args['piece']!)?.length === 1 ? standsOn(def, at, pathOf(f.args['piece']!)![0]!) : undefined
       const start = def.components.find(c => c.id === kindOfPiece(def, at, f.args['piece']!))
@@ -311,6 +313,7 @@ export function sayAt(def: Def, set: Expr, at: At, into = 'in'): string {
     const square = on !== undefined && shapeOf(boardAt(def, on)) === 'square'
     return `next to ${square ? (parts.straight ? '(edges) ' : '(edges and corners) ') : ''}${say(def, parts.beside, at)}`
   }
+  if (parts?.group) return `in ${say(def, parts.group, at)}`
   const place = parts?.place ?? wholePlace(set)
   if (!place) return ''
   return `${boardOf(def, at, place) ? 'on' : into} ${say(def, place, at)}`

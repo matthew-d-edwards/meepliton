@@ -45,17 +45,10 @@ const HELPERS: Record<string, { params: string[]; body: Expr }> = {
       bin('||', not(clear), call('all', call('take', ray(d), before), lambda('s', bin('==', call('count', s), 0)))))), false),
   },
   // Ahead: on the line forward, or on the lines a turn to either side of it.
-  isAhead: {
-    params: ['a', 'b', 'to'],
-    body: either(both, bin('||', has(ray(to), a), and(bin('>', call('count', directions), 2),
-      bin('||', has(ray(turned(-1)), a), has(ray(turned(1)), a)))), false),
-  },
+  isAhead: { params: ['a', 'b', 'to'], body: either(both, bin('||', has(ray(to), a), and(bin('>', call('count', directions), 2), bin('||', has(ray(turned(-1)), a), has(ray(turned(1)), a)))), false) },
   onEdge: { params: ['a', 'ways'], body: either(bin('==', a, null), false, off(ways)) },
   // A corner is on the top or bottom edge and on the left or right one.
-  isCorner: {
-    params: ['a', 'top', 'bottom'],
-    body: either(bin('==', a, null), false, and(bin('||', off(ref('top')), off(ref('bottom'))), bin('||', off(list(lit('w'))), off(list(lit('e')))))),
-  },
+  isCorner: { params: ['a', 'top', 'bottom'], body: either(bin('==', a, null), false, and(bin('||', off(ref('top')), off(ref('bottom'))), bin('||', off(list(lit('w'))), off(list(lit('e')))))) },
   // The space in the middle of two that are two apart in a line.
   spaceBetween: {
     params: ['a', 'b'],
@@ -74,10 +67,7 @@ const HELPERS: Record<string, { params: string[]; body: Expr }> = {
       at(along, either(bin('<', n, call('count', along)), bin('-', n, 1), bin('-', call('count', along), 1))))),
   },
   // A link with no cost is closed, so only the sides are walked.
-  gridSteps: {
-    params: ['a', 'b'],
-    body: call('distance', a, b, lambda('x', either(has(list(lit('n'), lit('e'), lit('s'), lit('w')), get(x, 'kind')), 1, null))),
-  },
+  gridSteps: { params: ['a', 'b'], body: call('distance', a, b, lambda('x', either(has(list(lit('n'), lit('e'), lit('s'), lit('w')), get(x, 'kind')), 1, null))) },
   travel: { params: ['a', 'b'], body: call('distance', a, b, lambda('x', get(x, 'cost'))) },
 }
 

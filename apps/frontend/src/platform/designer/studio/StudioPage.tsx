@@ -29,8 +29,7 @@ export default function StudioPage() {
 function Studio({ id }: { id: string }) {
   const editor = useDefinitionEditor(id)
   const history = useHistory(editor.definition, `studio:${id}`)
-  // What is in view and which blocks have been closed come back after a reload. A block is open until its own header
-  // closes it: nothing else does.
+  // What is in view and which blocks have been closed come back after a reload. A block is open until its own header closes it: nothing else does.
   const [at] = useState(() => JSON.parse(localStorage.getItem(`studio:${id}:at`) ?? '{}') as { selected?: ObjRef; shut?: RulesetRef[]; players?: number })
   const [selected, setSelected] = useState<ObjRef>(at.selected ?? { on: 'game' })
   const [shut, setShut] = useState(at.shut ?? [])
@@ -196,7 +195,7 @@ function Studio({ id }: { id: string }) {
       <header className="st-bar">
         <Link to="/designer" className="st-link">← Games</Link>
         <Namer className="st-game" label="Game name" initial={def.meta.name} disabled={readOnly} title="Rename" aria-label={`Rename ${def.meta.name}`} onName={name => commit('Rename', { ...def, meta: { ...def.meta, name } })}>{def.meta.name || '(no name)'}</Namer>
-        <span className="st-type" role="status">{readOnly ? 'View only' : saveState === 'failed' || saveState === 'conflict' ? editor.saveMessage : dirty || saveState === 'saving' ? 'Saving…' : half ? '' : 'Saved'}</span>
+        <span className="st-type" role="status">{readOnly ? 'View only' : saveState === 'failed' || saveState === 'conflict' ? editor.saveMessage : dirty || saveState === 'saving' ? 'Saving…' : 'Saved'}</span>
         {half && <button type="button" className="st-link" onClick={() => toLine(half)}>{half.words}</button>}
  {saveState === 'failed' && <button type="button" className="st-quiet" onClick={() => void save()}>Save again</button>}
         {saveState === 'conflict' && <button type="button" className="st-quiet" onClick={() => void editor.reloadLatest()}>Reload</button>}

@@ -370,8 +370,8 @@ function gemDash() {
   const each: At = { ...at, loops: [(forEach as { do: { each: Expr } }).do.each] }
   save(arrive,
     inside(forEach,
-      line(set(each, "the current player's Score", 'Add', from('its Value'))),
-      line(move(each, 'it', "the current player's Pouch")),
+      line(set(each, "the current player's Score", 'Add', from("that Gem's Value"))),
+      line(move(each, 'that Gem', "the current player's Pouch")),
     ),
     line(when(at, "this space's Mud", 'is', 'yes'), set(at, "the game's Steps", 'Set', a => literal(a, 0, 'set'))))
 
@@ -471,9 +471,9 @@ function tally() {
     save(ref, ...ifs.map(([test, words], n) => value(at, words)(test(at)(lines[n]))), value(at, last)(lines.at(-1)))
   }
 
-  calculate('worked.place:pile.topPoints', 'the highest', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this Pile'))
-  calculate('worked.player.handTotal', 'the total of', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Card in this player\'s Hand'))
-  calculate('worked.player.reds', 'the number of', at => slot(at, 'Which', 'Card in this player\'s Hand'),
+  calculate('worked.place:pile.topPoints', 'the highest', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Cards in this Pile'))
+  calculate('worked.player.handTotal', 'the total of', at => slot(at, 'Property', 'Points'), at => slot(at, 'Which', 'Cards in this player\'s Hand'))
+  calculate('worked.player.reds', 'the number of', at => slot(at, 'Which', 'Cards in this player\'s Hand'),
     where, at => filtered(at, 'its Colour', 'is', 'Red'))
   giveBack('worked.player.standing', [
     [at => when(at, "this player's Hand total", '≥', 15), 'Strong'],
@@ -577,8 +577,8 @@ function harvest() {
     save(ref, picks.reduce((l, [label, words]) => pick((parts(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label) as Picked).options(b.def), words).apply(l),
       pick(value.options(), how).apply(linesOf(b.def, ref)[0]!)))
   }
-  calculate('worked.player.score', 'the total of', ['Property', 'Worth'], ['Which', "Crop in this player's Basket"])
-  calculate('worked.game.growing', 'the number of', ['Which', 'Crop on Garden'])
+  calculate('worked.player.score', 'the total of', ['Property', 'Worth'], ['Which', "Crops in this player's Basket"])
+  calculate('worked.game.growing', 'the number of', ['Which', 'Crops on Garden'])
 
   let at = atFor(b.def, 'setup')
   save('setup', line(pick(shufflePlaces(b.def, at), 'Sack').apply))
@@ -750,7 +750,7 @@ function hop() {
     return pick(found.options(), words).apply(l)
   }
   const where = (l: Line): Line => (given(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'button') as Extract<Part, { slot: 'button' }>).option.apply(l)
-  save(left, [value('the number of'), inGive('Which', 'Stone on Mat'), where, inGive('its …', 'its owner', true), inGive('Compared with', 'this player', true)]
+  save(left, [value('the number of'), inGive('Which', 'Stones on Mat'), where, inGive('its …', 'its owner', true), inGive('Compared with', 'this player', true)]
     .reduce<Line>((l, step) => step(l), start))
 
   const arrive = event({ on: 'place', id: mat }, 'a piece arrives on a space')
@@ -866,7 +866,7 @@ function lead() {
   at = atFor(b.def, 'worked.player.score')
   const start = linesOf(b.def, 'worked.player.score')[0]!
   l = pick(part(parts(at, start), 'value').options(), 'the number of').apply(start)
-  l = pick(part(parts(at, l), 'pick', 'Which').options(b.def), "Card in this player's Won").apply(l)
+  l = pick(part(parts(at, l), 'pick', 'Which').options(b.def), "Cards in this player's Won").apply(l)
   save('worked.player.score', l)
 
   at = atFor(b.def, 'setup')
@@ -995,7 +995,7 @@ function keeper() {
   let load = linesOf(b.def, 'worked.player.load')[0]!
   load = pick(found(outcome(at, load, 0), 'value', 'Value').options(), 'the total of').apply(load)
   load = pick(found(outcome(at, load, 0), 'pick', 'Property').options(b.def), 'Weight').apply(load)
-  load = pick(found(outcome(at, load, 0), 'pick', 'Which').options(b.def), "Token in this player's Shelf").apply(load)
+  load = pick(found(outcome(at, load, 0), 'pick', 'Which').options(b.def), "Tokens in this player's Shelf").apply(load)
   save('worked.player.load', load)
 
   at = atFor(b.def, 'actions.take')
@@ -1189,7 +1189,7 @@ function offer() {
   at = atFor(b.def, 'worked.player.total')
   limit = linesOf(b.def, 'worked.player.total')[0]!
   limit = pick(the(slots(limit, at), 'value').options(), 'the total of').apply(limit)
-  for (const [label, words] of [['Property', 'Worth'], ['Which', "Item in this player's Shelf"]] as const)
+  for (const [label, words] of [['Property', 'Worth'], ['Which', "Items in this player's Shelf"]] as const)
     limit = pick(the(slots(limit, at), 'pick', label).options(b.def), words).apply(limit)
   save('worked.player.total', limit)
 
@@ -1361,7 +1361,7 @@ function reveal() {
     const parts = (l: Line) => doParts({ def: b.def, at, line: l }, (l as IfLine).then[0]!)
     let l = linesOf(b.def, 'worked.player.bid')[0]!
     l = pick((parts(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'value') as ValuePart).options(), 'the highest').apply(l)
-    for (const [label, words] of [['Property', 'Power'], ['Which', "Chip in this player's Slot"]] as const)
+    for (const [label, words] of [['Property', 'Power'], ['Which', "Chips in this player's Slot"]] as const)
       l = pick((parts(l).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === label) as PickPart).options(b.def), words).apply(l)
     return l
   })())
