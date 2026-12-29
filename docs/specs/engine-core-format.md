@@ -1910,7 +1910,7 @@ power?" and "Which of these two do you keep?" are all prompts.
 - Manual end of turn: while a phase with `endTurn: "manual"` has a sole active player, changes of current player, `endGame` and phase changes are recorded as a hold instead of applied, and standing rules are paused. `current` still reads the old value. The first phase change is held only if it changes who is active; once a hold exists all later ones are held. A phase time limit applies the held end and skips the phase's `timeout` rules.
 - `pendingEnd` is dropped. The built-in `$endTurn` prompt ("End turn" / "Take back") replaces it. "Take back" is routed to undo.
 - `settle: "turnEnd"` standing rules run only when the turn was handed on.
-- Undo marks live in the room state under `undo` and are never projected. They are dropped when: the random counter changed, the game ended, the action was `$tick` or `$endTurn`, the action says `"undo": false`, the phase is simultaneous, another player now has a prompt open, the active set was not exactly the actor before and after, or the actor learned something (a piece became visible to them, a piece they could not see moved, or a script read something they cannot see; see below). At most 30 marks are kept (1 in `step` mode); the oldest are dropped first when the state is too large.
+- Undo marks live in the room state under `undo` and are never projected. They are dropped when: the random counter changed, the game ended, the action was `$tick` or `$endTurn`, the action says `"undo": false`, the phase is simultaneous, another player now has a prompt open, the active set was not exactly the actor before and after, or the actor learned something (a piece became visible to them, also when the same move hid it again and left them a glimpse of it (41.6), a piece they could not see moved, or a script read something they cannot see; see below). At most 30 marks are kept (1 in `step` mode); the oldest are dropped first when the state is too large.
 - "Learned something" also covers values (20.2: "a piece or value newly visible"). While a move runs, the interpreter notes whether a script looked at something the acting player cannot see, and a move that did cannot be taken back (nor the moves before it):
   - a piece the player could not see when the move began, held as a value by a script (`last(deck)`, the item of a `filter` or `foreach` over a hidden place, a hidden piece picked as a parameter and then named in the effect), one of its properties, or one of its abilities;
   - a list of such pieces given by a function (`filter(deck, c => true)`);
@@ -3471,15 +3471,7 @@ Whether it does is read from the checked rules (a `log` command somewhere in the
 state comes back from the database with other spacing and its keys in another order; the game loaded from it behaves, hides
 and logs exactly as before. `when`, `options` and `extends` are found as keys of the parsed definition.
 
-**What a move showed and hid again** (`glimpsed`). A `reveal` can show a face that the same move takes back, as when two
-tiles that do not match are turned down again. The view then carries, until the next accepted move,
-`glimpsed: { seq, pieces: [{ at, down, card }] }`: for each piece that `reveal` brought into **this viewer's** sight during the
-move and that they do not see now, the place it was at, whether it is still there, and the card as their own view drew it at
-that moment (its `id` replaced by `glimpsed-<n>`, so it cannot be followed). At most 12 pieces. `seq` goes up by one for each
-move that shows something. A viewer who never saw a face is given nothing about it, and an onlooker is never given any.
-The automatic log names them in the reader's line: `turned Sun, Moon face up, then face down`. The table shows each face
-again for about a second and a half (any click ends it) before drawing the state after; with reduced motion it does not,
-and the log line is what says it.
+What a move showed and hid again in one step is in 41.6.
 
 ### 41.5 What the table does by itself (renderer, no format keys)
 
@@ -3514,3 +3506,33 @@ These are rules of the table that draws a view. They add nothing to a definition
   it left is free, and otherwise pushes what it lands on straight down. Nothing overlaps. The callback receives the whole
   list with every widget's place on the screen being arranged (`wide` or `phone`); written into `table.widgets` it is the
   arrangement. Until a `phone` place is written the phone layout stays derived.
+
+### 41.6 What a move showed and hid again (`glimpsed`)
+
+A `reveal` can show a face that the same move takes back, as when two tiles that do not match are turned down again. The
+view then carries, until the next accepted move, `glimpsed: { seq, pieces: [{ at, card }] }`: for each piece that `reveal`
+brought into **this viewer's** sight during the move and that they do not see now, the place it was at and the card as
+their own view drew it at that moment. A piece that lies on a piece `reveal` showed comes into sight with it and is kept
+the same way. What setting up showed and hid is there in the first view. A viewer who never saw a face is given nothing
+about it, and an onlooker is never given any.
+
+A glimpse is a face, never a piece to follow, and it tells a viewer nothing they were not shown:
+
+- **No identity.** The card's `id` is `glimpsed-<n>`, where `n` is its position (from 0) in this viewer's own list as it
+  is drawn. `at` is the outermost place: for a piece lying on another, the place that piece is in, never the piece. The
+  card has no `on`, and its `props` leave out every value declared as a piece or a list of pieces, and any other value
+  that holds a piece id. They are left out, not replaced by tokens.
+- **Nothing of where it went.** There is no word on whether the piece is still at `at`. One that was hidden and then moved
+  out of sight reads exactly like one turned down where it lay.
+- **Each viewer apart.** At most 12 pieces are kept **for each viewer** of one move, counted over that viewer's own faces
+  alone. `seq` is the viewer's own count: it goes up by one for each move that showed **that viewer** something, and never
+  goes down, also not when a move is taken back. So a viewer's ids, `seq` and list are the same whatever anyone else was
+  shown in the same move or in the moves before.
+- **No take-back.** A move that left its mover a glimpse showed them something: it cannot be taken back, nor the moves
+  before it (20.6).
+
+The automatic log names the faces in the reader's line, in one wording whatever became of the pieces:
+`turned Sun, Moon face up, then face down`. Each face is said once: what a timer showed is in the line of the time that
+ran out, not again in the line of the move that found it, and a line never repeats what the move before showed. The table
+shows each face again for about a second and a half (any click ends it) before drawing the state after; with reduced
+motion it does not, and the log line is what says it.

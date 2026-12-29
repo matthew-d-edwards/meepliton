@@ -909,11 +909,11 @@ export const stagePlayers = (def: Def): Option<Expr>[] => values(def, { owner: {
 /** One piece, not several: it has an owner of its own to name. */
 const isOne = (def: Def, at: At, what: Expr, top?: Expr): boolean => top === undefined && !isHole(what) && !chosenSets(def, at).some(x => same(x.set, what)) && whatIs(def, at, what).is === 'piece'
 
-/** A destination that goes by the owner, said again for what is now moved. */
+/** A destination that goes by the owner, said again for what is now moved. Everything of a place to each player would all go to the first: that is asked again. */
 function retarget(def: Def, at: At, d: Extract<Do, { do: 'move' }>, what: Expr, top?: Expr): Expr {
   const many = handed(d.to)
   const zone = many?.own ? many.zone : isNode(d.to) && d.to.op === 'get' && same(d.to.target, get(d.what, 'owner')) ? d.to.prop : null
-  return zone === null ? d.to : isOne(def, at, what, top) ? get(get(what, 'owner'), zone) : ref(`?own.${zone}`)
+  return many && !many.own && top === undefined ? HOLE : zone === null ? d.to : isOne(def, at, what, top) ? get(get(what, 'owner'), zone) : ref(`?own.${zone}`)
 }
 
 /** Where a piece can go: a place, its bottom, each player's own, or a space not yet asked for. */

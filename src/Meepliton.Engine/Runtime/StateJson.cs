@@ -276,21 +276,29 @@ internal static partial class StateJson
                 w.WriteEndObject();
             }
             w.WriteNumber("turn", s.Turn);
-            if (s.GlimpseSeq > 0) w.WriteNumber("glimpseSeq", s.GlimpseSeq);
+            if (s.GlimpseSeq.Count > 0)
+            {
+                w.WriteStartObject("glimpseSeq");
+                foreach (var (reader, seq) in s.GlimpseSeq.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.WriteNumber(reader, seq);
+                w.WriteEndObject();
+            }
             if (s.Glimpses.Count > 0)
             {
-                w.WriteStartArray("glimpses");
-                foreach (var g in s.Glimpses)
+                w.WriteStartObject("glimpses");
+                foreach (var (reader, shown) in s.Glimpses.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                 {
-                    w.WriteStartObject();
-                    w.WriteString("piece", g.Piece);
-                    w.WriteString("at", g.At);
-                    w.WriteStartObject("cards");
-                    foreach (var (reader, card) in g.Cards.OrderBy(kv => kv.Key, StringComparer.Ordinal)) w.WriteString(reader, card);
-                    w.WriteEndObject();
-                    w.WriteEndObject();
+                    w.WriteStartArray(reader);
+                    foreach (var g in shown)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("piece", g.Piece);
+                        w.WriteString("at", g.At);
+                        w.WriteString("card", g.Card);
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
                 }
-                w.WriteEndArray();
+                w.WriteEndObject();
             }
 
             w.WritePropertyName("result");
@@ -347,10 +355,11 @@ internal static partial class StateJson
                 state.Log.Add(new LogLine(line.GetString(),
                     seatLines.ValueKind == JsonValueKind.Object && seatLines.TryGetProperty(state.Log.Count.ToString(CultureInfo.InvariantCulture), out var seats)
                         ? seats.EnumerateObject().ToDictionary(s => s.Name, s => s.Value.GetString()) : null));
-            if (root.TryGetProperty("glimpseSeq", out var glimpseSeq)) state.GlimpseSeq = glimpseSeq.GetInt64();
-            if (root.TryGetProperty("glimpses", out var glimpses))
-                state.Glimpses.AddRange(glimpses.EnumerateArray().Select(g => new Glimpse(Prop(g, "piece").GetString()!, Prop(g, "at").GetString()!,
-                    Prop(g, "cards").EnumerateObject().ToDictionary(c => c.Name, c => c.Value.GetString()!))));
+            if (root.TryGetProperty("glimpseSeq", out var glimpseSeq) && glimpseSeq.ValueKind == JsonValueKind.Object)
+                foreach (var reader in glimpseSeq.EnumerateObject()) state.GlimpseSeq[reader.Name] = reader.Value.GetInt64();
+            if (root.TryGetProperty("glimpses", out var glimpses) && glimpses.ValueKind == JsonValueKind.Object)
+                foreach (var reader in glimpses.EnumerateObject())
+                    state.Glimpses[reader.Name] = reader.Value.EnumerateArray().Select(g => new Glimpse(Prop(g, "piece").GetString()!, Prop(g, "at").GetString()!, Prop(g, "card").GetString()!)).ToList();
             state.LogTotal = root.TryGetProperty("logTotal", out var total) ? total.GetInt64() : state.Log.Count;
             if (root.TryGetProperty("logUnread", out var unread) && unread.ValueKind == JsonValueKind.Object)
                 foreach (var reader in unread.EnumerateObject()) state.LogUnread[reader.Name] = reader.Value.GetInt64();

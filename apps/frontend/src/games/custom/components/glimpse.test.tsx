@@ -8,7 +8,7 @@ import { useGlimpse, withGlimpses } from '../useGlimpse'
 const card = { id: 'glimpsed-0', label: 'Star', color: 'red', image: null, outline: 'rect' as const, aspect: 70, rotation: 0, props: {} }
 const view = (seq?: number) => ({
   zones: [{ key: 'row', cards: [] }], boards: [],
-  ...(seq === undefined ? {} : { glimpsed: { seq, pieces: [{ at: 'row', down: true, card }] } }),
+  ...(seq === undefined ? {} : { glimpsed: { seq, pieces: [{ at: 'row', card }] } }),
 }) as unknown as CustomView
 
 function Probe({ of }: { of: CustomView }) {

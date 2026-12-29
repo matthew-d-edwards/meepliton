@@ -22,15 +22,16 @@ internal static class AutoLog
     /// <summary>The line for the change from <paramref name="before"/> to <paramref name="after"/>.</summary>
     /// <param name="mover">Who moved; null when nobody did (time ran out, or choices made together were carried out), and then every reader, whoever sent the action, reads only what they saw change.</param>
     /// <param name="together">True for what came of choices made together.</param>
+    /// <param name="shownBefore">A state whose glimpses an earlier line of this move has already said, or that are not this move's.</param>
     /// <param name="action">The action taken; null for a move that only asked or answered a question, which the mover reads nothing about.</param>
-    public static LogLine Line(CompiledGame game, GameState before, GameState after, EnginePlayer? mover, ActionRequest request, ActionDef? action, EngineLimits limits, bool together = false)
+    public static LogLine Line(CompiledGame game, GameState before, GameState after, EnginePlayer? mover, ActionRequest request, ActionDef? action, EngineLimits limits, bool together = false, GameState? shownBefore = null)
     {
         string For(string viewer)
         {
             try
             {
                 using var was = JsonDocument.Parse(Projection.Project(game, before, viewer, limits, tableOnly: true));
-                using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true));
+                using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true, shownBefore));
                 return Seen(was.RootElement, now.RootElement, mover?.Name, together);
             }
             catch (RuleException)
@@ -42,7 +43,7 @@ internal static class AutoLog
         string OwnAndShown(string viewer)
         {
             var said = Own(game.Model, before, after, mover!, request, action!);
-            using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true));
+            using var now = JsonDocument.Parse(Projection.Project(game, after, viewer, limits, tableOnly: true, shownBefore));
             var shown = Glimpsed(now.RootElement);
             return shown.Count == 0 ? said : $"{said.Replace($" ({Hidden})", "")}; {string.Join("; ", shown)}";
         }
@@ -142,8 +143,7 @@ internal static class AutoLog
     /// <summary>The faces the reader's view says this move showed them and hid again.</summary>
     private static List<string> Glimpsed(JsonElement view) =>
         view.ValueKind == JsonValueKind.Object && view.TryGetProperty("glimpsed", out var glimpsed)
-            ? Each(glimpsed, "pieces").GroupBy(p => p.GetProperty("down").GetBoolean()).Select(g =>
-                $"turned {string.Join(", ", g.Select(p => Short(Text(p.GetProperty("card"), "label"))))} face up{(g.Key ? ", then face down" : "")}").ToList()
+            ? [$"turned {string.Join(", ", Each(glimpsed, "pieces").Select(p => Short(Text(p.GetProperty("card"), "label"))))} face up, then face down"]
             : [];
 
     /// <summary>

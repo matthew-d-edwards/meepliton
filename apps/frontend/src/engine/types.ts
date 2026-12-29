@@ -584,8 +584,8 @@ export interface CustomView {
   log: string[]
   /** Every line written so far, once `log` keeps only the last of them; absent before that. */
   logTotal?: number
-  /** Section 41.6: faces the last move showed this viewer and hid again; `at` is a zone, space or link key. */
-  glimpsed?: { seq: number; pieces: { at: string; down: boolean; card: CardView }[] }
+  /** Section 41.6: faces the last move showed this viewer and hid again; `at` is a zone, space or link key, `seq` this viewer's own count. */
+  glimpsed?: { seq: number; pieces: { at: string; card: CardView }[] }
   mode: 'turns' | 'simultaneous'
   /** Simultaneous: who has locked in a choice. */
   submittedPlayerIds: string[]

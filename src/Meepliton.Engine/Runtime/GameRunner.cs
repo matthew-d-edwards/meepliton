@@ -100,8 +100,9 @@ internal static class GameRunner
                     var action = cycle.OnlyAsked || Undo.IsDeclined(state, request) ? null : Undo.ActionOf(game.Model, state, request);
                     // Choices made together: nobody ever views the table as it stood when the last choice was locked in, so no line
                     // is drawn from it. The last chooser's line shows others no change; all that came about is nobody's.
-                    work.AddLog(AutoLog.Line(game, moved, cycle.AllIn is null ? work : moved, mover, request, action, limits));
-                    if (cycle.AllIn is not null) work.AddLog(AutoLog.Line(game, moved, work, null, request, null, limits, together: true));
+                    // A face is said once: not again after the clock's line, and never the move before's (which `state` still holds).
+                    work.AddLog(AutoLog.Line(game, moved, cycle.AllIn is null ? work : moved, mover, request, action, limits, shownBefore: cycle.AllIn is null ? cycle.AfterClock : moved));
+                    if (cycle.AllIn is not null) work.AddLog(AutoLog.Line(game, moved, work, null, request, null, limits, together: true, shownBefore: cycle.AfterClock));
                 }
             }
             foreach (var passed in cycle.Passed) work.AddLog(new LogLine(passed));

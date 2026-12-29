@@ -33,9 +33,5 @@ internal static class LiveRules
 
     /// <summary>True when the piece is in a live place; a piece on another piece counts where the outermost piece is.</summary>
     public static bool IsLive(GameModel model, GameState state, string piece)
-    {
-        var key = state.Location[piece];
-        while (GameState.IsOnKey(key)) key = state.Location[key[GameState.OnPrefix.Length..]];
-        return model.Where(key).Container is { Live: true };
-    }
+        => model.Where(state.OutermostPlace(piece)).Container is { Live: true };
 }

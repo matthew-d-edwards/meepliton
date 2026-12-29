@@ -10,14 +10,18 @@ namespace Meepliton.Engine;
 internal static class Projection
 {
     /// <param name="tableOnly">True to stop after the table itself (stage, turn, players, values, places): what <see cref="AutoLog"/> compares.</param>
-    public static byte[] Project(CompiledGame game, GameState state, string viewer, EngineLimits limits, bool tableOnly = false) =>
-        Draw(game, game.Model, state, viewer, limits, tableOnly, only: null);
+    /// <param name="said">A state whose glimpses are left out: the log has already said them (41.6).</param>
+    public static byte[] Project(CompiledGame game, GameState state, string viewer, EngineLimits limits, bool tableOnly = false, GameState? said = null) =>
+        Draw(game, game.Model, state, viewer, limits, tableOnly, only: null, said);
 
-    /// <summary>One piece as this viewer's table draws it.</summary>
+    /// <summary>
+    /// The face of one piece as this viewer's table draws it, to keep as a glimpse (41.6): without what would let the piece
+    /// be followed once it is out of sight, which is a value that names a piece and the pieces lying on it.
+    /// </summary>
     public static byte[] Card(GameModel model, GameState state, string viewer, EngineLimits limits, string piece) =>
-        Draw(null, model, state, viewer, limits, tableOnly: true, only: piece);
+        Draw(null, model, state, viewer, limits, tableOnly: true, only: piece, already: null);
 
-    private static byte[] Draw(CompiledGame? game, GameModel model, GameState state, string viewer, EngineLimits limits, bool tableOnly, string? only)
+    private static byte[] Draw(CompiledGame? game, GameModel model, GameState state, string viewer, EngineLimits limits, bool tableOnly, string? only, GameState? already)
     {
         var budget = new Budget(limits);
         var hiddenIds = new HiddenIds(model, state, viewer);
@@ -94,20 +98,23 @@ internal static class Projection
         w.WriteEndArray();
 
         // What the last move showed this viewer and they no longer see (41.6).
-        var glimpsed = state.Glimpses.Where(g => g.Cards.ContainsKey(viewer) && !hiddenIds.Sees(g.Piece)).ToList();
-        if (glimpsed.Count > 0)
+        var glimpsed = state.Glimpses.GetValueOrDefault(viewer)?.Where(g => !hiddenIds.Sees(g.Piece)).ToList() ?? [];
+        var saidBefore = already?.Glimpses.GetValueOrDefault(viewer)?.Select(g => g.Piece).ToHashSet() ?? [];
+        if (glimpsed.Any(g => !saidBefore.Contains(g.Piece)))
         {
             w.WriteStartObject("glimpsed");
-            w.WriteNumber("seq", state.GlimpseSeq);
+            w.WriteNumber("seq", state.GlimpseSeq.GetValueOrDefault(viewer));
             w.WriteStartArray("pieces");
-            foreach (var g in glimpsed)
+            foreach (var (g, n) in glimpsed.Select((g, n) => (g, n)))
             {
+                if (saidBefore.Contains(g.Piece)) continue;
                 w.WriteStartObject();
                 w.WriteString("at", g.At);
-                // Still where it was shown: it was turned back down there.
-                w.WriteBoolean("down", state.Location.GetValueOrDefault(g.Piece) == g.At);
+                // Numbered by its place in this viewer's own list: nothing in it tells what anyone else was shown.
+                var card = System.Text.Json.Nodes.JsonNode.Parse(g.Card)!.AsObject();
+                card["id"] = $"glimpsed-{n}";
                 w.WritePropertyName("card");
-                w.WriteRawValue(g.Cards[viewer]);
+                card.WriteTo(w);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -406,10 +413,11 @@ internal static class Projection
             writer.WriteStartObject("props");
             foreach (var (k, v) in piece.Props)
             {
+                if (only is not null && NamesPiece(v)) continue;
                 writer.WritePropertyName(k);
                 Normalizer.WriteValue(writer, v);
             }
-            WriteValues(writer, new Owner(Owner.Piece, id), model.SetById[piece.Set].Vars, id);
+            WriteValues(writer, new Owner(Owner.Piece, id), model.SetById[piece.Set].Vars, id, faceOnly: only is not null);
             writer.WriteEndObject();
             if (look.Parts is not null)
             {
@@ -425,7 +433,7 @@ internal static class Projection
                 }
                 writer.WriteEndArray();
             }
-            var carried = state.Zones.GetValueOrDefault(GameState.OnKey(id))?.Where(hiddenIds.Sees).ToList();
+            var carried = only is not null ? null : state.Zones.GetValueOrDefault(GameState.OnKey(id))?.Where(hiddenIds.Sees).ToList();
             if (carried is { Count: > 0 })
             {
                 writer.WriteStartArray("on");
@@ -453,12 +461,22 @@ internal static class Projection
 
         // The one writer of a thing's values: each by name, left out when this viewer is not shown it (33.2). The id of a piece
         // the viewer cannot see is masked whether or not the value was declared to hold pieces (20.6).
-        void WriteValues(Utf8JsonWriter writer, Owner owner, IReadOnlyList<VarDef> vars, object self)
+        // True for a value that is a piece, or a list or map that holds one.
+        bool NamesPiece(object? value) => value switch
+        {
+            string s => state.Components.ContainsKey(s),
+            List<object?> list => list.Any(NamesPiece),
+            MapValue map => map.Entries.Any(e => NamesPiece(e.Key) || NamesPiece(e.Value)),
+            _ => false,
+        };
+
+        void WriteValues(Utf8JsonWriter writer, Owner owner, IReadOnlyList<VarDef> vars, object self, bool faceOnly = false)
         {
             foreach (var v in vars)
             {
                 if (!hiddenIds.SeesValue(owner, v)) continue;
                 var value = v.Compute is null ? state.Value(model, owner, v.Id) : Derived(v, owner, self);
+                if (faceOnly && (v.Declaration.HoldsPieces || NamesPiece(value))) continue;
                 writer.WritePropertyName(v.Id);
                 Normalizer.WriteValue(writer, Values.Wire(hiddenIds.Mask(value)));
             }

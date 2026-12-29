@@ -115,7 +115,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
             <button type="button" key={p.id} className="st-link" onClick={() => onShow({ on: 'stage', id: p.id })}>in {stageName(def, p.id)}</button>
           ))}
           {/* Words, not the × of its lines: this takes the whole of it. */}
-          {deletable && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
+          {deletable && !(stage && named.action) && <button type="button" data-del="rule" className="st-quiet st-end" aria-label={`Delete ${label}`} onClick={() => onRemove(target)}>Delete</button>}
         </div>
         {named.action && <Asks def={def} object={of.ref} method={named} isOpen={isOpen} drafts={drafts} change={change} body={body}
           commit={commit} onUsed={onUsed} onShow={stage ? () => undefined : onShow} onNote={onNote} />}

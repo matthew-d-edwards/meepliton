@@ -88,12 +88,12 @@ export function placed(def: Def): Def {
     const each = c.scope === 'player'
     const ids = spaceIds(b)
     const valid = new Set(ids.map(id => `${b.id}@${id}`))
-    const first = `${b.id}@${ids[0]}`
-    // New pieces of a shared set on a grid take the empty squares in order; elsewhere all may set out together, on the first.
-    const free = !each && b.generate && 'rows' in b.generate && !grows(b) ? [...valid].filter(k => !(c.items ?? []).some(it => startsOf(it).includes(k))) : []
+    const first = `${b.id}@${ids[0]}`, starts = (c.items ?? []).flatMap(startsOf).filter(k => valid.has(k)), together = starts.length > 1 && new Set(starts).size === 1
+    // New pieces of a shared set on a grid take the empty squares in order, unless those there all set out together: then they join them. Elsewhere all may set out together, on the first.
+    const free = !each && !together && b.generate && 'rows' in b.generate && !grows(b) ? [...valid].filter(k => !(c.items ?? []).some(it => startsOf(it).includes(k))) : []
     const items = (c.items ?? []).map((it): ItemDef => {
       const old = startsOf(it)
-      const at = Array.from({ length: each ? def.meta.maxPlayers : 1 }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free.shift() ?? first))
+      const at = Array.from({ length: each ? def.meta.maxPlayers : 1 }, (_, seat) => (old[seat] && valid.has(old[seat]) ? old[seat] : free.shift() ?? (together ? starts[0]! : first)))
       // Squares of seats there are no longer are kept, so they are back when the seats are; the engine passes over them.
       const spare = old.slice(at.length)
       const end = spare.findIndex(k => !valid.has(k))

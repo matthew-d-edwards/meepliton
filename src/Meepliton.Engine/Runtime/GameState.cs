@@ -14,7 +14,7 @@ internal sealed record LogLine(string? Text, IReadOnlyDictionary<string, string?
 /// A face a move showed someone (41.6): where the piece was then, and for each reader who could not see it before, the piece
 /// as their view drew it at that moment. Kept until the next accepted move.
 /// </summary>
-internal sealed record Glimpse(string Piece, string At, IReadOnlyDictionary<string, string> Cards);
+internal sealed record Glimpse(string Piece, string At, string Card);
 
 /// <summary>Per-piece data that differs from the defaults: changeable values and who may see the piece.</summary>
 internal sealed class PieceInfo
@@ -257,6 +257,14 @@ internal sealed class GameState
         if (Zones.TryGetValue(key, out var list)) return list;
         if (IsOnKey(key) && Components.ContainsKey(key[OnPrefix.Length..])) return Zones[key] = [];
         throw new KeyNotFoundException($"Unknown place '{key}'.");
+    }
+
+    /// <summary>The place a piece is in, looking through what it lies on.</summary>
+    public string OutermostPlace(string piece)
+    {
+        var key = Location[piece];
+        while (IsOnKey(key)) key = Location[key[OnPrefix.Length..]];
+        return key;
     }
 
     /// <summary>The piece this piece sits on, or null when it is in an ordinary place.</summary>
@@ -540,10 +548,10 @@ internal sealed class GameState
         if (info.IsDefault) Pieces.Remove(component);
     }
 
-    /// <summary>What the last move showed (41.6); <see cref="GlimpseSeq"/> tells one move's from the next.</summary>
-    public List<Glimpse> Glimpses { get; init; } = [];
+    /// <summary>What the last move showed each reader (41.6); <see cref="GlimpseSeq"/> tells one move's from the next, for each reader apart.</summary>
+    public Dictionary<string, List<Glimpse>> Glimpses { get; init; } = [];
 
-    public long GlimpseSeq { get; set; }
+    public Dictionary<string, long> GlimpseSeq { get; init; } = [];
 
     /// <summary>How many lines have ever been added to the log (the log keeps only the last 50). Not stored; for the simulator.</summary>
     public long LogTotal { get; set; }
@@ -606,8 +614,8 @@ internal sealed class GameState
             Seed = Seed,
             Counter = Counter,
             Log = [.. Log],
-            Glimpses = [.. Glimpses],
-            GlimpseSeq = GlimpseSeq,
+            Glimpses = Glimpses.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()),
+            GlimpseSeq = new Dictionary<string, long>(GlimpseSeq),
             Turn = Turn,
             LogTotal = LogTotal,
             LogUnread = new Dictionary<string, long>(LogUnread),

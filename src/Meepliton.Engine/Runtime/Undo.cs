@@ -89,6 +89,7 @@ internal static class Undo
         restored.PromptSeq = Math.Max(restored.PromptSeq, state.PromptSeq);
         restored.Turn = state.Turn + 1;
         restored.Glimpses.Clear();
+        foreach (var (reader, seq) in state.GlimpseSeq) restored.GlimpseSeq[reader] = Math.Max(restored.GlimpseSeq.GetValueOrDefault(reader), seq);
         return new Outcome(restored, null, false, sink?.Entries);
     }
 
@@ -172,9 +173,13 @@ internal static class Undo
         return open?.Held is { } held ? model.ActionById.GetValueOrDefault(held.Action) : null;
     }
 
-    /// <summary>True when the move showed the player something they could not see, or moved a piece out of a place they could not see into.</summary>
+    /// <summary>
+    /// True when the move showed the player something they could not see, also when it hid it again before it ended (a glimpse,
+    /// 41.6), or moved a piece out of a place they could not see into.
+    /// </summary>
     internal static bool LearnedSomething(GameModel model, GameState before, GameState after, string player)
     {
+        if (after.Glimpses.GetValueOrDefault(player) is { Count: > 0 }) return true;
         var seenBefore = HiddenIds.VisibleTo(model, before, player);
         foreach (var id in HiddenIds.VisibleTo(model, after, player))
             if (before.Components.ContainsKey(id) && !seenBefore.Contains(id)) return true;

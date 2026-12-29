@@ -13,7 +13,7 @@ import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, w
 
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
 /** `min` and `max`: what a typed number is meant to be within. A row outside them is marked; nothing is changed. */
-export interface Column { id: string; name: string; type: T; values?: string[]; min?: number; max?: number }
+export interface Column { id: string; name: string; type: T; values?: string[]; min?: number; max?: number; /** A number that was a word list: its pieces are still named and drawn by it as they were. */ word?: boolean }
 /** `actions.<id>` (a method), `procedures.<id>` (a named ruleset, a named event or a listener), `rules.<id>` (an event of the engine), `where.<action>` (the spaces a method may pick),
  *  `where.<action>.<ask>` (which players or pieces it may be asked for), `limit.<action>.<ask>.<min|max>` (the limits of a number asked for, or how many pieces), `worked.<object>.<property>`
  *  (how a worked-out value is found) or `setup` (the game starts). */
@@ -51,7 +51,7 @@ export type Def = Omit<GameDefinition, 'builder' | 'meta' | 'rules' | 'boards'> 
 export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: string } | { on: 'place'; id: string } | { on: 'stage'; id: string }
 /** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or painted on the squares, `worked` ones are worked out, and the
  *  others start somewhere and change. `own`: a player's value that only that player sees. */
-export interface Prop { id: string; name: string; type: T; values?: string[]; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean; /** How a shown number is drawn: a die, a track, tokens; absent for its figure. */ as?: 'die' | 'track' | 'tokens'; /** The picture drawn beside it, or as each token. */ icon?: string }
+export interface Prop { id: string; name: string; type: T; values?: string[]; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; word?: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean; /** How a shown number is drawn: a die, a track, tokens; absent for its figure. */ as?: 'die' | 'track' | 'tokens'; /** The picture drawn beside it, or as each token. */ icon?: string }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
 export const keyOf = (r: ObjRef): string => ('id' in r ? `${r.on}:${r.id}` : r.on)
@@ -263,7 +263,7 @@ export function blank(name: string): Def {
 
 /** Names the engine or Studio already means something by. */
 const RESERVED = [...['askNumber', 'askPlayer', 'askChoice'].flatMap(n => [n, ...[2, 3, 4, 5, 6].map(i => `${n}${i}`)]), 'var', 'if', 'else', 'foreach', 'in', 'true', 'false', 'null', 'and', 'or', 'not', 'is', 'me', 'current', 'players', 'phase',
-  'order', 'option', 'this', 'each', 'each2', 'each3', 'x', 'target', 'space', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team']
+  'order', 'option', 'this', 'each', 'each2', 'each3', 'x', 'target', 'space', 'card', 'player', 'piece', 'from', 'to', 'thing', 'old', 'new', 'previous', 'action', 'name', 'seat', 'team', 'movedEach']
 const RESERVED_COLUMNS = ['kind', 'item', 'owner', 'index', 'id']
 /** A space's own names. */
 const RESERVED_SPACE = [...RESERVED_COLUMNS, 'row', 'col', 'label', 'state', 'board', 'cost']
@@ -331,7 +331,7 @@ function face(def: Def, kind: string): { label: Expr; detail: Expr; mark: Expr |
   // A player's own piece says whose it is, so it is not told by colour alone.
   const theirs = (what: Expr): Expr => (each ? bin('+', bin('+', get(get(ref('card'), 'owner'), 'name'), lit("'s ")), what) : what)
   // Without a name of its own, a piece that comes in kinds is named by which: "Red Ticket", so two can be told apart.
-  const sorts = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed && p.type === 'list')
+  const sorts = properties(def, { on: 'piece', id: kind }).filter(p => p.fixed && (p.type === 'list' || p.word))
   const sort = sorts.length === 1 ? sorts[0] : undefined
   const name = title ? get(ref('card'), title.id) : sort ? bin('+', get(ref('card'), sort.id), lit(` ${kindName(def, kind)}`)) : lit(kindName(def, kind))
   // A yes on the table also marks the face, however small it is drawn.
@@ -622,7 +622,7 @@ export function addSides(def: Def, { kind, sides }: { kind: string; sides: strin
   return next
 }
 
-export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; of?: string; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean; as?: Prop['as'] | null; icon?: string | null }): Def {
+export function updateProperty(def: Def, { on: _on, id, kind, ...to }: { on?: 'property'; id: string; kind?: string; name?: string; type?: T; of?: string; values?: string[]; start?: number | string | boolean | null; min?: number | null; max?: number | null; show?: boolean; worked?: Expr; own?: boolean; as?: Prop['as'] | null; icon?: string | null; word?: boolean }): Def {
   const change = <X extends object>(x: X, more: object): X => Object.fromEntries(Object.entries({ ...x, ...more }).filter(([, v]) => v !== undefined)) as X
   const { name, type, of, start, worked, own, min, max, as, icon, ...rest } = to
   // A number may be kept from … to …; no other type has limits.
@@ -953,7 +953,7 @@ export const needsValues = (def: Def, { kind, id }: PropRef): boolean =>
 export function asNumber(def: Def, kind: string, id: string): Def | undefined {
   const words = columns(def, kind).find(c => c.id === id && c.type === 'list')?.values
   const made = words?.every(w => /^-?\d+$/.test(w)) ? setType(def, { target: { on: 'property', kind, id }, type: 'number' }) : undefined
-  return made && 'def' in made ? made.def : undefined
+  return made && 'def' in made ? updateProperty(made.def, { kind, id, word: true }) : undefined
 }
 
 /** A property's type changes only while no rule uses it and no typed cell would be lost. */
@@ -971,7 +971,7 @@ export function setType(def: Def, { target, type, of, values: given }: { target:
   if (lost) return { uses: [rowCount(def, kind, lost)] }
   const numbers = type === 'number' ? (columns(def, kind).find(c => c.id === id)!.values ?? []).map(Number) : []
   const range = numbers.length && numbers.every(Number.isInteger) /* they were a range, and are one again */ ? { min: Math.min(...numbers), max: Math.max(...numbers) } : {}
-  return { def: setRows(updateProperty(def, { ...target, type, values, ...range }), { kind, rows }) }
+  return { def: setRows(updateProperty(def, { ...target, type, values, ...range, word: undefined }), { kind, rows }) }
 }
 
 /** One or one for each player, and who sees it. Rules name the two sorts differently, so a used place cannot change sort. */

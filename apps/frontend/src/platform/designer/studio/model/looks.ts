@@ -175,7 +175,7 @@ export const showable = (def: Def, kind: string): Prop[] =>
 export function usual(def: Def, kind: string): Shown[] {
   const title = columns(def, kind).find(c => c.type === 'text')
   const rest = showable(def, kind).filter(p => p.id !== title?.id)
-  const numbers = rest.filter(p => p.type === 'number')
+  const numbers = rest.filter(p => p.type === 'number' && !p.word)
   const out: Shown[] = []
   if (owned(def, kind)) out.push({ at: 'face', as: 'color', of: OWNER })
   if (title) out.push({ at: 'top', as: 'text', of: title.id })
