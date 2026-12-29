@@ -57,7 +57,7 @@ describe('jumping over a neighbour on a hex board', () => {
 })
 
 describe('turning every card back', () => {
-  it('a board is offered to be turned or removed, not to be moved', () => {
+  it('everything on a board is offered to be turned, removed or moved', () => {
     let def = addPlace(blank('g'), { name: 'Grid', each: false, sees: 'everyone', layout: 'square', rows: 3, cols: 4 })
     def = startIn(addKind(def, { name: 'Card' }), { kind: 'card', place: 'grid', each: false })
     def = addMethod(def, { on: { on: 'piece', id: 'card' }, name: 'Turn over', from: 'grid' })
@@ -70,6 +70,6 @@ describe('turning every card back', () => {
     }
     expect(offered('Turn face up or down')).toContain('everything on Grid')
     expect(offered('Remove')).toContain('everything on Grid')
-    expect(offered('Move')).not.toContain('everything on Grid')
+    expect(offered('Move')).toContain('everything on Grid')
   })
 })

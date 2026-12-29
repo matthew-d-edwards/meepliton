@@ -34,7 +34,7 @@ Press **+ Piece kind** (the kind is made and its page opens; type its name). Add
 
 Press **+ Place**: the place is made and its page opens. Type its name (press the name at the top to change it later), then choose:
 
-- **Spaces**: none (a pile, a row or a hand), a square grid, a hex grid, a ring, or ones you link yourself.
+- **Spaces**: none (a pile, side by side, or a hand), a row or grid of squares, a hex grid, a ring, or ones you link yourself. A row of five spaces is squares with 1 row and 5 columns; a property painted on spaces gives each its own value.
 - **Who has one**: everyone shares one, or each player has their own.
 - **Who sees it**: everyone, only its player, nobody. Pieces nobody may see show their backs and a count.
 
@@ -76,7 +76,7 @@ Add a line with **+ line**. Each line is a sentence made of dropdowns that list 
 | **If…** | Tests something, then does what follows. **+ and**, **+ or**, **+ otherwise**, **+ otherwise if** |
 | **Refuse…** | Stops the method with a reason the player sees. Refuse lines are checked first |
 | **Set**, **Add**, **Subtract** | Change a property |
-| **Move** | Move a piece, the top of a place (**how many** says how many), or everything in a place, to a place or space |
+| **Move** | Move a piece, the top of a place (**how many** says how many), or everything in a place or on a board, to a place or space. **its owner’s** Supply sends each back to whoever owns it; **each player’s** Hand deals to everyone |
 | **Show**, **Shuffle** | Show a piece or place to a player or everyone; shuffle a place |
 | **For each** | Repeat lines for each player, piece or space, with a filter, or for each place that has a value of one name (each place with Points). A method can ask the player for one of the places, and **the only player with the most…** pieces in a place wins it |
 | **Run** | Run another ruleset |
@@ -85,7 +85,7 @@ Add a line with **+ line**. Each line is a sentence made of dropdowns that list 
 | **End the turn** | Choose who is next: the next player, or any player you can name (**who played the highest…**) |
 | **End the game** | Say who wins: a player, or whoever has the most or least of a property |
 
-Values can be counted and worked out in the line: the number of, the total of, the highest, the lowest, +, −, ×, the steps between two spaces, the biggest group of spaces that match.
+Values can be counted and worked out in the line: a random roll from … to …, the number of, the total of, the highest, the lowest, +, −, ×, the steps between two spaces, the biggest group of spaces that match.
 
 Conditions are the same everywhere: in **If**, **Refuse**, and after **+ where** on any set. **+ and** and **+ or** add a test; mixing them brackets the last one.
 

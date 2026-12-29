@@ -2,7 +2,7 @@
 // The law: writeRuleset(readRuleset(ast)) equals ast. It holds by construction: a statement becomes a line only when
 // writing that line gives the statement back; anything else is kept untouched as `raw`.
 import type { ActionDef } from '../../../../engine/types'
-import { bin, call, cmd, get, holes, HOLE, isHole, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
+import { bin, call, cmd, get, handed, holes, HOLE, isHole, isNode, lambda, lambdaBody, list, lit, litOf, not, path, pathOf, ref, same, viaPartner, type Arg, type Expr, type Stmt } from './ast'
 import { FORM, formOf, isSet, tokens, type Form, type Takes } from './forms'
 import { straightLink } from './boards'
 import { anyonesOf } from './events'
@@ -18,9 +18,8 @@ export type Test =
   | { t: 'cmp'; left: Expr; op: Cmp; right: Expr }
   | { t: 'oneOf'; value: Expr; of: (number | string | boolean)[]; not?: boolean }
   | { t: 'any'; not?: boolean; set: Expr; where: Cond }
-  /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away),
-   *  on an edge of the board, or forward or on the far edge for a player of that board. `line` and `diagonal` are any
-   *  distance, or exactly `n`. */
+  /** Where a space is: from another (`of`; `painted`: the steps around it, as `"row,col"` differences; `n` squares away), on an edge of the board, or forward or on the far edge for a player of
+   *  that board. `line` and `diagonal` are any distance, or exactly `n`. */
   | { t: 'near'; space: Expr; of?: Expr; rel: Rel; offsets: string[]; ways?: Ways; n?: Expr; clear?: boolean; edge?: Edge; player?: Expr; board?: string; not?: boolean;
       /** `joined`: the test a link must pass to be gone along (`x` is the link); true for any link. */ through?: Expr | true }
   /** The player is shown the piece (by where it is, or because it was shown to them). */
@@ -79,8 +78,7 @@ export type Line =
   | { kind: 'refuse'; cond: Cond; message: string }
   /** The spaces a method may pick: a condition alone. */
   | { kind: 'where'; cond: Cond }
-  /** Anything written some other way, shown as Advanced and written back as it is: a statement, a value, a test or, where
-   *  it `refuses`, a requirement. */
+  /** Anything written some other way, shown as Advanced and written back as it is: a statement, a value, a test or, where it `refuses`, a requirement. */
   | { kind: 'raw'; code: unknown; refuses?: boolean }
 
 export type Require = NonNullable<ActionDef['require']>[number]
@@ -107,10 +105,7 @@ function writableDo(d: Do): Do | null {
   return lines.length && !(d.do === 'each' && holes(d.each)) ? { ...d, lines } : null
 }
 
-/**
- * What of a line goes into the definition; null while nothing of it can. A "to" keeps its finished tests; every other line
- * is written whole or not at all, but for what is nested in it.
- */
+/** What of a line goes into the definition; null while nothing of it can. A "to" keeps its finished tests; every other line is written whole or not at all, but for what is nested in it. */
 function writable(l: Line): Line | null {
   switch (l.kind) {
     case 'raw': return l
@@ -403,12 +398,31 @@ function parseTaken(a: Arg | undefined): { what: Expr; top?: Expr } | null {
   return isValue(a) ? { what: a } : null
 }
 
+/** The one a Move of many is moving: a name no For each the designer adds can have. */
+const MOVED = 'movedEach'
+function writeMany(d: Extract<Do, { do: 'move' }>, { own, zone }: NonNullable<ReturnType<typeof handed>>): Stmt {
+  const one = ref(MOVED)
+  const to = get(own ? get(one, 'owner') : one, zone)
+  return { op: 'foreach', var: MOVED, in: own ? taken(d) : players, do: [writeDo({ ...d, what: own ? one : d.what, top: own ? undefined : d.top, to })] }
+}
+function parseMany(s: Extract<Stmt, { op: 'foreach' }>): Do | null {
+  const d = s.do.length === 1 ? parseDo(s.do[0]!) : null
+  const to = d?.do === 'move' && isNode(d.to) && d.to.op === 'get' ? d.to : null
+  if (d?.do !== 'move' || !to) return null
+  if (same(s.in, players)) return { ...d, to: ref(`?each.${to.prop}`) }
+  const moved = same(d.what, ref(MOVED)) && d.top === undefined ? parseTaken(s.in as Arg) : null
+  return moved && { do: 'move', ...moved, to: ref(`?own.${to.prop}`), ...(d.bottom ? { bottom: true } : {}) }
+}
+
 export function writeDo(d: Do): Stmt {
   switch (d.do) {
     case 'each': return { op: 'foreach', var: d.var, in: d.each, do: writeRuleset(d.lines) }
     case 'if': return writeRuleset(d.lines)[0]!
     case 'set': return { op: 'assign', target: d.target, value: d.how === 'to' ? d.value : bin(d.how === 'add' ? '+' : '-', d.target, d.value) }
-    case 'move': return cmd('move', taken(d), d.to, ...(d.bottom ? [lit('bottom')] : []))
+    case 'move': {
+      const many = handed(d.to)
+      return many ? writeMany(d, many) : cmd('move', taken(d), d.to, ...(d.bottom ? [lit('bottom')] : []))
+    }
     case 'show': return cmd('reveal', taken(d), d.to)
     case 'remove': return cmd('destroy', taken(d))
     case 'goto': return cmd('goto', lit(d.stage))
@@ -431,6 +445,7 @@ function parseDo(s: Stmt): Do | null {
       return { do: 'set', target, how: value.operator === '+' ? 'add' : 'subtract', value: value.right }
     return isValue(value) ? { do: 'set', target, how: 'to', value } : null
   }
+  if (s.op === 'foreach' && s.var === MOVED) return parseMany(s)
   if (s.op === 'foreach') return (isSet(s.in) || pathOf(s.in) !== null || (isNode(s.in) && s.in.op === 'list')) && /^each\d?$/.test(s.var) ? { do: 'each', var: s.var, each: s.in, lines: s.do.flatMap(readStmt) } : null
   if (s.op === 'if') { const lines = parseIf(s); return lines && { do: 'if', lines } }
   if (s.op !== 'do') return null
@@ -584,10 +599,8 @@ const statements = (script: ActionDef['effect']): Stmt[] => {
 }
 export const readScript = (script: ActionDef['effect'] | undefined): Line[] => readRuleset(statements(script ?? []))
 
-/**
- * Where the method's own piece stood when it was chosen. What a method does is worked out from there, so the order of its
- * lines does not matter: the square between is the same before and after the piece has moved.
- */
+/** Where the method's own piece stood when it was chosen. What a method does is worked out from there, so the order of its lines does not matter: the square between is the same before and after
+ *  the piece has moved. */
 const START = 'thisStart'
 const STOOD = call('spaceOf', ref('this'))
 const startOf: Stmt = { op: 'var', name: START, value: STOOD }

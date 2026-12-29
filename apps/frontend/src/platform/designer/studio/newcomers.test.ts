@@ -32,8 +32,8 @@ describe('a value', () => {
   })
 
   it('offers a roll beside the typed number, only where something happens', () => {
-    expect(words(rightsFor(def, at, total, 'set'))).toContain('a random number from … to …')
-    expect(words(rightsFor(def, at, total, 'test'))).not.toContain('a random number from … to …')
+    expect(words(rightsFor(def, at, total, 'set'))).toContain('a random roll from … to …')
+    expect(words(rightsFor(def, at, total, 'test'))).not.toContain('a random roll from … to …')
   })
 })
 

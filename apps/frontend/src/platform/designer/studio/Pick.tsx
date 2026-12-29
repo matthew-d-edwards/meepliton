@@ -177,7 +177,7 @@ export function PlacePick({ def, label, value, own, onPick }: { def: Def; label:
 }
 
 /** A typed whole number, taken a moment after the typing stops, on Enter or on leaving the field. */
-export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, placeholder }: { placeholder?: string; label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
+export function NumberInput({ label, value, onCommit, onClear, min, autoFocus }: { label: string; value: number | null; onCommit: (n: number) => void; onClear?: () => void; min?: number; autoFocus?: boolean }) {
   const [typed, setTyped] = useState<string | null>(null)
   const announce = useContext(Announce)
   const n = Math.trunc(Number(typed))
@@ -198,15 +198,15 @@ export function NumberInput({ label, value, onCommit, onClear, min, autoFocus, p
     setTyped(null)
   }
   return (
-    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} placeholder={placeholder} value={typed ?? (value === null ? '' : String(value))} onFocus={e => e.target.select()} onMouseUp={e => e.preventDefault()}
+    <input type="number" className="st-num" aria-label={label} min={min} autoFocus={autoFocus} value={typed ?? (value === null ? '' : String(value))} onFocus={e => e.target.select()} onMouseUp={e => e.preventDefault()}
       onChange={e => setTyped(e.target.value)} onBlur={take} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); take() } }} />
   )
 }
 
 /** `+`: a grid that grows where pieces are put. */
 type Layout = Made | 'square+' | 'hex+'
-const LAYOUTS: [Layout, string][] = [['pile', 'none (a pile)'], ['row', 'none (a row)'], ['fan', 'none (a hand)'],
-  ['square', 'square grid'], ['square+', 'square grid that grows'], ['hex', 'hex grid'], ['hex+', 'hex grid that grows'], ['ring', 'a ring'], ['map', 'ones I link']]
+const LAYOUTS: [Layout, string][] = [['pile', 'none (a pile)'], ['row', 'none (side by side)'], ['fan', 'none (a hand)'],
+  ['square', 'a row or grid of squares'], ['square+', 'square grid that grows'], ['hex', 'hex grid'], ['hex+', 'hex grid that grows'], ['ring', 'a ring'], ['map', 'ones I link']]
 interface ChoicesProps { made: Made; grows?: boolean; each: boolean; sees: Sees; onMade: (made: Made, grows: boolean) => void; onEach: (each: boolean) => void; onSees: (sees: Sees) => void }
 
 /** How a place is laid out, whose it is and who sees it: three choices made apart, every option in view. */

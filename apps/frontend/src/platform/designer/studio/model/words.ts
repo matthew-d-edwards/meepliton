@@ -1,5 +1,5 @@
 // The sentence for an expression or a line, built only from the designer's own labels.
-import { askOf, isHole, isNode, litOf, pathOf, same, viaPartner, type Expr } from './ast'
+import { askOf, handed, isHole, isNode, litOf, pathOf, same, viaPartner, type Expr } from './ast'
 import { boardAt, boardNamed, boardOfSet, boardSet, hasForward, isBoard, isLinks, LINK_BUILTINS, shapeOf, places, SPACE_BUILTINS, startPlace, targetOf } from './boards'
 import { anyonesOf, setParts, type EventInfo } from './events'
 import { filtered, formOf, isSet } from './forms'
@@ -240,6 +240,8 @@ export function say(def: Def, e: Expr, at: At): string {
   // A list with nothing chosen yet.
   if (value === '') return 'nothing'
   if (value !== undefined) return typeof value === 'string' ? `“${value}”` : typeof value === 'boolean' ? (value ? 'yes' : 'no') : value === null ? 'nothing' : String(value)
+  const many = handed(e)
+  if (many) return `${many.own ? 'its owner’s' : 'each player’s'} ${placeName(def, many.zone)}`
   const p = pathOf(e)
   if (p && !(isNode(e) && e.op === 'get' && isHole(e.target))) return sayPath(def, p, at)
   const theirs = anyonesOf(e)

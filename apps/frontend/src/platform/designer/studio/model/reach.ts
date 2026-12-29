@@ -2,7 +2,7 @@
 // Nothing is guessed from names.
 import { orderMark } from './order'
 import { boardAt, boardNamed, boardSet, placeName, placeOf, hasForward, isBoard, isLinks, shapeOf, places as allPlaces, spacesOf, WAYS, type Shape } from './boards'
-import { askOf, call, get, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf, ref, same, type Expr } from './ast'
+import { askOf, call, get, handed, HOLE, holes, isHole, isNode, list, lit, litOf, pathOf, ref, same, type Expr } from './ast'
 import { a, anyones, kindIn, besideKind, namedEvents, setParts } from './events'
 import { FORM, FORMS, filtered, formOf, isEnd, isFlat, isSet, keep, shape, tokens, withWhere, type Form, type Takes } from './forms'
 import { isDistance, isNamed, stepsFn, stepsFrom, wayName } from './point'
@@ -868,9 +868,9 @@ export function operatorsFor(type: T, far = false, put: PutTest = onLine): Optio
 const movable = (def: Def, entries: Entry[]) => places(entries).filter(p => !boardNamed(def, p.path))
 
 type Taking = Extract<Do, { do: 'move' | 'show' | 'remove' }>
-/** What moves, turns or goes: a piece, several chosen, so many from the top of a place, or all it holds (all on a board too, but to move). */
-function takings(def: Def, at: At, does: Taking['do']): Option<Pick<Taking, 'what' | 'top'>>[] {
-  const from = places(reach(def, at)).filter(p => does !== 'move' || !boardNamed(def, p.path))
+/** What moves, turns or goes: a piece, several chosen, so many from the top of a place, or all it holds (all on a board too). */
+function takings(def: Def, at: At): Option<Pick<Taking, 'what' | 'top'>>[] {
+  const from = places(reach(def, at))
   const of = (words: string, group: string, what: Expr, top?: number) => ({ ...choice(words, group, what), ast: { what, ...(top === undefined ? {} : { top }) } })
   // The piece the event is about is what is usually meant; the top of a place is so many of it.
   const about = (o: Option<Expr>) => !!at.event && pathOf(o.ast)?.join('.') === 'piece'
@@ -906,8 +906,18 @@ export const stagePlayers = (def: Def): Option<Expr>[] => values(def, { owner: {
   // A stage has no lines around it, so nobody who needs a second choice: no turn step, no piece to point at.
   .filter(o => !formOf(o.ast)?.form.menu && pathOf(o.ast)?.[0] !== 'current' && !o.words.endsWith("'s owner"))
 
-/** Where a piece can go: a place, its bottom, each player's own (which goes through them), or a space not yet asked for. */
-function goings(def: Def, at: At): Option<Expr>[] {
+/** One piece, not several: it has an owner of its own to name. */
+const isOne = (def: Def, at: At, what: Expr, top?: Expr): boolean => top === undefined && !isHole(what) && !chosenSets(def, at).some(x => same(x.set, what)) && whatIs(def, at, what).is === 'piece'
+
+/** A destination that goes by the owner, said again for what is now moved. */
+function retarget(def: Def, at: At, d: Extract<Do, { do: 'move' }>, what: Expr, top?: Expr): Expr {
+  const many = handed(d.to)
+  const zone = many?.own ? many.zone : isNode(d.to) && d.to.op === 'get' && same(d.to.target, get(d.what, 'owner')) ? d.to.prop : null
+  return zone === null ? d.to : isOne(def, at, what, top) ? get(get(what, 'owner'), zone) : ref(`?own.${zone}`)
+}
+
+/** Where a piece can go: a place, its bottom, each player's own, or a space not yet asked for. */
+function goings(def: Def, at: At, move?: Extract<Do, { do: 'move' }>): Option<Expr>[] {
   const all = values(def, at, 'place')
   // Going through the players, the current player's own places would give one player everything.
   const named = all.filter(o => movable(def, reach(def, at)).some(p => same(p.path, o.ast) && !(at.loops?.some(isPlayers) && ['me', 'current'].includes(root(p)!) && pathOf(p.path)!.length > 1)))
@@ -925,17 +935,14 @@ function goings(def: Def, at: At): Option<Expr>[] {
   const method = at.trigger === 'method' && !spaceRoot(def, at, 'target') ? at.ref!.slice('actions.'.length) : ''
   const asks = (method ? def.boards ?? [] : []).map(b => ({ ...to(`a space on ${placeName(def, b.id)} (asks the player)`, 'Places', ref('target')), ast: ref(`?${b.id}`),
     make: (d: Def) => (setPick(d, { method, pick: 'target', place: b.id }) as { def: Def }).def }))
-  const deals = at.loops?.some(isPlayers) ? [] : allPlaces(def).filter(z => z.each && !isBoard(def, z.id)).map(z => {
-    const inside = loopVar(at.loops?.length ?? 0)
-    // A whole lot of players' pieces go each to its owner: given to the players one by one, the first would get them all.
-    const owned = def.components.some(c => c.scope === 'player')
-    return { ...to(`each player’s ${z.name}`, 'Places', ref(`?${z.id}`)), apply: (line?: Line, i = 0) => editDo(line, i, d => {
-      const move = d as Extract<Do, { do: 'move' }>
-      const each = owned && pathOf(move.what) ? move.what : ref('players')
-      const theirs = isPlayers(each) ? ref(inside) : get(ref(inside), 'owner')
-      return { do: 'each', var: inside, each, lines: [{ kind: 'do', do: { ...move, what: isPlayers(each) ? move.what : ref(inside), to: get(theirs, z.id) } }] }
-    }) }
-  })
+  // Each player's own place of one name: what is moved goes each to its owner's, or (from the top, or not chosen) once to each player.
+  const what = move?.what ?? HOLE, top = move?.top
+  const owned = def.components.some(c => c.scope === 'player')
+  const one = isOne(def, at, what, top)
+  const deals = allPlaces(def).filter(z => z.each && !isBoard(def, z.id)).flatMap(z => [
+    ...(owned && !isHole(what) ? [to(`its owner’s ${z.name}`, 'Places', one ? get(get(what, 'owner'), z.id) : ref(`?own.${z.id}`))] : []),
+    ...((isHole(what) || top !== undefined) && !at.loops?.some(isPlayers) ? [to(`each player’s ${z.name}`, 'Places', ref(`?each.${z.id}`))] : []),
+  ])
   return [...askedFirst([...named.map(o => to(o.words, 'Places', o.ast)), ...named.filter(o => !isSpace(def, at, o.ast)).map(o => to(`the bottom of ${o.words}`, 'The bottom of', o.ast, true)),
     // The places found from another.
     ...all.filter(o => !pathOf(o.ast) && !named.includes(o)).map(o => to(o.words, 'Places', o.ast))].map(counted), ast => youChose(at, ast as Expr) || !!onward(ast)), ...deals, ...asks]
@@ -1195,12 +1202,15 @@ const SLOTS = {
     const moved = slot(c, want('piece'), base, x => intoDo({ what: x, top: undefined }), label, { head: (text, form) => {
       const what = form ? text : typeof d.top === 'number' ? sayTop(def, d.top, text)
         : d.top !== undefined ? `${say(def, d.top, at)} from the top of ${text}` : whole ? `everything ${boardNamed(def, d.what) ? 'on' : 'in'} ${text}` : text
-      return pick(label, what, n => takings(n, at, d.do).map(o => ({ ...o, apply: intoDo({ what: keep(d.what, o.ast.what), top: o.ast.top === undefined ? undefined : d.top ?? o.ast.top }) })),
+      return pick(label, what, n => takings(n, at).map(o => {
+        const next = keep(d.what, o.ast.what), top = o.ast.top === undefined ? undefined : d.top ?? o.ast.top
+        return { ...o, apply: intoDo({ what: next, top, ...(d.do === 'move' ? { to: retarget(n, at, d, next, top) } : {}) }) }
+      }),
         ast => { const o = ast as typeof d; return same(shape(o.what), shape(d.what)) && (o.top !== undefined) === (d.top !== undefined) }, { filled: !isHole(d.what), shown: text })
     } })
     return [...moved, ...(where === undefined ? [] : filterOf(c, base, where, w => intoDo({ what: withWhere(base, w) }))), ...(d.top === undefined ? [] : [{ said: '', word: 'how many' }, ...unsaid(slot(c, want('number'), d.top, x => intoDo({ top: x }), 'How many'))])]
   },
-  to: (c: Ctx, d: Of<'move'>) => slot(c, want('place'), d.to, x => intoDo({ to: x }), 'Where it goes', { head: text => pick('Where it goes', `${d.bottom ? 'the bottom of ' : ''}${text}`, n => goings(n, c.at),
+  to: (c: Ctx, d: Of<'move'>) => slot(c, want('place'), d.to, x => intoDo({ to: x }), 'Where it goes', { head: text => pick('Where it goes', `${d.bottom ? 'the bottom of ' : ''}${text}`, n => goings(n, c.at, d),
     (ast, words) => same(shape(ast), shape(d.to)) && words.startsWith('the bottom of ') === !!d.bottom, { filled: !isHole(d.to), shown: say(c.def, d.to, c.at) }) }),
   face: (c: Ctx, d: Of<'show'>) => {
     const to = (v: Expr, text: string) => (isPlayers(v) ? 'face up' : litOf(v) === 'nobody' ? 'face down' : `face up for ${text} too`)

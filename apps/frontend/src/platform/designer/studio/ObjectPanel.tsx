@@ -69,7 +69,6 @@ const Section = ({ title, hint, children }: { title: string; hint?: string; chil
   </section>
 )
 
-const None = () => <p className="st-none">—</p>
 export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemove, drafts, setDraft, onUsed, onShow, onNote, naming }: Props) {
   const [making, setMaking] = useState<ObjRef>() // on a stage: what a method is being made on
   const obj = objects(def).find(o => o.ref.on === object.on && (!('id' in o.ref) || ('id' in object && o.ref.id === object.id)))
@@ -204,19 +203,15 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
       </Section>
 
       {object.on === 'stage' ? <Section title="Methods" hint="Players can, in this stage">
-        {def.actions.length ? <ul className="st-behaviours">{objects(def).flatMap(o => o.methods.map(m => row(m, true, true, o)))}</ul> : <None />}
+        {def.actions.length ? <ul className="st-behaviours">{objects(def).flatMap(o => o.methods.map(m => row(m, true, true, o)))}</ul> : <p className="st-none">—</p>}
         <div className="st-adds">
           {objects(def).filter(o => o.ref.on === 'game' || o.ref.on === 'piece').map(o => <button type="button" key={keyOf(o.ref)} data-add="" className="st-quiet st-add"
             onClick={() => { setMaking(o.ref); focusSoon(() => document.querySelector('form[aria-label^="New method"] input')) }}>+ method on {o.name}</button>)}
         </div>
         {objects(def).filter(o => making && keyOf(o.ref) === keyOf(making)).map(o => methodForm(o, () => setMaking(undefined)))}
-      </Section> : (
+      </Section> : (obj.methods.length > 0 || object.on === 'game' || object.on === 'piece') && (
       <Section title="Methods" hint="Players can">
-        {obj.methods.length > 0 ? (
-          <ul className="st-behaviours">
-            {obj.methods.map(m => row(m))}
-          </ul>
-        ) : (object.on === 'player' || object.on === 'place') && <None />}
+        {obj.methods.length > 0 && <ul className="st-behaviours">{obj.methods.map(m => row(m))}</ul>}
         {(object.on === 'game' || object.on === 'piece') && methodForm(obj)}
       </Section>
       )}

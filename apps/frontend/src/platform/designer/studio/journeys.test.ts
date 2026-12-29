@@ -1,12 +1,12 @@
 // What stopped three first-time designers, each as the building block that answers it.
-import { moveWheres } from '../testkit/options'
+import { doParts } from '../testkit/options'
 import { describe, expect, it } from 'vitest'
 import { call, lit, ref } from './model/ast'
 import { addEvent, eventChoices } from './model/events'
-import { parseTest, writeTest, type Test } from './model/lines'
+import { parseTest, readRuleset, writeRuleset, writeTest, type Line, type Test } from './model/lines'
 import { addAsk, addKind, addMethod, addPlace, blank, rowsOf, setCount, setFrom, type Def } from './model/objects'
 import { plural } from './model/words'
-import { atFor } from './model/reach'
+import { atFor, type Part } from './model/reach'
 
 const table = (): Def => {
   let def = addPlace(addPlace(blank('g'), { name: 'Row', each: false, sees: 'everyone' }), { name: 'Hand', each: true, sees: 'owner' })
@@ -69,8 +69,12 @@ describe("giving players' pieces back", () => {
   it('sends each to its owner, not all of them to the first player', () => {
     let def = addPlace(table(), { name: 'Well', each: false, sees: 'everyone' })
     def = { ...def, components: def.components.map(c => ({ ...c, scope: 'player' as const })) }
-    const to = moveWheres(def, atFor(def, 'actions.flip')).find(o => o.words === 'each player’s Hand')!
-    const line = to.apply({ kind: 'do', do: { do: 'move', what: ref('well'), to: ref('row') } })
-    expect(line).toMatchObject({ do: { do: 'each', each: ref('well'), lines: [{ do: { to: { op: 'get', prop: 'hand', target: { prop: 'owner' } } } }] } })
+    const start: Line = { kind: 'do', do: { do: 'move', what: ref('well'), to: ref('row') } }
+    const slot = doParts({ def, at: atFor(def, 'actions.flip'), line: start }, (start as Extract<Line, { kind: 'do' }>).do).find(p => typeof p !== 'string' && 'slot' in p && p.slot === 'pick' && p.label === 'Where it goes') as Extract<Part, { slot: 'pick' }>
+    const line = slot.options(def).find(o => o.words === 'its owner’s Hand')!.apply(start)
+    // Still the one Move line; stored as each going to its owner's.
+    expect(line).toMatchObject({ do: { do: 'move', what: ref('well'), to: ref('?own.hand') } })
+    expect(writeRuleset([line])).toMatchObject([{ op: 'foreach', in: ref('well'), do: [{ fn: 'move', args: [ref('movedEach'), { op: 'get', prop: 'hand', target: { prop: 'owner' } }] }] }])
+    expect(readRuleset(writeRuleset([line]))).toEqual([line])
   })
 })

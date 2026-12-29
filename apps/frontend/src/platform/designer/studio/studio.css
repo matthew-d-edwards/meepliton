@@ -116,10 +116,12 @@
 .st-mark { font-family: var(--font-mono); font-size: .72rem; color: var(--status-warning); }
 .st-line-no { font-family: var(--font-mono); font-size: .75rem; line-height: 32px; font-weight: 400; }
 .st-line-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
-.st-line-body > .st-ruleset { align-self: stretch; margin-left: var(--space-3); padding-left: var(--space-2); border-left: 2px solid var(--edge-strong); }
+.st-line-body > .st-ruleset { align-self: stretch; margin-left: var(--space-3); }
 .st-line .st-row { gap: var(--space-1); }
+/* What is inside a For each or an If is boxed, its "+ line in…" with it, so what follows is plainly outside. */
+.st-line-body .st-ruleset { border: 1px solid var(--edge-strong); border-radius: var(--radius-sm); padding: var(--space-1); }
 /* A rule reads as one sentence: its parts wrap word by word, not group by group. */
-.st-sentence .st-row:not(.st-stop, .st-new) { display: contents; }
+.st-sentence .st-row:not(.st-stop, .st-new, .st-line-body > .st-row) { display: contents; }
 /* Each thing that happens starts a row of its own: a long line breaks between clauses, never inside one. */
 .st-outcome { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; flex-basis: 100%; margin-left: var(--space-3); padding-left: var(--space-1); border-left: 2px solid var(--edge-subtle); }
 .st-step { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
@@ -131,7 +133,7 @@
 .st-sentence .st-row.st-filter { display: flex; flex-basis: 100%; padding-left: var(--space-4); }
 .st-page .st-line select, .st-page .st-line input[type=text], .st-page .st-line input[type=number] { padding-inline: 4px; font-size: .85rem; }
 .st-page .st-line input.st-reason { width: 11em; }
-.st-page .st-line input.st-num { width: 4em; }
+.st-page .st-line input.st-num { width: 5em; }
 .st-line .st-word { line-height: 32px; }
 .st-line-tools { display: flex; }
 .st-page .st-line select { min-width: 44px; }
@@ -180,9 +182,9 @@
 .st-page:not([data-table]) .st-table-box { overflow: visible; }
 /* A fixed height: picking a piece fills the prompt and never moves the board under the pointer. */
 .st-try [data-widget=actions] { position: sticky; top: 0; z-index: 2; height: 11rem; background: var(--surface); }
-.st-try [data-widget=actions] > div > div { display: flex; flex-flow: row wrap; align-content: safe center; overflow: auto; }
-.st-try [data-widget=actions] > div > div:has([data-form=true]) { overflow: visible; }
-.st-try [data-widget=actions] [data-part=moves] { flex: 1 0 100%; }
+/* The box stays one height: choices too long for it hang below it (the table's own pop-out), so none is out of sight. */
+.st-try [data-widget=actions] > div > div { display: flex; flex-flow: column; }
+.st-try [data-widget=actions] [data-part=moves] { flex: 1 1 0; }
 .st-try [data-part=moves] > :not([data-form=true]) div { flex-flow: row wrap; justify-content: flex-end; align-items: center; }
 .st-try [data-part=moves] > :not([data-form=true]) button.btn { min-height: 36px; padding: var(--space-1) var(--space-2); font-size: .75rem; letter-spacing: 0; text-transform: none; }
 .st-table-box a.btn { display: none; }

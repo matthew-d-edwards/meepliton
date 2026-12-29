@@ -65,3 +65,6 @@ export function askOf(name: string): { sort: AskSort; n: number; kind?: string }
   const m = /^ask(Number|Player|Choice|Place|Several|Piece)(\d*)(?:_(.+))?$/.exec(name)
   return m ? { sort: m[1]!.toLowerCase() as AskSort, n: Number(m[2] || 1), ...(m[3] ? { kind: m[3] } : {}) } : null
 }
+
+/** A Move's "its owner's" (`?own.<place>`) or "each player's" (`?each.<place>`): many pieces, each its own way, in one line (`lines.ts` stores a For each). */
+export const handed = (e: Expr) => { const m = /^\?(own|each)\.(.+)$/.exec(pathOf(e)?.join('.') ?? ''); return m && { own: m[1] === 'own', zone: m[2]! } }

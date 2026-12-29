@@ -338,7 +338,7 @@ function gemDash() {
   let at = atFor(b.def, 'actions.roll')
   save('actions.roll',
     line(pick(verbs(at), 'Refuse when… (checked first)').apply, when(at, "the game's Steps", '>', 0), refuseWith('Finish your move').apply),
-    line(set(at, "the game's Steps", 'Set', (a, e) => pick(rightsFor(b.def, a, e, 'set'), 'a random number from … to …')), typed(() => b.def, at, 'Second number', 3)))
+    line(set(at, "the game's Steps", 'Set', (a, e) => pick(rightsFor(b.def, a, e, 'set'), 'a random roll from … to …')), typed(() => b.def, at, 'Second number', 3)))
 
   const stop = `actions.${def.actions.find(a => a.label === 'Stop')!.id}`
   at = atFor(b.def, stop)

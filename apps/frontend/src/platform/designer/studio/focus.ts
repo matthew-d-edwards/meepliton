@@ -21,7 +21,7 @@ export function focusSoon(find: () => Element | null | undefined) {
 /** Call before adding something: focus goes to the first control that was not there; `open`: its list is shown, where the browser can. */
 export function focusAdded(open = false) {
   // A button only disabled (Undo) is not new. A condition's new empty dropdown may reuse another's element.
-  const what = open ? 'select[data-missing]' : FIELD
+  const what = open ? 'select[data-missing], select.st-slot-add' : FIELD
   const had = new Set(all(document.body, open ? what : 'input, select, textarea, button, summary'))
   focusSoon(() => {
     const added = all(document.body, what).find(e => !had.has(e))

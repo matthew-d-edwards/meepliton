@@ -176,7 +176,7 @@ export const FORMS: Form[] = [
     write: ({ set }) => call('longestTrail', set!, lambda('l', 1)),
     read: e => { const a = args(e, 'longestTrail', 2); return a ? { set: a[0]! } : null },
   }),
-  row('random', 'number', 'Calculations', 'a random number from … to …', '[a random number from] {a} to {b}', [A, B], calls('random', 'a', 'b')),
+  row('random', 'number', 'Calculations', 'a random roll from … to …', '[a random number from] {a} to {b}', [A, B], calls('random', 'a', 'b')),
   row('steps', 'number', 'Places', 'the steps between…', '[the steps from] {a} to {b}', [S('a', 'place', 'From'), S('b', 'place', 'To')], {
     write: ({ fn, a, b }) => call(String(litOf(fn!)), a!, b!),
     read: e => (isNode(e) && e.op === 'call' && ['gridSteps', 'travel', 'distance'].includes(e.fn) && e.args.length === 2 ? { fn: lit(e.fn), a: e.args[0] as Expr, b: e.args[1] as Expr } : null),

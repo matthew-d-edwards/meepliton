@@ -14,13 +14,9 @@ import { COMMANDS, readMethod, readScript, readWhere, readWorked, writeMethod, w
 export type T = 'number' | 'text' | 'yesno' | 'list' | 'player' | 'piece' | 'place'
 /** `min` and `max`: what a typed number is meant to be within. A row outside them is marked; nothing is changed. */
 export interface Column { id: string; name: string; type: T; values?: string[]; min?: number; max?: number }
-/**
- * `actions.<id>` (a method), `procedures.<id>` (a named ruleset, a named event or a listener), `rules.<id>` (an event of the
- * engine), `where.<action>` (the spaces a method may pick),
- * `where.<action>.<ask>` (which players or pieces it may be asked for), `limit.<action>.<ask>.<min|max>` (the limits of a
- * number asked for, or how many pieces),
- * `worked.<object>.<property>` (how a worked-out value is found) or `setup` (the game starts).
- */
+/** `actions.<id>` (a method), `procedures.<id>` (a named ruleset, a named event or a listener), `rules.<id>` (an event of the engine), `where.<action>` (the spaces a method may pick),
+ *  `where.<action>.<ask>` (which players or pieces it may be asked for), `limit.<action>.<ask>.<min|max>` (the limits of a number asked for, or how many pieces), `worked.<object>.<property>`
+ *  (how a worked-out value is found) or `setup` (the game starts). */
 export type RulesetRef = string
 export interface Studio {
   v: 1
@@ -53,9 +49,8 @@ export type Def = Omit<GameDefinition, 'builder' | 'meta' | 'rules' | 'boards'> 
 }
 
 export type ObjRef = { on: 'game' } | { on: 'player' } | { on: 'piece'; id: string } | { on: 'place'; id: string } | { on: 'stage'; id: string }
-/** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or
- *  painted on the squares, `worked` ones are worked out, and the others start somewhere and change. `own`: a player's value
- *  that only that player sees. */
+/** A property of the game, a player, a kind of piece, a place or a board's spaces. `fixed` ones are typed in for each piece or painted on the squares, `worked` ones are worked out, and the
+ *  others start somewhere and change. `own`: a player's value that only that player sees. */
 export interface Prop { id: string; name: string; type: T; values?: string[]; /** The kind of piece a `piece` property holds. */ of?: string; fixed: boolean; start?: unknown; min?: number; max?: number; show?: boolean; worked?: Expr; own?: boolean; /** Of a board's links, not of its spaces. */ link?: boolean; /** How a shown number is drawn: a die, a track, tokens; absent for its figure. */ as?: 'die' | 'track' | 'tokens'; /** The picture drawn beside it, or as each token. */ icon?: string }
 export interface Obj { ref: ObjRef; name: string; properties: Prop[]; methods: Ruleset[]; events: Ruleset[]; rulesets: Ruleset[]; worked: Ruleset[] }
 
@@ -106,11 +101,8 @@ const withVars = (def: Def, id: string, vars: ValueDef[]): Def => changeThing(de
 export const holder = (def: Def, id: string): ObjRef => ({ on: def.components.some(c => c.id === id) ? 'piece' : 'place', id })
 export const isColumn = (def: Def, kind: string, id: string): boolean => columns(def, kind).some(c => c.id === id)
 
-/**
- * The one list of an object's properties, however the engine stores them: a kind of piece and a board have typed columns (and
- * their own `vars`), the game and the players have `vars`. Reading is here and writing is in `addProperty`, `updateProperty`
- * and `remove`; nothing else knows the difference.
- */
+/** The one list of an object's properties, however the engine stores them: a kind of piece and a board have typed columns (and their own `vars`), the game and the players have `vars`. Reading
+ *  is here and writing is in `addProperty`, `updateProperty` and `remove`; nothing else knows the difference. */
 export function properties(def: Def, of: ObjRef): Prop[] {
   if (of.on === 'stage') return []
   if (of.on === 'game' || of.on === 'player') return def.vars.filter(v => v.scope === (of.on === 'game' ? 'shared' : 'player')).map(propOf)
@@ -147,10 +139,7 @@ export interface Ruleset {
   rename(name: string): Def
 }
 
-/**
- * One ruleset, wherever the engine keeps it: a method, a named ruleset, an event of any sort, a refusal or setup.
- * Only this function reads what a ref begins with.
- */
+/** One ruleset, wherever the engine keeps it: a method, a named ruleset, an event of any sort, a refusal or setup. Only this function reads what a ref begins with. */
 export function ruleset(def: Def, at: RulesetRef, viewer?: ObjRef): Ruleset {
   const [section, id = '', worked] = at.split('.')
   if (section === 'worked') return workedOut(def, at, objOf(id), worked!)
@@ -488,10 +477,7 @@ export function setRows(def: Def, { kind, rows }: { kind: string; rows: Record<s
   })
 }
 
-/**
- * Where a kind's pieces begin ('' for nowhere yet). A place of each player gives every player their own set; on a board that
- * is chosen (`each`), and every piece has a square.
- */
+/** Where a kind's pieces begin ('' for nowhere yet). A place of each player gives every player their own set; on a board that is chosen (`each`), and every piece has a square. */
 export function startIn(def: Def, { kind, place, each }: { kind: string; place: string; each?: boolean }): Def {
   const board = isBoard(def, place)
   const next: Def = { ...def, components: def.components.map(c => {
@@ -529,10 +515,8 @@ export type Made = ZoneLayout | Shape
 export const isShape = (made: Made): made is Shape => made === 'square' || made === 'hex' || made === 'ring' || made === 'map'
 export interface Size { rows: number; cols: number; count: number }
 
-/**
- * A new place. Its layout, whose it is and who sees its pieces are chosen apart: a pile, a row or a board, shared or one for
- * each player. A board's spaces can then be painted, and pieces start on them.
- */
+/** A new place. Its layout, whose it is and who sees its pieces are chosen apart: a pile, a row or a board, shared or one for each player. A board's spaces can then be painted, and pieces start
+ *  on them. */
 export function addPlace(def: Def, { name, each, sees, startsWith, layout = each ? 'fan' : 'pile', rows = 5, cols = 5, count = 10, grows, id = newId(def, name) }:
   { name: string; each: boolean; sees: Sees; startsWith?: string; layout?: Made; grows?: boolean; id?: string } & Partial<Size>): Def {
   const visibility = visibilityOf(sees, each)
@@ -554,10 +538,7 @@ export function startInOwn(def: Def, kind: string): Def {
 
 const initialFor = (type: T, values?: string[]) => (type === 'number' ? 0 : type === 'yesno' ? false : type === 'text' ? '' : type === 'list' ? (values?.[0] ?? '') : null)
 
-/**
- * A new property: of the game or each player; or of a kind of piece or a board's spaces, where it is either typed in for each
- * (a column) or one that `changes` in play.
- */
+/** A new property: of the game or each player; or of a kind of piece or a board's spaces, where it is either typed in for each (a column) or one that `changes` in play. */
 export function addProperty(def: Def, { name, type, values, of: holds, start, changes, worked, link, ...of }: ({ kind: string } | { on: 'game' | 'player' }) & { name: string; type: T; values?: string[]; of?: string; start?: number | string | boolean; changes?: boolean; worked?: boolean; /** Of a board's links: one that changes in play. */ link?: boolean }): Def {
   const value = (id: string) => orNothing({
     id, type: TO_ENGINE[type] ?? (type as VarDef['type']), ...(values ? { values } : {}), ...(holds ? { kind: holds } : {}),
@@ -619,11 +600,8 @@ export function rename(def: Def, { target, name }: { target: Target; name: strin
 /** The four ways a piece on a grid has a side, clockwise from the top. */
 export const SIDES = ['up', 'right', 'down', 'left'] as const
 
-/**
- * Sides that turn: four properties of a kind are what is printed on its sides. This adds how far the piece has been turned
- * (0 to 3 quarter turns, changed by any rule) and, for each way, the side now facing it: a worked-out property whose lines
- * can be opened and read like any other.
- */
+/** Sides that turn: four properties of a kind are what is printed on its sides. This adds how far the piece has been turned (0 to 3 quarter turns, changed by any rule) and, for each way, the
+ *  side now facing it: a worked-out property whose lines can be opened and read like any other. */
 export function addSides(def: Def, { kind, sides }: { kind: string; sides: string[] }): Def {
   const of: ObjRef = { on: 'piece', id: kind }
   const had = columns(def, kind).filter(c => sides.includes(c.id))
@@ -883,10 +861,8 @@ const propAt = (def: Def, { id, kind }: PropRef): Prop | undefined =>
 export const valuesOf = (def: Def, target: Listed): string[] => (target.on === 'option'
   ? def.options?.find(o => o.id === target.id)?.choices?.map(c => c.value) ?? [] : propAt(def, target)?.values ?? [])
 
-/**
- * What each word of a property is drawn as, written down as it is now before the word changes its name (`to`) or goes: a colour
- * or a picture the editor was choosing by the word or by its place in the list would otherwise move to another.
- */
+/** What each word of a property is drawn as, written down as it is now before the word changes its name (`to`) or goes: a colour or a picture the editor was choosing by the word or by its place
+ *  in the list would otherwise move to another. */
 function keptLooks(def: Def, target: Listed, word: string, to?: string): Def {
   if (target.on === 'option' || target.kind === undefined) return def
   const kind = target.kind
@@ -941,8 +917,7 @@ export function addValue(def: Def, { target, value }: { target: Listed; value: s
   return copies(def).filter(c => same(c.from, target)).reduce((d, c) => addValue(d, { target: c.to, value }), withValues(def, target, [...values, value]))
 }
 
-/** The new word takes the old one's place in the list, in every cell and starting value, and in every rule; lists copied
- *  from or into this one change with it. */
+/** The new word takes the old one's place in the list, in every cell and starting value, and in every rule; lists copied from or into this one change with it. */
 export function renameValue(def: Def, { target, from, to }: { target: Listed; from: string; to: string }): Def {
   const linked = [target]
   const all = copies(def)
@@ -1099,8 +1074,7 @@ export function remove(def: Def, { target }: { target: Target }): { def: Def } |
   }
 }
 
-/** How many may play. A player's own pieces get a start square for each.
- *  Partners sit opposite each other, so they need exactly four: with more, "my partner" would not be a pair. */
+/** How many may play. A player's own pieces get a start square for each. Partners sit opposite each other, so they need exactly four: with more, "my partner" would not be a pair. */
 export const setPlayers = (def: Def, { min, max }: { min: number; max: number }): Def => {
   const pairs = def.meta.teams === 'seatParity'
   return sync({ ...def, meta: { ...def.meta, minPlayers: pairs ? 4 : Math.max(1, min), maxPlayers: pairs ? 4 : Math.max(1, max) } })
@@ -1130,10 +1104,7 @@ export const around = (ids: string[]) => ids.map((id, i) => {
   return { id, label: String(i + 1), x: Math.round(50 + 40 * Math.cos(turn)), y: Math.round(50 + 40 * Math.sin(turn)), w: size, h: size }
 })
 
-/**
- * A board made again with other spaces: what is painted stays on its space; a piece whose space is gone moves to a free one.
- * `lost` says what there was no room for ('' when nothing).
- */
+/** A board made again with other spaces: what is painted stays on its space; a piece whose space is gone moves to a free one. `lost` says what there was no room for ('' when nothing). */
 function reshape(def: Def, next: StudioBoard): { def: Def; lost: string } {
   const id = next.id
   const was = boards(def).find(b => b.id === id)!
