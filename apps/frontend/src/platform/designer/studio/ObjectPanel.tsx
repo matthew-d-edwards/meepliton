@@ -1,6 +1,6 @@
 // The selected object: Properties, Methods ("Players can") and Events / rulesets ("When"), always in that order.
 import { HeldSelect } from '../HeldSelect'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ZoneLayout } from '../../../engine/types'
 import { unfinished, writables, written, type Line } from './model/lines'
 import { same } from './model/ast'
@@ -121,7 +121,7 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
           commit={commit} onUsed={onUsed} onShow={stage ? () => undefined : onShow} onNote={onNote} />}
         {isOpen && named.action && (
           <span className="st-row st-word">
-            <label><input type="checkbox" checked={!!named.action.confirm} onChange={e => commit('Ask to confirm', setConfirm(def, named.action!.id, e.target.checked))} /> ask to confirm</label>
+            <label><input type="checkbox" aria-label={`${title}: ask to confirm`} checked={!!named.action.confirm} onChange={e => commit('Ask to confirm', setConfirm(def, named.action!.id, e.target.checked))} /> ask to confirm</label>
             <WhenPick def={def} of={label} value={whenOf(def, { on: 'method', id: named.action.id })} onPick={w => commit('Only when', setWhen(def, { on: 'method', id: named.action!.id }, w))} />
           </span>
         )}
@@ -264,14 +264,14 @@ export function ObjectPanel({ def, gameId, object, shut, setOpen, commit, onRemo
 
 /** The name of a piece kind, place or stage: the page's heading, a box only while it is being renamed. So it is never the first box on the page, beside the ones that add properties. */
 function Title({ of, name, naming, onName }: { of: string; name: string; naming?: object; onName: (name: string) => void }) {
-  const [typing, setTyping] = useState(!!naming)
+  const [typing, setTyping] = useState(!!naming), back = useRef<HTMLButtonElement>(null)
   useEffect(() => { if (naming) setTyping(true) }, [naming])
   return (
-    <h1 className="st-title" tabIndex={-1}>
+    <h1 className="st-title" tabIndex={-1} aria-label={name || '(no name)'}>
       {typing
         ? <input type="text" className="st-title" aria-label={`${of} name`} autoFocus autoComplete="off" value={name} onFocus={e => e.target.select()}
-            onChange={e => onName(e.target.value)} onBlur={() => setTyping(false)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur() }} />
-        : <button type="button" className="st-title st-rename" title="Rename" aria-label={`Rename ${name}`} onClick={() => setTyping(true)}>{name || '(no name)'}</button>}
+            onChange={e => onName(e.target.value)} onBlur={() => setTyping(false)} onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { focusSoon(() => back.current); e.currentTarget.blur() } }} />
+        : <button type="button" ref={back} className="st-title st-rename" title="Rename" aria-label={`Rename ${name}`} onClick={() => setTyping(true)}>{name || '(no name)'}</button>}
     </h1>
   )
 }

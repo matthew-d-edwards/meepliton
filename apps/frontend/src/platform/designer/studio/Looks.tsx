@@ -288,7 +288,7 @@ export function KindLook(p: Props & { kind: string }) {
               {optionsOf(PLACES.filter(([v]) => v !== 'face' || s.as === 'image' || s.as === 'color'))}
             </HeldSelect>
             <Extra {...p} s={s} n={i + 1} change={(to, add) => change(i, to, add)} />
-            <button type="button" className="st-quiet st-end" data-del="shown" aria-label={`× ${named(s.of)}, shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>× {named(s.of)}</button>
+            <button type="button" className="st-quiet st-end" data-del="shown" aria-label={`Remove ${named(s.of)}, shown ${i + 1}`} onClick={() => set(shows.filter((_, j) => j !== i))}>× {named(s.of)}</button>
           </li>
         ))}
       </ul>
